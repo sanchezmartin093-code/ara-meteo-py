@@ -1,0 +1,28 @@
+# Raw and heavy data (reproducible from the manifest)
+datos/raw/
+!datos/raw/.gitkeep
+
+# Case archive: keep light tables, never the satellite binaries
+auditoria/fase0_linea_base/*/goes/*.nc
+
+# Local environment
+.Rproj.user/
+.Rhistory
+.RData
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+.quarto/
+*.log
+
+# Secrets and personal data (privacy guard)
+_privado/
+*.sqlite
+*.db
+subscribers/

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://araalert.com/schemas/alert.schema.json",
+  "title": "Ára Alert alert object",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "alert_id", "issued_at_utc", "valid_from_utc", "valid_to_utc",
+    "level", "hazard", "probability", "area", "triggers", "sources",
+    "confidence", "shadow", "message"
+  ],
+  "properties": {
+    "alert_id": {"type": "string", "pattern": "^ara-[0-9]{8}T[0-9]{4}Z-[a-z0-9]{6}$"},
+    "issued_at_utc": {"type": "string", "format": "date-time"},
+    "valid_from_utc": {"type": "string", "format": "date-time"},
+    "valid_to_utc": {"type": "string", "format": "date-time"},
+    "level": {"enum": ["informativo", "amarillo", "naranja", "rojo"]},
+    "hazard": {"enum": ["severe_wind", "torrential_rain", "compound"]},
+    "probability": {"type": "number", "minimum": 0, "maximum": 1},
+    "magnitude": {
+      "type": "object",
+      "properties": {
+        "p50": {"type": "number"},
+        "p90": {"type": "number"},
+        "unit": {"enum": ["km/h", "mm/h"]}
+      },
+      "required": ["p50", "p90", "unit"]
+    },
+    "area": {"type": "object"},
+    "triggers": {"type": "array", "minItems": 2, "items": {"type": "string"}},
+    "sources": {"type": "array", "minItems": 2, "items": {"type": "string"}},
+    "confidence": {"enum": ["low", "medium", "high"]},
+    "shadow": {"type": "boolean"},
+    "cap_url": {"type": ["string", "null"], "format": "uri"},
+    "message": {
+      "type": "object",
+      "required": ["es", "gn"],
+      "properties": {
+        "es": {"type": "string", "maxLength": 480},
+        "gn": {"type": "string", "maxLength": 480},
+        "en": {"type": "string", "maxLength": 480}
+      }
+    }
+  }
+}

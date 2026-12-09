@@ -1,0 +1,13 @@
+# Toolchain pinned for the Phase 0 archive.
+# Update only with a new audit entry.
+R 4.6.2 (2026-10-29)
+Quarto 1.10.19
+Python 3.15.2
+OS macOS 27.2.1 (arm64)
+
+R packages (minimum)
+readr, dplyr, stringr, jsonlite, lubridate, ggplot2, patchwork, terra, sf, scales
+
+External data clients
+aws-cli (optional; S3 public GET works with curl)
+curl >= 8

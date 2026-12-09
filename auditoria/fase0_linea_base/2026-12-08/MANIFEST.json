@@ -1,0 +1,186 @@
+{
+  "case": "2026-12-08_temporal_ASU",
+  "product": "Ára Alert (araalert.com)",
+  "repository": "ara-meteo-py",
+  "generated_utc": "2026-12-09T16:04:01Z",
+  "timezone_local": "America/Asuncion (UTC-3)",
+  "files": [
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/derivados/goes19_bt_asuncion.csv",
+      "bytes": 505,
+      "sha256": "450dd9956dc8f822c83f2f9dc79900f0bbd7b71b611b2df6d68b7811fc32ee3e"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/derivados/mecanismo_metricas.json",
+      "bytes": 302,
+      "sha256": "37436eb3bec0a58f50d30c370b2d0f0b32cb7701a8080f1fa156adefa0fc3131"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/derivados/metar_tidy.csv",
+      "bytes": 36932,
+      "sha256": "0ce3fe68562085ac83e71a575cc5a4a444f4a49820757c169dcf44c57c762b7d"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/derivados/metricas_clave.json",
+      "bytes": 949,
+      "sha256": "f4f832b3f880646c559ccc9648b568cd250fe5cbeca3b0b68fd55ea274ab9ae1"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/derivados/sgas_pressure_tendency.csv",
+      "bytes": 8514,
+      "sha256": "a9b2ae31bb3fb27a45ab890e9289679d6daa306621ff79c266258296d507edc5"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/metar/SARC_20261207_20261209.txt",
+      "bytes": 3669,
+      "sha256": "851ae985f087f21cc106e98ee9c82b034590dc4e0de22dad3580d69b4a30d641"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/metar/SARE_20261207_20261209.txt",
+      "bytes": 3547,
+      "sha256": "c188a19b9cb250e4b7c4fef173a262b5125a32f6d23222cfa2b64e10081890ab"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/metar/SARP_20261207_20261209.txt",
+      "bytes": 4192,
+      "sha256": "fb0e51ff714607187251813a597af106a74cf6b4bede84d36a9bc48bbe1603ce"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/metar/SGAS_20261207_20261209.txt",
+      "bytes": 4902,
+      "sha256": "9bd65e2d430d0ebbcb66da28c6780b8537193c79ab907a227bb68604d981d1c8"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/metar/SGES_20261207_20261209.txt",
+      "bytes": 3797,
+      "sha256": "4330fe698dfd821a36bf801021dade08de213a35e1ee668224c94df33ccc5496"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/ombg/ombg_san_lorenzo_20261206_20261210.csv",
+      "bytes": 4069,
+      "sha256": "6d902780c56ba385209afed8999fa1b8c054b17036a2233c3924ab09f6459b5d"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/ombg/ombg_san_lorenzo_20261206_20261210.json",
+      "bytes": 11048,
+      "sha256": "680b9e1fd972188c33cdcad33cd85f017a955b73948567f7ff534ae52f348975"
+    },
+    {
+      "path": "auditoria/fase0_linea_base/2026-12-08/prensa/impactos_20261208.csv",
+      "bytes": 3169,
+      "sha256": "e5922f8f4a1ce988352af2ad5d16d659cdb148a3c6317135598714193839773b"
+    }
+  ],
+  "figures": [
+    {
+      "path": "entregables/fuentes/figuras/goes19_c13_20261209_0050.svg",
+      "bytes": 114884,
+      "sha256": "03994816ab7823d8ed1686a2d65e0a5022a2d9b37cc23bec0355cebe2043934d"
+    },
+    {
+      "path": "entregables/fuentes/figuras/png/goes19_c13_20261209_0050.png",
+      "bytes": 115075,
+      "sha256": "109e2b8b4a831f2d7cd38b19ff92bfba044a73fb9ca07dd190926fa5d5396f9a"
+    },
+    {
+      "path": "entregables/fuentes/figuras/png/sgas_pressure_wind_20261208.png",
+      "bytes": 90816,
+      "sha256": "2472735ba5fbeed90edb3863ec4a6daf9f867cabf8369a64659a6bea6312c1e1"
+    },
+    {
+      "path": "entregables/fuentes/figuras/sgas_pressure_wind_20261208.svg",
+      "bytes": 20683,
+      "sha256": "be478cc1596acecf982542758292022932caba252848805dceb1b1982c6c5ca6"
+    }
+  ],
+  "raw_goes": {
+    "abi_c13": [
+      {
+        "path": "datos/raw/goes19/OR_ABI-L2-CMIPF-M6C13_G19_s20263422350204_e20263422359524_c20263422359593.nc",
+        "bytes": 23772528,
+        "sha256": "037f3928d45e01ede1d5c877f7f9a24437644e7bfe4e5237588d22bd60a14a42",
+        "s3_key": "ABI-L2-CMIPF/2026/342/23/OR_ABI-L2-CMIPF-M6C13_G19_s20263422350204_e20263422359524_c20263422359593.nc"
+      },
+      {
+        "path": "datos/raw/goes19/OR_ABI-L2-CMIPF-M6C13_G19_s20263430030204_e20263430039523_c20263430039595.nc",
+        "bytes": 23785964,
+        "sha256": "d03cff92d91a05a6feb12ae15f0987fc65663045fab360dd05a70d80ae162e11",
+        "s3_key": "ABI-L2-CMIPF/2026/343/00/OR_ABI-L2-CMIPF-M6C13_G19_s20263430030204_e20263430039523_c20263430039595.nc"
+      },
+      {
+        "path": "datos/raw/goes19/OR_ABI-L2-CMIPF-M6C13_G19_s20263430050204_e20263430059523_c20263430059599.nc",
+        "bytes": 23792105,
+        "sha256": "492fc8596bb592fb466933591086a30c49ad758190e945d13d8962c70a8cf0af",
+        "s3_key": "ABI-L2-CMIPF/2026/343/00/OR_ABI-L2-CMIPF-M6C13_G19_s20263430050204_e20263430059523_c20263430059599.nc"
+      },
+      {
+        "path": "datos/raw/goes19/OR_ABI-L2-CMIPF-M6C13_G19_s20263430100204_e20263430109523_c20263430109591.nc",
+        "bytes": 23792702,
+        "sha256": "4ce92dca1879e881b722d65cdd42d68e13a8a5e3fe10bcee324f52323c88f1eb",
+        "s3_key": "ABI-L2-CMIPF/2026/343/01/OR_ABI-L2-CMIPF-M6C13_G19_s20263430100204_e20263430109523_c20263430109591.nc"
+      }
+    ],
+    "glm": {
+      "n_files": 360,
+      "bytes_total": 178222500,
+      "sorted_sha256_digest": "eb628d08d2cbe05c908460b6a93f9aad618a9f01ee70893a6fa4afb76f16646a"
+    }
+  },
+  "sources": {
+    "metar": {
+      "provider": "Ogimet (mirror of WMO GTS METAR/SPECI)",
+      "url": "https://www.ogimet.com/cgi-bin/getmetar",
+      "retrieved_utc": "2026-12-09T15:44Z",
+      "licence": "WMO GTS; attribution"
+    },
+    "ombg": {
+      "provider": "Observatorio Meteorológico de San Lorenzo (UNA)",
+      "url": "https://ombg.pol.una.py",
+      "retrieved_utc": "2026-12-09T15:47Z",
+      "licence": "academic/public"
+    },
+    "goes19": {
+      "provider": "NOAA NODD (AWS Open Data)",
+      "bucket": "s3://noaa-goes19",
+      "retrieved_utc": "2026-12-09T15:45Z",
+      "licence": "public domain"
+    },
+    "prensa": {
+      "provider": "ABC Color, Infobae/EFE, HOY, Perspectivas, DW, Ventusky",
+      "retrieved_utc": "2026-12-09T15:40Z",
+      "licence": "fair use citation"
+    }
+  },
+  "not_frozen": [
+    {
+      "item": "DMH CAP warnings and Aviso detail",
+      "reason": "meteorologia.gov.py refused connections from the archive host (TCP reset / timeout); no public archive; Wayback only has 2026-12-02.",
+      "next_step": "Request the CAP archive from DMH/DINAC under Ley 5282/2014; start a local recorder before the next season."
+    },
+    {
+      "item": "DMH automatic stations (EMAs), 10-min series for 2026-12-08",
+      "reason": "emas/data.json exposes only the latest observation (no history).",
+      "next_step": "Formal historical data request; institutional agreement."
+    },
+    {
+      "item": "SINARAME radar frames (Resistencia, Las Lomitas, Mercedes, Bernardo de Irigoyen)",
+      "reason": "ws1.smn.gob.ar requires a short-lived JWT minted in a Cloudflare-challenged page; estaticos.smn.gob.ar returns 403; no public archive of past frames.",
+      "next_step": "Agreement with SMN; headless-browser recorder + archive from day 1."
+    },
+    {
+      "item": "ANDE outage log (feeder-level)",
+      "reason": "not published as a dataset; only press releases with aggregate numbers.",
+      "next_step": "Request under Ley 5282/2014; use as impact covariate, never as trigger."
+    },
+    {
+      "item": "Boletín Especial PDF 20261130_BE_Tormentas",
+      "reason": "host unreachable; not in Wayback.",
+      "next_step": "Same as CAP request."
+    }
+  ],
+  "claim_audit": {
+    "aviso_1396_2026": "NOT VERIFIED - no public record found; do not cite.",
+    "metar_37_kmh": "MISREAD - 20 kt gust at 20:00 HOP; peak was 40 kt at 21:56 HOP.",
+    "no_doppler_radar": "INCORRECT - one Doppler radar exists (San Lorenzo), out of service since May 2026."
+  }
+}

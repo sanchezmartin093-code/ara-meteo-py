@@ -1,0 +1,36 @@
+{
+  "case": "2026-12-08_temporal_ASU",
+  "generated_utc": "2026-12-09T15:48:22Z",
+  "station": "SGAS (Silvio Pettirossi, Luque)",
+  "peak_gust_kt": 40,
+  "peak_gust_kmh": 74.1,
+  "peak_gust_time_utc": "2026-12-09T00:56:00Z",
+  "peak_gust_time_local": "2026-12-08 21:56",
+  "peak_gust_dir_deg": 70,
+  "min_qnh_hpa": 998,
+  "min_qnh_time_local": "2026-12-08 21:56",
+  "max_pressure_fall_hpa_per_h": -11.79,
+  "max_pressure_fall_time_local": "2026-12-08 21:56",
+  "pressure_amplitude_hpa": 12,
+  "nil_first_local": "2026-12-08 22:00",
+  "nil_last_local": "2026-12-09 09:00",
+  "nil_hours": 12,
+  "n_speci": 8,
+  "n_reports": 65,
+  "regional_peak_gusts": [
+    {
+      "icao": "SARP",
+      "time_local": "2026-12-08 20:00",
+      "gust_kt": 39,
+      "gust_kmh": 72.2,
+      "wind_dir_deg": 320
+    },
+    {
+      "icao": "SGAS",
+      "time_local": "2026-12-08 21:56",
+      "gust_kt": 40,
+      "gust_kmh": 74.1,
+      "wind_dir_deg": 70
+    }
+  ]
+}

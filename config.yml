@@ -1,0 +1,88 @@
+project:
+  name: "Ára Alert"
+  slug: "ara-meteo-py"
+  domain: "araalert.com"
+  version: "0.1.0-phase0"
+  status: "evidence-freeze"
+  languages: ["es", "gn", "en"]
+  timezone: "America/Asuncion"   # UTC-3, no DST since 2024
+  seed: 20261208
+  shadow_mode: true              # never emit public alerts while true
+
+scope:
+  focus: ["Asunción", "Departamento Central"]
+  bbox: [-63.5, -30.5, -52.5, -19.5]   # W, S, E, N
+  initial_hazards: ["severe_wind", "torrential_rain"]
+
+alerts:
+  levels:
+    - {id: "informativo", color: "#2c7fb8", public: false}
+    - {id: "amarillo",    color: "#f0c419", public: true}
+    - {id: "naranja",     color: "#f28e2b", public: true}
+    - {id: "rojo",        color: "#d7301f", public: true}
+  thresholds_draft:              # to be calibrated; never hard-coded in copy
+    gust_kmh:   {amarillo: 70, naranja: 90, rojo: 110}
+    rain_mm_h:  {amarillo: 15, naranja: 30, rojo: 50}
+    pressure_fall_hpa_h: 3.0     # wake-low detector, over >= 2 stations
+    pressure_amplitude_hpa: 8.0
+  hysteresis_minutes: 20
+  max_messages_per_day: 4
+  require_two_sources: true
+
+channels:
+  web:  {enabled: true,  status: "not_built"}
+  push: {enabled: false, status: "planned"}
+  email:{enabled: false, status: "planned"}
+  sms:  {enabled: false, status: "planned", provider: null}
+  whatsapp: {enabled: false, status: "later"}
+
+sources:
+  goes19:
+    bucket: "s3://noaa-goes19"
+    products: ["ABI-L2-CMIPF", "ABI-L2-RRQPEF", "GLM-L2-LCFA"]
+    latency_minutes: 1-5
+    licence: "public domain (NOAA)"
+  ecmwf_open:
+    products: ["IFS 0.25", "IFS 0.1", "AIFS 0.25"]
+    latency_hours: "7-10 (0.25); +2 h for 0.1"
+    licence: "CC BY 4.0"
+  dwd_icon:
+    resolution_km: 13
+    cycles: [0, 6, 12, 18]
+    licence: "CC BY 4.0"
+  noaa_gefs:
+    members: 31
+    resolution_deg: 0.25
+    cycles: [0, 6, 12, 18]
+    licence: "public domain"
+  smn_wrf:
+    bucket: "s3://smn-ar-wrf"
+    resolution_km: 4
+    cycles: [0, 12]
+    variables: "surface only (T2m, RH2m, wind10m, precip, Tmin/Tmax)"
+    licence: "CC BY 2.5 AR"
+  sinarame:
+    status: "public images, token-gated, no archive"
+    licence: "SMN terms; attribution"
+  dmh_emas:
+    endpoint: "https://www.meteorologia.gov.py/emas/data.json"
+    cadence_minutes: 10
+    archive: false
+    licence: "public data; attribution; historical request via Ley 5282/2014"
+  dmh_cap:
+    status: "public CAP feed; no archive found"
+  ombg_una:
+    endpoint: "https://ombg.pol.una.py"
+    cadence: "hourly (public API)"
+    archive: "rolling 3 months"
+  blitzortung:
+    status: "EXCLUDED - terms prohibit storm warning systems"
+  open_meteo:
+    status: "free tier is non-commercial; self-host or pay for operational use"
+
+ops:
+  hosting: "TBD (Cloudflare + small API host, us-east-1 preferred for GOES egress)"
+  monitoring: "TBD"
+  on_call: "TBD"
+  kill_switch: true
+  audit_log: true

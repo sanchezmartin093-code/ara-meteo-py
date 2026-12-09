@@ -1,0 +1,10 @@
+{
+  "case": "2026-12-08_temporal_ASU",
+  "peak_gust_kmh": 74.1,
+  "peak_gust_dir_deg": 70,
+  "peak_gust_local": "2026-12-08 21:56:00",
+  "min_qnh_hpa": 998,
+  "min_qnh_local": "2026-12-08 21:56:00",
+  "pressure_drop_hpa": 12,
+  "figure": "entregables/fuentes/figuras/sgas_pressure_wind_20261208.svg"
+}

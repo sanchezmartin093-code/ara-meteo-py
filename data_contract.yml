@@ -1,0 +1,63 @@
+# Data contracts for Ára Alert (Phase 0).
+# Validated before any model or public message is produced.
+# Any schema drift aborts the pipeline.
+
+version: 1
+updated: "2026-12-09"
+
+tables:
+
+  station_observation:
+    description: "Surface observation from a DMH/SMN/INMET automatic station or METAR/SPECI."
+    primary_key: [station_id, observed_at_utc]
+    fields:
+      station_id:      {type: string, pattern: "^[A-Z0-9]{4,11}$"}
+      source:          {type: enum, values: [DMH_EMA, METAR, SMN, INMET, OMBG]}
+      observed_at_utc: {type: datetime, tz: UTC}
+      lat:             {type: float, min: -31.0, max: -19.0}
+      lon:             {type: float, min: -63.5, max: -52.5}
+      qnh_hpa:         {type: float, min: 940, max: 1040, nullable: true}
+      wind_dir_deg:    {type: float, min: 0, max: 360, nullable: true}
+      wind_kt:         {type: float, min: 0, max: 120, nullable: true}
+      gust_kt:         {type: float, min: 0, max: 160, nullable: true}
+      precip_mm:       {type: float, min: 0, max: 150, nullable: true}
+      temp_c:          {type: float, min: -5, max: 45, nullable: true}
+      quality_flag:    {type: enum, values: [ok, suspect, missing, stale]}
+    rules:
+      - "gust_kt >= wind_kt when both present"
+      - "reject rows older than 24 h for nowcasting"
+      - "a station with quality_flag != ok never triggers an alert"
+
+  pressure_tendency:
+    description: "Derived 10-min pressure change per station, used by the wake-low detector."
+    primary_key: [station_id, window_end_utc]
+    fields:
+      station_id:       {type: string}
+      window_end_utc:   {type: datetime, tz: UTC}
+      dp_hpa:           {type: float, min: -25, max: 25}
+      dt_minutes:       {type: integer, min: 5, max: 180}
+      dpdt_hpa_per_h:   {type: float, min: -60, max: 60}
+      n_stations_same_sign: {type: integer, min: 1, max: 50}
+
+  alert_event:
+    description: "Decision object emitted by the rule engine. Never edited by hand."
+    primary_key: [alert_id]
+    fields:
+      alert_id:        {type: string, pattern: "^ara-[0-9]{8}T[0-9]{4}Z-[a-z0-9]{6}$"}
+      issued_at_utc:   {type: datetime, tz: UTC}
+      valid_from_utc:  {type: datetime, tz: UTC}
+      valid_to_utc:    {type: datetime, tz: UTC}
+      level:           {type: enum, values: [informativo, amarillo, naranja, rojo]}
+      hazard:          {type: enum, values: [severe_wind, torrential_rain, compound]}
+      probability:     {type: float, min: 0, max: 1}
+      magnitude:       {type: object, fields: [p50, p90, unit]}
+      area:            {type: geojson_polygon}
+      triggers:        {type: array, items: string}
+      sources:         {type: array, items: string}
+      confidence:      {type: enum, values: [low, medium, high]}
+      shadow:          {type: boolean}
+      message:         {type: object, fields: [es, gn, en]}
+    rules:
+      - "level != informativo requires at least two independent triggers"
+      - "shadow = true while config.shadow_mode = true"
+      - "expired alerts are closed, never deleted"
