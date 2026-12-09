@@ -33,6 +33,7 @@ This repository starts from that failure, not from a model.
 | `docs/VERIFICATION_PROTOCOL.md` | Contingency tables, metrics, shadow mode, reporting |
 | `docs/PRODUCT_PLAN.md` | Web app + alerting architecture and phased roadmap |
 | `docs/ARCHITECTURE_V1.md` | Model layers, evidence integration, stack, national vs pilot |
+| `docs/ZERO_BUDGET_PLAN.md` | 60-min target, radar workaround, zero-cost stack, shadow season |
 | `docs/COST_MODEL.md` | Barometers, GNSS-PWV, CML, radar, SMS, hosting; three scenarios |
 | `docs/OPEN_QUESTIONS.md` | Decision log and the 25 questions that still change the design |
 | `docs/PLAN_REVIEW.md` | Critical review of the original plan (feasibility, legal, costs, gates) |

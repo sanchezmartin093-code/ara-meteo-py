@@ -8,6 +8,8 @@ project:
   timezone: "America/Asuncion"   # UTC-3, no DST since 2024
   seed: 20261208
   shadow_mode: true              # never emit public alerts while true
+  target_lead_minutes: 60        # design goal for organised systems; stratified
+  budget_usd_month: 0            # free tiers only; best-effort, no SLA
 
 scope:
   focus: ["Asunción", "Departamento Central"]
@@ -28,6 +30,7 @@ alerts:
   hysteresis_minutes: 20
   max_messages_per_day: 4
   require_two_sources: true
+  stratified_targets_min: {organised: 60, wake_low: 45, isolated: 30}
 
 channels:
   web:  {enabled: true,  status: "not_built"}
