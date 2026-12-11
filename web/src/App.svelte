@@ -9,6 +9,7 @@
     sampleGridValue,
     extractThreatContoursGeoJSON,
   } from "./lib/geo.js";
+  import BulletinModal from "./lib/BulletinModal.svelte";
 
   let mapContainer;
   let windCanvas;
@@ -27,6 +28,7 @@
   let stationsVisible = $state(false);
   let pickedPoint = $state(null); // { lon, lat, label, station }
   let sheetOpen = $state(false);
+  let bulletinOpen = $state(false);
 
   const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
@@ -132,6 +134,13 @@
     } else {
       pickerMarker?.setLngLat([lon, lat]);
     }
+  }
+
+  function handleSelectDepartment(dept) {
+    bulletinOpen = false;
+    domain = "focus_py";
+    map?.flyTo({ center: [dept.lon, dept.lat], zoom: 6.4 });
+    selectPoint(dept.lon, dept.lat, `${dept.name} (${dept.region})`);
   }
 
   onMount(async () => {
@@ -298,9 +307,14 @@
       <span class="brand-sub">NO OFICIAL DMH · SHADOW MODE</span>
     </div>
   </div>
-  <div class="domain-pill">
-    <button class:active={domain === "focus_py"} onclick={() => switchDomain("focus_py")}>PY</button>
-    <button class:active={domain === "macro_sa"} onclick={() => switchDomain("macro_sa")}>SA</button>
+  <div class="topbar-actions">
+    <button class="bulletin-pill" onclick={() => (bulletinOpen = true)} aria-label="Abrir boletín por departamento">
+      📋 Boletín
+    </button>
+    <div class="domain-pill">
+      <button class:active={domain === "focus_py"} onclick={() => switchDomain("focus_py")}>PY</button>
+      <button class:active={domain === "macro_sa"} onclick={() => switchDomain("macro_sa")}>SA</button>
+    </div>
   </div>
 </header>
 
@@ -408,6 +422,15 @@
     </div>
   {/if}
 </section>
+
+<BulletinModal
+  open={bulletinOpen}
+  {mvpData}
+  activeHourIdx={hourIdx}
+  onClose={() => (bulletinOpen = false)}
+  onSelectDepartment={handleSelectDepartment}
+  onSelectHourIdx={(idx) => (hourIdx = idx)}
+/>
 
 <footer class="timeline-dock">
   <div class="dock-row">
