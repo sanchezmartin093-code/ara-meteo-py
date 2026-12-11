@@ -4,15 +4,20 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.11";
     rust-overlay.url = "github:oxalica/rust-overlay";
-    flake-utils.url = "github:numtide/flake-utils";
   };
 
-  outputs = { self, nixpkgs, rust-overlay, flake-utils }:
+  outputs = { self, nixpkgs, rust-overlay }:
     let
-      perSystem = flake-utils.lib.eachDefaultSystem (system:
+      systems = [ "aarch64-darwin" "x86_64-linux" "aarch64-linux" ];
+      forAllSystems = nixpkgs.lib.genAttrs systems;
+      pkgsFor = system: import nixpkgs {
+        inherit system;
+        overlays = [ (import rust-overlay) ];
+      };
+    in {
+      packages = forAllSystems (system:
         let
-          overlays = [ (import rust-overlay) ];
-          pkgs = import nixpkgs { inherit system overlays; };
+          pkgs = pkgsFor system;
           rustToolchain = pkgs.rust-bin.stable.latest.default.override {
             targets = [ "wasm32-unknown-unknown" ];
           };
@@ -60,17 +65,27 @@
             };
           };
         in {
-          packages = {
-            default = climaServer;
-            clima-server = climaServer;
-            container = ociContainer;
-          };
+          default = climaServer;
+          clima-server = climaServer;
+          container = ociContainer;
+        }
+      );
 
-          apps.default = flake-utils.lib.mkApp {
-            drv = climaServer;
-          };
+      apps = forAllSystems (system: {
+        default = {
+          type = "app";
+          program = "${self.packages.${system}.clima-server}/bin/clima-server";
+        };
+      });
 
-          devShells.default = pkgs.mkShell {
+      devShells = forAllSystems (system:
+        let
+          pkgs = pkgsFor system;
+          rustToolchain = pkgs.rust-bin.stable.latest.default.override {
+            targets = [ "wasm32-unknown-unknown" ];
+          };
+        in {
+          default = pkgs.mkShell {
             buildInputs = with pkgs; [
               rustToolchain
               pkg-config
@@ -85,8 +100,7 @@
           };
         }
       );
-    in
-    perSystem // {
+
       # Declarative NixOS / systemd service module (containerless Contabo deploy)
       nixosModules.default = { config, lib, pkgs, ... }: {
         systemd.services.ara-alert = {
