@@ -1,0 +1,62 @@
+# Ára Alert
+
+> Ára Alert es un proyecto abierto de nowcasting y alerta temprana de tormentas severas, viento destructivo y lluvia torrencial en Asunción, el Departamento Central y Paraguay. Es experimental y **no** es un servicio oficial: la Dirección de Meteorología e Hidrología (DMH-DINAC) es la autoridad competente.
+
+Ára Alert combina modelos numéricos globales abiertos (NOAA GFS 0.25°), el satélite geoestacionario GOES-19 (canal infrarrojo ABI C13 y detección de rayos GLM) y observaciones de estaciones de superficie (METAR/SPECI, EMAs de la DMH y la red de barómetros OMBG-UNA). El producto público es un mapa interactivo con capas de lluvia, tormenta, viento, granizo y raudal, horizonte de 0 a 18 horas y énfasis en los primeros 60 minutos.
+
+El proyecto está en **fase 0** (expediente congelado, diagnóstico del mecanismo y protocolo de verificación) y opera en *shadow mode*: todavía no emite avisos públicos. Código abierto en GitHub; datos originales bajo sus licencias de origen.
+
+## Páginas
+
+- [Inicio — mapa de nowcasting](https://www.ara-alert.com/): aplicación interactiva con capas de riesgo, animación horaria, meteograma por punto, satélite GOES-19 y estaciones.
+- [Qué es Ára Alert](https://www.ara-alert.com/sobre/): propósito, alcance geográfico, estado del proyecto, gobernanza y relación con la DMH-DINAC.
+- [Metodología](https://www.ara-alert.com/metodologia/): fuentes de datos, capas del modelo, definición de eventos, límites del nowcasting, verificación y modo sombra.
+- [Preguntas frecuentes](https://www.ara-alert.com/faq/): respuestas directas sobre qué mide, qué no mide, cómo se usa y por qué no reemplaza a la DMH.
+- [Datos y licencias](https://www.ara-alert.com/datos/): inventario de fuentes, latencia, licencias y expediente del temporal del 8 de diciembre de 2026.
+- [Privacidad y descargos](https://www.ara-alert.com/privacidad/): geolocalización, datos personales, responsabilidad y política de uso.
+
+## Hechos clave
+
+- Nombre: Ára Alert (del guaraní *ára*, «tiempo/clima»).
+- Cobertura inicial: Asunción y Departamento Central, Paraguay; dominio ampliado a Sudamérica.
+- Peligros: viento severo (baja de estela o *wake low*, *downburst*, línea de turbonada), lluvia torrencial, granizo (proxy) y raudal/inundación repentina.
+- Horizonte: 0–18 h; énfasis operativo en 0–60 min.
+- Idiomas: español y guaraní (piloto); documentación técnica en inglés.
+- Estado: fase 0, *shadow mode*; sin avisos públicos.
+- Zona horaria: America/Asunción (UTC−3, sin horario de verano desde 2024).
+- Costo para el usuario: gratuito; presupuesto del proyecto basado en niveles gratuitos.
+- Aviso obligatorio: **NO OFICIAL DMH-DINAC**.
+
+## Caso de referencia
+
+El 8 de diciembre de 2026 un sistema severo dañó Asunción y Central con vientos estimados de 100–120 km/h. La estación del aeropuerto registró una ráfaga de 40 kt (74 km/h) a las 21:56 local, un mínimo de QNH de 998 hPa y luego dejó de reportar durante 12 horas. El único radar meteorológico del país está fuera de servicio desde mayo de 2026. El expediente congelado del evento (METAR/SPECI, presión, GOES-19, impactos y hashes SHA-256) es público en el repositorio.
+
+## Fuentes de datos
+
+- NOAA GFS 0.25° — dominio público (NOAA).
+- GOES-19 ABI C13 y GLM — dominio público (NOAA).
+- ECMWF IFS/AIFS abiertos — CC BY 4.0.
+- DWD ICON — CC BY 4.0.
+- SMN Argentina WRF 4 km — CC BY 2.5 AR.
+- DMH-DINAC EMAs y METAR/SPECI — datos públicos con atribución.
+- OMBG-UNA (barómetros) — API pública, archivo rotativo de 3 meses.
+- OpenFreeMap / OpenStreetMap — datos de mapa © colaboradores de OpenStreetMap.
+
+## Límites y advertencias
+
+- No sustituye avisos oficiales ni protocolos de protección civil.
+- El granizo es un *proxy* sin radar: no hay verificación directa de tamaño.
+- La red de barómetros y el modelo no están validados en una temporada completa.
+- La disponibilidad es de mejor esfuerzo, sin SLA ni guardia 24/7.
+- En una emergencia, seguí las instrucciones de la DMH-DINAC y de la Secretaría de Emergencia Nacional (SEN).
+
+## Enlaces
+
+- Repositorio: https://github.com/sanchezmartin093-code/ara-meteo-py
+- Mapa en vivo: https://www.ara-alert.com/
+- Metodología: https://www.ara-alert.com/metodologia/
+- Preguntas frecuentes: https://www.ara-alert.com/faq/
+
+## Contacto
+
+- Repositorio y reportes: https://github.com/sanchezmartin093-code/ara-meteo-py/issues

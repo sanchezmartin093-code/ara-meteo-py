@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Ára Alert — nowcasting de tormentas y viento para Paraguay">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0f17"/>
+      <stop offset="1" stop-color="#121a28"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e53935"/>
+      <stop offset="0.55" stop-color="#f97316"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#e53935" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#e53935" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="1000" cy="120" r="360" fill="url(#halo)"/>
+  <circle cx="150" cy="560" r="300" fill="url(#halo)" opacity="0.55"/>
+
+  <!-- contour lines -->
+  <g fill="none" stroke="#94a3b8" stroke-opacity="0.14" stroke-width="2">
+    <path d="M700 630 C 760 500, 720 400, 820 320 C 900 255, 1020 260, 1120 190"/>
+    <path d="M740 630 C 800 505, 760 410, 860 335 C 940 275, 1050 280, 1160 215"/>
+    <path d="M660 630 C 720 495, 680 390, 780 305 C 860 240, 980 245, 1080 175"/>
+  </g>
+
+  <circle cx="128" cy="140" r="62" fill="url(#brand)"/>
+  <text x="128" y="170" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="800" font-size="72" fill="#ffffff">Á</text>
+
+  <text x="220" y="130" font-family="Helvetica, Arial, sans-serif" font-weight="800" font-size="56" fill="#f8fafc">Ára Alert</text>
+  <text x="220" y="176" font-family="Helvetica, Arial, sans-serif" font-weight="600" font-size="24" letter-spacing="2" fill="#94a3b8">NOWCASTING · PARAGUAY</text>
+
+  <text x="128" y="300" font-family="Helvetica, Arial, sans-serif" font-weight="800" font-size="62" fill="#f8fafc">Tormentas y viento</text>
+  <text x="128" y="376" font-family="Helvetica, Arial, sans-serif" font-weight="800" font-size="62" fill="#f97316">en tiempo casi real</text>
+  <text x="128" y="438" font-family="Helvetica, Arial, sans-serif" font-weight="400" font-size="28" fill="#cbd5e1">Mapa 0–60 min para Asunción, Central y todo el Paraguay</text>
+
+  <!-- chips -->
+  <g font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="22" fill="#e2e8f0">
+    <rect x="128" y="482" width="214" height="48" rx="24" fill="#1e293b" stroke="#334155"/>
+    <text x="235" y="513" text-anchor="middle">GFS 0.25°</text>
+    <rect x="358" y="482" width="236" height="48" rx="24" fill="#1e293b" stroke="#334155"/>
+    <text x="476" y="513" text-anchor="middle">GOES-19</text>
+    <rect x="610" y="482" width="286" height="48" rx="24" fill="#1e293b" stroke="#334155"/>
+    <text x="753" y="513" text-anchor="middle">Estaciones DMH</text>
+  </g>
+
+  <text x="128" y="586" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="24" fill="#94a3b8">www.ara-alert.com</text>
+  <text x="1072" y="586" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="22" fill="#fbbf24">NO OFICIAL DMH-DINAC</text>
+</svg>

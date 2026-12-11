@@ -1,0 +1,68 @@
+# Ára Alert — https://www.ara-alert.com/
+# Open nowcasting project for Paraguay. Not an official DMH-DINAC service.
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /assets/
+Disallow: /sw.js$
+
+# Search engines
+User-agent: Googlebot
+Allow: /
+
+User-agent: Googlebot-Image
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: DuckDuckBot
+Allow: /
+
+# Generative / AI answer engines (GEO): allowed so answers can cite Ára Alert
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
+User-agent: meta-externalagent
+Allow: /
+
+# Canonical host
+Host: https://www.ara-alert.com
+Sitemap: https://www.ara-alert.com/sitemap.xml

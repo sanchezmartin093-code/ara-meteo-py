@@ -1,14 +1,171 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es-PY">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#0b0f17" />
+
+  <!-- Primary SEO -->
+  <title>Ára Alert — Alerta temprana de tormentas y viento en Paraguay</title>
+  <meta name="description" content="Ára Alert: nowcasting experimental de lluvia torrencial, viento destructivo, granizo y raudal para Asunción, Central y Paraguay. Mapa 0–60 min con GFS, GOES-19 y estaciones. No oficial DMH." />
+  <meta name="keywords" content="alerta temprana Paraguay, nowcasting Asunción, tormentas Paraguay, viento destructivo, lluvia torrencial, raudal, granizo, GOES-19, GFS, DMH-DINAC, clima Paraguay" />
+  <meta name="author" content="Ára Alert" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <link rel="canonical" href="https://www.ara-alert.com/" />
+  <link rel="alternate" hreflang="es-PY" href="https://www.ara-alert.com/" />
+  <link rel="alternate" hreflang="es" href="https://www.ara-alert.com/" />
+  <link rel="alternate" hreflang="x-default" href="https://www.ara-alert.com/" />
+
+  <!-- Geo targeting -->
+  <meta name="geo.region" content="PY-11" />
+  <meta name="geo.placename" content="Asunción, Paraguay" />
+  <meta name="geo.position" content="-25.2637;-57.5759" />
+  <meta name="ICBM" content="-25.2637, -57.5759" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Ára Alert" />
+  <meta property="og:locale" content="es_PY" />
+  <meta property="og:title" content="Ára Alert — Alerta temprana de tormentas y viento en Paraguay" />
+  <meta property="og:description" content="Nowcasting experimental de lluvia torrencial, viento destructivo, granizo y raudal para Asunción, Central y Paraguay. Mapa 0–60 min. No oficial DMH." />
+  <meta property="og:url" content="https://www.ara-alert.com/" />
+  <meta property="og:image" content="https://www.ara-alert.com/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Ára Alert: mapa de nowcasting de tormentas y viento para Paraguay" />
+
+  <!-- Twitter / X -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Ára Alert — Alerta temprana de tormentas y viento en Paraguay" />
+  <meta name="twitter:description" content="Nowcasting experimental 0–60 min para Asunción, Central y Paraguay. GFS, GOES-19 y estaciones. No oficial DMH." />
+  <meta name="twitter:image" content="https://www.ara-alert.com/og-image.png" />
+  <meta name="twitter:image:alt" content="Ára Alert: mapa de nowcasting de tormentas y viento para Paraguay" />
+
+  <!-- Icons / PWA -->
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Ára Alert" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <title>Ára Alert — Svelte 5 + Rust MVP (Sudamérica &amp; Paraguay)</title>
+
+  <!-- Performance hints -->
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
+  <link rel="dns-prefetch" href="https://tiles.openfreemap.org" />
+
+  <!-- Structured data: organization, site, app, place, open dataset -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://www.ara-alert.com/#organization",
+        "name": "Ára Alert",
+        "alternateName": "Ara Alert Paraguay",
+        "url": "https://www.ara-alert.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://www.ara-alert.com/icon-512.png",
+          "width": 512,
+          "height": 512
+        },
+        "description": "Proyecto abierto de nowcasting y alerta temprana de tormentas severas, viento destructivo y lluvia torrencial en Paraguay. No es un servicio oficial de la DMH-DINAC.",
+        "sameAs": [
+          "https://github.com/sanchezmartin093-code/ara-meteo-py"
+        ]
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://www.ara-alert.com/#website",
+        "url": "https://www.ara-alert.com/",
+        "name": "Ára Alert",
+        "inLanguage": "es-PY",
+        "publisher": { "@id": "https://www.ara-alert.com/#organization" }
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://www.ara-alert.com/#app",
+        "name": "Ára Alert",
+        "url": "https://www.ara-alert.com/",
+        "applicationCategory": "WeatherApplication",
+        "applicationSubCategory": "Nowcasting y alerta temprana",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requiere JavaScript y WebGL para el mapa interactivo.",
+        "isAccessibleForFree": true,
+        "inLanguage": ["es-PY", "gn"],
+        "description": "Mapa interactivo de nowcasting con capas de lluvia, tormenta, viento, granizo y raudal, horizonte 0–18 h y énfasis en 0–60 min.",
+        "featureList": [
+          "Mapa de riesgo 0–18 h con animación por hora",
+          "Capas de lluvia, tormenta, viento, granizo y raudal",
+          "Meteograma por punto con QNH, ráfaga, CAPE y lluvia",
+          "Satélite GOES-19 IR y rayos GLM",
+          "Estaciones meteorológicas y red de barómetros",
+          "Boletín por departamento y búsqueda de ciudades y barrios"
+        ],
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      },
+      {
+        "@type": "Place",
+        "@id": "https://www.ara-alert.com/#place",
+        "name": "Asunción, Paraguay",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Asunción",
+          "addressCountry": "PY"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": -25.2637,
+          "longitude": -57.5759
+        }
+      },
+      {
+        "@type": "Dataset",
+        "@id": "https://www.ara-alert.com/#case-2026-12-08",
+        "name": "Ára Alert — expediente del temporal del 8 de diciembre de 2026",
+        "description": "Expediente congelado del evento severo del 8/12/2026 en Asunción y Central: METAR/SPECI, presión OMBG, GOES-19 ABI/GLM, registro de impactos y manifiesto con hashes SHA-256.",
+        "temporalCoverage": "2026-12-06/2026-12-10",
+        "spatialCoverage": { "@type": "Place", "name": "Asunción y Departamento Central, Paraguay" },
+        "isAccessibleForFree": true,
+        "license": "https://creativecommons.org/licenses/by/4.0/",
+        "creator": { "@id": "https://www.ara-alert.com/#organization" },
+        "url": "https://github.com/sanchezmartin093-code/ara-meteo-py/tree/main/auditoria/fase0_linea_base/2026-12-08"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <div id="app"></div>
+
+  <noscript>
+    <main style="max-width:760px;margin:0 auto;padding:2rem 1.25rem;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#f8fafc;background:#0b0f17;line-height:1.6">
+      <h1>Ára Alert — alerta temprana de tormentas y viento en Paraguay</h1>
+      <p>
+        Ára Alert es un proyecto abierto de <strong>nowcasting</strong> (predicción de muy corto plazo)
+        de lluvia torrencial, viento destructivo, granizo y raudal para Asunción, el Departamento Central
+        y el resto de Paraguay. Usa modelos globales abiertos (NOAA GFS 0.25°), el satélite GOES-19
+        (infrarrojo ABI y rayos GLM) y estaciones de superficie.
+      </p>
+      <p>
+        <strong>No es un servicio oficial.</strong> La Dirección de Meteorología e Hidrología (DMH-DINAC)
+        es la autoridad competente en Paraguay. El proyecto está en fase 0 (expediente y protocolo) y
+        opera en <em>shadow mode</em>: todavía no emite avisos públicos.
+      </p>
+      <p>La aplicación interactiva necesita JavaScript. Mientras tanto, podés leer:</p>
+      <ul>
+        <li><a href="/sobre/" style="color:#f97316">Qué es Ára Alert</a></li>
+        <li><a href="/metodologia/" style="color:#f97316">Metodología y límites del nowcasting</a></li>
+        <li><a href="/faq/" style="color:#f97316">Preguntas frecuentes</a></li>
+        <li><a href="/datos/" style="color:#f97316">Fuentes de datos y licencias</a></li>
+        <li><a href="/privacidad/" style="color:#f97316">Privacidad y descargos</a></li>
+      </ul>
+    </main>
+  </noscript>
+
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

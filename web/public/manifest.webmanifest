@@ -1,11 +1,62 @@
 {
-  "name": "Ára Alert — Paraguay",
+  "id": "/",
+  "name": "Ára Alert — Nowcasting Paraguay",
   "short_name": "Ára Alert",
-  "description": "Nowcasting experimental de viento destructivo, lluvias y tormentas para Paraguay.",
+  "description": "Nowcasting experimental de lluvia torrencial, viento destructivo, granizo y raudal para Asunción, Central y Paraguay. No oficial DMH-DINAC.",
+  "lang": "es-PY",
+  "dir": "ltr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",
-  "lang": "es-PY",
-  "icons": []
+  "categories": ["weather", "news", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Qué es Ára Alert",
+      "short_name": "Acerca",
+      "url": "/sobre/",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Metodología y límites",
+      "short_name": "Metodología",
+      "url": "/metodologia/",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Preguntas frecuentes",
+      "short_name": "FAQ",
+      "url": "/faq/",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
 }
