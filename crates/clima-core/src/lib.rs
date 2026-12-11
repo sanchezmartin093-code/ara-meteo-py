@@ -194,6 +194,8 @@ pub struct HourlyFrame {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gust_kmh: Option<Vec<f32>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sallj_kmh: Option<Vec<f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub qnh_hpa: Option<Vec<f32>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cape_jkg: Option<Vec<i32>>,
@@ -291,6 +293,7 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
         flash_flood,
         rain_mmh: None,
         gust_kmh: None,
+        sallj_kmh: None,
         qnh_hpa: None,
         cape_jkg: None,
         polygons: Vec::new(),

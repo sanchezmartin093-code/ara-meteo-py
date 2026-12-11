@@ -38,6 +38,8 @@
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
   let stationsVisible = $state(false);
+  let satVisible = $state(false);
+  let glmMeta = $state(null);
   let pickedPoint = $state(null); // { lon, lat, label, station }
   let sheetOpen = $state(false);
   let bulletinOpen = $state(false);
@@ -77,8 +79,9 @@
       const qnh = f.qnh_hpa ? samplePhysicalValue(f.qnh_hpa, grid, pickedPoint.lon, pickedPoint.lat) : null;
       const rainMmh = f.rain_mmh ? samplePhysicalValue(f.rain_mmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
       const gustKmh = f.gust_kmh ? samplePhysicalValue(f.gust_kmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
+      const salljKmh = f.sallj_kmh ? samplePhysicalValue(f.sallj_kmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
       const cape = f.cape_jkg ? samplePhysicalValue(f.cape_jkg, grid, pickedPoint.lon, pickedPoint.lat) : null;
-      return { h, rain, storm, wind_gust, hail_proxy, flash_flood, qnh, rainMmh, gustKmh, cape };
+      return { h, rain, storm, wind_gust, hail_proxy, flash_flood, qnh, rainMmh, gustKmh, salljKmh, cape };
     });
   });
 
@@ -153,6 +156,18 @@
       map.setLayoutProperty("stations-circle", "visibility", stationsVisible ? "visible" : "none");
       map.triggerRepaint();
     }
+  }
+
+  function toggleSatellite() {
+    satVisible = !satVisible;
+    const vis = satVisible ? "visible" : "none";
+    if (map?.getLayer("goes19-ir-layer")) {
+      map.setLayoutProperty("goes19-ir-layer", "visibility", vis);
+    }
+    if (map?.getLayer("goes19-glm-layer")) {
+      map.setLayoutProperty("goes19-glm-layer", "visibility", vis);
+    }
+    map?.triggerRepaint();
   }
 
   function switchDomain(next) {
@@ -350,6 +365,10 @@
       const liveRes = await fetch("/api/stations/live");
       if (liveRes.ok) liveSnapshot = await liveRes.json();
     } catch { /* static mode */ }
+    try {
+      const glmRes = await fetch("/api/goes/glm.json");
+      if (glmRes.ok) glmMeta = await glmRes.json();
+    } catch { /* static mode */ }
 
     map = new maplibregl.Map({
       container: mapContainer,
@@ -382,6 +401,46 @@
         },
         firstLabel
       );
+
+      // Live GOES-19 ABI C13 Infrared Satellite PNG + GLM Lightning Flashes (South America)
+      map.addSource("goes19-ir", {
+        type: "image",
+        url: "/api/goes/c13.png",
+        coordinates: [[-82.0, 13.0], [-34.0, 13.0], [-34.0, -56.0], [-82.0, -56.0]],
+      });
+      map.addLayer(
+        {
+          id: "goes19-ir-layer",
+          type: "raster",
+          source: "goes19-ir",
+          layout: { visibility: satVisible ? "visible" : "none" },
+          paint: { "raster-opacity": 0.85, "raster-resampling": "linear" },
+        },
+        firstLabel
+      );
+
+      const glmFeatures = (glmMeta?.flashes || []).map(([lon, lat]) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [lon, lat] },
+        properties: {},
+      }));
+      map.addSource("goes19-glm", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: glmFeatures },
+      });
+      map.addLayer({
+        id: "goes19-glm-layer",
+        type: "circle",
+        source: "goes19-glm",
+        layout: { visibility: satVisible ? "visible" : "none" },
+        paint: {
+          "circle-radius": 2.4,
+          "circle-color": "#fde047",
+          "circle-opacity": 0.9,
+          "circle-stroke-width": 0.5,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
 
       map.addSource("alert-polygons", {
         type: "geojson",
@@ -614,6 +673,9 @@
   <button class="rail-btn" class:active={particlesEnabled} onclick={() => (particlesEnabled = !particlesEnabled)}>
     <span class="ico">🌀</span><span class="lbl">Flujo</span>
   </button>
+  <button class="rail-btn" class:active={satVisible} onclick={toggleSatellite} aria-label="Satélite GOES-19 IR y Rayos">
+    <span class="ico">🛰</span><span class="lbl">Sat</span>
+  </button>
   <button class="rail-btn" class:active={stationsVisible} onclick={toggleStations}>
     <span class="ico">📡</span><span class="lbl">Estac</span>
   </button>
@@ -729,6 +791,12 @@
           />
         {/if}
       </svg>
+      <div class="tracks-4">
+        <div><span>🌧 Lluvia</span><strong>{currentPick.rainMmh != null ? `${currentPick.rainMmh.toFixed(1)} mm/h` : "N/D"}</strong></div>
+        <div><span>💨 Ráfaga / 850hPa</span><strong>{currentPick.gustKmh != null ? `${currentPick.gustKmh.toFixed(0)} km/h` : "N/D"}{currentPick.salljKmh != null ? ` / ${currentPick.salljKmh.toFixed(0)}` : ""}</strong></div>
+        <div><span>⛈ CAPE</span><strong>{currentPick.cape != null ? `${Math.round(currentPick.cape)} J/kg` : "N/D"}</strong></div>
+        <div><span>🧭 QNH</span><strong>{currentPick.qnh != null ? `${currentPick.qnh.toFixed(1)} hPa` : "N/D"}</strong></div>
+      </div>
     </div>
 
     <div class="sheet-note">

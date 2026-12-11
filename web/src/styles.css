@@ -950,6 +950,29 @@ input[type="range"] {
   border-color: rgba(56, 189, 248, 0.35);
 }
 
+/* 4-track Windy-style physical readout inside Meteogram */
+.tracks-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tracks-4 div {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.tracks-4 strong {
+  font-size: 10px;
+  color: #f8fafc;
+}
+
 .bm-hr-btn.active {
   background: var(--windy-red);
   color: #fff;

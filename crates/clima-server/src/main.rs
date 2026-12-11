@@ -9,6 +9,8 @@ mod surface;
 use archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
 use axum::{
     extract::Query,
+    http::{header, StatusCode},
+    response::IntoResponse,
     routing::{get, post},
     Json, Router,
 };
@@ -671,6 +673,37 @@ async fn search_place(Query(q): Query<SearchQuery>) -> Json<Vec<SearchHit>> {
     Json(hits)
 }
 
+async fn get_goes_c13_png(state: axum::extract::State<AppState>) -> impl IntoResponse {
+    let path = state.store.root.join("goes").join("goes19_c13_sa_latest.png");
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "image/png")],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn get_goes_glm_json(state: axum::extract::State<AppState>) -> impl IntoResponse {
+    let path = state.store.root.join("goes").join("goes19_glm_latest.json");
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            b"{\"flashes\":[],\"n_flashes\":0}".to_vec(),
+        )
+            .into_response(),
+    }
+}
+
 async fn get_verification(state: axum::extract::State<AppState>) -> Json<VerificationSummary> {
     let live = state.live_stations.read().await;
     let reps = state.reports.read().await;
@@ -748,6 +781,8 @@ async fn main() {
         .route("/api/verification", get(get_verification))
         .route("/api/reverse", get(reverse_geocode))
         .route("/api/search", get(search_place))
+        .route("/api/goes/c13.png", get(get_goes_c13_png))
+        .route("/api/goes/glm.json", get(get_goes_glm_json))
         .with_state(state)
         .fallback_service(ServeDir::new(&static_dir))
         .layer(CorsLayer::permissive());

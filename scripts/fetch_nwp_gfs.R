@@ -32,7 +32,7 @@ cycles <- unique(lapply(cand_times, function(t) {
 
 build_nomads_url <- function(ymd, hh, fhr) {
   sprintf(
-    "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25_1hr.pl?dir=%%2Fgfs.%s%%2F%s%%2Fatmos&file=gfs.t%sz.pgrb2.0p25.f%03d&var_PRATE=on&var_CAPE=on&var_GUST=on&var_PRMSL=on&lev_surface=on&lev_mean_sea_level=on&subregion=&toplat=13&leftlon=-82&rightlon=-34&bottomlat=-56",
+    "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25_1hr.pl?dir=%%2Fgfs.%s%%2F%s%%2Fatmos&file=gfs.t%sz.pgrb2.0p25.f%03d&var_PRATE=on&var_CAPE=on&var_GUST=on&var_PRMSL=on&var_UGRD=on&var_VGRD=on&lev_surface=on&lev_mean_sea_level=on&lev_850_mb=on&subregion=&toplat=13&leftlon=-82&rightlon=-34&bottomlat=-56",
     ymd, hh, hh, fhr
   )
 }
@@ -69,9 +69,12 @@ extract_frame <- function(r, tmpl) {
   cape_jkg <- get_lyr("^CAPE")
   gust_ms <- get_lyr("^GUST")
   prmsl_pa <- get_lyr("^PRMSL")
+  u850_ms <- get_lyr("^UGRD.*850")
+  v850_ms <- get_lyr("^VGRD.*850")
 
   rain_mmh <- round(pmax(0, prate_kg_m2_s * 3600), 1)
   gust_kmh <- round(pmax(0, gust_ms * 3.6), 1)
+  sallj_kmh <- round(sqrt(u850_ms^2 + v850_ms^2) * 3.6, 1)
   qnh_hpa <- round(ifelse(prmsl_pa > 80000, prmsl_pa / 100, 1013), 1)
 
   # Transparent physical-to-index normalization (0..100)
@@ -90,6 +93,7 @@ extract_frame <- function(r, tmpl) {
     flash_flood = flood_idx,
     rain_mmh = rain_mmh,
     gust_kmh = gust_kmh,
+    sallj_kmh = sallj_kmh,
     qnh_hpa = qnh_hpa,
     cape_jkg = as.integer(round(cape_jkg)),
     polygons = list()

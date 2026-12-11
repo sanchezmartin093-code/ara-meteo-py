@@ -20,7 +20,6 @@ use tokio::sync::RwLock;
 pub struct LiveNwpDataset {
     pub source: String,
     pub cycle_utc: String,
-    pub fetched_utc: String,
     pub grid: GridSpec,
     pub py_grid: GridSpec,
     pub frames: BTreeMap<String, HourlyFrame>,
@@ -315,6 +314,24 @@ pub async fn refresh_nwp_gfs(
     }
 }
 
+pub async fn refresh_goes_live(store: &ArchiveStore) {
+    let goes_dir = store.root.join("goes");
+    let png_path = goes_dir.join("goes19_c13_sa_latest.png");
+    let needs_fetch = match std::fs::metadata(&png_path).and_then(|m| m.modified()) {
+        Ok(mod_t) => SystemTime::now()
+            .duration_since(mod_t)
+            .map(|d| d.as_secs() > 600)
+            .unwrap_or(true),
+        Err(_) => true,
+    };
+    if needs_fetch && Path::new("scripts/fetch_goes_live.R").exists() {
+        let _ = Command::new("Rscript")
+            .args(["scripts/fetch_goes_live.R", &goes_dir.to_string_lossy()])
+            .output()
+            .await;
+    }
+}
+
 pub fn spawn_ingest_scheduler(
     store: ArchiveStore,
     sources: SharedSources,
@@ -324,6 +341,7 @@ pub fn spawn_ingest_scheduler(
 ) {
     tokio::spawn(async move {
         refresh_nwp_gfs(&store, &sources, &nwp_data).await;
+        refresh_goes_live(&store).await;
         run_ingest_cycle(&store, &sources, &live_stations, &history).await;
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
         let mut ticks = 0u64;
@@ -331,6 +349,7 @@ pub fn spawn_ingest_scheduler(
             interval.tick().await;
             ticks += 1;
             run_ingest_cycle(&store, &sources, &live_stations, &history).await;
+            refresh_goes_live(&store).await;
             if ticks % 18 == 0 {
                 refresh_nwp_gfs(&store, &sources, &nwp_data).await;
             }
