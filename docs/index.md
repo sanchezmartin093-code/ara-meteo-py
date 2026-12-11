@@ -1,0 +1,59 @@
+---
+layout: default
+title: Ára Alert
+---
+
+# Ára Alert
+
+**Nowcasting experimental de viento destructivo y lluvia torrencial para Paraguay.**
+
+> **Estado: Fase 0.** Este sitio publica la documentación y el expediente del caso del
+> 8 de diciembre de 2026. **No hay app, modelo ni envío de alertas todavía.**
+> Ára Alert **no es un servicio oficial**: la Dirección de Meteorología e Hidrología
+> (DMH-DINAC) es la autoridad competente.
+
+## Qué es
+
+Un prototipo de interés público, sin fines de lucro, para llenar el hueco de las últimas
+dos horas antes del impacto: un aviso local, probabilístico y trazable, complementario al
+aviso oficial.
+
+## Qué se congeló
+
+- 5 estaciones METAR/SPECI del 7–9 de diciembre de 2026.
+- Observatorio de San Lorenzo (OMBG).
+- GOES-19: 4 frames ABI 10.3 µm + 360 archivos GLM.
+- Registro de prensa e impactos.
+- Manifiesto y hashes SHA-256.
+
+## Hallazgo principal
+
+El temporal del 8-D fue una **baja de estela (wake low)**, no un microburst: 998 hPa,
+caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, seguido de
+12 horas sin reporte. La cifra de "37 km/h" correspondía a una hora antes del pico.
+
+## Documentos
+
+- [Arquitectura del modelo](ARCHITECTURE_V1.html)
+- [Plan sin presupuesto y sin radar](ZERO_BUDGET_PLAN.html)
+- [Comparación con el servicio actual](CAPABILITY_COMPARISON.html)
+- [Diagnóstico del mecanismo](MECHANISM_2026-12-08.html)
+- [Expediente congelado](CASE_FREEZE_2026-12-08.html)
+- [Plan de análisis (SAP)](SAP.html)
+- [Protocolo de verificación](VERIFICATION_PROTOCOL.html)
+- [Gobernanza, legal y ética](GOVERNANCE_LEGAL_ETHICS.html)
+- [Fuentes y licencias](DATA_SOURCES_LICENSES.html)
+- [Costos](COST_MODEL.html)
+- [Preguntas abiertas](OPEN_QUESTIONS.html)
+- [Revisión del plan](PLAN_REVIEW.html)
+- [Protocolo operativo (es)](es/PROTOCOLO_OPERATIVO.html)
+- [Resumen ejecutivo (es)](es/RESUMEN_EJECUTIVO.html)
+
+## Repositorio
+
+Código, datos y reproducibilidad: [github.com/sanchezmartin093-code/ara-meteo-py](https://github.com/sanchezmartin093-code/ara-meteo-py).
+
+## Aviso
+
+Los avisos son probabilísticos y pueden fallar. Este sitio no reemplaza las instrucciones
+oficiales. No usar para decisiones de vida o muerte.
