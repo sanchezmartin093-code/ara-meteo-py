@@ -5,6 +5,7 @@
   import {
     LAYER_META,
     PY_RAUDAL_HOTSPOTS,
+    classifyWatchWarning,
     formatAsuncionHour,
     severityColor,
     renderGridToDataUrl,
@@ -15,7 +16,7 @@
   import AlertsModal from "./lib/AlertsModal.svelte";
   import ReportModal from "./lib/ReportModal.svelte";
   import ScienceModal from "./lib/ScienceModal.svelte";
-  import { PY_DEPARTMENTS } from "./lib/departments.js";
+  import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
 
   let mapContainer;
   let windCanvas;
@@ -40,6 +41,9 @@
   let alertsOpen = $state(false);
   let reportOpen = $state(false);
   let scienceOpen = $state(false);
+  let searchOpen = $state(false);
+  let searchQuery = $state("");
+  let remoteHits = $state([]);
   let locating = $state(false);
   let geoError = $state("");
 
@@ -73,6 +77,29 @@
   });
 
   const currentPick = $derived(pickerSeries[hourIdx] ?? null);
+  const watchWarning = $derived(classifyWatchWarning(currentPick, activeHour));
+
+  const localSearchHits = $derived.by(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return PY_DISTRICTS.slice(0, 6);
+    return PY_DISTRICTS.filter((d) => d.label.toLowerCase().includes(q)).slice(0, 6);
+  });
+
+  async function runRemoteSearch() {
+    const q = searchQuery.trim();
+    if (q.length < 2) return;
+    try {
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      if (res.ok) remoteHits = await res.json();
+    } catch { /* ignore */ }
+  }
+
+  function jumpToPlace(hit) {
+    searchOpen = false;
+    domain = "focus_py";
+    map?.flyTo({ center: [hit.lon, hit.lat], zoom: 10.5 });
+    selectPoint(hit.lon, hit.lat, hit.label, null, false);
+  }
 
   const svgPoints = $derived.by(() => {
     if (!pickerSeries.length) return [];
@@ -586,7 +613,32 @@
   <button class="rail-btn" class:active={locating} onclick={locateUser} aria-label="Buscar mi ubicación exacta">
     <span class="ico">{locating ? "⏳" : "📍"}</span><span class="lbl">Ubicar</span>
   </button>
+  <button class="rail-btn" class:active={searchOpen} onclick={() => (searchOpen = !searchOpen)} aria-label="Buscar ciudad o barrio">
+    <span class="ico">🔍</span><span class="lbl">Buscar</span>
+  </button>
 </nav>
+
+{#if searchOpen}
+  <div class="search-float" role="dialog" aria-label="Buscar ciudad o barrio de Paraguay">
+    <div class="search-row">
+      <input
+        type="text"
+        placeholder="Buscar ciudad o barrio (ej. Luque, Villa Morra)..."
+        bind:value={searchQuery}
+        onkeydown={(e) => e.key === "Enter" && runRemoteSearch()}
+      />
+      <button class="bm-jump-btn" onclick={runRemoteSearch}>Ir</button>
+    </div>
+    <div class="search-hits">
+      {#each localSearchHits as hit}
+        <button class="search-hit" onclick={() => jumpToPlace(hit)}>📍 {hit.label}</button>
+      {/each}
+      {#each remoteHits as hit}
+        <button class="search-hit remote" onclick={() => jumpToPlace(hit)}>🌐 {hit.label}</button>
+      {/each}
+    </div>
+  </div>
+{/if}
 
 <section class="sheet" class:open={sheetOpen} aria-live="polite">
   {#if pickedPoint && currentPick}
@@ -601,6 +653,13 @@
       </div>
       <button class="sheet-close" onclick={() => (sheetOpen = false)} aria-label="Cerrar panel">✕</button>
     </div>
+
+    {#if watchWarning}
+      <div class="ww-banner" style="border-left: 3px solid {watchWarning.color}">
+        <strong style="color:{watchWarning.color}">{watchWarning.badge}</strong>
+        <span>{watchWarning.action}</span>
+      </div>
+    {/if}
 
     <div class="hazard-matrix">
       {#each [["rain", "Lluvia"], ["storm", "Torm."], ["wind_gust", "Viento"], ["hail_proxy", "Granizo*"], ["flash_flood", "Raudal"]] as [k, lbl]}

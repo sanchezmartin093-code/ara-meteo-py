@@ -18,3 +18,26 @@ export const PY_DEPARTMENTS = [
   { id: "BOQ", name: "Boquerón", region: "Chaco", lon: -60.800, lat: -22.250 },
   { id: "APY", name: "Alto Paraguay", region: "Chaco", lon: -59.050, lat: -20.650 },
 ];
+
+export const PY_DISTRICTS = [
+  { label: "Asunción (Centro / Costanera)", lon: -57.635, lat: -25.282 },
+  { label: "Luque, Central", lon: -57.487, lat: -25.266 },
+  { label: "San Lorenzo, Central", lon: -57.509, lat: -25.340 },
+  { label: "Lambaré, Central", lon: -57.624, lat: -25.344 },
+  { label: "Fernando de la Mora, Central", lon: -57.551, lat: -25.318 },
+  { label: "Mariano Roque Alonso, Central", lon: -57.532, lat: -25.209 },
+  { label: "Capiatá, Central", lon: -57.445, lat: -25.355 },
+  { label: "Limpio, Central", lon: -57.486, lat: -25.167 },
+  { label: "Ñemby, Central", lon: -57.535, lat: -25.394 },
+  { label: "Villa Elisa, Central", lon: -57.593, lat: -25.367 },
+  { label: "Ciudad del Este, Alto Paraná", lon: -54.611, lat: -25.510 },
+  { label: "Encarnación, Itapúa", lon: -55.866, lat: -27.330 },
+  { label: "Pedro Juan Caballero, Amambay", lon: -55.733, lat: -22.547 },
+  { label: "Coronel Oviedo, Caaguazú", lon: -56.440, lat: -25.444 },
+  { label: "Villarrica, Guairá", lon: -56.435, lat: -25.749 },
+  { label: "Concepción, Concepción", lon: -57.432, lat: -23.406 },
+  { label: "Filadelfia, Boquerón", lon: -60.031, lat: -22.339 },
+  { label: "Pilar, Ñeembucú", lon: -58.306, lat: -26.868 },
+  { label: "Caacupé, Cordillera", lon: -57.142, lat: -25.386 },
+  { label: "Paraguarí, Paraguarí", lon: -57.147, lat: -25.621 },
+];

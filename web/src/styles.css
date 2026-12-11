@@ -883,6 +883,73 @@ input[type="range"] {
   padding-bottom: 3px;
 }
 
+/* Watch vs Warning action card + Floating City Search */
+.ww-banner {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 9px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.search-float {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 78px);
+  left: 10px;
+  right: 58px;
+  max-width: 340px;
+  z-index: 22;
+  background: var(--glass-strong);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+
+.search-row {
+  display: flex;
+  gap: 6px;
+}
+
+.search-row input {
+  flex: 1;
+  background: #1e293b;
+  color: #fff;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.search-hits {
+  margin-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.search-hit {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  color: #f1f5f9;
+  font-size: 11px;
+  padding: 6px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-hit.remote {
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
 .bm-hr-btn.active {
   background: var(--windy-red);
   color: #fff;

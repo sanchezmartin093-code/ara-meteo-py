@@ -284,6 +284,7 @@ async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
     let mut out = (*state.payload).clone();
     let live = state.live_stations.read().await;
     if live.n_stations > 0 {
+        // 1. Live ETA vectors from active storm stations
         let mut dyn_vecs = Vec::new();
         for st in live.stations.iter().filter(|s| s.severity == "storm").take(5) {
             dyn_vecs.push(EtaVector {
@@ -298,6 +299,50 @@ async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
         }
         if !dyn_vecs.is_empty() {
             out.eta_vectors = dyn_vecs;
+        }
+
+        // 2. Assimilate live storm/rain stations into +0h and +1h frames
+        let [w, s, e, n] = out.meta.grid.bbox;
+        let nx = out.meta.grid.nx;
+        let ny = out.meta.grid.ny;
+        let dlon = (e - w) / (nx - 1) as f64;
+        let dlat = (n - s) / (ny - 1) as f64;
+
+        let active_obs: Vec<_> = live
+            .stations
+            .iter()
+            .filter(|st| st.severity == "storm" || st.severity == "rain")
+            .collect();
+
+        if !active_obs.is_empty() {
+            for h_key in ["0", "1"] {
+                if let Some(frame) = out.frames.get_mut(h_key) {
+                    let shift = if h_key == "1" { 0.25 } else { 0.0 };
+                    for iy in 0..ny {
+                        let lat = n - (iy as f64) * dlat;
+                        for ix in 0..nx {
+                            let lon = w + (ix as f64) * dlon;
+                            let idx = iy * nx + ix;
+                            for st in &active_obs {
+                                let d = (lon - (st.lon + shift)).hypot(lat - (st.lat + shift * 0.8));
+                                if d < 2.2 {
+                                    let w_gauss = (-(d / 0.95).powi(2)).exp();
+                                    let boost_storm = if st.severity == "storm" { 96.0 } else { 72.0 };
+                                    let boost_rain = if st.severity == "storm" { 92.0 } else { 78.0 };
+                                    let s_val = (boost_storm * w_gauss).round() as u8;
+                                    let r_val = (boost_rain * w_gauss).round() as u8;
+                                    if s_val > frame.storm[idx] {
+                                        frame.storm[idx] = s_val;
+                                    }
+                                    if r_val > frame.rain[idx] {
+                                        frame.rain[idx] = r_val;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     Json(out)
@@ -512,6 +557,66 @@ async fn reverse_geocode(
     Json(ReverseRes { label, cached: false })
 }
 
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+}
+
+#[derive(Serialize)]
+struct SearchHit {
+    label: String,
+    lat: f64,
+    lon: f64,
+}
+
+async fn search_place(Query(q): Query<SearchQuery>) -> Json<Vec<SearchHit>> {
+    let query = q.q.trim();
+    if query.len() < 2 {
+        return Json(Vec::new());
+    }
+    let encoded: String = query
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{:02X}", b),
+        })
+        .collect();
+    let url = format!(
+        "https://nominatim.openstreetmap.org/search?format=jsonv2&q={encoded},+Paraguay&limit=5&accept-language=es"
+    );
+    let out = tokio::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "5", "-A", "AraAlert/0.2 (araalert.com)", &url])
+        .output()
+        .await;
+
+    let mut hits = Vec::new();
+    if let Ok(o) = out {
+        if o.status.success() {
+            if let Ok(arr) = serde_json::from_slice::<Vec<serde_json::Value>>(&o.stdout) {
+                for item in arr.into_iter().take(5) {
+                    let label = item
+                        .get("display_name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .split(',')
+                        .take(3)
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    let lat = item.get("lat").and_then(|v| v.as_str()).and_then(|s| s.parse::<f64>().ok());
+                    let lon = item.get("lon").and_then(|v| v.as_str()).and_then(|s| s.parse::<f64>().ok());
+                    if let (Some(la), Some(lo)) = (lat, lon) {
+                        if !label.is_empty() {
+                            hits.push(SearchHit { label, lat: la, lon: lo });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Json(hits)
+}
+
 async fn get_verification(state: axum::extract::State<AppState>) -> Json<VerificationSummary> {
     let live = state.live_stations.read().await;
     let reps = state.reports.read().await;
@@ -580,6 +685,7 @@ async fn main() {
         .route("/api/reports", get(list_reports).post(submit_report))
         .route("/api/verification", get(get_verification))
         .route("/api/reverse", get(reverse_geocode))
+        .route("/api/search", get(search_place))
         .with_state(state)
         .fallback_service(ServeDir::new(&static_dir))
         .layer(CorsLayer::permissive());

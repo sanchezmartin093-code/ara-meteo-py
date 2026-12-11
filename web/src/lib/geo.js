@@ -52,6 +52,42 @@ export function severityColor(prob) {
   return "#22c55e";
 }
 
+export function classifyWatchWarning(pick, activeHour) {
+  if (!pick) return null;
+  const maxVal = Math.max(pick.rain, pick.storm, pick.wind_gust, pick.flash_flood);
+  let action = "Sin restricciones especiales. Seguí el pronóstico.";
+  if (pick.wind_gust >= 0.65) {
+    action = "Asegurá chapas/objetos sueltos y evitá estacionar bajo árboles.";
+  } else if (pick.flash_flood >= 0.55) {
+    action = "Evitá cruces de arroyos y calles con historial de raudal.";
+  } else if (pick.storm >= 0.65 || pick.rain >= 0.70) {
+    action = "Buscá techo seguro ante descargas eléctricas y lluvia intensa.";
+  }
+
+  if (maxVal >= 0.65 && activeHour <= 1) {
+    return {
+      mode: "warning",
+      badge: "⚠️ AVISO INMEDIATO (0–60 min)",
+      color: "#ef4444",
+      action,
+    };
+  }
+  if (maxVal >= 0.50) {
+    return {
+      mode: "watch",
+      badge: `👁 VIGILANCIA (+${activeHour}h)`,
+      color: "#f97316",
+      action,
+    };
+  }
+  return {
+    mode: "normal",
+    badge: "🟢 MONITOREO NORMAL",
+    color: "#22c55e",
+    action,
+  };
+}
+
 function sampleRamp(val0to100) {
   const v = Math.max(0, Math.min(100, val0to100));
   for (let i = 0; i < RAMP.length - 1; i++) {
