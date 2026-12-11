@@ -829,6 +829,60 @@ input[type="range"] {
   color: #86efac;
 }
 
+/* ESWD Citizen Reports & Verification / 3G Modal */
+.rep-input {
+  background: #1e293b;
+  color: #fff;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  width: 100%;
+}
+
+.rep-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 30dvh;
+  overflow-y: auto;
+}
+
+.rep-item {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.verif-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.fast-3g {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fast-3g-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  padding-bottom: 3px;
+}
+
 .bm-hr-btn.active {
   background: var(--windy-red);
   color: #fff;

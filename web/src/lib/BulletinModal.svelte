@@ -126,6 +126,16 @@
     if (p >= 0.40) return "Descargas eléctricas: moderadas";
     return "Actividad eléctrica baja";
   }
+
+  function impactMatrixBadge(row) {
+    const prob = row.peak.val;
+    const urban = row.dept.id === "ASU" || row.dept.id === "CEN" || row.dept.id === "APA" ? 1.15 : 1.0;
+    const score = prob * urban;
+    if (score >= 0.80) return { text: "Impacto Severo (Prob × Vulnerab.)", col: "#ef4444" };
+    if (score >= 0.58) return { text: "Impacto Significativo", col: "#f97316" };
+    if (score >= 0.35) return { text: "Impacto Moderado", col: "#eab308" };
+    return { text: "Impacto Bajo", col: "#22c55e" };
+  }
 </script>
 
 {#if open}
@@ -173,6 +183,12 @@
               <span class="bm-tag" style="border-color: {severityColor(pinnedRow.maxHail)}">{hailBandText(pinnedRow.maxHail)}</span>
             </div>
             <div class="bm-spec-note">⛈ {stormBandText(pinnedRow.maxStorm)}</div>
+            <div class="bm-spec-row">
+              <span>🎯 <strong>Matriz Impacto (UK Met):</strong></span>
+              <span class="bm-tag" style="border-color: {impactMatrixBadge(pinnedRow).col}">
+                {impactMatrixBadge(pinnedRow).text}
+              </span>
+            </div>
           </div>
         </section>
       {/if}

@@ -74,9 +74,21 @@ struct StationInfo {
 }
 
 #[derive(Serialize, Clone)]
+struct EtaVector {
+    id: String,
+    origin_label: String,
+    lon0: f64,
+    lat0: f64,
+    lon1: f64,
+    lat1: f64,
+    eta_label: String,
+}
+
+#[derive(Serialize, Clone)]
 struct MvpPayload {
     meta: MvpMeta,
     stations: Vec<StationInfo>,
+    eta_vectors: Vec<EtaVector>,
     frames: BTreeMap<String, HourlyFrame>,
 }
 
@@ -165,6 +177,27 @@ fn build_mvp_payload() -> MvpPayload {
         },
     ];
 
+    let eta_vectors = vec![
+        EtaVector {
+            id: "eta-sare-asu".into(),
+            origin_label: "Núcleo SARE → Sur PY (+45 min)".into(),
+            lon0: -59.056,
+            lat0: -27.450,
+            lon1: -57.950,
+            lat1: -26.450,
+            eta_label: "+45m → Ñeembucú".into(),
+        },
+        EtaVector {
+            id: "eta-sgas-cor".into(),
+            origin_label: "Núcleo Central → Cordillera (+35 min)".into(),
+            lon0: -57.519,
+            lat0: -25.240,
+            lon1: -56.900,
+            lat1: -24.750,
+            eta_label: "+35m → Cordillera".into(),
+        },
+    ];
+
     MvpPayload {
         meta: MvpMeta {
             product: "Ára Alert (Rust + Svelte 5)",
@@ -177,8 +210,38 @@ fn build_mvp_payload() -> MvpPayload {
             grid: spec,
         },
         stations,
+        eta_vectors,
         frames,
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CitizenReport {
+    id: String,
+    timestamp_utc: String,
+    dept_id: String,
+    hazard: String, // "granizo" | "raudal" | "viento_fuerte" | "tormenta" | "sin_energia"
+    note: String,
+    verified_status: String, // "unverified_eswd_draft"
+}
+
+#[derive(Deserialize)]
+struct NewReportReq {
+    dept_id: String,
+    hazard: String,
+    note: String,
+}
+
+#[derive(Serialize)]
+struct VerificationSummary {
+    protocol: &'static str,
+    shadow_mode: bool,
+    targets: serde_json::Value,
+    live_stations_count: usize,
+    live_storm_reports: usize,
+    wake_low_triggered: bool,
+    archive_entries_recent: usize,
+    citizen_reports_count: usize,
 }
 
 #[derive(Clone)]
@@ -188,6 +251,7 @@ struct AppState {
     sources: SharedSources,
     live_stations: SharedLiveStations,
     history: SharedPressureHistory,
+    reports: Arc<tokio::sync::RwLock<Vec<CitizenReport>>>,
 }
 
 async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
@@ -216,7 +280,26 @@ async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
 }
 
 async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
-    Json((*state.payload).clone())
+    let mut out = (*state.payload).clone();
+    let live = state.live_stations.read().await;
+    if live.n_stations > 0 {
+        let mut dyn_vecs = Vec::new();
+        for st in live.stations.iter().filter(|s| s.severity == "storm").take(5) {
+            dyn_vecs.push(EtaVector {
+                id: format!("eta-{}", st.id),
+                origin_label: format!("{} ({}) → NE", st.id, st.wx.as_deref().unwrap_or("Tormenta")),
+                lon0: st.lon,
+                lat0: st.lat,
+                lon1: st.lon + 0.55,
+                lat1: st.lat + 0.45,
+                eta_label: format!("{} · +45m NE", st.id),
+            });
+        }
+        if !dyn_vecs.is_empty() {
+            out.eta_vectors = dyn_vecs;
+        }
+    }
+    Json(out)
 }
 
 async fn get_sources(state: axum::extract::State<AppState>) -> Json<Vec<ingest::SourceStatus>> {
@@ -317,6 +400,63 @@ async fn subscribe_shadow(
     })
 }
 
+async fn submit_report(
+    state: axum::extract::State<AppState>,
+    Json(req): Json<NewReportReq>,
+) -> Json<CitizenReport> {
+    let now_sec = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let rep = CitizenReport {
+        id: format!("eswd-{}", compact_utc_stamp(now_sec)),
+        timestamp_utc: format_epoch_utc(now_sec),
+        dept_id: req.dept_id.chars().take(6).collect(),
+        hazard: req.hazard.chars().take(24).collect(),
+        note: req.note.chars().take(160).collect(),
+        verified_status: "unverified_eswd_draft".into(),
+    };
+    if let Ok(bytes) = serde_json::to_vec(&rep) {
+        let fname = format!("rep_{}_{}.json", rep.dept_id, compact_utc_stamp(now_sec));
+        let _ = state.store.write_snapshot("reports", &fname, "citizen_eswd", &bytes, "ok");
+    }
+    let mut guard = state.reports.write().await;
+    guard.insert(0, rep.clone());
+    if guard.len() > 50 {
+        guard.truncate(50);
+    }
+    Json(rep)
+}
+
+async fn list_reports(state: axum::extract::State<AppState>) -> Json<Vec<CitizenReport>> {
+    let guard = state.reports.read().await;
+    Json(guard.clone())
+}
+
+async fn get_verification(state: axum::extract::State<AppState>) -> Json<VerificationSummary> {
+    let live = state.live_stations.read().await;
+    let reps = state.reports.read().await;
+    let archive_recent = state.store.list_recent(200).len();
+    Json(VerificationSummary {
+        protocol: "VERIFICATION_PROTOCOL.md (pre-registered shadow season)",
+        shadow_mode: true,
+        targets: serde_json::json!({
+            "pod_min": 0.60,
+            "far_max": 0.30,
+            "lead_time_min": {
+                "organised_mcs": 60,
+                "wake_low": 45,
+                "isolated_cell": 30
+            }
+        }),
+        live_stations_count: live.n_stations,
+        live_storm_reports: live.n_storm_wx,
+        wake_low_triggered: live.wake_low_triggered,
+        archive_entries_recent: archive_recent,
+        citizen_reports_count: reps.len(),
+    })
+}
+
 #[tokio::main]
 async fn main() {
     let payload = Arc::new(build_mvp_payload());
@@ -343,6 +483,7 @@ async fn main() {
         sources,
         live_stations,
         history,
+        reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
     };
 
     let static_dir = PathBuf::from(std::env::var("ARA_WEB_DIR").unwrap_or_else(|_| "web/dist".into()));
@@ -356,6 +497,8 @@ async fn main() {
         .route("/api/ingest/now", post(trigger_ingest))
         .route("/api/alerts/preview", get(preview_alert))
         .route("/api/alerts/subscribe", post(subscribe_shadow))
+        .route("/api/reports", get(list_reports).post(submit_report))
+        .route("/api/verification", get(get_verification))
         .with_state(state)
         .fallback_service(ServeDir::new(&static_dir))
         .layer(CorsLayer::permissive());

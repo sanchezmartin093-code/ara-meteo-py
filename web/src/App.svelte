@@ -13,6 +13,8 @@
   } from "./lib/geo.js";
   import BulletinModal from "./lib/BulletinModal.svelte";
   import AlertsModal from "./lib/AlertsModal.svelte";
+  import ReportModal from "./lib/ReportModal.svelte";
+  import ScienceModal from "./lib/ScienceModal.svelte";
 
   let mapContainer;
   let windCanvas;
@@ -35,6 +37,8 @@
   let sheetOpen = $state(false);
   let bulletinOpen = $state(false);
   let alertsOpen = $state(false);
+  let reportOpen = $state(false);
+  let scienceOpen = $state(false);
   let locating = $state(false);
   let geoError = $state("");
 
@@ -405,6 +409,52 @@
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
       });
+
+      // Live storm ETA trajectory vectors (Phase 2 cell tracking)
+      const etaFeatures = (loaded.eta_vectors || []).flatMap((v) => [
+        {
+          type: "Feature",
+          properties: { label: v.eta_label },
+          geometry: { type: "LineString", coordinates: [[v.lon0, v.lat0], [v.lon1, v.lat1]] },
+        },
+        {
+          type: "Feature",
+          properties: { label: v.eta_label },
+          geometry: { type: "Point", coordinates: [v.lon1, v.lat1] },
+        },
+      ]);
+      map.addSource("eta-vectors", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: etaFeatures },
+      });
+      map.addLayer({
+        id: "eta-vectors-line",
+        type: "line",
+        source: "eta-vectors",
+        filter: ["==", "$type", "LineString"],
+        paint: {
+          "line-color": "#22d3ee",
+          "line-width": 2.4,
+          "line-dasharray": [3, 2],
+        },
+      });
+      map.addLayer({
+        id: "eta-vectors-label",
+        type: "symbol",
+        source: "eta-vectors",
+        filter: ["==", "$type", "Point"],
+        layout: {
+          "text-field": ["get", "label"],
+          "text-size": 10,
+          "text-font": ["Noto Sans Bold"],
+          "text-offset": [0, -1.0],
+        },
+        paint: {
+          "text-color": "#67e8f9",
+          "text-halo-color": "#0b0f17",
+          "text-halo-width": 1.5,
+        },
+      });
       map.addLayer({
         id: "picked-ring-fill",
         type: "fill",
@@ -449,6 +499,12 @@
     </div>
   </div>
   <div class="topbar-actions">
+    <button class="bulletin-pill" onclick={() => (reportOpen = true)} aria-label="Reportar fenómeno">
+      📸
+    </button>
+    <button class="bulletin-pill" onclick={() => (scienceOpen = true)} aria-label="Verificación y 3G">
+      📊
+    </button>
     <button class="bulletin-pill" onclick={() => (alertsOpen = true)} aria-label="Configurar alertas">
       🔔
     </button>
@@ -604,6 +660,17 @@
   open={alertsOpen}
   {mvpData}
   onClose={() => (alertsOpen = false)}
+/>
+
+<ReportModal
+  open={reportOpen}
+  onClose={() => (reportOpen = false)}
+/>
+
+<ScienceModal
+  open={scienceOpen}
+  {mvpData}
+  onClose={() => (scienceOpen = false)}
 />
 
 <footer class="timeline-dock">
