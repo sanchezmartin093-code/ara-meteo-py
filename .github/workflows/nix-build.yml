@@ -1,0 +1,32 @@
+name: Nix Flake & Pure OCI Container
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'flake.nix'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
+      - '.github/workflows/nix-build.yml'
+  pull_request:
+    paths:
+      - 'flake.nix'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
+
+jobs:
+  nix-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+
+      - name: Check flake & build clima-server
+        run: nix build .#clima-server
+
+      - name: Build pure Nix OCI container (no Docker)
+        run: nix build .#container
