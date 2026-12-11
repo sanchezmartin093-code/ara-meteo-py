@@ -21,12 +21,17 @@
   import ScienceModal from "./lib/ScienceModal.svelte";
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
 
+  // Cloudflare Pages (static) builds set VITE_STATIC_MODE=true. The Rust server
+  // build leaves it false so /api/* and live GOES-19 data stay enabled.
+  const STATIC_MODE = import.meta.env.VITE_STATIC_MODE === "true";
+
   let mapContainer;
   let windCanvas;
   let map = null;
   let pickerMarker = null;
   let playTimer = null;
   let animFrameId = null;
+  let firstFrame = true;
 
   // Svelte 5 Runes reactive state
   let mvpData = $state(null);
@@ -129,12 +134,17 @@
 
   function updateMapFrame() {
     if (!mvpData || !map || !map.getSource("hazard-raster")) return;
+    // The image source already renders frame 0 on creation; skip the duplicate
+    // first update, which would abort the in-flight initial image.
+    if (firstFrame) { firstFrame = false; return; }
     const { grid, frame } = getRenderGridForDomain(mvpData, activeHour, domain);
     const [w, s, e, n] = grid.bbox;
-    map.getSource("hazard-raster").updateImage({
+    const update = map.getSource("hazard-raster").updateImage({
       url: renderGridToDataUrl(frame[layer], grid),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
+    // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
+    update?.catch?.(() => {});
     map.getSource("alert-polygons")?.setData(extractThreatContoursGeoJSON(frame[layer], grid));
   }
 
@@ -159,6 +169,11 @@
   }
 
   function toggleSatellite() {
+    if (!map?.getLayer("goes19-ir-layer")) {
+      satVisible = false;
+      geoError = "Satélite GOES-19 no disponible en modo demo.";
+      return;
+    }
     satVisible = !satVisible;
     const vis = satVisible ? "visible" : "none";
     if (map?.getLayer("goes19-ir-layer")) {
@@ -365,26 +380,28 @@
     animFrameId = requestAnimationFrame(animate);
 
     let loaded = null;
-    try {
-      const apiRes = await fetch("/api/mvp_hourly.json");
-      if (apiRes.ok) loaded = await apiRes.json();
-    } catch { /* static mode */ }
+    if (!STATIC_MODE) {
+      try {
+        const apiRes = await fetch("/api/mvp_hourly.json");
+        if (apiRes.ok) loaded = await apiRes.json();
+      } catch { /* demo fallback */ }
+      try {
+        const srcRes = await fetch("/api/sources");
+        if (srcRes.ok) sources = await srcRes.json();
+      } catch { /* demo fallback */ }
+      try {
+        const liveRes = await fetch("/api/stations/live");
+        if (liveRes.ok) liveSnapshot = await liveRes.json();
+      } catch { /* demo fallback */ }
+      try {
+        const glmRes = await fetch("/api/goes/glm.json");
+        if (glmRes.ok) glmMeta = await glmRes.json();
+      } catch { /* demo fallback */ }
+    }
     if (!loaded) {
       const dataRes = await fetch("./data/mvp_hourly.json");
       loaded = await dataRes.json();
     }
-    try {
-      const srcRes = await fetch("/api/sources");
-      if (srcRes.ok) sources = await srcRes.json();
-    } catch { /* static mode */ }
-    try {
-      const liveRes = await fetch("/api/stations/live");
-      if (liveRes.ok) liveSnapshot = await liveRes.json();
-    } catch { /* static mode */ }
-    try {
-      const glmRes = await fetch("/api/goes/glm.json");
-      if (glmRes.ok) glmMeta = await glmRes.json();
-    } catch { /* static mode */ }
 
     map = new maplibregl.Map({
       container: mapContainer,
@@ -419,6 +436,8 @@
       );
 
       // Live GOES-19 ABI C13 Infrared Satellite PNG + GLM Lightning Flashes (South America)
+      // Static Pages builds have no /api/goes/c13.png: do not request it.
+      if (glmMeta) {
       map.addSource("goes19-ir", {
         type: "image",
         url: "/api/goes/c13.png",
@@ -457,6 +476,7 @@
           "circle-stroke-color": "#ffffff",
         },
       });
+      }
 
       map.addSource("alert-polygons", {
         type: "geojson",

@@ -68,7 +68,7 @@ back to `/` and to each other.
 ## Local verification
 
 ```bash
-cd web && npm run build       # regenerate dist/
+cd web && VITE_STATIC_MODE=true npm run build   # regenerate dist/ for static Pages
 cd .. && python3 scripts/verify_seo.py --dist
 ```
 
@@ -89,15 +89,14 @@ The Cloudflare Pages project `ara-alert` is a **direct-upload** project: it has 
 source connected, so a `git push` does **not** publish the site. Deploy the built folder:
 
 ```bash
-cd web && npm run build
+cd web && VITE_STATIC_MODE=true npm run build
 npx wrangler pages deploy dist --project-name ara-alert --branch main
 ```
 
 `npx wrangler login` is required once. Alternatively, connect the repository in
-Cloudflare Pages with root `web`, build command `npm install && npm run build` and output
-directory `dist`. The deployment must include `_redirects`, `_headers`, `404.html`,
-`robots.txt`, `sitemap.xml` and `llms.txt`; all of them live in `web/public/` and are
-copied into `web/dist/` by Vite.
+Cloudflare Pages with root `web`, build command `npm ci && VITE_STATIC_MODE=true npm run build` and output
+directory `dist`. `VITE_STATIC_MODE=true` disables `/api/*` calls in the static demo, so the
+console stays clean; the Rust server build omits it to keep live data and GOES-19.
 
 ## Manual steps after deployment
 

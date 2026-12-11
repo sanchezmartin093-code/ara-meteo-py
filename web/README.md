@@ -12,7 +12,8 @@ means the repository does not issue public alerts.
 ```bash
 npm install
 npm run dev      # http://localhost:8766
-npm run build    # writes web/dist/ (git-ignored)
+npm run build    # local / Rust-server build (live /api)
+VITE_STATIC_MODE=true npm run build   # static Cloudflare Pages build (demo, no /api calls)
 npx wrangler pages deploy dist --project-name ara-alert --branch main
 ```
 
