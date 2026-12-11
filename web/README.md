@@ -14,11 +14,15 @@ npm install
 npm run dev      # http://localhost:8766
 npm run build    # local / Rust-server build (live /api)
 VITE_STATIC_MODE=true npm run build   # static Cloudflare Pages build (demo, no /api calls)
-npx wrangler pages deploy dist --project-name ara-alert --branch main
 ```
 
-`web/dist/` is a build artifact and must not be edited by hand. The Cloudflare Pages
-project is direct-upload, so deploying requires the explicit `wrangler` command above.
+`web/dist/` is a build artifact and must not be edited by hand. Cloudflare Pages is
+connected to this repository (root `web`, build `npm ci && VITE_STATIC_MODE=true npm run
+build`, output `dist`), so a push to `main` deploys production. Manual fallback:
+
+```bash
+npx wrangler pages deploy dist --project-name ara-alert --branch main
+```
 
 ## Structure
 

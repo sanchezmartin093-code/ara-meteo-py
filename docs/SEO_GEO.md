@@ -80,23 +80,31 @@ Lighthouse (local preview, Chrome headless) at the time of writing:
 
 | Page | SEO | Accessibility | Best Practices |
 |---|---|---|---|
-| `/` | 100 | 100 | 96 (WebGL disabled in headless) |
+| `/` | 100 | 100 | 100 (live Chromium with WebGL) |
 | `/sobre/` | 100 | 100 | 100 |
 
 ## Deployment
 
-The Cloudflare Pages project `ara-alert` is a **direct-upload** project: it has no Git
-source connected, so a `git push` does **not** publish the site. Deploy the built folder:
+The Cloudflare Pages project `ara-alert` is connected to GitHub
+`sanchezmartin093-code/ara-meteo-py` (production branch `main`). Build settings:
+
+| Setting | Value |
+|---|---|
+| Root directory | `web` |
+| Build command | `npm ci && VITE_STATIC_MODE=true npm run build` |
+| Output directory | `dist` |
+
+A push to `main` deploys production automatically. Manual fallback:
 
 ```bash
 cd web && VITE_STATIC_MODE=true npm run build
 npx wrangler pages deploy dist --project-name ara-alert --branch main
 ```
 
-`npx wrangler login` is required once. Alternatively, connect the repository in
-Cloudflare Pages with root `web`, build command `npm ci && VITE_STATIC_MODE=true npm run build` and output
-directory `dist`. `VITE_STATIC_MODE=true` disables `/api/*` calls in the static demo, so the
-console stays clean; the Rust server build omits it to keep live data and GOES-19.
+`VITE_STATIC_MODE=true` disables `/api/*` calls in the static demo, so the console stays
+clean; the Rust server build omits it to keep live data and GOES-19. The canonical host is
+enforced by a Cloudflare Redirect Rule (`ara-alert.com/*` → `https://www.ara-alert.com`,
+301, path and query preserved). `web/public/_redirects` is kept as a fallback.
 
 ## Manual steps after deployment
 
@@ -110,8 +118,9 @@ These cannot be automated from the repository:
 5. **Check the static routing.** The host must serve real files before the SPA fallback:
    `curl -I https://www.ara-alert.com/robots.txt` must return `text/plain`, not HTML.
    Same for `/sitemap.xml`, `/llms.txt` and `/sobre/`.
-6. **Keep one canonical host.** Redirect `https://ara-alert.com/*` to
-   `https://www.ara-alert.com/*` with a 301 at the CDN/DNS layer.
+6. **Verify the canonical host.** The zone Redirect Rule sends `https://ara-alert.com/*`
+   to `https://www.ara-alert.com/*` with a 301 (path and query preserved); `_redirects`
+   is the fallback. Do not create a redirect back to the apex.
 
 ## Maintenance checklist
 
