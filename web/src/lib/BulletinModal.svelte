@@ -1,6 +1,6 @@
 <script>
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./departments.js";
-  import { formatAsuncionHour, getBestGridForPoint, sampleGridValue, severityColor } from "./geo.js";
+  import { formatAsuncionHour, getBestGridForPoint, sampleGridValue, samplePhysicalValue, severityColor } from "./geo.js";
 
   let {
     open = false,
@@ -67,6 +67,9 @@
     const wind_gust = sampleGridValue(f.wind_gust, grid, dept.lon, dept.lat);
     const hail_proxy = sampleGridValue(f.hail_proxy, grid, dept.lon, dept.lat);
     const flash_flood = sampleGridValue(f.flash_flood, grid, dept.lon, dept.lat);
+    const rain_mmh = f.rain_mmh ? samplePhysicalValue(f.rain_mmh, grid, dept.lon, dept.lat) : null;
+    const gust_kmh = f.gust_kmh ? samplePhysicalValue(f.gust_kmh, grid, dept.lon, dept.lat) : null;
+    const cape_jkg = f.cape_jkg ? samplePhysicalValue(f.cape_jkg, grid, dept.lon, dept.lat) : null;
     const all = { rain, storm, wind_gust, hail_proxy, flash_flood };
     const dom = dominantHazard(all);
     const maxVal = Math.max(rain, storm, wind_gust, flash_flood);
@@ -77,6 +80,9 @@
       maxVal,
       ico: metric === "all" ? dom.ico : (tab?.ico ?? "·"),
       label: metric === "all" ? dom.label : (tab?.label ?? "-"),
+      rain_mmh,
+      gust_kmh,
+      cape_jkg,
       ...all,
     };
   }
@@ -97,41 +103,44 @@
       });
       let peak = cells[0];
       let maxRain = 0, maxWind = 0, maxHail = 0, maxStorm = 0;
+      let peakRainMmh = null, peakGustKmh = null, peakCape = null;
       for (const c of cells) {
         if (c.val > peak.val) peak = c;
         if (c.rain > maxRain) maxRain = c.rain;
         if (c.wind_gust > maxWind) maxWind = c.wind_gust;
         if (c.hail_proxy > maxHail) maxHail = c.hail_proxy;
         if (c.storm > maxStorm) maxStorm = c.storm;
+        if (c.rain_mmh != null && (peakRainMmh == null || c.rain_mmh > peakRainMmh)) peakRainMmh = c.rain_mmh;
+        if (c.gust_kmh != null && (peakGustKmh == null || c.gust_kmh > peakGustKmh)) peakGustKmh = c.gust_kmh;
+        if (c.cape_jkg != null && (peakCape == null || c.cape_jkg > peakCape)) peakCape = c.cape_jkg;
       }
-      return { dept, cells, peak, maxRain, maxWind, maxHail, maxStorm };
+      return { dept, cells, peak, maxRain, maxWind, maxHail, maxStorm, peakRainMmh, peakGustKmh, peakCape };
     });
   });
 
   const pinnedRow = $derived(rows.find((r) => r.dept.id === pinnedId) || rows[0] || null);
 
-  function rainBandText(p) {
-    if (p >= 0.75) return "70–100+ mm (puntualmente sup.)";
-    if (p >= 0.45) return "30–60 mm";
-    return "< 30 mm";
+  function rainBandText(row) {
+    if (row.peakRainMmh != null) return `Máx ${row.peakRainMmh.toFixed(1)} mm/h (GFS 0.25°)`;
+    return `Índice lluvia ${Math.round(row.maxRain * 100)}% (demo)`;
   }
 
-  function windBandText(p) {
-    if (p >= 0.70) return "~90 km/h y punt. superiores";
-    if (p >= 0.45) return "60–80 km/h (ráfagas)";
-    return "< 60 km/h";
+  function windBandText(row) {
+    if (row.peakGustKmh != null) return `Ráfagas hasta ${Math.round(row.peakGustKmh)} km/h (GFS 0.25°)`;
+    return `Índice viento ${Math.round(row.maxWind * 100)}% (demo)`;
   }
 
   function hailBandText(p) {
-    if (p >= 0.65) return "Alta prob. puntual (proxy sin radar)";
-    if (p >= 0.35) return "Ocasional caída puntual (proxy)";
-    return "Baja prob. de granizo";
+    if (p >= 0.60) return "Alto potencial (proxy sin radar)";
+    if (p >= 0.30) return "Moderado / ocasional (proxy sin radar)";
+    return "Bajo (proxy sin radar)";
   }
 
-  function stormBandText(p) {
-    if (p >= 0.70) return "Descargas eléctricas: alta frecuencia";
-    if (p >= 0.40) return "Descargas eléctricas: moderadas";
-    return "Actividad eléctrica baja";
+  function stormBandText(row) {
+    const capeTxt = row.peakCape != null ? ` · CAPE máx ${Math.round(row.peakCape)} J/kg` : "";
+    if (row.maxStorm >= 0.70) return `Convección / descargas: alta${capeTxt}`;
+    if (row.maxStorm >= 0.40) return `Convección / descargas: moderada${capeTxt}`;
+    return `Actividad convectiva baja${capeTxt}`;
   }
 
   function impactMatrixBadge(row) {
@@ -179,17 +188,17 @@
           <div class="bm-specs">
             <div class="bm-spec-row">
               <span>🌧 <strong>Lluvias:</strong></span>
-              <span class="bm-tag" style="border-color: {severityColor(pinnedRow.maxRain)}">{rainBandText(pinnedRow.maxRain)}</span>
+              <span class="bm-tag" style="border-color: {severityColor(pinnedRow.maxRain)}">{rainBandText(pinnedRow)}</span>
             </div>
             <div class="bm-spec-row">
               <span>💨 <strong>Vientos:</strong></span>
-              <span class="bm-tag" style="border-color: {severityColor(pinnedRow.maxWind)}">{windBandText(pinnedRow.maxWind)}</span>
+              <span class="bm-tag" style="border-color: {severityColor(pinnedRow.maxWind)}">{windBandText(pinnedRow)}</span>
             </div>
             <div class="bm-spec-row">
               <span>🧊 <strong>Granizo:</strong></span>
               <span class="bm-tag" style="border-color: {severityColor(pinnedRow.maxHail)}">{hailBandText(pinnedRow.maxHail)}</span>
             </div>
-            <div class="bm-spec-note">⛈ {stormBandText(pinnedRow.maxStorm)}</div>
+            <div class="bm-spec-note">⛈ {stormBandText(pinnedRow)}</div>
             <div class="bm-spec-row">
               <span>🎯 <strong>Matriz Impacto (UK Met):</strong></span>
               <span class="bm-tag" style="border-color: {impactMatrixBadge(pinnedRow).col}">
@@ -269,7 +278,9 @@
                       title="{r.dept.name} +{c.h}h: {pct}% ({c.label})"
                     >
                       <span class="bm-ico">{c.ico}</span>
-                      <span class="bm-pct">{pct}%</span>
+                      <span class="bm-pct">
+                        {metric === "hail_proxy" ? (pct >= 60 ? "Alto" : pct >= 30 ? "Mod" : "Bajo") : `${pct}%`}
+                      </span>
                     </button>
                   </td>
                 {/each}

@@ -12,6 +12,7 @@
     severityColor,
     renderGridToDataUrl,
     sampleGridValue,
+    samplePhysicalValue,
     extractThreatContoursGeoJSON,
   } from "./lib/geo.js";
   import BulletinModal from "./lib/BulletinModal.svelte";
@@ -72,9 +73,12 @@
       const wind_gust = sampleGridValue(f.wind_gust, grid, pickedPoint.lon, pickedPoint.lat);
       const hail_proxy = sampleGridValue(f.hail_proxy, grid, pickedPoint.lon, pickedPoint.lat);
       const flash_flood = sampleGridValue(f.flash_flood, grid, pickedPoint.lon, pickedPoint.lat);
-      // Wake-low pressure dip proxy (1012 hPa baseline minus convective/wind dip up to -14 hPa)
-      const qnh = 1012.0 - 11.0 * wind_gust - 3.0 * storm;
-      return { h, rain, storm, wind_gust, hail_proxy, flash_flood, qnh };
+      // Real physical values from NOAA GFS 0.25 deg (never fabricate QNH)
+      const qnh = f.qnh_hpa ? samplePhysicalValue(f.qnh_hpa, grid, pickedPoint.lon, pickedPoint.lat) : null;
+      const rainMmh = f.rain_mmh ? samplePhysicalValue(f.rain_mmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
+      const gustKmh = f.gust_kmh ? samplePhysicalValue(f.gust_kmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
+      const cape = f.cape_jkg ? samplePhysicalValue(f.cape_jkg, grid, pickedPoint.lon, pickedPoint.lat) : null;
+      return { h, rain, storm, wind_gust, hail_proxy, flash_flood, qnh, rainMmh, gustKmh, cape };
     });
   });
 
@@ -113,8 +117,9 @@
       const val = s[layer];
       const x = padX + idx * stepX;
       const y = padY + usableH * (1 - val);
-      const qnhNorm = Math.max(0, Math.min(1, (s.qnh - 996) / 18));
-      const yQnh = padY + usableH * (1 - qnhNorm);
+      const yQnh = s.qnh != null
+        ? padY + usableH * (1 - Math.max(0, Math.min(1, (s.qnh - 996) / 18)))
+        : null;
       return { x, y, yQnh, val, qnh: s.qnh, h: s.h, barH: Math.max(2, padY + usableH - y) };
     });
   });
@@ -584,7 +589,7 @@
     {#if geoError}
       {geoError}
     {:else}
-      {domain === "focus_py" ? "Paraguay & región" : "Sudamérica"} · {LAYER_META[layer].short} máx {maxPct}% (+{activeHour}h)
+      {domain === "focus_py" ? "Paraguay" : "Sudamérica"} · {LAYER_META[layer].short} máx {maxPct}% (+{activeHour}h) · {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS Real" : "Demo"}
     {/if}
   </span>
 </div>
@@ -676,7 +681,11 @@
 
     <div class="meteogram-box">
       <div class="meteogram-title">
-        <span>Meteograma + Presión (QNH {currentPick.qnh.toFixed(0)} hPa)</span>
+        <span>
+          {currentPick.qnh != null ? `GFS Real: QNH ${currentPick.qnh.toFixed(1)} hPa` : "Meteograma"}
+          {currentPick.rainMmh != null ? ` · ${currentPick.rainMmh.toFixed(1)} mm/h` : ""}
+          {currentPick.gustKmh != null ? ` · ${currentPick.gustKmh.toFixed(0)} km/h` : ""}
+        </span>
         <span>{LAYER_META[layer].full}</span>
       </div>
       <svg viewBox="0 0 320 72" width="100%" height="72">
@@ -693,14 +702,16 @@
           <text x={p.x.toFixed(1)} y="70" text-anchor="middle" fill="#94a3b8" font-size="8">+{p.h}h</text>
         {/each}
         {#if svgPoints.length}
-          <polyline
-            fill="none"
-            stroke="#38bdf8"
-            stroke-width="1.3"
-            stroke-dasharray="3 2"
-            points={svgPoints.map((p) => `${p.x.toFixed(1)},${p.yQnh.toFixed(1)}`).join(" ")}
-            opacity="0.9"
-          />
+          {#if svgPoints.every((p) => p.yQnh != null)}
+            <polyline
+              fill="none"
+              stroke="#38bdf8"
+              stroke-width="1.3"
+              stroke-dasharray="3 2"
+              points={svgPoints.map((p) => `${p.x.toFixed(1)},${p.yQnh.toFixed(1)}`).join(" ")}
+              opacity="0.9"
+            />
+          {/if}
           <polyline
             fill="none"
             stroke="#ffffff"

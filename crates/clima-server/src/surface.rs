@@ -83,6 +83,31 @@ impl PressureHistory {
     }
 }
 
+fn parse_utc_to_epoch(s: &str) -> Option<u64> {
+    // Parse "YYYY-MM-DDTHH:MM:SS+0000" or "YYYY-MM-DDTHH:MM:SSZ"
+    if s.len() < 19 {
+        return None;
+    }
+    let y: i64 = s.get(0..4)?.parse().ok()?;
+    let m: i64 = s.get(5..7)?.parse().ok()?;
+    let d: i64 = s.get(8..10)?.parse().ok()?;
+    let hh: i64 = s.get(11..13)?.parse().ok()?;
+    let mm: i64 = s.get(14..16)?.parse().ok()?;
+    let ss: i64 = s.get(17..19)?.parse().ok()?;
+    let days = days_from_civil(y, m, d);
+    let secs = days * 86_400 + hh * 3_600 + mm * 60 + ss;
+    u64::try_from(secs).ok()
+}
+
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = y - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
 fn val_f64(v: &Value, path: &[&str]) -> Option<f64> {
     let mut cur = v;
     for k in path {
@@ -127,9 +152,17 @@ pub fn parse_dmh_emas(
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
+        let obs_utc = obs
+            .get("fecha")
+            .and_then(|f| f.get("utc"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
 
-        // Keep stations with observations (skip empty/ancient 2025/early-2026 if stale)
-        if !obs_local.starts_with("2026-12") {
+        // Strict freshness gate: discard stations older than 3 hours (10,800 s)
+        let Some(obs_epoch) = parse_utc_to_epoch(obs_utc) else {
+            continue;
+        };
+        if epoch_sec > obs_epoch && (epoch_sec - obs_epoch) > 10_800 {
             continue;
         }
 
@@ -319,6 +352,8 @@ pub fn build_live_snapshot(
         .filter_map(|s| {
             s.delta_p_hpa_h.map(|dp| StationPressureObs {
                 station_id: s.id.clone(),
+                lat: s.lat,
+                lon: s.lon,
                 delta_p_hpa_per_h: dp,
                 amplitude_hpa: history.amplitude(&s.id),
             })

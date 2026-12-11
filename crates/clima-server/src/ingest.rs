@@ -7,12 +7,27 @@ use crate::surface::{
     build_live_snapshot, parse_dmh_emas, parse_metar_raw, LiveStation, LiveStationsSnapshot,
     PressureHistory,
 };
-use serde::Serialize;
+use clima_core::{GridSpec, HourlyFrame};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::process::Command;
 use tokio::sync::RwLock;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LiveNwpDataset {
+    pub source: String,
+    pub cycle_utc: String,
+    pub fetched_utc: String,
+    pub grid: GridSpec,
+    pub py_grid: GridSpec,
+    pub frames: BTreeMap<String, HourlyFrame>,
+    pub py_frames: BTreeMap<String, HourlyFrame>,
+}
+
+pub type SharedNwp = Arc<RwLock<Option<LiveNwpDataset>>>;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SourceStatus {
@@ -38,7 +53,7 @@ pub fn initial_sources() -> SharedSources {
         ("metar", "METAR/SPECI (SGAS/SGES/NEA)", 15),
         ("ombg_una", "OMBG San Lorenzo (UNA)", 60),
         ("goes19", "GOES-19 ABI/GLM (NOAA S3)", 10),
-        ("nwp_gefs", "NOAA GEFS / DWD ICON", 360),
+        ("nwp_gefs", "NOAA GFS 0.25° (NOMADS)", 360),
     ];
     for (id, label, cadence_min) in entries {
         map.insert(
@@ -262,18 +277,63 @@ pub async fn run_ingest_cycle(
     }
 }
 
+pub async fn refresh_nwp_gfs(
+    store: &ArchiveStore,
+    sources: &SharedSources,
+    nwp_data: &SharedNwp,
+) {
+    let gfs_path = store.root.join("nwp").join("gfs_live_latest.json");
+    let needs_fetch = match std::fs::metadata(&gfs_path).and_then(|m| m.modified()) {
+        Ok(mod_t) => SystemTime::now()
+            .duration_since(mod_t)
+            .map(|d| d.as_secs() > 10_800)
+            .unwrap_or(true),
+        Err(_) => true,
+    };
+
+    if needs_fetch && Path::new("scripts/fetch_nwp_gfs.R").exists() {
+        let _ = Command::new("Rscript")
+            .args(["scripts/fetch_nwp_gfs.R", &gfs_path.to_string_lossy()])
+            .output()
+            .await;
+    }
+
+    if let Ok(bytes) = tokio::fs::read(&gfs_path).await {
+        if let Ok(parsed) = serde_json::from_slice::<LiveNwpDataset>(&bytes) {
+            let cy = parsed.cycle_utc.clone();
+            let mut guard = nwp_data.write().await;
+            *guard = Some(parsed);
+
+            let mut s_guard = sources.write().await;
+            if let Some(st) = s_guard.get_mut("nwp_gefs") {
+                st.status = "live".into();
+                st.last_ok_utc = Some(cy);
+                st.last_bytes = bytes.len();
+                st.last_error = None;
+            }
+        }
+    }
+}
+
 pub fn spawn_ingest_scheduler(
     store: ArchiveStore,
     sources: SharedSources,
     live_stations: SharedLiveStations,
     history: SharedPressureHistory,
+    nwp_data: SharedNwp,
 ) {
     tokio::spawn(async move {
+        refresh_nwp_gfs(&store, &sources, &nwp_data).await;
         run_ingest_cycle(&store, &sources, &live_stations, &history).await;
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
+        let mut ticks = 0u64;
         loop {
             interval.tick().await;
+            ticks += 1;
             run_ingest_cycle(&store, &sources, &live_stations, &history).await;
+            if ticks % 18 == 0 {
+                refresh_nwp_gfs(&store, &sources, &nwp_data).await;
+            }
         }
     });
 }

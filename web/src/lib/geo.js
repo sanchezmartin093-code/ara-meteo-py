@@ -171,6 +171,11 @@ export function getRenderGridForDomain(mvpData, hour, domain) {
 }
 
 export function sampleGridValue(values, grid, lon, lat) {
+  return samplePhysicalValue(values, grid, lon, lat) / 100.0;
+}
+
+export function samplePhysicalValue(values, grid, lon, lat) {
+  if (!values || !grid) return 0;
   const { bbox, nx, ny } = grid;
   const [w, s, e, n] = bbox;
   if (lon < w || lon > e || lat < s || lat > n) return 0;
@@ -186,7 +191,7 @@ export function sampleGridValue(values, grid, lon, lat) {
   const v01 = values[y1 * nx + x0] ?? 0;
   const v11 = values[y1 * nx + x1] ?? 0;
 
-  return ((v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty) / 100.0;
+  return (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
 }
 
 export function extractThreatContoursGeoJSON(values, grid) {

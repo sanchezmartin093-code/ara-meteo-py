@@ -19,7 +19,7 @@ use clima_core::{
 use serde::Deserialize;
 use ingest::{
     initial_live_stations, initial_sources, run_ingest_cycle, spawn_ingest_scheduler,
-    SharedLiveStations, SharedPressureHistory, SharedSources,
+    SharedLiveStations, SharedNwp, SharedPressureHistory, SharedSources,
 };
 use surface::{LiveStationsSnapshot, PressureHistory};
 use rayon::prelude::*;
@@ -50,6 +50,8 @@ struct HealthStatus {
 struct MvpMeta {
     product: &'static str,
     engine: &'static str,
+    data_mode: String, // "live_gfs_0p25" | "demo_fallback"
+    nwp_source: String,
     generated_utc: String,
     shadow_mode: bool,
     disclaimer: &'static str,
@@ -217,6 +219,8 @@ fn build_mvp_payload() -> MvpPayload {
         meta: MvpMeta {
             product: "Ára Alert (Rust + Svelte 5)",
             engine: "clima-server (Rust + Rayon + Archive)",
+            data_mode: "demo_fallback".into(),
+            nwp_source: "Escenario de demostración (sin GFS cargado)".into(),
             generated_utc: format_epoch_utc(now_sec),
             shadow_mode: true,
             disclaimer: "NO OFICIAL — La autoridad competente en Paraguay es la DMH-DINAC.",
@@ -268,6 +272,7 @@ struct AppState {
     sources: SharedSources,
     live_stations: SharedLiveStations,
     history: SharedPressureHistory,
+    nwp_data: SharedNwp,
     reports: Arc<tokio::sync::RwLock<Vec<CitizenReport>>>,
     reverse_cache: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
 }
@@ -276,11 +281,15 @@ async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
     let sample = vec![
         StationPressureObs {
             station_id: "SGAS".into(),
+            lat: -25.240,
+            lon: -57.519,
             delta_p_hpa_per_h: -11.79,
             amplitude_hpa: 12.0,
         },
         StationPressureObs {
             station_id: "OMBG".into(),
+            lat: -25.335,
+            lon: -57.516,
             delta_p_hpa_per_h: -5.1,
             amplitude_hpa: 9.2,
         },
@@ -299,6 +308,18 @@ async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
 
 async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
     let mut out = (*state.payload).clone();
+    let nwp_guard = state.nwp_data.read().await;
+    if let Some(ref gfs) = *nwp_guard {
+        out.meta.data_mode = "live_gfs_0p25".into();
+        out.meta.nwp_source = format!("{} · Ciclo {}", gfs.source, gfs.cycle_utc);
+        out.meta.generated_utc = gfs.cycle_utc.clone();
+        out.meta.grid = gfs.grid.clone();
+        out.meta.py_grid = gfs.py_grid.clone();
+        out.frames = gfs.frames.clone();
+        out.py_frames = gfs.py_frames.clone();
+    }
+    drop(nwp_guard);
+
     let live = state.live_stations.read().await;
     if live.n_stations > 0 {
         // 1. Live ETA vectors from active storm stations
@@ -681,6 +702,7 @@ async fn main() {
     let sources = initial_sources();
     let live_stations = initial_live_stations();
     let history = Arc::new(tokio::sync::RwLock::new(PressureHistory::default()));
+    let nwp_data: SharedNwp = Arc::new(tokio::sync::RwLock::new(None));
 
     // Persist initial model snapshot to archive
     if let Ok(bytes) = serde_json::to_vec(&*payload) {
@@ -692,7 +714,13 @@ async fn main() {
         let _ = store.write_snapshot("snapshots", &fname, "clima_server", &bytes, "ok");
     }
 
-    spawn_ingest_scheduler(store.clone(), sources.clone(), live_stations.clone(), history.clone());
+    spawn_ingest_scheduler(
+        store.clone(),
+        sources.clone(),
+        live_stations.clone(),
+        history.clone(),
+        nwp_data.clone(),
+    );
 
     let state = AppState {
         payload,
@@ -700,6 +728,7 @@ async fn main() {
         sources,
         live_stations,
         history,
+        nwp_data,
         reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
         reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
     };

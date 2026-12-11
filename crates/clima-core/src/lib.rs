@@ -103,16 +103,34 @@ pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StationPressureObs {
     pub station_id: String,
+    pub lat: f64,
+    pub lon: f64,
     pub delta_p_hpa_per_h: f64,
     pub amplitude_hpa: f64,
 }
 
+fn haversine_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
+    let r = 6371.0_f64;
+    let dlat = (lat2 - lat1).to_radians();
+    let dlon = (lon2 - lon1).to_radians();
+    let a = (dlat / 2.0).sin().powi(2)
+        + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
+    2.0 * r * a.sqrt().asin()
+}
+
 pub fn detect_wake_low(stations: &[StationPressureObs]) -> bool {
-    let triggered = stations
+    let flagged: Vec<&StationPressureObs> = stations
         .iter()
         .filter(|s| s.delta_p_hpa_per_h <= -3.0 && s.amplitude_hpa >= 8.0)
-        .count();
-    triggered >= 2
+        .collect();
+    for i in 0..flagged.len() {
+        for j in (i + 1)..flagged.len() {
+            if haversine_km(flagged[i].lat, flagged[i].lon, flagged[j].lat, flagged[j].lon) <= 150.0 {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// GOES-19 ABI Fixed Grid (radians x, y) -> geographic (lat, lon in degrees).
@@ -171,6 +189,15 @@ pub struct HourlyFrame {
     pub wind_gust: Vec<u8>,
     pub hail_proxy: Vec<u8>,
     pub flash_flood: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rain_mmh: Option<Vec<f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gust_kmh: Option<Vec<f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qnh_hpa: Option<Vec<f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cape_jkg: Option<Vec<i32>>,
+    #[serde(default)]
     pub polygons: Vec<serde_json::Value>,
 }
 
@@ -262,6 +289,10 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
         wind_gust,
         hail_proxy,
         flash_flood,
+        rain_mmh: None,
+        gust_kmh: None,
+        qnh_hpa: None,
+        cape_jkg: None,
         polygons: Vec::new(),
     }
 }
@@ -410,15 +441,33 @@ mod tests {
     fn test_wake_low_requires_two_stations() {
         let one = vec![StationPressureObs {
             station_id: "SGAS".into(),
+            lat: -25.24,
+            lon: -57.52,
             delta_p_hpa_per_h: -11.79,
             amplitude_hpa: 12.0,
         }];
         assert!(!detect_wake_low(&one));
 
+        // Far station (> 150 km) should NOT trigger wake-low
+        let far = vec![
+            one[0].clone(),
+            StationPressureObs {
+                station_id: "BOQ".into(),
+                lat: -21.0,
+                lon: -61.0,
+                delta_p_hpa_per_h: -5.0,
+                amplitude_hpa: 10.0,
+            },
+        ];
+        assert!(!detect_wake_low(&far));
+
+        // Nearby station (< 150 km) triggers wake-low
         let two = vec![
             one[0].clone(),
             StationPressureObs {
                 station_id: "OMBG".into(),
+                lat: -25.33,
+                lon: -57.51,
                 delta_p_hpa_per_h: -4.2,
                 amplitude_hpa: 9.0,
             },
