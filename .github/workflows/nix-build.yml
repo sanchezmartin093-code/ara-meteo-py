@@ -9,9 +9,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
-      - 'web/package.json'
-      - 'web/package-lock.json'
-      - 'web/src/**'
+      - 'web/**'
       - '.github/workflows/nix-build.yml'
   pull_request:
     paths:
@@ -31,11 +29,6 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@main
       - uses: DeterminateSystems/magic-nix-cache-action@main
 
-      - name: Build Rust server (clima-server) & run Cargo tests
-        run: nix build .#clima-server
-
-      - name: Build Svelte 5 frontend (web)
-        run: nix build .#web
-
-      - name: Build pure Nix OCI container (Rust + Svelte 5, no Docker)
+      # .#container depends on both .#clima-server (runs Cargo tests) and .#web
+      - name: Build pure Nix OCI container (Rust + Svelte 5)
         run: nix build .#container

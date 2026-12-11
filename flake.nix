@@ -18,6 +18,7 @@
       packages = forAllSystems (system:
         let
           pkgs = pkgsFor system;
+          fs = pkgs.lib.fileset;
           rustToolchain = pkgs.rust-bin.stable.latest.default.override {
             targets = [ "wasm32-unknown-unknown" ];
           };
@@ -26,10 +27,31 @@
             rustc = rustToolchain;
           };
 
+          rustSrc = fs.toSource {
+            root = ./.;
+            fileset = fs.unions [
+              ./Cargo.toml
+              ./Cargo.lock
+              ./crates
+            ];
+          };
+
+          webSrc = fs.toSource {
+            root = ./web;
+            fileset = fs.unions [
+              ./web/index.html
+              ./web/package.json
+              ./web/package-lock.json
+              ./web/vite.config.js
+              ./web/src
+              ./web/public
+            ];
+          };
+
           climaServer = rustPlatform.buildRustPackage {
             pname = "clima-server";
             version = "0.1.0";
-            src = ./.;
+            src = rustSrc;
             cargoLock.lockFile = ./Cargo.lock;
             cargoBuildFlags = [ "-p" "clima-server" ];
             cargoTestFlags = [ "--workspace" "--exclude" "clima-wasm" ];
@@ -44,7 +66,7 @@
           webBundle = pkgs.buildNpmPackage {
             pname = "ara-alert-web";
             version = "0.2.0";
-            src = ./web;
+            src = webSrc;
             npmDeps = pkgs.importNpmLock {
               npmRoot = ./web;
             };

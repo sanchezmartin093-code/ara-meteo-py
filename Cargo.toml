@@ -10,7 +10,6 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-authors = ["Martin Sanchez <araalert.com>"]
 
 [profile.release]
 lto = "thin"
