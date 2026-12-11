@@ -89,14 +89,13 @@ endpoint. Ecowitt supports a custom server; Davis WeatherLink can export. A PWS 
 
 | Layer | Choice | Cost |
 |---|---|---|
-| Compute | Oracle Cloud Always Free (4 ARM cores, 24 GB) or Google e2-micro | USD 0 |
-| Storage | Cloudflare R2 free tier (10 GB) + Parquet | USD 0 |
-| Database | DuckDB/PostGIS on the VM; Neon free tier if needed | USD 0 |
-| Ingest | Python + Polars + httpx; systemd timers | USD 0 |
-| Model | ONNX Runtime on CPU; scikit-learn/gradient boosting | USD 0 |
-| API | FastAPI + Uvicorn | USD 0 |
-| Web | SvelteKit + MapLibre on Cloudflare Pages | USD 0 |
-| Alerts | Resend free tier (email), Telegram bot, PWA push | USD 0 |
+| Compute | Existing Contabo VPS (`systemd`, binary compiled via GitHub Actions / Nix) | USD 0 marginal |
+| Storage | Cloudflare R2 free tier (10 GB, 1M Class A, 10M Class B, USD 0 egress) + Parquet | USD 0 |
+| Database | SQLite (WAL mode) + in-memory `rstar` R-Tree (quantised zones, no raw GPS) | USD 0 |
+| Ingest & Engine | Rust (`tokio`, `axum`, `ndarray`, `rayon`) + `libnetcdf` FFI + AWS SNS webhook + fallback timer | USD 0 |
+| Model | Rule engine v0 (`clima-core`); ONNX Runtime on CPU later if validated | USD 0 |
+| Web & Client | SvelteKit (Svelte 5) + MapLibre + `clima-wasm` (Zstd/CAP) on Cloudflare Pages | USD 0 |
+| Alerts | Resend free tier (email), Telegram bot, PWA push (Web Push VAPID) | USD 0 |
 | Monitoring | Uptime Kuma + Sentry free | USD 0 |
 | CI | GitHub Actions | USD 0 |
 

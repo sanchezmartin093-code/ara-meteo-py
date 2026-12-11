@@ -1,0 +1,172 @@
+export const LAYER_META = {
+  rain: { short: "Lluvia", full: "Lluvia (≥ 1 mm/h)" },
+  storm: { short: "Tormenta", full: "Tormentas / Rayos (GOES+GLM)" },
+  wind_gust: { short: "Viento", full: "Viento / Wake Low (≥ 70 km/h)" },
+  hail_proxy: { short: "Granizo*", full: "Proxy Granizo (sin radar)" },
+  flash_flood: { short: "Raudal", full: "Riesgo de Raudal Urbano" },
+};
+
+const PY_THREAT_BBOX = [-63.5, -28.0, -53.5, -19.0]; // Paraguay + ~180 km sentinel belt
+
+const RAMP = [
+  [0,   29,  78, 216,   0],
+  [12,  29,  78, 216,   0],
+  [22,  14, 165, 233, 120],
+  [40,   6, 182, 212, 165],
+  [55,  34, 197,  94, 185],
+  [70, 234, 179,   8, 205],
+  [84, 249, 115,  22, 225],
+  [95, 220,  38,  38, 238],
+  [100,192,  38, 211, 245],
+];
+
+export function severityColor(prob) {
+  if (prob >= 0.75) return "#ef4444";
+  if (prob >= 0.55) return "#f97316";
+  if (prob >= 0.30) return "#eab308";
+  return "#22c55e";
+}
+
+function sampleRamp(val0to100) {
+  const v = Math.max(0, Math.min(100, val0to100));
+  for (let i = 0; i < RAMP.length - 1; i++) {
+    const a = RAMP[i], b = RAMP[i + 1];
+    if (v <= b[0]) {
+      const t = (v - a[0]) / Math.max(1e-6, b[0] - a[0]);
+      return [
+        Math.round(a[1] + (b[1] - a[1]) * t),
+        Math.round(a[2] + (b[2] - a[2]) * t),
+        Math.round(a[3] + (b[3] - a[3]) * t),
+        Math.round(a[4] + (b[4] - a[4]) * t),
+      ];
+    }
+  }
+  return [192, 38, 211, 245];
+}
+
+function mercatorY(latDeg) {
+  const rad = (latDeg * Math.PI) / 180;
+  return Math.log(Math.tan(Math.PI / 4 + rad / 2));
+}
+
+function invMercatorY(y) {
+  return ((2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180) / Math.PI;
+}
+
+const offscreen = typeof document !== "undefined" ? document.createElement("canvas") : null;
+const offCtx = offscreen ? offscreen.getContext("2d") : null;
+
+export function renderGridToDataUrl(values, grid) {
+  if (!offscreen || !offCtx) return "";
+  const { bbox, nx, ny } = grid;
+  const [, s, , n] = bbox;
+  const yNorth = mercatorY(n);
+  const ySouth = mercatorY(s);
+
+  offscreen.width = nx;
+  offscreen.height = ny;
+  const img = offCtx.createImageData(nx, ny);
+  const d = img.data;
+
+  for (let iy = 0; iy < ny; iy++) {
+    const my = yNorth - (iy / (ny - 1)) * (yNorth - ySouth);
+    const lat = invMercatorY(my);
+    const fy = ((n - lat) / (n - s)) * (ny - 1);
+    const y0 = Math.max(0, Math.min(ny - 1, Math.floor(fy)));
+    const y1 = Math.min(ny - 1, y0 + 1);
+    const ty = fy - y0;
+
+    for (let ix = 0; ix < nx; ix++) {
+      const val = values[y0 * nx + ix] * (1 - ty) + values[y1 * nx + ix] * ty;
+      const [r, g, b, a] = sampleRamp(val);
+      const o = (iy * nx + ix) * 4;
+      d[o] = r;
+      d[o + 1] = g;
+      d[o + 2] = b;
+      d[o + 3] = a;
+    }
+  }
+  offCtx.putImageData(img, 0, 0);
+  return offscreen.toDataURL("image/png");
+}
+
+export function sampleGridValue(values, grid, lon, lat) {
+  const { bbox, nx, ny } = grid;
+  const [w, s, e, n] = bbox;
+  if (lon < w || lon > e || lat < s || lat > n) return 0;
+
+  const fx = ((lon - w) / (e - w)) * (nx - 1);
+  const fy = ((n - lat) / (n - s)) * (ny - 1);
+  const x0 = Math.floor(fx), y0 = Math.floor(fy);
+  const x1 = Math.min(nx - 1, x0 + 1), y1 = Math.min(ny - 1, y0 + 1);
+  const tx = fx - x0, ty = fy - y0;
+
+  const v00 = values[y0 * nx + x0] ?? 0;
+  const v10 = values[y0 * nx + x1] ?? 0;
+  const v01 = values[y1 * nx + x0] ?? 0;
+  const v11 = values[y1 * nx + x1] ?? 0;
+
+  return ((v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty) / 100.0;
+}
+
+export function extractThreatContoursGeoJSON(values, grid) {
+  const { bbox, nx, ny } = grid;
+  const [w, s, e, n] = bbox;
+  const dlon = (e - w) / (nx - 1);
+  const dlat = (n - s) / (ny - 1);
+  const [tw, ts, te, tn] = PY_THREAT_BBOX;
+
+  const ixMin = Math.max(0, Math.floor((tw - w) / dlon));
+  const ixMax = Math.min(nx - 2, Math.ceil((te - w) / dlon));
+  const iyMin = Math.max(0, Math.floor((n - tn) / dlat));
+  const iyMax = Math.min(ny - 2, Math.ceil((n - ts) / dlat));
+
+  const thresholds = [
+    { level: "amarillo", thr: 60 },
+    { level: "naranja", thr: 75 },
+  ];
+  const table = {
+    1: [[3, 2]], 2: [[2, 1]], 3: [[3, 1]], 4: [[0, 1]],
+    5: [[3, 0], [2, 1]], 6: [[0, 2]], 7: [[3, 0]], 8: [[0, 3]],
+    9: [[0, 2]], 10: [[0, 1], [2, 3]], 11: [[0, 1]], 12: [[1, 3]],
+    13: [[1, 2]], 14: [[2, 3]],
+  };
+
+  const features = [];
+  for (const { level, thr } of thresholds) {
+    for (let iy = iyMin; iy <= iyMax; iy++) {
+      const lat0 = n - iy * dlat;
+      const lat1 = n - (iy + 1) * dlat;
+      for (let ix = ixMin; ix <= ixMax; ix++) {
+        const lon0 = w + ix * dlon;
+        const lon1 = w + (ix + 1) * dlon;
+        const tl = values[iy * nx + ix];
+        const tr = values[iy * nx + (ix + 1)];
+        const br = values[(iy + 1) * nx + (ix + 1)];
+        const bl = values[(iy + 1) * nx + ix];
+        const mask = (tl >= thr ? 8 : 0) | (tr >= thr ? 4 : 0) | (br >= thr ? 2 : 0) | (bl >= thr ? 1 : 0);
+        if (mask === 0 || mask === 15) continue;
+
+        const interp = (v1, v2, p1, p2) => {
+          const dv = v2 - v1;
+          const t = Math.abs(dv) < 1e-6 ? 0.5 : (thr - v1) / dv;
+          return p1 + Math.max(0, Math.min(1, t)) * (p2 - p1);
+        };
+        const edgePt = (edge) => {
+          if (edge === 0) return [interp(tl, tr, lon0, lon1), lat0];
+          if (edge === 1) return [lon1, interp(tr, br, lat0, lat1)];
+          if (edge === 2) return [interp(bl, br, lon0, lon1), lat1];
+          return [lon0, interp(tl, bl, lat0, lat1)];
+        };
+        for (const [e1, e2] of table[mask] || []) {
+          features.push({
+            type: "Feature",
+            properties: { level, thr },
+            geometry: { type: "LineString", coordinates: [edgePt(e1), edgePt(e2)] },
+          });
+        }
+      }
+    }
+  }
+  return { type: "FeatureCollection", features };
+}

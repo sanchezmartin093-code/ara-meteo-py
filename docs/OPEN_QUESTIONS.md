@@ -98,6 +98,7 @@ the next design round. No question here requires code.
 | 2026-12-09 | Role/funding/scope | independent, no funding, national, public service | user |
 | 2026-12-09 | Stack | AI-assisted, fast, not Python-heavy | user |
 | 2026-12-09 | Baseline | no CAP archive | user |
+| 2026-12-11 | Runtime & Infra | Rust (+ minimal C++ FFI: `netcdf` Phase 1) + SQLite WAL + `rstar` + WASM on existing Contabo VPS (`systemd`, built in CI/Nix) + Cloudflare Pages/R2 (USD 0 marginal); R/Quarto kept for scientific exploration | user |
 | — | Fiscal sponsor | open | — |
 | — | Primary metric | open | — |
 | — | Barometer hosts | open | — |

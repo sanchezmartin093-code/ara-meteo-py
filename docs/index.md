@@ -35,6 +35,7 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 ## Documentos
 
 - [Arquitectura del modelo](ARCHITECTURE_V1.html)
+- [Decisión de stack: Rust + Contabo + Cloudflare R2](STACK_RUST_CONTABO.html)
 - [Plan sin presupuesto y sin radar](ZERO_BUDGET_PLAN.html)
 - [Comparación con el servicio actual](CAPABILITY_COMPARISON.html)
 - [Diagnóstico del mecanismo](MECHANISM_2026-12-08.html)

@@ -21,6 +21,11 @@ __pycache__/
 .quarto/
 *.log
 
+# Build artifacts & dependencies
+target/
+web/dist/
+web/node_modules/
+
 # Secrets and personal data (privacy guard)
 _privado/
 *.sqlite

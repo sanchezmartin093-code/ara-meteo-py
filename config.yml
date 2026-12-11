@@ -84,8 +84,10 @@ sources:
     status: "free tier is non-commercial; self-host or pay for operational use"
 
 ops:
-  hosting: "TBD (Cloudflare + small API host, us-east-1 preferred for GOES egress)"
-  monitoring: "TBD"
-  on_call: "TBD"
+  hosting: "Contabo VPS (existing, USD 0 marginal) + Cloudflare Pages & R2 (free tier)"
+  stack: "Rust (tokio, axum, ndarray, rstar, sqlx/SQLite WAL) + libnetcdf FFI + SvelteKit/WASM"
+  build: "Nix Flakes + GitHub Actions (ubuntu-latest) -> systemd binary deploy"
+  monitoring: "Uptime Kuma + Sentry free"
+  on_call: "none (best-effort, fail silent)"
   kill_switch: true
   audit_log: true
