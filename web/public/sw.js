@@ -1,5 +1,5 @@
-const CACHE_NAME = "ara-alert-v1";
-const CORE_ASSETS = ["/", "/index.html", "/manifest.webmanifest", "/data/mvp_hourly.json"];
+const CACHE_NAME = "ara-alert-v2";
+const CORE_ASSETS = ["/manifest.webmanifest", "/data/mvp_hourly.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -21,13 +21,21 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  // Network-first for live API and hourly data, falling back to cache when offline / 4G drops
-  if (url.pathname.startsWith("/api/") || url.pathname.endsWith(".json")) {
+  // Network-first for HTML navigation, live API, and hourly JSON (falls back to cache offline)
+  if (
+    event.request.mode === "navigate" ||
+    url.pathname === "/" ||
+    url.pathname === "/index.html" ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.endsWith(".json")
+  ) {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+          }
           return res;
         })
         .catch(() => caches.match(event.request))
@@ -35,7 +43,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for app shell
+  // Cache-first for content-hashed static assets (/assets/*)
   event.respondWith(
     caches.match(event.request).then((cached) => cached || fetch(event.request))
   );

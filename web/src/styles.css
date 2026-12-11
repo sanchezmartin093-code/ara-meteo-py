@@ -162,16 +162,16 @@ html, body {
 .layer-rail {
   position: fixed;
   right: 10px;
-  top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+  top: calc(max(10px, env(safe-area-inset-top)) + 48px);
   z-index: 15;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 .rail-btn {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--glass);
@@ -704,6 +704,41 @@ input[type="range"] {
   background: rgba(245, 158, 11, 0.16);
   border-color: rgba(245, 158, 11, 0.5);
   color: #fde68a;
+}
+
+/* Pulsing precision pin on map click / geolocation */
+.precision-pin {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.pin-core {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.85);
+  z-index: 2;
+}
+
+.pin-pulse {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.45);
+  border: 1.5px solid #fca5a5;
+  animation: pinPulse 1.6s ease-out infinite;
+}
+
+@keyframes pinPulse {
+  0% { transform: scale(0.5); opacity: 0.95; }
+  100% { transform: scale(1.7); opacity: 0; }
 }
 
 .bm-hr-btn.active {

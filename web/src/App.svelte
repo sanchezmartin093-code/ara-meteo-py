@@ -32,6 +32,8 @@
   let pickedPoint = $state(null); // { lon, lat, label, station }
   let sheetOpen = $state(false);
   let bulletinOpen = $state(false);
+  let locating = $state(false);
+  let geoError = $state("");
 
   const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
@@ -134,14 +136,68 @@
     }, 1100);
   }
 
+  function createPulseMarkerEl() {
+    const el = document.createElement("div");
+    el.className = "precision-pin";
+    el.innerHTML = '<span class="pin-pulse"></span><span class="pin-core"></span>';
+    return el;
+  }
+
+  function makeCircleRing(lon, lat, radiusKm = 18, steps = 36) {
+    const coords = [];
+    const dLat = radiusKm / 111.32;
+    const dLon = radiusKm / (111.32 * Math.cos((lat * Math.PI) / 180));
+    for (let i = 0; i <= steps; i++) {
+      const a = (2 * Math.PI * i) / steps;
+      coords.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]);
+    }
+    return {
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", geometry: { type: "Polygon", coordinates: [coords] }, properties: {} },
+        { type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: {} },
+      ],
+    };
+  }
+
   function selectPoint(lon, lat, label, station = null) {
+    geoError = "";
     pickedPoint = { lon, lat, label, station };
     sheetOpen = true;
     if (!pickerMarker && map) {
-      pickerMarker = new maplibregl.Marker({ color: "#e53935" }).setLngLat([lon, lat]).addTo(map);
+      pickerMarker = new maplibregl.Marker({ element: createPulseMarkerEl(), anchor: "center" })
+        .setLngLat([lon, lat])
+        .addTo(map);
     } else {
       pickerMarker?.setLngLat([lon, lat]);
     }
+    map?.getSource("picked-ring")?.setData(makeCircleRing(lon, lat));
+  }
+
+  function locateUser() {
+    if (!navigator.geolocation) {
+      geoError = "Tu navegador no soporta geolocalización.";
+      return;
+    }
+    locating = true;
+    geoError = "";
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        locating = false;
+        const { longitude: lon, latitude: lat, accuracy } = pos.coords;
+        domain = "focus_py";
+        map?.flyTo({ center: [lon, lat], zoom: 9.2 });
+        selectPoint(lon, lat, `📍 Mi ubicación (±${Math.round(accuracy)} m)`);
+      },
+      (err) => {
+        locating = false;
+        geoError =
+          err.code === 1
+            ? "Permiso de ubicación denegado."
+            : "No se pudo obtener tu ubicación exacta.";
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
   }
 
   function handleSelectDepartment(dept) {
@@ -327,6 +383,25 @@
         selectPoint(Number(p.lon), Number(p.lat), `🌊 Punto Raudal: ${p.name}`);
       });
 
+      map.addSource("picked-ring", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer({
+        id: "picked-ring-fill",
+        type: "fill",
+        source: "picked-ring",
+        filter: ["==", "$type", "Polygon"],
+        paint: { "fill-color": "#ffffff", "fill-opacity": 0.08 },
+      });
+      map.addLayer({
+        id: "picked-ring-line",
+        type: "line",
+        source: "picked-ring",
+        filter: ["==", "$type", "Polygon"],
+        paint: { "line-color": "#ffffff", "line-width": 1.6, "line-dasharray": [3, 2], "line-opacity": 0.85 },
+      });
+
       map.on("click", (ev) => {
         const feats = map.queryRenderedFeatures(ev.point, { layers: ["stations-circle", "raudals-circle"] });
         if (feats.length > 0) return;
@@ -369,7 +444,11 @@
 <div class="glance-chip">
   <span class="sev-dot" style:background={sevDotColor}></span>
   <span>
-    {domain === "focus_py" ? "Paraguay & región" : "Sudamérica"} · {LAYER_META[layer].short} máx {maxPct}% (+{activeHour}h)
+    {#if geoError}
+      {geoError}
+    {:else}
+      {domain === "focus_py" ? "Paraguay & región" : "Sudamérica"} · {LAYER_META[layer].short} máx {maxPct}% (+{activeHour}h)
+    {/if}
   </span>
 </div>
 
@@ -395,6 +474,9 @@
   </button>
   <button class="rail-btn" class:active={stationsVisible} onclick={toggleStations}>
     <span class="ico">📡</span><span class="lbl">Estac</span>
+  </button>
+  <button class="rail-btn" class:active={locating} onclick={locateUser} aria-label="Buscar mi ubicación exacta">
+    <span class="ico">{locating ? "⏳" : "📍"}</span><span class="lbl">Ubicar</span>
   </button>
 </nav>
 
