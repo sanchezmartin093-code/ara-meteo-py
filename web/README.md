@@ -1,35 +1,57 @@
-# `web/` — not built
+# `web/` — Ára Alert public prototype
 
-The Ára Alert web application is **not implemented** in Phase 0. This folder is a
-placeholder so that the repository structure matches the product plan.
+Map-first nowcasting UI (Svelte 5 + Vite + MapLibre GL) and the static SEO/GEO surface
+served at **https://www.ara-alert.com/**.
 
-Before writing code, the following must exist:
+The prototype is an exploration and decision-support tool. It is **not** an official
+warning service: the DMH-DINAC remains the competent authority. `shadow_mode: true`
+means the repository does not issue public alerts.
 
-1. `docs/SAP.md` frozen (`v0.1-sap-frozen`).
-2. A shadow season with a verification report (`docs/VERIFICATION_PROTOCOL.md`).
-3. A DMH/DINAC agreement and a legal/privacy review (`docs/GOVERNANCE_LEGAL_ETHICS.md`).
-4. A running data archive and a barometer network.
+## Build
 
-## Planned pages
+```bash
+npm install
+npm run dev      # http://localhost:8766
+npm run build    # writes web/dist/ (git-ignored)
+npx wrangler pages deploy dist --project-name ara-alert --branch main
+```
+
+`web/dist/` is a build artifact and must not be edited by hand. The Cloudflare Pages
+project is direct-upload, so deploying requires the explicit `wrangler` command above.
+
+## Structure
+
+| Path | Content |
+|---|---|
+| `index.html` | App shell plus SEO/GEO head (canonical, Open Graph, JSON-LD, `<noscript>`) |
+| `src/App.svelte` | Map, layers, meteogram, departments and site links |
+| `src/lib/` | Alerts, bulletin, report and science modals; geo and department helpers |
+| `public/` | Static assets copied verbatim to `dist/`: `robots.txt`, `sitemap.xml`, `llms.txt`, `_redirects`, `_headers`, `404.html`, icons, OG image, PWA manifest, service worker |
+| `public/{sobre,metodologia,faq,datos,privacidad}/` | Pre-rendered text pages for search and answer engines |
+
+## SEO & GEO
+
+The map is a client-rendered SPA, so the crawlable content lives in the static pages and
+`llms.txt`. The public contract is documented in `../docs/SEO_GEO.md` and enforced by:
+
+```bash
+make seo                    # python3 scripts/verify_seo.py
+python3 scripts/verify_seo.py --dist
+```
+
+Rules of thumb:
+
+- One canonical host: `https://www.ara-alert.com` (with `www`).
+- Every page: one `<h1>`, title 15–65 chars, description 110–160 chars, canonical.
+- FAQ visible text and `FAQPage` JSON-LD must match.
+- Never block `/assets/` in `robots.txt`; Googlebot needs it to render the SPA.
+- Every public message and page keeps `NO OFICIAL DMH-DINAC`.
+
+## Planned routes (product plan)
 
 | Route | Content |
 |---|---|
 | `/` | map, current level, next 60 min, actions |
 | `/alerta/[id]` | alert detail, evidence, confidence, CAP link |
 | `/suscribirse` | channels, location, language, quiet hours |
-| `/metodologia` | model, limits, verification reports |
 | `/estado` | data freshness, incidents, kill switch state |
-| `/api/v1/alerts` | JSON (schema: `schemas/alert.schema.json`) |
-
-## Acceptance criteria (phase 3)
-
-- WCAG AA; works on a 3G connection; < 200 KB initial JS.
-- No alert without two triggers; no alert while `shadow_mode = true`.
-- Every message carries "NO OFICIAL DMH" and a source link.
-- Kill switch tested; delivery receipts stored.
-- Spanish and Guaraní, reviewed by native speakers.
-
-## Stack (proposed, not installed)
-
-MapLibre GL JS + SvelteKit (or Next.js), FastAPI backend, PostgreSQL/PostGIS, Redis
-queue, Cloudflare in front, API host in `us-east-1` for GOES egress.

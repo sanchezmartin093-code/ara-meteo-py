@@ -65,7 +65,7 @@
         <div class="bm-specs">
           <div class="bm-spec-row">
             <span>Meta POD / FAR:</span>
-            <span class="bm-tag" style="border-color:#38bdf8">POD ≥ 0.60 · FAR ≤ 0.30</span>
+            <span class="bm-tag" style="border-color:#38bdf8">POD ≥ 0.60 · FAR ≤ 0.40</span>
           </div>
           <div class="bm-spec-row">
             <span>Horizonte estratificado:</span>

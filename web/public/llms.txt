@@ -25,6 +25,7 @@ El proyecto está en **fase 0** (expediente congelado, diagnóstico del mecanism
 - Estado: fase 0, *shadow mode*; sin avisos públicos.
 - Zona horaria: America/Asunción (UTC−3, sin horario de verano desde 2024).
 - Costo para el usuario: gratuito; presupuesto del proyecto basado en niveles gratuitos.
+- Licencia: código AGPL-3.0-or-later; expediente del caso CC BY 4.0; datos originales con su licencia de origen.
 - Aviso obligatorio: **NO OFICIAL DMH-DINAC**.
 
 ## Caso de referencia

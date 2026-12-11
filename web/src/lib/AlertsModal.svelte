@@ -23,6 +23,63 @@
   let quietStart = $state(loadPref("ara_alert_qstart", 23));
   let quietEnd = $state(loadPref("ara_alert_qend", 6));
   let saveMsg = $state("");
+  let pushStatus = $state("");
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const rawData = atob(base64);
+    return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+  }
+
+  async function enableDevicePush() {
+    if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) {
+      pushStatus = "Este navegador no soporta Web Push.";
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") {
+      pushStatus = "Permiso de notificaciones denegado.";
+      return;
+    }
+    pushStatus = "Registrando dispositivo...";
+    try {
+      const vapidRes = await fetch("/api/push/vapid-key");
+      const vapid = vapidRes.ok ? await vapidRes.json() : { configured: false };
+      let pushSubscription = null;
+      if (vapid.configured && vapid.public_key) {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapid.public_key),
+        });
+        const j = sub.toJSON();
+        pushSubscription = { endpoint: j.endpoint, keys: j.keys };
+      }
+      const res = await fetch("/api/alerts/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dept_id: deptId,
+          channel: pushSubscription ? "web_push" : "web_push_shadow",
+          min_wind_pct: minWind,
+          min_rain_pct: minRain,
+          min_raudal_pct: minRaudal,
+          quiet_start_h: quietStart,
+          quiet_end_h: quietEnd,
+          push_subscription: pushSubscription,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        pushStatus = data.push_registered
+          ? "Dispositivo suscrito a Web Push (VAPID)."
+          : "Permiso concedido · Preferencias guardadas (servidor en modo shadow sin VAPID_PUBLIC_KEY).";
+        return;
+      }
+    } catch { /* fallback */ }
+    pushStatus = "Notificaciones locales habilitadas (modo offline/shadow).";
+  }
 
   const dept = $derived(PY_DEPARTMENTS.find((d) => d.id === deptId) || PY_DEPARTMENTS[1]);
 
@@ -192,10 +249,23 @@
         <button class="bm-jump-btn" onclick={savePreferences}>
           Guardar preferencias (Shadow)
         </button>
+        <button class="bm-tab" type="button" onclick={enableDevicePush}>
+          🔔 Activar notificaciones en este dispositivo
+        </button>
         {#if saveMsg}
           <span class="al-saved">{saveMsg}</span>
         {/if}
+        {#if pushStatus}
+          <span class="al-saved">{pushStatus}</span>
+        {/if}
       </div>
+
+      <p class="bm-sub" style="margin-top: 0.6rem;">
+        Feeds abiertos:
+        <a href="/api/alerts.cap.xml" target="_blank" rel="noopener">CAP 1.2 XML</a> ·
+        <a href="/api/alerts.rss" target="_blank" rel="noopener">RSS 2.0</a> ·
+        <a href="/api/alerts.json" target="_blank" rel="noopener">JSON</a>
+      </p>
     </div>
   </div>
 {/if}

@@ -2,7 +2,7 @@
 
 ## Qué es
 
-Ára Alert (`araalert.com`) es un prototipo de aviso temprano de viento destructivo y
+Ára Alert (`www.ara-alert.com`) es un prototipo de aviso temprano de viento destructivo y
 lluvia torrencial para Asunción y Central. Combina modelos globales abiertos, satélite
 GOES-19, radar regional (cuando esté disponible) y una red de barómetros de superficie.
 No es un servicio oficial: la DMH-DINAC sigue siendo la autoridad.

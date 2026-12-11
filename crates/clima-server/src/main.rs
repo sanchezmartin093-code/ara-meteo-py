@@ -3,7 +3,9 @@
 //! archives surface + hourly snapshots in `datos/archive/`, and serves `web/dist`.
 
 mod archive;
+mod feeds;
 mod ingest;
+mod notifier;
 mod surface;
 
 use archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
@@ -243,16 +245,48 @@ struct CitizenReport {
     id: String,
     timestamp_utc: String,
     dept_id: String,
-    hazard: String, // "granizo" | "raudal" | "viento_fuerte" | "tormenta" | "sin_energia"
+    #[serde(default)]
+    locality: String,
+    hazard: String, // "granizo" | "raudal" | "viento_fuerte" | "tormenta" | "sin_energia" | "arbol_caido"
+    #[serde(default = "default_severity")]
+    severity: String, // "leve" | "moderado" | "severo"
     note: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approx_lat: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approx_lon: Option<f64>,
     verified_status: String, // "unverified_eswd_draft"
+}
+
+fn default_severity() -> String {
+    "moderado".into()
 }
 
 #[derive(Deserialize)]
 struct NewReportReq {
     dept_id: String,
+    #[serde(default)]
+    locality: Option<String>,
     hazard: String,
+    #[serde(default)]
+    severity: Option<String>,
     note: String,
+    #[serde(default)]
+    lat: Option<f64>,
+    #[serde(default)]
+    lon: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct ReportsQuery {
+    dept: Option<String>,
+    format: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AlertsFeedQuery {
+    dept: Option<String>,
+    mode: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -277,6 +311,8 @@ struct AppState {
     nwp_data: SharedNwp,
     reports: Arc<tokio::sync::RwLock<Vec<CitizenReport>>>,
     reverse_cache: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
+    alert_tracker: Arc<tokio::sync::RwLock<notifier::AlertStateTracker>>,
+    push_subs: Arc<tokio::sync::RwLock<Vec<notifier::WebPushSubscription>>>,
 }
 
 async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
@@ -308,7 +344,7 @@ async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
     })
 }
 
-async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
+async fn build_live_mvp(state: &AppState) -> MvpPayload {
     let mut out = (*state.payload).clone();
     let nwp_guard = state.nwp_data.read().await;
     if let Some(ref gfs) = *nwp_guard {
@@ -355,7 +391,73 @@ async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
             assimilate_grid(&mut out.py_frames, &out.meta.py_grid, &active_obs, 0.35, 1.0);
         }
     }
-    Json(out)
+    out
+}
+
+async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
+    Json(build_live_mvp(&state).await)
+}
+
+fn current_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+async fn get_alerts_json(
+    state: axum::extract::State<AppState>,
+    Query(q): Query<AlertsFeedQuery>,
+) -> Json<feeds::AlertsFeedJson> {
+    let mvp = build_live_mvp(&state).await;
+    let feed = feeds::build_alerts_json(
+        &mvp.meta.py_grid,
+        &mvp.py_frames,
+        &mvp.meta.data_mode,
+        &mvp.meta.generated_utc,
+        current_epoch_secs(),
+        q.dept.as_deref(),
+    );
+    Json(feed)
+}
+
+async fn get_alerts_cap_xml(
+    state: axum::extract::State<AppState>,
+    Query(q): Query<AlertsFeedQuery>,
+) -> impl IntoResponse {
+    let mvp = build_live_mvp(&state).await;
+    let xml = feeds::build_alerts_cap_xml(
+        &mvp.meta.py_grid,
+        &mvp.py_frames,
+        &mvp.meta.data_mode,
+        current_epoch_secs(),
+        q.dept.as_deref(),
+        q.mode.as_deref() == Some("cb"),
+    );
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/cap+xml; charset=utf-8")],
+        xml,
+    )
+}
+
+async fn get_alerts_rss(
+    state: axum::extract::State<AppState>,
+    Query(q): Query<AlertsFeedQuery>,
+) -> impl IntoResponse {
+    let mvp = build_live_mvp(&state).await;
+    let rss = feeds::build_alerts_rss(
+        &mvp.meta.py_grid,
+        &mvp.py_frames,
+        &mvp.meta.data_mode,
+        current_epoch_secs(),
+        q.dept.as_deref(),
+    );
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/rss+xml; charset=utf-8")],
+        rss,
+    )
 }
 
 fn assimilate_grid(
@@ -463,17 +565,20 @@ async fn preview_alert(Query(q): Query<PreviewQuery>) -> Json<CapAlertPreview> {
 #[derive(Deserialize, Serialize)]
 struct ShadowSubscribeReq {
     dept_id: String,
-    channel: String, // "web_push_shadow" | "telegram_shadow"
+    channel: String, // "web_push_shadow" | "web_push" | "telegram_shadow"
     min_wind_pct: u8,
     min_rain_pct: u8,
     min_raudal_pct: u8,
     quiet_start_h: u8,
     quiet_end_h: u8,
+    #[serde(default)]
+    push_subscription: Option<notifier::WebPushSubscription>,
 }
 
 #[derive(Serialize)]
 struct ShadowSubscribeRes {
     saved: bool,
+    push_registered: bool,
     shadow_mode: bool,
     note: &'static str,
 }
@@ -482,6 +587,15 @@ async fn subscribe_shadow(
     state: axum::extract::State<AppState>,
     Json(req): Json<ShadowSubscribeReq>,
 ) -> Json<ShadowSubscribeRes> {
+    let mut push_registered = false;
+    if let Some(ref sub) = req.push_subscription {
+        let mut guard = state.push_subs.write().await;
+        if !guard.iter().any(|s| s.endpoint == sub.endpoint) {
+            guard.push(sub.clone());
+        }
+        push_registered = true;
+    }
+
     let bytes = serde_json::to_vec(&req).unwrap_or_default();
     let now_sec = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -494,8 +608,150 @@ async fn subscribe_shadow(
         .is_ok();
     Json(ShadowSubscribeRes {
         saved: ok,
+        push_registered,
         shadow_mode: true,
         note: "Preferencias guardadas sin GPS exacto (Ley 7593/2025). Sin envíos públicos mientras shadow_mode = true.",
+    })
+}
+
+async fn get_vapid_key() -> Json<notifier::VapidPublicRes> {
+    let key = std::env::var("VAPID_PUBLIC_KEY")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    let shadow_mode = std::env::var("SHADOW_MODE").unwrap_or_else(|_| "true".into()) != "false";
+    Json(notifier::VapidPublicRes {
+        configured: key.is_some(),
+        public_key: key,
+        shadow_mode,
+    })
+}
+
+async fn get_notifications_status(
+    state: axum::extract::State<AppState>,
+) -> Json<notifier::ChannelsStatus> {
+    let shadow_mode = std::env::var("SHADOW_MODE").unwrap_or_else(|_| "true".into()) != "false";
+    let tg_ok = std::env::var("TELEGRAM_BOT_TOKEN")
+        .ok()
+        .is_some_and(|t| !t.trim().is_empty());
+    let vapid_ok = std::env::var("VAPID_PUBLIC_KEY")
+        .ok()
+        .is_some_and(|k| !k.trim().is_empty());
+    let subs_count = state.push_subs.read().await.len();
+    let tracker = state.alert_tracker.read().await.by_dept.clone();
+
+    Json(notifier::ChannelsStatus {
+        shadow_mode,
+        cap_cell_broadcast_ready: true,
+        telegram_configured: tg_ok,
+        web_push_vapid_configured: vapid_ok,
+        web_push_subscribers_session: subs_count,
+        tracked_departments: tracker,
+    })
+}
+
+#[derive(Serialize)]
+struct DispatchSummary {
+    evaluated_alerts: usize,
+    dispatched_after_hysteresis: usize,
+    telegram_sent: usize,
+}
+
+async fn dispatch_notifications(
+    state: axum::extract::State<AppState>,
+) -> Json<DispatchSummary> {
+    let mvp = build_live_mvp(&state).await;
+    let now_sec = current_epoch_secs();
+    let alerts = feeds::evaluate_public_alerts(
+        &mvp.meta.py_grid,
+        &mvp.py_frames,
+        &mvp.meta.data_mode,
+        now_sec,
+        None,
+    );
+    let mut dispatched = 0usize;
+    let mut tg_sent = 0usize;
+    let mut tracker = state.alert_tracker.write().await;
+    for a in &alerts {
+        if tracker.should_notify(&a.area.dept_id, &a.level, now_sec) {
+            dispatched += 1;
+            if notifier::dispatch_telegram_if_configured(a).await {
+                tg_sent += 1;
+            }
+        }
+    }
+    Json(DispatchSummary {
+        evaluated_alerts: alerts.len(),
+        dispatched_after_hysteresis: dispatched,
+        telegram_sent: tg_sent,
+    })
+}
+
+#[derive(Deserialize)]
+struct TelegramUpdate {
+    callback_query: Option<TelegramCallbackQuery>,
+}
+
+#[derive(Deserialize)]
+struct TelegramCallbackQuery {
+    data: Option<String>,
+}
+
+async fn telegram_webhook(
+    state: axum::extract::State<AppState>,
+    Json(upd): Json<TelegramUpdate>,
+) -> Json<serde_json::Value> {
+    if let Some(cb) = upd.callback_query {
+        if let Some(data) = cb.data {
+            if let Some((dept_id, hazard, note)) = notifier::parse_telegram_callback(&data) {
+                let now_sec = current_epoch_secs();
+                let rep = CitizenReport {
+                    id: format!("tg-{}", compact_utc_stamp(now_sec)),
+                    timestamp_utc: format_epoch_utc(now_sec),
+                    dept_id,
+                    locality: "Telegram Bot".into(),
+                    hazard,
+                    severity: "moderado".into(),
+                    note,
+                    approx_lat: None,
+                    approx_lon: None,
+                    verified_status: "telegram_field_confirm".into(),
+                };
+                if let Ok(bytes) = serde_json::to_vec(&rep) {
+                    let fname = format!("rep_tg_{}_{}.json", rep.dept_id, compact_utc_stamp(now_sec));
+                    let _ = state.store.write_snapshot("reports", &fname, "telegram_cb", &bytes, "ok");
+                }
+                state.reports.write().await.insert(0, rep);
+                return Json(serde_json::json!({ "ok": true, "recorded": true }));
+            }
+        }
+    }
+    Json(serde_json::json!({ "ok": true, "recorded": false }))
+}
+
+fn sanitize_hazard(raw: &str) -> String {
+    match raw.trim() {
+        "granizo" | "raudal" | "viento_fuerte" | "tormenta" | "sin_energia" | "arbol_caido" => {
+            raw.trim().to_string()
+        }
+        _ => "tormenta".to_string(),
+    }
+}
+
+fn sanitize_severity(raw: Option<&str>) -> String {
+    match raw.map(|s| s.trim()).unwrap_or("moderado") {
+        "leve" | "moderado" | "severo" => raw.unwrap().trim().to_string(),
+        _ => "moderado".to_string(),
+    }
+}
+
+fn round_coord_privacy(val: Option<f64>, min: f64, max: f64) -> Option<f64> {
+    val.and_then(|v| {
+        if v.is_finite() && v >= min && v <= max {
+            // Round to 2 decimals (~1.1 km) to protect home-level privacy
+            Some((v * 100.0).round() / 100.0)
+        } else {
+            None
+        }
     })
 }
 
@@ -503,16 +759,23 @@ async fn submit_report(
     state: axum::extract::State<AppState>,
     Json(req): Json<NewReportReq>,
 ) -> Json<CitizenReport> {
-    let now_sec = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let now_sec = current_epoch_secs();
     let rep = CitizenReport {
         id: format!("eswd-{}", compact_utc_stamp(now_sec)),
         timestamp_utc: format_epoch_utc(now_sec),
-        dept_id: req.dept_id.chars().take(6).collect(),
-        hazard: req.hazard.chars().take(24).collect(),
-        note: req.note.chars().take(160).collect(),
+        dept_id: req.dept_id.trim().to_ascii_uppercase().chars().take(6).collect(),
+        locality: req
+            .locality
+            .unwrap_or_default()
+            .trim()
+            .chars()
+            .take(64)
+            .collect(),
+        hazard: sanitize_hazard(&req.hazard),
+        severity: sanitize_severity(req.severity.as_deref()),
+        note: req.note.trim().chars().take(160).collect(),
+        approx_lat: round_coord_privacy(req.lat, -28.5, -19.0),
+        approx_lon: round_coord_privacy(req.lon, -63.5, -53.5),
         verified_status: "unverified_eswd_draft".into(),
     };
     if let Ok(bytes) = serde_json::to_vec(&rep) {
@@ -521,15 +784,92 @@ async fn submit_report(
     }
     let mut guard = state.reports.write().await;
     guard.insert(0, rep.clone());
-    if guard.len() > 50 {
-        guard.truncate(50);
+    if guard.len() > 100 {
+        guard.truncate(100);
     }
     Json(rep)
 }
 
-async fn list_reports(state: axum::extract::State<AppState>) -> Json<Vec<CitizenReport>> {
+fn csv_escape(s: &str) -> String {
+    let clean = s.replace(['\r', '\n'], " ");
+    if clean.contains(',') || clean.contains('"') {
+        format!("\"{}\"", clean.replace('"', "\"\""))
+    } else {
+        clean
+    }
+}
+
+async fn list_reports(
+    state: axum::extract::State<AppState>,
+    Query(q): Query<ReportsQuery>,
+) -> impl IntoResponse {
     let guard = state.reports.read().await;
-    Json(guard.clone())
+    let dept_filter = q.dept.as_deref().map(|s| s.trim().to_ascii_uppercase());
+    let filtered: Vec<CitizenReport> = guard
+        .iter()
+        .filter(|r| match &dept_filter {
+            Some(d) if !d.is_empty() => r.dept_id.eq_ignore_ascii_case(d),
+            _ => true,
+        })
+        .cloned()
+        .collect();
+
+    match q.format.as_deref() {
+        Some("csv") => {
+            let mut csv = String::from(
+                "id,timestamp_utc,dept_id,locality,hazard,severity,approx_lat,approx_lon,verified_status,note\n",
+            );
+            for r in &filtered {
+                csv.push_str(&format!(
+                    "{},{},{},{},{},{},{},{},{},{}\n",
+                    csv_escape(&r.id),
+                    csv_escape(&r.timestamp_utc),
+                    csv_escape(&r.dept_id),
+                    csv_escape(&r.locality),
+                    csv_escape(&r.hazard),
+                    csv_escape(&r.severity),
+                    r.approx_lat.map(|v| format!("{v:.2}")).unwrap_or_default(),
+                    r.approx_lon.map(|v| format!("{v:.2}")).unwrap_or_default(),
+                    csv_escape(&r.verified_status),
+                    csv_escape(&r.note),
+                ));
+            }
+            (
+                StatusCode::OK,
+                [(header::CONTENT_TYPE, "text/csv; charset=utf-8")],
+                csv,
+            )
+                .into_response()
+        }
+        Some("geojson") => {
+            let features: Vec<serde_json::Value> = filtered
+                .iter()
+                .filter_map(|r| {
+                    let (lat, lon) = (r.approx_lat?, r.approx_lon?);
+                    Some(serde_json::json!({
+                        "type": "Feature",
+                        "geometry": { "type": "Point", "coordinates": [lon, lat] },
+                        "properties": {
+                            "id": r.id,
+                            "timestamp_utc": r.timestamp_utc,
+                            "dept_id": r.dept_id,
+                            "locality": r.locality,
+                            "hazard": r.hazard,
+                            "severity": r.severity,
+                            "note": r.note,
+                            "verified_status": r.verified_status,
+                        }
+                    }))
+                })
+                .collect();
+            Json(serde_json::json!({
+                "type": "FeatureCollection",
+                "features": features
+            }))
+            .into_response()
+        }
+        _ => Json(filtered).into_response(),
+    }
 }
 
 #[derive(Deserialize)]
@@ -561,7 +901,7 @@ async fn reverse_geocode(
         q.lat, q.lon
     );
     let out = tokio::process::Command::new("curl")
-        .args(["-fsSL", "--max-time", "5", "-A", "AraAlert/0.2 (araalert.com)", &url])
+        .args(["-fsSL", "--max-time", "5", "-A", "AraAlert/0.2 (www.ara-alert.com)", &url])
         .output()
         .await;
 
@@ -642,7 +982,7 @@ async fn search_place(Query(q): Query<SearchQuery>) -> Json<Vec<SearchHit>> {
         "https://nominatim.openstreetmap.org/search?format=jsonv2&q={encoded},+Paraguay&limit=5&accept-language=es"
     );
     let out = tokio::process::Command::new("curl")
-        .args(["-fsSL", "--max-time", "5", "-A", "AraAlert/0.2 (araalert.com)", &url])
+        .args(["-fsSL", "--max-time", "5", "-A", "AraAlert/0.2 (www.ara-alert.com)", &url])
         .output()
         .await;
 
@@ -764,6 +1104,8 @@ async fn main() {
         nwp_data,
         reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
         reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+        alert_tracker: Arc::new(tokio::sync::RwLock::new(notifier::AlertStateTracker::default())),
+        push_subs: Arc::new(tokio::sync::RwLock::new(Vec::new())),
     };
 
     let static_dir = PathBuf::from(std::env::var("ARA_WEB_DIR").unwrap_or_else(|_| "web/dist".into()));
@@ -776,7 +1118,14 @@ async fn main() {
         .route("/api/stations/live", get(get_live_stations))
         .route("/api/ingest/now", post(trigger_ingest))
         .route("/api/alerts/preview", get(preview_alert))
+        .route("/api/alerts.json", get(get_alerts_json))
+        .route("/api/alerts.cap.xml", get(get_alerts_cap_xml))
+        .route("/api/alerts.rss", get(get_alerts_rss))
         .route("/api/alerts/subscribe", post(subscribe_shadow))
+        .route("/api/push/vapid-key", get(get_vapid_key))
+        .route("/api/notifications/status", get(get_notifications_status))
+        .route("/api/notifications/dispatch", post(dispatch_notifications))
+        .route("/api/telegram/webhook", post(telegram_webhook))
         .route("/api/reports", get(list_reports).post(submit_report))
         .route("/api/verification", get(get_verification))
         .route("/api/reverse", get(reverse_geocode))

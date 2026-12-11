@@ -4,8 +4,10 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /assets/
-Disallow: /sw.js$
+# Public alert feeds (when the API server is reachable)
+Allow: /api/alerts.rss
+Allow: /api/alerts.cap.xml
+Allow: /api/alerts.json
 
 # Search engines
 User-agent: Googlebot

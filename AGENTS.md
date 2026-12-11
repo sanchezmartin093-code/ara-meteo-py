@@ -7,7 +7,7 @@ operacional de alerta temprana.
 ## Reglas específicas
 
 1. **No es un servicio oficial.** La DMH-DINAC es la autoridad. Todo mensaje público
-   lleva “NO OFICIAL DMH” y enlace a `araalert.com`.
+   lleva “NO OFICIAL DMH” y enlace a `www.ara-alert.com`.
 2. **`shadow_mode: true` por defecto.** Ningún aviso público hasta completar una
    temporada en sombra y la compuerta G2 de `docs/PLAN_REVIEW.md`.
 3. **Dos disparadores independientes** para naranja/rojo. Sin excepciones.

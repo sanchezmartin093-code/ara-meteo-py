@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es-PY">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Preguntas frecuentes — Ára Alert Paraguay</title>
+  <meta name="description" content="Preguntas frecuentes sobre Ára Alert: qué mide, qué no mide, cómo se usa, por qué no reemplaza a la DMH-DINAC, de dónde salen los datos y cómo leer el mapa." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="https://www.ara-alert.com/faq/" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Ára Alert" />
+  <meta property="og:locale" content="es_PY" />
+  <meta property="og:title" content="Preguntas frecuentes — Ára Alert Paraguay" />
+  <meta property="og:description" content="Qué mide Ára Alert, cómo se usa y por qué no reemplaza a la DMH-DINAC." />
+  <meta property="og:url" content="https://www.ara-alert.com/faq/" />
+  <meta property="og:image" content="https://www.ara-alert.com/og-image.png" />
+  <link rel="stylesheet" href="/site.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "FAQPage",
+        "@id": "https://www.ara-alert.com/faq/#faq",
+        "url": "https://www.ara-alert.com/faq/",
+        "inLanguage": "es-PY",
+        "isPartOf": { "@id": "https://www.ara-alert.com/#website" },
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "¿Ára Alert es un servicio oficial de alerta?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Ára Alert es un proyecto experimental y no oficial. La Dirección de Meteorología e Hidrología (DMH-DINAC) es la autoridad competente en Paraguay. En una emergencia, seguí los avisos de la DMH-DINAC y las instrucciones de la Secretaría de Emergencia Nacional (SEN)." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Qué peligros cubre Ára Alert?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Cubre lluvia torrencial, tormenta eléctrica, viento destructivo (baja de estela, downburst y línea de turbonada), granizo como proxy experimental y raudal o inundación repentina. El horizonte es de 0 a 18 horas, con énfasis en los primeros 60 minutos." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Dónde funciona?",
+            "acceptedAnswer": { "@type": "Answer", "text": "El foco inicial es Asunción y el Departamento Central, Paraguay. El mapa también permite un dominio ampliado de Sudamérica. La expansión al Paraguay Oriental está prevista en fases posteriores." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿De dónde salen los datos?",
+            "acceptedAnswer": { "@type": "Answer", "text": "De fuentes abiertas: NOAA GFS 0.25°, satélite GOES-19 (ABI C13 y GLM), METAR/SPECI, estaciones automáticas de la DMH y la red de barómetros OMBG-UNA. Cada fuente conserva su licencia original; el inventario está en la página de datos." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Por qué el granizo es un proxy?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Porque el único radar meteorológico del país está fuera de servicio desde mayo de 2026. Sin radar no se puede medir el tamaño del granizo, así que Ára Alert estima la probabilidad a partir de CAPE, cizalladura y temperatura de tope nuboso. Es experimental y no debe usarse para decisiones críticas." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Qué significa el porcentaje del mapa?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Es un índice de riesgo relativo de 0 a 100 % para la capa seleccionada en esa hora. No es una probabilidad calibrada de ocurrencia: sirve para comparar puntos y momentos, no para leer una probabilidad exacta." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Ára Alert ya emite avisos públicos?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. El proyecto está en fase 0 y opera en shadow mode: registra y verifica sus estimaciones sin emitir avisos públicos. Antes de cualquier aviso se requiere una temporada completa de verificación y dos disparadores independientes para los niveles naranja y rojo." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Cómo puedo leer el mapa?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Elegí una capa en la barra lateral (lluvia, tormenta, viento, granizo o raudal), mové el control de tiempo para ver las próximas horas y tocá un punto del mapa para abrir el meteograma con QNH, ráfaga, CAPE y lluvia estimados." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Ára Alert reemplaza a la DMH-DINAC?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Ára Alert es una herramienta de apoyo a la decisión y una segunda opinión técnica. No sustituye los avisos oficiales, los protocolos de protección civil ni las instrucciones de las autoridades." }
+          },
+          {
+            "@type": "Question",
+            "name": "¿El proyecto es de código abierto?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Sí. El código está bajo licencia AGPL-3.0-or-later y el expediente del caso bajo CC BY 4.0, mientras que los datos originales conservan sus licencias de origen. El repositorio público documenta el modelo, el protocolo de verificación y las decisiones abiertas." }
+          }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://www.ara-alert.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Preguntas frecuentes", "item": "https://www.ara-alert.com/faq/" }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <img src="/icon.svg" alt="" width="34" height="34" />
+        <span>Ára Alert <small>NOWCASTING · PARAGUAY</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Navegación principal">
+        <a href="/sobre/">Acerca</a>
+        <a href="/metodologia/">Metodología</a>
+        <a href="/faq/" aria-current="page">FAQ</a>
+        <a href="/datos/">Datos</a>
+        <a href="/">Mapa en vivo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <nav class="breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a> / Preguntas frecuentes</nav>
+
+    <h1>Preguntas frecuentes</h1>
+    <p class="lead">Respuestas directas sobre qué es Ára Alert, qué mide, qué no mide y cómo usarlo sin riesgo.</p>
+
+    <div class="notice">
+      <strong>Recordatorio:</strong> Ára Alert no es un servicio oficial. La DMH-DINAC es la autoridad.
+    </div>
+
+    <details open>
+      <summary>¿Ára Alert es un servicio oficial de alerta?</summary>
+      <p>No. Ára Alert es un proyecto experimental y no oficial. La Dirección de Meteorología e Hidrología (DMH-DINAC) es la autoridad competente en Paraguay. En una emergencia, seguí los avisos de la DMH-DINAC y las instrucciones de la Secretaría de Emergencia Nacional (SEN).</p>
+    </details>
+
+    <details>
+      <summary>¿Qué peligros cubre Ára Alert?</summary>
+      <p>Cubre lluvia torrencial, tormenta eléctrica, viento destructivo (baja de estela, <em>downburst</em> y línea de turbonada), granizo como proxy experimental y raudal o inundación repentina. El horizonte es de 0 a 18 horas, con énfasis en los primeros 60 minutos.</p>
+    </details>
+
+    <details>
+      <summary>¿Dónde funciona?</summary>
+      <p>El foco inicial es Asunción y el Departamento Central, Paraguay. El mapa también permite un dominio ampliado de Sudamérica. La expansión al Paraguay Oriental está prevista en fases posteriores.</p>
+    </details>
+
+    <details>
+      <summary>¿De dónde salen los datos?</summary>
+      <p>De fuentes abiertas: NOAA GFS 0.25°, satélite GOES-19 (ABI C13 y GLM), METAR/SPECI, estaciones automáticas de la DMH y la red de barómetros OMBG-UNA. Cada fuente conserva su licencia original; el inventario está en la <a href="/datos/">página de datos</a>.</p>
+    </details>
+
+    <details>
+      <summary>¿Por qué el granizo es un proxy?</summary>
+      <p>Porque el único radar meteorológico del país está fuera de servicio desde mayo de 2026. Sin radar no se puede medir el tamaño del granizo, así que Ára Alert estima la probabilidad a partir de CAPE, cizalladura y temperatura de tope nuboso. Es experimental y no debe usarse para decisiones críticas.</p>
+    </details>
+
+    <details>
+      <summary>¿Qué significa el porcentaje del mapa?</summary>
+      <p>Es un índice de riesgo relativo de 0 a 100 % para la capa seleccionada en esa hora. No es una probabilidad calibrada de ocurrencia: sirve para comparar puntos y momentos, no para leer una probabilidad exacta.</p>
+    </details>
+
+    <details>
+      <summary>¿Ára Alert ya emite avisos públicos?</summary>
+      <p>No. El proyecto está en fase 0 y opera en <em>shadow mode</em>: registra y verifica sus estimaciones sin emitir avisos públicos. Antes de cualquier aviso se requiere una temporada completa de verificación y dos disparadores independientes para los niveles naranja y rojo.</p>
+    </details>
+
+    <details>
+      <summary>¿Cómo puedo leer el mapa?</summary>
+      <p>Elegí una capa en la barra lateral (lluvia, tormenta, viento, granizo o raudal), mové el control de tiempo para ver las próximas horas y tocá un punto del mapa para abrir el meteograma con QNH, ráfaga, CAPE y lluvia estimados.</p>
+    </details>
+
+    <details>
+      <summary>¿Ára Alert reemplaza a la DMH-DINAC?</summary>
+      <p>No. Ára Alert es una herramienta de apoyo a la decisión y una segunda opinión técnica. No sustituye los avisos oficiales, los protocolos de protección civil ni las instrucciones de las autoridades.</p>
+    </details>
+
+    <details>
+      <summary>¿El proyecto es de código abierto?</summary>
+      <p>Sí. El código está bajo licencia AGPL-3.0-or-later y el expediente del caso bajo CC BY 4.0, mientras que los datos originales conservan sus licencias de origen. El repositorio público documenta el modelo, el protocolo de verificación y las decisiones abiertas.</p>
+    </details>
+
+    <p><a class="cta" href="/">Abrir el mapa</a><a class="cta secondary" href="/metodologia/">Leer la metodología</a></p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <nav aria-label="Enlaces del sitio">
+        <a href="/">Mapa</a>
+        <a href="/sobre/">Acerca</a>
+        <a href="/metodologia/">Metodología</a>
+        <a href="/faq/">FAQ</a>
+        <a href="/datos/">Datos</a>
+        <a href="/privacidad/">Privacidad</a>
+      </nav>
+      <p>Ára Alert · Proyecto abierto · <strong>NO OFICIAL DMH-DINAC</strong> · © 2026</p>
+    </div>
+  </footer>
+</body>
+</html>

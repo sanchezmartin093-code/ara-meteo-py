@@ -1,72 +1,107 @@
 # Ára Alert — `ara-meteo-py`
 
-Operational nowcasting and alerting prototype for severe wind and torrential rain in
-Asunción and the Central Department, Paraguay. Public product: **Ára Alert**
-(`araalert.com`). This repository is the research and engineering home of the model,
-the verification protocol and the case archive.
+**Open-source severe-weather nowcasting, surface assimilation, and public alerting prototype for Paraguay.**  
+Live site: **[www.ara-alert.com](https://www.ara-alert.com)** · Author: **Martín Sánchez** ([AUTHORS.md](AUTHORS.md)) · License: **AGPL-3.0-or-later** ([LICENSE](LICENSE))
 
-> **Status: Phase 0 — evidence freeze, mechanism diagnosis and protocol.**
-> The web application, the model and the SMS/email dispatcher are **not built yet**.
-> Nothing in this repository issues public alerts.
->
-> Ára Alert is **not** an official warning service. The Dirección de Meteorología e
-> Hidrología (DMH, DINAC) is the competent authority in Paraguay.
+> **Important Public-Service Disclaimer:**
+> Ára Alert is an experimental, civic, open-source nowcasting platform currently operating in **shadow verification mode**.
+> It is **NOT** an official warning service. The **Dirección de Meteorología e Hidrología (DMH / DINAC)** is the sole competent meteorological authority in Paraguay.
 
-## Why
+---
 
-The 8 December 2026 storm damaged Asunción and Central with winds estimated at
-100–120 km/h. The event was anticipated at the synoptic scale (DMH issued a special
-bulletin on 7 December with 60–90 mm and gusts near 90 km/h) but the mesoscale extreme
-was not quantified. The airport station recorded a 40 kt (74 km/h) gust at 21:56 local,
-a QNH minimum of 998 hPa and then stopped reporting for 12 hours. Paraguay's only
-weather radar has been out of service since May 2026.
+## Why Ára Alert Exists
 
-This repository starts from that failure, not from a model.
+On 8 December 2026, a severe convective event struck Asunción and the Central Department with estimated 100–120 km/h gusts. While synoptic guidance existed, mesoscale extremes were not quantified in real time, the airport station stopped reporting for 12 hours after a 40 kt (74 km/h) gust and 998 hPa QNH drop, and Paraguay's only weather radar has been out of service since May 2026.
 
-## What is here
+**Ára Alert** is built to close that gap as a **transparent, reproducible public service** combining satellite, numerical weather prediction, surface stations, and citizen field verification.
 
-| Path | Content |
-|---|---|
-| `auditoria/fase0_linea_base/2026-12-08/` | Frozen case file: METAR/SPECI, OMBG, GOES-19 ABI/GLM, press/impact record, manifest |
-| `docs/MECHANISM_2026-12-08.md` | Wake-low vs downburst diagnosis, with the instrumental evidence |
-| `docs/SAP.md` | Analysis plan: scope, event definitions, model layers, validation |
-| `docs/VERIFICATION_PROTOCOL.md` | Contingency tables, metrics, shadow mode, reporting |
-| `docs/PRODUCT_PLAN.md` | Web app + alerting architecture and phased roadmap |
-| `docs/ARCHITECTURE_V1.md` | Model layers, evidence integration, stack, national vs pilot |
-| `docs/ZERO_BUDGET_PLAN.md` | 60-min target, radar workaround, zero-cost stack, shadow season |
-| `docs/CAPABILITY_COMPARISON.md` | What the system enables vs the current DMH service |
-| `docs/COST_MODEL.md` | Barometers, GNSS-PWV, CML, radar, SMS, hosting; three scenarios |
-| `docs/OPEN_QUESTIONS.md` | Decision log and the 25 questions that still change the design |
-| `docs/PLAN_REVIEW.md` | Critical review of the original plan (feasibility, legal, costs, gates) |
-| `docs/GOVERNANCE_LEGAL_ETHICS.md` | Authority, liability, data protection, consent, ethics |
-| `docs/DATA_SOURCES_LICENSES.md` | Sources, latency, licences, exclusions |
-| `docs/es/` | Spanish operational protocol and executive summary |
-| `scripts/` | Freeze, parse, analysis and manifest scripts |
-| `schemas/alert.schema.json` | Machine-readable alert object (CAP-inspired) |
-| `entregables/fuentes/figuras/` | Vector figures + PNG for layout |
+---
 
-## Quick start
+## Current Capabilities
 
+- **Rust Backend (`crates/clima-core`, `crates/clima-server`, `crates/clima-wasm`):**
+  - Parallel hourly hazard grids via Rayon (South America macro grid + `110×110` high-resolution Paraguay grid).
+  - Live **NOAA GFS 0.25°** ingestion + **surface station assimilation** (`+0h`/`+1h`) + **wake-low** pressure tendency detector.
+  - Live **GOES-19 ABI C13** infrared imagery and **GLM** lightning density layer.
+- **Progressive Web App (`web/`):**
+  - Built with **Svelte 5 + Vite + MapLibre GL**, 4-track meteogram, bilingual **Spanish / Guaraní** CAP alert previews, and district/barrio search (`/api/search`).
+- **Open Public Feeds (Interoperable Standards):**
+  - `GET /api/alerts.json` — Machine-readable alerts following [`schemas/alert.schema.json`](schemas/alert.schema.json) (optional `?dept=CEN`).
+  - `GET /api/alerts.cap.xml` — **OASIS CAP 1.2** Common Alerting Protocol XML feed for civil defense, radio stations, and emergency services.
+  - `GET /api/alerts.rss` — **RSS 2.0** feed for community media, Telegram/WhatsApp bots, and feed readers.
+- **Structured Citizen Field Reports (ESWD-style):**
+  - `POST /api/reports` & `GET /api/reports` (supports `?dept=CEN&format=csv|geojson|json`) for hail, *raudal* (flash flood), damaging wind, fallen trees, and ANDE power outages without storing personal identifiers or exact home GPS coordinates.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  A["GOES-19 ABI/GLM + NOAA GFS 0.25 + METAR/OMBG"] --> B["clima-server (Rust / Axum / Rayon)"]
+  C["Citizen Field Reports (ESWD-style)"] --> B
+  B --> D["110x110 Paraguay Hazard Grids + Wake-Low"]
+  D --> E["Web PWA (Svelte 5 + MapLibre + WASM)"]
+  D --> F["Open Feeds: /api/alerts.cap.xml · .rss · .json"]
+  B --> G["Immutable Archive & Shadow Verification"]
+
+  style A fill:#1e293b,stroke:#38bdf8,color:#ffffff
+  style B fill:#0f172a,stroke:#22c55e,color:#ffffff
+  style C fill:#1e293b,stroke:#f59e0b,color:#ffffff
+  style D fill:#1e293b,stroke:#38bdf8,color:#ffffff
+  style E fill:#1e293b,stroke:#a855f7,color:#ffffff
+  style F fill:#1e293b,stroke:#22c55e,color:#ffffff
+  style G fill:#1e293b,stroke:#94a3b8,color:#ffffff
+```
+
+---
+
+## Quick Start
+
+### 1. Run the Rust Server (`clima-server`)
+```bash
+cargo test --workspace
+cargo run -p clima-server
+# Serves API + built PWA on http://localhost:8766
+```
+
+### 2. Run / Build the Frontend (`web/`)
+```bash
+cd web
+npm ci
+npm run dev     # development server on port 8766
+npm run build   # production bundle into web/dist
+```
+
+### 3. Reproducible Case Audit & Verification
 ```bash
 make check-env      # R, Python and package checks
-make freeze         # re-download the lightweight case sources (METAR, OMBG)
-make analyze        # rebuild tables, metrics and figures
-make manifest       # rebuild MANIFEST.json and HASHES.sha256
+make analyze        # rebuild case tables, metrics and figures
 make audit          # tests + hash verification
 ```
 
-`make all` runs the audit chain. Heavy raw satellite files live in `datos/raw/` and are
-git-ignored; their SHA-256 is recorded in `MANIFEST.json`.
+---
 
-## Data policy
+## Repository Map
 
-- Raw data are immutable; derived tables and figures are regenerated by scripts.
-- Large files (> 50 MB) are never tracked by Git.
-- No credentials, phone numbers or personal data in the repository.
-- Every derived number used in public communication must be traceable to
-  `auditoria/fase0_linea_base/2026-12-08/derivados/`.
+| Path | Content |
+|---|---|
+| `crates/clima-core` | Pure-Rust meteorological domain types, GOES projection, wake-low detector, CAP rules |
+| `crates/clima-server` | Axum API server, GFS/GOES/METAR ingest, surface assimilation, CAP/RSS/JSON feeds, reports |
+| `crates/clima-wasm` | WebAssembly bindings for client-side computation |
+| `web/` | Svelte 5 + MapLibre GL PWA (`www.ara-alert.com`) |
+| `schemas/alert.schema.json` | JSON Schema for CAP-inspired alert payloads |
+| `auditoria/fase0_linea_base/2026-12-08/` | Frozen case file: METAR/SPECI, OMBG, GOES-19 ABI/GLM, impact record |
+| `docs/` | Scientific analysis plan (`SAP.md`), verification protocol, cost model, legal/ethics governance |
+| `docs/SEO_GEO.md` | Canonical host, static content, `llms.txt`, structured data and deployment checks |
+| `scripts/` | Data freeze, parsing, analysis, and manifest scripts |
 
-## Licence
+---
 
-Code: MIT. Data: original data keep their upstream licences (see
-`docs/DATA_SOURCES_LICENSES.md`). Case archive: CC BY 4.0 unless a source says otherwise.
+## Contributing, Authorship & License
+
+Contributions are welcome! See **[CONTRIBUTING.md](CONTRIBUTING.md)**, **[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)**, and **[SECURITY.md](SECURITY.md)**.
+
+- **License:** Code is licensed under **GNU Affero General Public License v3.0 (`AGPL-3.0-or-later`)** — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Any modified version or hosted network service must remain open source and preserve original attribution.
+- **Data:** Upstream meteorological datasets retain their original licences (see [docs/DATA_SOURCES_LICENSES.md](docs/DATA_SOURCES_LICENSES.md)). Case archive is `CC BY 4.0`.
+- **Citation:** Use GitHub's *"Cite this repository"* button or see [CITATION.cff](CITATION.cff).

@@ -1,0 +1,3 @@
+# Ára Alert — canonical host redirect (Cloudflare Pages syntax).
+# Both hosts answer; force the canonical www host with a 301.
+https://ara-alert.com/* https://www.ara-alert.com/:splat 301!

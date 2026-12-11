@@ -9,7 +9,10 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "AGPL-3.0-or-later"
+authors = ["Martín Sánchez <sanchez.martin093@gmail.com>"]
+repository = "https://github.com/sanchezmartin093-code/ara-meteo-py"
+homepage = "https://www.ara-alert.com"
 
 [profile.release]
 lto = "thin"

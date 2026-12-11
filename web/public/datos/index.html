@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es-PY">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Datos y licencias — Ára Alert</title>
+  <meta name="description" content="Fuentes de datos de Ára Alert: GFS 0.25°, GOES-19, METAR, EMAs DMH, OMBG-UNA y SMN WRF. Latencia, licencias y expediente abierto del 8/12/2026." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="https://www.ara-alert.com/datos/" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Ára Alert" />
+  <meta property="og:locale" content="es_PY" />
+  <meta property="og:title" content="Datos y licencias — Ára Alert" />
+  <meta property="og:description" content="Inventario de fuentes, latencia y licencias del nowcasting abierto para Paraguay." />
+  <meta property="og:url" content="https://www.ara-alert.com/datos/" />
+  <meta property="og:image" content="https://www.ara-alert.com/og-image.png" />
+  <link rel="stylesheet" href="/site.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "DataCatalog",
+        "@id": "https://www.ara-alert.com/datos/#catalog",
+        "name": "Ára Alert — fuentes de datos",
+        "url": "https://www.ara-alert.com/datos/",
+        "inLanguage": "es-PY",
+        "description": "Inventario de fuentes abiertas usadas por Ára Alert para nowcasting en Paraguay.",
+        "dataset": [
+          {
+            "@type": "Dataset",
+            "name": "Ára Alert — expediente del temporal del 8 de diciembre de 2026",
+            "description": "METAR/SPECI, presión OMBG, GOES-19 ABI/GLM, registro de impactos y manifiesto con hashes SHA-256.",
+            "temporalCoverage": "2026-12-06/2026-12-10",
+            "spatialCoverage": "Asunción y Departamento Central, Paraguay",
+            "isAccessibleForFree": true,
+            "license": "https://creativecommons.org/licenses/by/4.0/",
+            "url": "https://github.com/sanchezmartin093-code/ara-meteo-py/tree/main/auditoria/fase0_linea_base/2026-12-08"
+          },
+          {
+            "@type": "Dataset",
+            "name": "NOAA GFS 0.25°",
+            "description": "Modelo global de pronóstico numérico usado como campo de fondo.",
+            "isAccessibleForFree": true,
+            "license": "https://www.weather.gov/disclaimer",
+            "url": "https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast"
+          },
+          {
+            "@type": "Dataset",
+            "name": "GOES-19 ABI C13 y GLM",
+            "description": "Infrarrojo térmico y detección de rayos del satélite geoestacionario GOES-19.",
+            "isAccessibleForFree": true,
+            "license": "https://www.weather.gov/disclaimer",
+            "url": "https://www.goes-r.gov/"
+          }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://www.ara-alert.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Datos y licencias", "item": "https://www.ara-alert.com/datos/" }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <img src="/icon.svg" alt="" width="34" height="34" />
+        <span>Ára Alert <small>NOWCASTING · PARAGUAY</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Navegación principal">
+        <a href="/sobre/">Acerca</a>
+        <a href="/metodologia/">Metodología</a>
+        <a href="/faq/">FAQ</a>
+        <a href="/datos/" aria-current="page">Datos</a>
+        <a href="/">Mapa en vivo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <nav class="breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a> / Datos y licencias</nav>
+
+    <h1>Datos y licencias</h1>
+    <p class="lead">
+      Ára Alert se apoya en datos abiertos y en observaciones públicas. Esta página documenta qué usa,
+      con qué latencia y bajo qué licencia, para que cualquier persona pueda auditar el producto.
+    </p>
+
+    <h2>Inventario de fuentes</h2>
+    <table>
+      <thead><tr><th>Fuente</th><th>Producto</th><th>Latencia</th><th>Licencia</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast" rel="noopener">NOAA</a></td><td>GFS 0.25°</td><td>3–5 h por ciclo</td><td>Dominio público</td></tr>
+        <tr><td><a href="https://www.goes-r.gov/" rel="noopener">NOAA</a></td><td>GOES-19 ABI C13, GLM</td><td>1–5 min</td><td>Dominio público</td></tr>
+        <tr><td><a href="https://www.ecmwf.int/en/forecasts/datasets/open-data" rel="noopener">ECMWF</a></td><td>IFS / AIFS abiertos</td><td>7–10 h</td><td>CC BY 4.0</td></tr>
+        <tr><td><a href="https://www.dwd.de/EN/ourservices/nwp_forecast_data/nwp_forecast_data.html" rel="noopener">DWD</a></td><td>ICON</td><td>3–6 h</td><td>CC BY 4.0</td></tr>
+        <tr><td><a href="https://www.smn.gob.ar/" rel="noopener">SMN Argentina</a></td><td>WRF 4 km</td><td>2 ciclos/día</td><td>CC BY 2.5 AR</td></tr>
+        <tr><td><a href="https://www.meteorologia.gov.py/" rel="noopener">DMH-DINAC</a></td><td>EMAs, METAR/SPECI</td><td>10–60 min</td><td>Datos públicos con atribución</td></tr>
+        <tr><td><a href="https://ombg.pol.una.py" rel="noopener">OMBG-UNA</a></td><td>Barómetros</td><td>1 h</td><td>API pública; archivo rotativo</td></tr>
+        <tr><td><a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a></td><td>Mapa base</td><td>—</td><td>ODbL</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Expediente abierto del 8 de diciembre de 2026</h2>
+    <p>
+      El caso de referencia está congelado y documentado: METAR/SPECI del aeropuerto, series de presión
+      de la red OMBG, imágenes GOES-19 ABI y GLM, registro de prensa e impactos, y un manifiesto con
+      hashes SHA-256. El objetivo es que cualquier resultado publicado sea reproducible.
+    </p>
+    <ul>
+      <li><strong>Ventana temporal:</strong> 6–10 de diciembre de 2026.</li>
+      <li><strong>Cobertura espacial:</strong> Asunción y Departamento Central, Paraguay.</li>
+      <li><strong>Licencia del expediente:</strong> CC BY 4.0, salvo que una fuente indique otra cosa.</li>
+      <li><strong>Datos crudos:</strong> inmutables; se versionan por hash, no se editan.</li>
+    </ul>
+    <p>
+      <a href="https://github.com/sanchezmartin093-code/ara-meteo-py/tree/main/auditoria/fase0_linea_base/2026-12-08" rel="noopener">Ver el expediente en GitHub</a>
+    </p>
+
+    <h2>Política de datos</h2>
+    <ul>
+      <li>Los datos crudos son inmutables y se verifican por hash.</li>
+      <li>Los archivos mayores a 50 MB nunca se versionan en Git.</li>
+      <li>No se almacenan credenciales, teléfonos ni datos personales en el repositorio.</li>
+      <li>Cada cifra pública es trazable al expediente y al manifiesto del proyecto.</li>
+      <li>Las fuentes originales conservan sus licencias; Ára Alert no las relicencia.</li>
+    </ul>
+
+    <h2>Atribución</h2>
+    <p>
+      Si reutilizás datos o figuras de Ára Alert, citá el proyecto y respetá la licencia de cada fuente.
+      Para el expediente del caso: <em>Ára Alert (2026). Expediente del temporal del 8 de diciembre de
+      2026. CC BY 4.0.</em>
+    </p>
+
+    <p><a class="cta" href="/metodologia/">Cómo se usan estos datos</a><a class="cta secondary" href="/">Abrir el mapa</a></p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <nav aria-label="Enlaces del sitio">
+        <a href="/">Mapa</a>
+        <a href="/sobre/">Acerca</a>
+        <a href="/metodologia/">Metodología</a>
+        <a href="/faq/">FAQ</a>
+        <a href="/datos/">Datos</a>
+        <a href="/privacidad/">Privacidad</a>
+      </nav>
+      <p>Ára Alert · Proyecto abierto · <strong>NO OFICIAL DMH-DINAC</strong> · © 2026</p>
+    </div>
+  </footer>
+</body>
+</html>

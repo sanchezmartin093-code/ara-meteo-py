@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://araalert.com/schemas/alert.schema.json",
+  "$id": "https://www.ara-alert.com/schemas/alert.schema.json",
   "title": "Ára Alert alert object",
   "type": "object",
   "additionalProperties": false,

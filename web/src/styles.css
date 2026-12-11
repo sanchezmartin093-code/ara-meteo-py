@@ -127,7 +127,7 @@ html, body {
 }
 
 .domain-pill button.active {
-  background: var(--windy-red);
+  background: #c62828;
   color: #fff;
 }
 
@@ -193,7 +193,7 @@ html, body {
 .rail-btn .lbl { font-size: 8px; font-weight: 700; color: var(--muted); margin-top: 2px; text-transform: uppercase; }
 
 .rail-btn.active {
-  background: var(--windy-red);
+  background: #c62828;
   border-color: #fca5a5;
 }
 .rail-btn.active .lbl { color: #fff; }
@@ -289,12 +289,44 @@ input[type="range"] {
   background: linear-gradient(90deg, #1d4ed8 0%, #06b6d4 28%, #22c55e 48%, #eab308 66%, #f97316 82%, #dc2626 100%);
 }
 
+.site-links {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+}
+
+.site-links a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.site-links a:hover,
+.site-links a:focus-visible {
+  color: #e2e8f0;
+  text-decoration: underline;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Bottom Sheet Meteogram (Windy Picker) */
 .sheet {
   position: fixed;
   left: 10px;
   right: 10px;
-  bottom: calc(114px + var(--safe-bottom));
+  bottom: calc(134px + var(--safe-bottom));
   z-index: 18;
   background: var(--glass-strong);
   backdrop-filter: blur(16px);
@@ -1018,4 +1050,18 @@ input[type="range"] {
   .bulletin-backdrop {
     align-items: center;
   }
+}
+
+/* Compact topbar for narrow phones (390-520 px) */
+@media (max-width: 520px) {
+  .topbar { gap: 6px; }
+  .brand-pill { padding: 5px 9px 5px 6px; gap: 6px; }
+  .brand-dot { width: 20px; height: 20px; font-size: 11px; }
+  .brand-title { font-size: 12px; }
+  .brand-sub { font-size: 8px; }
+  .fw-badge { display: none; }
+  .topbar-actions { gap: 3px; }
+  .bulletin-pill { padding: 6px 8px; font-size: 11px; }
+  .btn-label { display: none; }
+  .domain-pill button { padding: 4px 8px; font-size: 10px; }
 }

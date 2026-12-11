@@ -1,6 +1,6 @@
 # Product plan — Ára Alert
 
-**Product:** `araalert.com` · **Repository:** `ara-meteo-py` · **Status:** Phase 0.
+**Product:** `www.ara-alert.com` · **Repository:** `ara-meteo-py` · **Status:** Phase 0.
 
 Ára Alert is a public, map-first nowcasting service for severe wind and torrential rain
 in Asunción and Central. It shows the current level, the expected window, the physical

@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+title: "Ára Alert: Open-Source Severe Weather Nowcasting and Public Alerting Prototype for Paraguay"
+message: "If you use this software, data archive, or verification protocol, please cite it as below."
+type: software
+authors:
+  - family-names: "Sánchez"
+    given-names: "Martín"
+    email: "sanchez.martin093@gmail.com"
+    affiliation: "Universidad Nacional de Asunción (UNA), Paraguay"
+repository-code: "https://github.com/sanchezmartin093-code/ara-meteo-py"
+url: "https://www.ara-alert.com"
+license: "AGPL-3.0-or-later"
+keywords:
+  - meteorology
+  - nowcasting
+  - paraguay
+  - severe-weather
+  - cap-alerts
+  - open-science
+  - rust
+version: "0.2.0"
+date-released: "2026-12-11"

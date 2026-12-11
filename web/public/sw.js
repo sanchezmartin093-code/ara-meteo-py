@@ -1,5 +1,17 @@
-const CACHE_NAME = "ara-alert-v2";
-const CORE_ASSETS = ["/manifest.webmanifest", "/data/mvp_hourly.json"];
+const CACHE_NAME = "ara-alert-v5";
+const CORE_ASSETS = [
+  "/manifest.webmanifest",
+  "/data/mvp_hourly.json",
+  "/api/alerts.json",
+  "/sobre/",
+  "/metodologia/",
+  "/faq/",
+  "/datos/",
+  "/privacidad/",
+  "/site.css",
+  "/favicon.ico",
+  "/icon-192.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -46,5 +58,50 @@ self.addEventListener("fetch", (event) => {
   // Cache-first for content-hashed static assets (/assets/*)
   event.respondWith(
     caches.match(event.request).then((cached) => cached || fetch(event.request))
+  );
+});
+
+// Web Push handler (RFC 8030 / VAPID) with deduplication tag
+self.addEventListener("push", (event) => {
+  let data = {
+    title: "Ára Alert · Aviso Meteorológico",
+    body: "Revisá el estado del tiempo para tu zona (Experimental · NO OFICIAL DMH).",
+    tag: "ara-alert-general",
+    url: "/",
+    renotify: false,
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      data = { ...data, ...parsed };
+    } catch {
+      data.body = event.data.text() || data.body;
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: data.tag,
+      renotify: Boolean(data.renotify),
+      data: { url: data.url || "/" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ("focus" in client) {
+          client.navigate(targetUrl).catch(() => {});
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(targetUrl);
+    })
   );
 });

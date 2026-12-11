@@ -294,6 +294,22 @@
   }
 
   onMount(async () => {
+    const deptParam = new URLSearchParams(window.location.search).get("dept");
+    if (deptParam) {
+      const targetDept = PY_DEPARTMENTS.find(
+        (d) => d.id.toUpperCase() === deptParam.trim().toUpperCase()
+      );
+      if (targetDept) {
+        pickedPoint = {
+          lon: targetDept.lon,
+          lat: targetDept.lat,
+          label: `${targetDept.name}, Paraguay`,
+          station: null,
+        };
+        sheetOpen = true;
+      }
+    }
+
     // Wind particle canvas setup
     const ctx = windCanvas.getContext("2d");
     let particles = [];
@@ -611,6 +627,21 @@
   });
 </script>
 
+<div class="sr-only">
+  <h1>Ára Alert — nowcasting de tormentas, viento y lluvia torrencial para Paraguay</h1>
+  <p>
+    Mapa interactivo de alerta temprana experimental para Asunción, el Departamento Central y Paraguay.
+    Capas de lluvia, tormenta, viento, granizo y raudal con horizonte de 0 a 18 horas. No oficial DMH-DINAC.
+  </p>
+  <nav aria-label="Información del proyecto">
+    <a href="/sobre/">Sobre Ára Alert</a>
+    <a href="/metodologia/">Metodología</a>
+    <a href="/faq/">Preguntas frecuentes</a>
+    <a href="/datos/">Datos y licencias</a>
+    <a href="/privacidad/">Privacidad y descargos</a>
+  </nav>
+</div>
+
 <div id="map" bind:this={mapContainer}></div>
 <canvas id="wind-canvas" bind:this={windCanvas}></canvas>
 
@@ -618,7 +649,7 @@
   <div class="brand-pill">
     <div class="brand-dot">Á</div>
     <div class="brand-text">
-      <span class="brand-title">Ára Alert <small class="fw-badge">Svelte 5</small></span>
+      <span class="brand-title">Ára Alert <small class="fw-badge">BETA</small></span>
       <span class="brand-sub">NO OFICIAL DMH</span>
     </div>
   </div>
@@ -633,7 +664,7 @@
       🔔
     </button>
     <button class="bulletin-pill" onclick={() => (bulletinOpen = true)} aria-label="Abrir boletín por departamento">
-      📋 Boletín
+      📋 <span class="btn-label">Boletín</span>
     </button>
     <div class="domain-pill">
       <button class:active={domain === "focus_py"} onclick={() => switchDomain("focus_py")}>PY</button>
@@ -673,13 +704,13 @@
   <button class="rail-btn" class:active={particlesEnabled} onclick={() => (particlesEnabled = !particlesEnabled)}>
     <span class="ico">🌀</span><span class="lbl">Flujo</span>
   </button>
-  <button class="rail-btn" class:active={satVisible} onclick={toggleSatellite} aria-label="Satélite GOES-19 IR y Rayos">
+  <button class="rail-btn" class:active={satVisible} onclick={toggleSatellite} aria-label="Sat: satélite GOES-19 IR y rayos">
     <span class="ico">🛰</span><span class="lbl">Sat</span>
   </button>
   <button class="rail-btn" class:active={stationsVisible} onclick={toggleStations}>
     <span class="ico">📡</span><span class="lbl">Estac</span>
   </button>
-  <button class="rail-btn" class:active={locating} onclick={locateUser} aria-label="Buscar mi ubicación exacta">
+  <button class="rail-btn" class:active={locating} onclick={locateUser} aria-label="Ubicar: buscar mi ubicación exacta">
     <span class="ico">{locating ? "⏳" : "📍"}</span><span class="lbl">Ubicar</span>
   </button>
   <button class="rail-btn" class:active={searchOpen} onclick={() => (searchOpen = !searchOpen)} aria-label="Buscar ciudad o barrio">
@@ -727,6 +758,17 @@
       <div class="ww-banner" style="border-left: 3px solid {watchWarning.color}">
         <strong style="color:{watchWarning.color}">{watchWarning.badge}</strong>
         <span>{watchWarning.action}</span>
+        <small style="opacity:0.8;display:block;margin-top:2px;">
+          Evidencia: {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19 + Estaciones" : "Grilla base"} · Experimental NO OFICIAL DMH
+        </small>
+      </div>
+    {:else if currentPick}
+      <div class="ww-banner" style="border-left: 3px solid #22c55e">
+        <strong style="color:#22c55e">🟢 SIN AMENAZA SIGNIFICATIVA (+{activeHour}h)</strong>
+        <span>Monitoreo continuo activo para esta zona. Sin señales de ráfagas o raudal sobre umbral.</span>
+        <small style="opacity:0.8;display:block;margin-top:2px;">
+          Fuentes: {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19" : "Base"} · NO OFICIAL DMH
+        </small>
       </div>
     {/if}
 
@@ -856,7 +898,7 @@
         </strong>
         <span>{LAYER_META[layer].full}</span>
       </div>
-      <input type="range" min="0" max={forecastHours.length - 1} step="1" bind:value={hourIdx} />
+      <input type="range" min="0" max={forecastHours.length - 1} step="1" bind:value={hourIdx} aria-label="Hora del pronóstico" />
       <div class="ticks">
         {#each forecastHours as h}
           <span>+{h}h</span>
@@ -870,4 +912,11 @@
     <span>90%+</span>
     <span style="color:#cbd5e1;">· Tocá el mapa para meteograma</span>
   </div>
+  <nav class="site-links" aria-label="Información del sitio">
+    <a href="/sobre/">Acerca</a>
+    <a href="/metodologia/">Metodología</a>
+    <a href="/faq/">FAQ</a>
+    <a href="/datos/">Datos</a>
+    <a href="/privacidad/">Privacidad</a>
+  </nav>
 </footer>

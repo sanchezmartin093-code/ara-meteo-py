@@ -68,7 +68,7 @@ for (f in files) {
       labs(title = "GOES-19 ABI 10.3 µm — 2026-12-09 00:50 UTC (21:50 HOP)",
            subtitle = "Radiancia calibrada convertida a temperatura de brillo; círculo ~60 km alrededor de Asunción",
            x = NULL, y = NULL,
-           caption = "Ára Alert · araalert.com · caso 2026-12-08 · datos: NOAA GOES-19 ABI L2 CMIPF (dominio público)") +
+           caption = "Ára Alert · www.ara-alert.com · caso 2026-12-08 · datos: NOAA GOES-19 ABI L2 CMIPF (dominio público)") +
       theme_minimal(base_size = 9) +
       theme(panel.grid = element_blank())
     ggsave(file.path(fig, "goes19_c13_20261209_0050.svg"), p, width = 7, height = 6.2)

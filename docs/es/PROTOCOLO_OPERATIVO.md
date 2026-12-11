@@ -51,7 +51,7 @@ para Asunción y Central, con una ventana temporal explícita y el nivel de conf
 
 ```
 ARA ALERT ROJO 21:40. Viento destructivo en Asuncion/Central en 20-40 min.
-Guarda objetos, alejate de arboles y cables. NO OFICIAL DMH. araalert.com
+Guarda objetos, alejate de arboles y cables. NO OFICIAL DMH. www.ara-alert.com
 ```
 
 **Push naranja:**
@@ -74,7 +74,7 @@ confianza y enlace al detalle. Adjunta el CAP.
 - SMS solo para `rojo`.
 - Sin alertas sin dos disparadores.
 - Sin mensajes entre 00:00 y 06:00 salvo `rojo`.
-- Todo mensaje incluye `NO OFICIAL DMH` y el enlace a `araalert.com`.
+- Todo mensaje incluye `NO OFICIAL DMH` y el enlace a `www.ara-alert.com`.
 - Si la red de presión tiene > 30% de estaciones caídas: `datos_insuficientes`, no
   "sin alerta".
 

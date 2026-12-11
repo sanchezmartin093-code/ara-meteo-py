@@ -1,0 +1,21 @@
+Ára Alert (ara-meteo-py)
+Copyright (C) 2026 Martín Sánchez <sanchez.martin093@gmail.com>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Public Service & Attribution Notice:
+- Original author and maintainer: Martín Sánchez (Asunción, Paraguay).
+- Official project home: https://www.ara-alert.com
+- Source repository: https://github.com/sanchezmartin093-code/ara-meteo-py
+
+Any modified version or hosted network service derived from this software must
+preserve this NOTICE and make its complete corresponding source code available
+under the GNU Affero General Public License v3.0 (AGPL-3.0-or-later).
+
+Disclaimer:
+Ára Alert is an experimental, open-source research and civic nowcasting tool.
+It is NOT an official warning service. The Dirección de Meteorología e
+Hidrología (DMH / DINAC) is the sole competent meteorological authority in Paraguay.

@@ -58,7 +58,7 @@ def main() -> None:
 
     manifest = {
         "case": "2026-12-08_temporal_ASU",
-        "product": "Ára Alert (araalert.com)",
+        "product": "Ára Alert (www.ara-alert.com)",
         "repository": "ara-meteo-py",
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "timezone_local": "America/Asuncion (UTC-3)",

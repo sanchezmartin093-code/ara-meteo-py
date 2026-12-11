@@ -1,7 +1,7 @@
 project:
   name: "Ára Alert"
   slug: "ara-meteo-py"
-  domain: "araalert.com"
+  domain: "www.ara-alert.com"
   version: "0.1.0-phase0"
   status: "evidence-freeze"
   languages: ["es", "gn", "en"]

@@ -11,12 +11,23 @@
     { id: "raudal", label: "🌊 Raudal" },
     { id: "viento_fuerte", label: "💨 Viento fuerte" },
     { id: "tormenta", label: "⛈ Tormenta" },
+    { id: "arbol_caido", label: "🌳 Árbol caído" },
     { id: "sin_energia", label: "⚡ Corte ANDE" },
   ];
 
+  const SEVERITIES = [
+    { id: "leve", label: "Leve" },
+    { id: "moderado", label: "Moderado" },
+    { id: "severo", label: "Severo" },
+  ];
+
   let deptId = $state("CEN");
+  let locality = $state("");
   let hazard = $state("tormenta");
+  let severity = $state("moderado");
   let note = $state("");
+  let shareApproxGeo = $state(false);
+  let approxCoords = $state(null);
   let statusMsg = $state("");
   let reports = $state([]);
 
@@ -31,18 +42,54 @@
     if (open) loadReports();
   });
 
+  function toggleApproxGeo() {
+    if (shareApproxGeo) {
+      shareApproxGeo = false;
+      approxCoords = null;
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      statusMsg = "Geolocalización no disponible en este navegador.";
+      return;
+    }
+    statusMsg = "Obteniendo zona aproximada (~1 km)...";
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        approxCoords = {
+          lat: Math.round(pos.coords.latitude * 100) / 100,
+          lon: Math.round(pos.coords.longitude * 100) / 100,
+        };
+        shareApproxGeo = true;
+        statusMsg = "Zona aproximada lista (~1.1 km, sin GPS exacto).";
+      },
+      () => {
+        statusMsg = "No se pudo obtener ubicación (opcional).";
+      },
+      { enableHighAccuracy: false, timeout: 6000 }
+    );
+  }
+
   async function submit() {
     statusMsg = "Enviando...";
     try {
       const res = await fetch("/api/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dept_id: deptId, hazard, note }),
+        body: JSON.stringify({
+          dept_id: deptId,
+          locality,
+          hazard,
+          severity,
+          note,
+          lat: approxCoords?.lat ?? null,
+          lon: approxCoords?.lon ?? null,
+        }),
       });
       if (res.ok) {
         const created = await res.json();
         reports = [created, ...reports].slice(0, 15);
         note = "";
+        locality = "";
         statusMsg = `Reporte archivado (${created.id}) para verificación ESWD.`;
         return;
       }
@@ -72,6 +119,17 @@
           </select>
         </label>
 
+        <label class="al-row">
+          <span>Ciudad / Barrio (opcional)</span>
+          <input
+            class="rep-input"
+            type="text"
+            maxlength="64"
+            placeholder="Ej. Luque Centro, Villa Morra"
+            bind:value={locality}
+          />
+        </label>
+
         <div class="bm-tabs">
           {#each HAZARDS as h}
             <button
@@ -82,6 +140,26 @@
               {h.label}
             </button>
           {/each}
+        </div>
+
+        <div class="bm-tabs">
+          {#each SEVERITIES as s}
+            <button
+              class="bm-tab"
+              class:active={severity === s.id}
+              onclick={() => (severity = s.id)}
+            >
+              Severidad: {s.label}
+            </button>
+          {/each}
+          <button
+            class="bm-tab"
+            class:active={shareApproxGeo}
+            onclick={toggleApproxGeo}
+            type="button"
+          >
+            {shareApproxGeo ? "📍 Zona ~1km adjunta" : "📍 Adjuntar zona (~1km)"}
+          </button>
         </div>
 
         <input
@@ -99,13 +177,17 @@
       </div>
 
       <div class="rep-list">
-        <div class="al-prev-tag">Últimos reportes archivados ({reports.length})</div>
+        <div class="al-prev-tag">
+          Últimos reportes archivados ({reports.length}) ·
+          <a href="/api/reports?format=csv" target="_blank" rel="noopener">CSV</a> ·
+          <a href="/api/reports?format=geojson" target="_blank" rel="noopener">GeoJSON</a>
+        </div>
         {#if reports.length === 0}
           <p class="bm-sub">Sin reportes recientes en esta sesión.</p>
         {:else}
           {#each reports as r}
             <div class="rep-item">
-              <strong>{r.dept_id} · {r.hazard}</strong>
+              <strong>{r.dept_id}{r.locality ? ` (${r.locality})` : ""} · {r.hazard} · {r.severity || "moderado"}</strong>
               <span>{r.note || "Sin descripción"} · <small>{r.timestamp_utc}</small></span>
             </div>
           {/each}
