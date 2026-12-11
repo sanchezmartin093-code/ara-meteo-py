@@ -536,6 +536,66 @@ input[type="range"] {
   color: #cbd5e1;
 }
 
+.bm-specs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.bm-spec-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.bm-tag {
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.bm-spec-note {
+  font-size: 10px;
+  color: #93c5fd;
+  margin-top: 1px;
+}
+
+.bm-tabs {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.bm-tab {
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #cbd5e1;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bm-tab.active {
+  background: var(--windy-red);
+  border-color: #fca5a5;
+  color: #fff;
+}
+
 .bm-legend {
   display: flex;
   flex-wrap: wrap;

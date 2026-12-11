@@ -14,6 +14,16 @@
   let pinnedId = $state(
     (typeof localStorage !== "undefined" && localStorage.getItem("ara_pinned_dept")) || "CEN"
   );
+  let metric = $state("all"); // all | rain | wind_gust | hail_proxy | storm | flash_flood
+
+  const METRIC_TABS = [
+    { id: "all", label: "General", ico: "🧭" },
+    { id: "rain", label: "Lluvia", ico: "🌧" },
+    { id: "wind_gust", label: "Vientos", ico: "💨" },
+    { id: "hail_proxy", label: "Granizo*", ico: "🧊" },
+    { id: "storm", label: "Rayos", ico: "⛈" },
+    { id: "flash_flood", label: "Raudal", ico: "🌊" },
+  ];
 
   function setPinned(id) {
     pinnedId = id;
@@ -22,13 +32,12 @@
     }
   }
 
-  // Subset of 6 key windows for clean mobile columns (+0h, +3h, +6h, +12h, +18h, +24h)
   const WINDOW_INDICES = [0, 3, 4, 5, 6, 7];
 
   function dominantHazard(cell) {
     const candidates = [
       { key: "wind_gust", ico: "💨", label: "Viento" },
-      { key: "storm", ico: "⛈", label: "Tormenta" },
+      { key: "storm", ico: "⛈", label: "Rayos" },
       { key: "rain", ico: "🌧", label: "Lluvia" },
       { key: "flash_flood", ico: "🌊", label: "Raudal" },
       { key: "hail_proxy", ico: "🧊", label: "Granizo*" },
@@ -46,7 +55,9 @@
   }
 
   function cellSummary(dept, h) {
-    if (!mvpData) return { maxVal: 0, ico: "·", label: "-", rain: 0, wind: 0, storm: 0 };
+    if (!mvpData) {
+      return { val: 0, maxVal: 0, ico: "·", label: "-", rain: 0, wind_gust: 0, hail_proxy: 0, storm: 0, flash_flood: 0 };
+    }
     const f = mvpData.frames[String(h)];
     const grid = mvpData.meta.grid;
     const rain = sampleGridValue(f.rain, grid, dept.lon, dept.lat);
@@ -54,14 +65,17 @@
     const wind_gust = sampleGridValue(f.wind_gust, grid, dept.lon, dept.lat);
     const hail_proxy = sampleGridValue(f.hail_proxy, grid, dept.lon, dept.lat);
     const flash_flood = sampleGridValue(f.flash_flood, grid, dept.lon, dept.lat);
-    const dom = dominantHazard({ rain, storm, wind_gust, hail_proxy, flash_flood });
+    const all = { rain, storm, wind_gust, hail_proxy, flash_flood };
+    const dom = dominantHazard(all);
+    const maxVal = Math.max(rain, storm, wind_gust, flash_flood);
+    const tab = METRIC_TABS.find((t) => t.id === metric);
+    const val = metric === "all" ? maxVal : (all[metric] ?? 0);
     return {
-      maxVal: Math.max(rain, storm, wind_gust, flash_flood),
-      ico: dom.ico,
-      label: dom.label,
-      rain,
-      wind: wind_gust,
-      storm,
+      val,
+      maxVal,
+      ico: metric === "all" ? dom.ico : (tab?.ico ?? "·"),
+      label: metric === "all" ? dom.label : (tab?.label ?? "-"),
+      ...all,
     };
   }
 
@@ -74,12 +88,43 @@
         return { idx, h, ...cellSummary(dept, h) };
       });
       let peak = cells[0];
-      for (const c of cells) if (c.maxVal > peak.maxVal) peak = c;
-      return { dept, cells, peak };
+      let maxRain = 0, maxWind = 0, maxHail = 0, maxStorm = 0;
+      for (const c of cells) {
+        if (c.val > peak.val) peak = c;
+        if (c.rain > maxRain) maxRain = c.rain;
+        if (c.wind_gust > maxWind) maxWind = c.wind_gust;
+        if (c.hail_proxy > maxHail) maxHail = c.hail_proxy;
+        if (c.storm > maxStorm) maxStorm = c.storm;
+      }
+      return { dept, cells, peak, maxRain, maxWind, maxHail, maxStorm };
     });
   });
 
   const pinnedRow = $derived(rows.find((r) => r.dept.id === pinnedId) || rows[0] || null);
+
+  function rainBandText(p) {
+    if (p >= 0.75) return "70–100+ mm (puntualmente sup.)";
+    if (p >= 0.45) return "30–60 mm";
+    return "< 30 mm";
+  }
+
+  function windBandText(p) {
+    if (p >= 0.70) return "~90 km/h y punt. superiores";
+    if (p >= 0.45) return "60–80 km/h (ráfagas)";
+    return "< 60 km/h";
+  }
+
+  function hailBandText(p) {
+    if (p >= 0.65) return "Alta prob. puntual (proxy sin radar)";
+    if (p >= 0.35) return "Ocasional caída puntual (proxy)";
+    return "Baja prob. de granizo";
+  }
+
+  function stormBandText(p) {
+    if (p >= 0.70) return "Descargas eléctricas: alta frecuencia";
+    if (p >= 0.40) return "Descargas eléctricas: moderadas";
+    return "Actividad eléctrica baja";
+  }
 </script>
 
 {#if open}
@@ -99,7 +144,7 @@
       </header>
 
       {#if pinnedRow}
-        <section class="bm-pinned" style="border-left: 4px solid {severityColor(pinnedRow.peak.maxVal)}">
+        <section class="bm-pinned" style="border-left: 4px solid {severityColor(pinnedRow.peak.val)}">
           <div class="bm-pin-top">
             <label class="bm-select-wrap">
               <span>Mi depto:</span>
@@ -113,16 +158,37 @@
               Ir al mapa →
             </button>
           </div>
-          <div class="bm-pin-body">
-            <strong>
-              Pico en {pinnedRow.dept.name}: {Math.round(pinnedRow.peak.maxVal * 100)}% (+{pinnedRow.peak.h}h)
-            </strong>
-            <span>
-              Fenómeno dominante: {pinnedRow.peak.ico} {pinnedRow.peak.label} · Lluvia {Math.round(pinnedRow.peak.rain * 100)}% · Viento {Math.round(pinnedRow.peak.wind * 100)}%
-            </span>
+          <div class="bm-specs">
+            <div class="bm-spec-row">
+              <span>🌧 <strong>Lluvias:</strong></span>
+              <span class="bm-tag" style="border-color: {severityColor(pinnedRow.maxRain)}">{rainBandText(pinnedRow.maxRain)}</span>
+            </div>
+            <div class="bm-spec-row">
+              <span>💨 <strong>Vientos:</strong></span>
+              <span class="bm-tag" style="border-color: {severityColor(pinnedRow.maxWind)}">{windBandText(pinnedRow.maxWind)}</span>
+            </div>
+            <div class="bm-spec-row">
+              <span>🧊 <strong>Granizo:</strong></span>
+              <span class="bm-tag" style="border-color: {severityColor(pinnedRow.maxHail)}">{hailBandText(pinnedRow.maxHail)}</span>
+            </div>
+            <div class="bm-spec-note">⛈ {stormBandText(pinnedRow.maxStorm)}</div>
           </div>
         </section>
       {/if}
+
+      <div class="bm-tabs" role="tablist" aria-label="Filtrar matriz por fenómeno">
+        {#each METRIC_TABS as t}
+          <button
+            class="bm-tab"
+            class:active={metric === t.id}
+            onclick={() => (metric = t.id)}
+            role="tab"
+            aria-selected={metric === t.id}
+          >
+            <span>{t.ico}</span><span>{t.label}</span>
+          </button>
+        {/each}
+      </div>
 
       <div class="bm-legend">
         <span><i style="background:#22c55e"></i>Bajo (&lt;30%)</span>
@@ -163,8 +229,8 @@
                   </button>
                 </td>
                 {#each r.cells as c}
-                  {@const col = severityColor(c.maxVal)}
-                  {@const pct = Math.round(c.maxVal * 100)}
+                  {@const col = severityColor(c.val)}
+                  {@const pct = Math.round(c.val * 100)}
                   <td>
                     <button
                       class="bm-cell"
@@ -187,7 +253,7 @@
       </div>
 
       <footer class="bm-foot">
-        Vista experimental derivada de la grilla horaria (sin radar DMH desde mayo 2026). No reemplaza los boletines oficiales de la DMH-DINAC.
+        Vista experimental derivada de la grilla horaria (sin radar DMH desde mayo 2026: granizo es proxy). No reemplaza los boletines oficiales de la DMH-DINAC.
       </footer>
     </div>
   </div>
