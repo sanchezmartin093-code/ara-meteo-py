@@ -1,5 +1,5 @@
 {
-  description = "Ára Alert — Reproducible Rust + Nix OCI Container (no Dockerfile)";
+  description = "Ára Alert — Unified 100% Nix Flake (Rust clima-server + Svelte 5 + Pure OCI Container)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.11";
@@ -41,12 +41,29 @@
             };
           };
 
-          # Pure Nix OCI image (built without Docker daemon or Dockerfile)
+          webBundle = pkgs.buildNpmPackage {
+            pname = "ara-alert-web";
+            version = "0.2.0";
+            src = ./web;
+            npmDeps = pkgs.importNpmLock {
+              npmRoot = ./web;
+            };
+            npmConfigHook = pkgs.importNpmLock.npmConfigHook;
+            installPhase = ''
+              runHook preInstall
+              mkdir -p $out
+              cp -r dist/* $out/
+              runHook postInstall
+            '';
+          };
+
+          # Pure Nix OCI image bundling Rust binary + Svelte 5 dist (no Docker daemon / Dockerfile)
           ociContainer = pkgs.dockerTools.buildLayeredImage {
             name = "ghcr.io/sanchezmartin093-code/ara-alert";
             tag = "latest";
             contents = [
               climaServer
+              webBundle
               pkgs.cacert
               pkgs.tzdata
             ];
@@ -59,6 +76,7 @@
                 "PORT=8766"
                 "TZ=UTC"
                 "LC_ALL=C.UTF-8"
+                "ARA_WEB_DIR=${webBundle}"
                 "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
               ];
               WorkingDir = "/app";
@@ -67,6 +85,7 @@
         in {
           default = climaServer;
           clima-server = climaServer;
+          web = webBundle;
           container = ociContainer;
         }
       );
@@ -104,13 +123,14 @@
       # Declarative NixOS / systemd service module (containerless Contabo deploy)
       nixosModules.default = { config, lib, pkgs, ... }: {
         systemd.services.ara-alert = {
-          description = "Ára Alert Rust Server (Shadow Mode)";
+          description = "Ára Alert Rust Server + Svelte 5 (Shadow Mode)";
           wantedBy = [ "multi-user.target" ];
           after = [ "network-online.target" ];
           wants = [ "network-online.target" ];
           environment = {
             PORT = "8766";
             TZ = "UTC";
+            ARA_WEB_DIR = "${self.packages.${pkgs.system}.web}";
           };
           serviceConfig = {
             ExecStart = "${self.packages.${pkgs.system}.clima-server}/bin/clima-server";

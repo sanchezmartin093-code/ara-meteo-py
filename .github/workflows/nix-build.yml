@@ -1,20 +1,26 @@
-name: Nix Flake & Pure OCI Container
+name: Unified Nix CI (Rust + Svelte 5 + OCI Container)
 
 on:
   push:
     branches: [ main ]
     paths:
       - 'flake.nix'
+      - 'flake.lock'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
+      - 'web/package.json'
+      - 'web/package-lock.json'
+      - 'web/src/**'
       - '.github/workflows/nix-build.yml'
   pull_request:
     paths:
       - 'flake.nix'
+      - 'flake.lock'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
+      - 'web/**'
 
 jobs:
   nix-build:
@@ -25,8 +31,11 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@main
       - uses: DeterminateSystems/magic-nix-cache-action@main
 
-      - name: Check flake & build clima-server
+      - name: Build Rust server (clima-server) & run Cargo tests
         run: nix build .#clima-server
 
-      - name: Build pure Nix OCI container (no Docker)
+      - name: Build Svelte 5 frontend (web)
+        run: nix build .#web
+
+      - name: Build pure Nix OCI container (Rust + Svelte 5, no Docker)
         run: nix build .#container
