@@ -15,6 +15,7 @@
   import AlertsModal from "./lib/AlertsModal.svelte";
   import ReportModal from "./lib/ReportModal.svelte";
   import ScienceModal from "./lib/ScienceModal.svelte";
+  import { PY_DEPARTMENTS } from "./lib/departments.js";
 
   let mapContainer;
   let windCanvas;
@@ -167,7 +168,33 @@
     };
   }
 
-  function selectPoint(lon, lat, label, station = null) {
+  function nearestDeptLabel(lon, lat) {
+    let best = null;
+    let bestD = Infinity;
+    for (const d of PY_DEPARTMENTS) {
+      const dist = (d.lon - lon) ** 2 + (d.lat - lat) ** 2;
+      if (dist < bestD) {
+        bestD = dist;
+        best = d;
+      }
+    }
+    if (best && bestD < 4.5) return `Cerca de ${best.name} (${best.region})`;
+    return `Ubicación (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
+  }
+
+  async function resolveExactPlace(lon, lat, prefix = "") {
+    try {
+      const res = await fetch(`/api/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.label && pickedPoint && Math.abs(pickedPoint.lon - lon) < 1e-4 && Math.abs(pickedPoint.lat - lat) < 1e-4) {
+          pickedPoint = { ...pickedPoint, label: prefix ? `${prefix} · ${data.label}` : data.label };
+        }
+      }
+    } catch { /* keep fallback */ }
+  }
+
+  function selectPoint(lon, lat, label, station = null, resolvePlace = false) {
     geoError = "";
     pickedPoint = { lon, lat, label, station };
     sheetOpen = true;
@@ -179,6 +206,9 @@
       pickerMarker?.setLngLat([lon, lat]);
     }
     map?.getSource("picked-ring")?.setData(makeCircleRing(lon, lat));
+    if (resolvePlace) {
+      resolveExactPlace(lon, lat, label.startsWith("📍") ? "📍" : "");
+    }
   }
 
   function locateUser() {
@@ -194,7 +224,7 @@
         const { longitude: lon, latitude: lat, accuracy } = pos.coords;
         domain = "focus_py";
         map?.flyTo({ center: [lon, lat], zoom: 9.2 });
-        selectPoint(lon, lat, `📍 Mi ubicación (±${Math.round(accuracy)} m)`);
+        selectPoint(lon, lat, `📍 Mi ubicación (±${Math.round(accuracy)} m)`, null, true);
       },
       (err) => {
         locating = false;
@@ -473,7 +503,8 @@
       map.on("click", (ev) => {
         const feats = map.queryRenderedFeatures(ev.point, { layers: ["stations-circle", "raudals-circle"] });
         if (feats.length > 0) return;
-        selectPoint(ev.lngLat.lng, ev.lngLat.lat, "Punto en el mapa");
+        const { lng, lat } = ev.lngLat;
+        selectPoint(lng, lat, nearestDeptLabel(lng, lat), null, true);
       });
 
       mvpData = loaded;

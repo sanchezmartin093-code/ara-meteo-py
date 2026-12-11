@@ -252,6 +252,7 @@ struct AppState {
     live_stations: SharedLiveStations,
     history: SharedPressureHistory,
     reports: Arc<tokio::sync::RwLock<Vec<CitizenReport>>>,
+    reverse_cache: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
 }
 
 async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
@@ -433,6 +434,84 @@ async fn list_reports(state: axum::extract::State<AppState>) -> Json<Vec<Citizen
     Json(guard.clone())
 }
 
+#[derive(Deserialize)]
+struct ReverseQuery {
+    lat: f64,
+    lon: f64,
+}
+
+#[derive(Serialize)]
+struct ReverseRes {
+    label: String,
+    cached: bool,
+}
+
+async fn reverse_geocode(
+    state: axum::extract::State<AppState>,
+    Query(q): Query<ReverseQuery>,
+) -> Json<ReverseRes> {
+    let key = format!("{:.3},{:.3}", q.lat, q.lon);
+    {
+        let cache = state.reverse_cache.read().await;
+        if let Some(hit) = cache.get(&key) {
+            return Json(ReverseRes { label: hit.clone(), cached: true });
+        }
+    }
+
+    let url = format!(
+        "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={:.5}&lon={:.5}&zoom=16&addressdetails=1&accept-language=es",
+        q.lat, q.lon
+    );
+    let out = tokio::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "5", "-A", "AraAlert/0.2 (araalert.com)", &url])
+        .output()
+        .await;
+
+    let mut label = format!("{:.2}°, {:.2}°", q.lat, q.lon);
+    if let Ok(o) = out {
+        if o.status.success() {
+            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&o.stdout) {
+                if let Some(addr) = v.get("address") {
+                    let road = addr.get("road").and_then(|x| x.as_str());
+                    let hood = addr
+                        .get("neighbourhood")
+                        .or_else(|| addr.get("suburb"))
+                        .or_else(|| addr.get("quarter"))
+                        .and_then(|x| x.as_str());
+                    let city = addr
+                        .get("city")
+                        .or_else(|| addr.get("town"))
+                        .or_else(|| addr.get("village"))
+                        .or_else(|| addr.get("municipality"))
+                        .and_then(|x| x.as_str());
+                    let dept = addr
+                        .get("state")
+                        .or_else(|| addr.get("region"))
+                        .and_then(|x| x.as_str());
+                    let country = addr.get("country").and_then(|x| x.as_str());
+
+                    let parts: Vec<&str> = [road, hood, city, dept, country]
+                        .into_iter()
+                        .flatten()
+                        .filter(|s| !s.is_empty())
+                        .take(3)
+                        .collect();
+                    if !parts.is_empty() {
+                        label = parts.join(", ");
+                    }
+                }
+            }
+        }
+    }
+
+    let mut cache = state.reverse_cache.write().await;
+    if cache.len() > 500 {
+        cache.clear();
+    }
+    cache.insert(key, label.clone());
+    Json(ReverseRes { label, cached: false })
+}
+
 async fn get_verification(state: axum::extract::State<AppState>) -> Json<VerificationSummary> {
     let live = state.live_stations.read().await;
     let reps = state.reports.read().await;
@@ -484,6 +563,7 @@ async fn main() {
         live_stations,
         history,
         reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+        reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
     };
 
     let static_dir = PathBuf::from(std::env::var("ARA_WEB_DIR").unwrap_or_else(|_| "web/dist".into()));
@@ -499,6 +579,7 @@ async fn main() {
         .route("/api/alerts/subscribe", post(subscribe_shadow))
         .route("/api/reports", get(list_reports).post(submit_report))
         .route("/api/verification", get(get_verification))
+        .route("/api/reverse", get(reverse_geocode))
         .with_state(state)
         .fallback_service(ServeDir::new(&static_dir))
         .layer(CorsLayer::permissive());
