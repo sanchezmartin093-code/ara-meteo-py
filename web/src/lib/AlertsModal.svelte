@@ -1,0 +1,201 @@
+<script>
+  import { PY_DEPARTMENTS } from "./departments.js";
+  import { formatAsuncionHour, sampleGridValue } from "./geo.js";
+
+  let {
+    open = false,
+    mvpData = null,
+    onClose = () => {},
+  } = $props();
+
+  function loadPref(key, fallback) {
+    if (typeof localStorage === "undefined") return fallback;
+    const raw = localStorage.getItem(key);
+    return raw !== null ? Number(raw) : fallback;
+  }
+
+  let deptId = $state(
+    (typeof localStorage !== "undefined" && localStorage.getItem("ara_alert_dept")) || "CEN"
+  );
+  let minWind = $state(loadPref("ara_alert_wind", 70));
+  let minRain = $state(loadPref("ara_alert_rain", 75));
+  let minRaudal = $state(loadPref("ara_alert_raudal", 60));
+  let quietStart = $state(loadPref("ara_alert_qstart", 23));
+  let quietEnd = $state(loadPref("ara_alert_qend", 6));
+  let saveMsg = $state("");
+
+  const dept = $derived(PY_DEPARTMENTS.find((d) => d.id === deptId) || PY_DEPARTMENTS[1]);
+
+  // Compute live CAP 3-line preview for selected department (mirrors Rust `evaluate_alert_rules`)
+  const preview = $derived.by(() => {
+    if (!mvpData) return null;
+    const grid = mvpData.meta.grid;
+    const hours = mvpData.meta.forecast_hours;
+
+    let bestVal = 0;
+    let bestPhenom = "Sin amenaza significativa";
+    let bestHour = 0;
+    let action = "Monitoreo normal.";
+
+    for (const h of hours) {
+      const f = mvpData.frames[String(h)];
+      const w = Math.round(sampleGridValue(f.wind_gust, grid, dept.lon, dept.lat) * 100);
+      const r = Math.round(sampleGridValue(f.rain, grid, dept.lon, dept.lat) * 100);
+      const fl = Math.round(sampleGridValue(f.flash_flood, grid, dept.lon, dept.lat) * 100);
+
+      if (w >= minWind && w > bestVal) {
+        bestVal = w;
+        bestPhenom = "Viento / Wake Low";
+        bestHour = h;
+        action = "Asegurá objetos sueltos y evitá zonas arboladas.";
+      }
+      if (fl >= minRaudal && fl > bestVal) {
+        bestVal = fl;
+        bestPhenom = "Riesgo de Raudal";
+        bestHour = h;
+        action = "Evitá cruces de arroyos y calles anegables.";
+      }
+      if (r >= minRain && r > bestVal) {
+        bestVal = r;
+        bestPhenom = "Lluvia Intensa / Tormenta";
+        bestHour = h;
+        action = "Buscá resguardo seguro y desconectá equipos sensibles.";
+      }
+    }
+
+    if (bestVal === 0) {
+      return {
+        level: "ninguno",
+        headline: `Sin alertas sobre tus umbrales en ${dept.name}`,
+        eta: "Próximas 24h",
+        action,
+        wouldDispatch: false,
+        reason: "Ningún fenómeno supera tus umbrales configurados.",
+      };
+    }
+
+    const level = bestVal >= 85 ? "rojo" : bestVal >= 70 ? "naranja" : "amarillo";
+    const badge =
+      level === "rojo"
+        ? "🔴 ALERTA ROJA"
+        : level === "naranja"
+        ? "🟠 ALERTA NARANJA"
+        : "🟡 ALERTA AMARILLA";
+
+    const etaTime = formatAsuncionHour(mvpData.meta.generated_utc, bestHour);
+    return {
+      level,
+      headline: `${badge} · ${bestPhenom} en ${dept.name}`,
+      eta: `Ventana estimada: +${bestHour}h (${etaTime} PY) · máx ${bestVal}%`,
+      action: `${action} NO OFICIAL DMH.`,
+      wouldDispatch: true,
+      reason: null,
+    };
+  });
+
+  async function savePreferences() {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem("ara_alert_dept", deptId);
+      localStorage.setItem("ara_alert_wind", String(minWind));
+      localStorage.setItem("ara_alert_rain", String(minRain));
+      localStorage.setItem("ara_alert_raudal", String(minRaudal));
+      localStorage.setItem("ara_alert_qstart", String(quietStart));
+      localStorage.setItem("ara_alert_qend", String(quietEnd));
+    }
+    saveMsg = "Guardando...";
+    try {
+      const res = await fetch("/api/alerts/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dept_id: deptId,
+          channel: "web_push_shadow",
+          min_wind_pct: minWind,
+          min_rain_pct: minRain,
+          min_raudal_pct: minRaudal,
+          quiet_start_h: quietStart,
+          quiet_end_h: quietEnd,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        saveMsg = data.note;
+        return;
+      }
+    } catch { /* offline / static fallback */ }
+    saveMsg = "Preferencias guardadas localmente (sin GPS en servidor · shadow_mode = true).";
+  }
+</script>
+
+{#if open}
+  <div class="bulletin-backdrop" role="dialog" aria-modal="true" aria-label="Configurar alertas anti-fatiga">
+    <div class="bulletin-modal">
+      <header class="bm-head">
+        <div>
+          <h2>🔔 Alertas Anti-Fatiga (Shadow Mode)</h2>
+          <p class="bm-sub">
+            Privacidad Ley 7593/2025: solo se guarda tu departamento, nunca tu GPS exacto.
+          </p>
+        </div>
+        <button class="sheet-close" onclick={onClose} aria-label="Cerrar alertas">✕</button>
+      </header>
+
+      <div class="al-form">
+        <label class="al-row">
+          <span>Departamento / Zona</span>
+          <select bind:value={deptId}>
+            {#each PY_DEPARTMENTS as d}
+              <option value={d.id}>{d.name} ({d.region})</option>
+            {/each}
+          </select>
+        </label>
+
+        <label class="al-slider">
+          <div><span>💨 Avisar si Viento ≥</span><strong>{minWind}%</strong></div>
+          <input type="range" min="30" max="95" step="5" bind:value={minWind} />
+        </label>
+
+        <label class="al-slider">
+          <div><span>🌧 Avisar si Lluvia ≥</span><strong>{minRain}%</strong></div>
+          <input type="range" min="30" max="95" step="5" bind:value={minRain} />
+        </label>
+
+        <label class="al-slider">
+          <div><span>🌊 Avisar si Raudal ≥</span><strong>{minRaudal}%</strong></div>
+          <input type="range" min="25" max="95" step="5" bind:value={minRaudal} />
+        </label>
+
+        <div class="al-quiet">
+          <span>🌙 Silencio nocturno (solo Naranja/Rojo despiertan):</span>
+          <div class="al-quiet-inputs">
+            <select bind:value={quietStart} aria-label="Inicio silencio">
+              {#each [20, 21, 22, 23, 0] as h}<option value={h}>{String(h).padStart(2, "0")}:00</option>{/each}
+            </select>
+            <span>a</span>
+            <select bind:value={quietEnd} aria-label="Fin silencio">
+              {#each [5, 6, 7, 8] as h}<option value={h}>{String(h).padStart(2, "0")}:00</option>{/each}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {#if preview}
+        <section class="al-preview" class:al-none={preview.level === "ninguno"}>
+          <div class="al-prev-tag">Vista previa CAP (3 líneas · Histéresis 20m · Máx 4/día)</div>
+          <strong>{preview.headline}</strong>
+          <div>{preview.eta}</div>
+          <div class="al-prev-act">{preview.action}</div>
+        </section>
+      {/if}
+
+      <div class="al-actions">
+        <button class="bm-jump-btn" onclick={savePreferences}>
+          Guardar preferencias (Shadow)
+        </button>
+        {#if saveMsg}
+          <span class="al-saved">{saveMsg}</span>
+        {/if}
+      </div>
+    </div>
+  </div>
+{/if}

@@ -12,6 +12,7 @@
     extractThreatContoursGeoJSON,
   } from "./lib/geo.js";
   import BulletinModal from "./lib/BulletinModal.svelte";
+  import AlertsModal from "./lib/AlertsModal.svelte";
 
   let mapContainer;
   let windCanvas;
@@ -32,6 +33,7 @@
   let pickedPoint = $state(null); // { lon, lat, label, station }
   let sheetOpen = $state(false);
   let bulletinOpen = $state(false);
+  let alertsOpen = $state(false);
   let locating = $state(false);
   let geoError = $state("");
 
@@ -431,6 +433,9 @@
     </div>
   </div>
   <div class="topbar-actions">
+    <button class="bulletin-pill" onclick={() => (alertsOpen = true)} aria-label="Configurar alertas">
+      🔔
+    </button>
     <button class="bulletin-pill" onclick={() => (bulletinOpen = true)} aria-label="Abrir boletín por departamento">
       📋 Boletín
     </button>
@@ -569,6 +574,12 @@
   onClose={() => (bulletinOpen = false)}
   onSelectDepartment={handleSelectDepartment}
   onSelectHourIdx={(idx) => (hourIdx = idx)}
+/>
+
+<AlertsModal
+  open={alertsOpen}
+  {mvpData}
+  onClose={() => (alertsOpen = false)}
 />
 
 <footer class="timeline-dock">

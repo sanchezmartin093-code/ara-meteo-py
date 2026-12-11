@@ -7,10 +7,15 @@ mod ingest;
 
 use archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
 use axum::{
+    extract::Query,
     routing::{get, post},
     Json, Router,
 };
-use clima_core::{compute_hourly_frame, detect_wake_low, BBox, GridSpec, HourlyFrame, StationPressureObs};
+use clima_core::{
+    compute_hourly_frame, detect_wake_low, evaluate_alert_rules, AlertPreferences, BBox,
+    CapAlertPreview, GridSpec, HourlyFrame, StationPressureObs,
+};
+use serde::Deserialize;
 use ingest::{initial_sources, run_ingest_cycle, spawn_ingest_scheduler, SharedSources};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -222,6 +227,84 @@ async fn trigger_ingest(state: axum::extract::State<AppState>) -> Json<Vec<inges
     Json(guard.values().cloned().collect())
 }
 
+#[derive(Deserialize)]
+struct PreviewQuery {
+    dept_name: Option<String>,
+    wind_pct: Option<u8>,
+    rain_pct: Option<u8>,
+    raudal_pct: Option<u8>,
+    eta_window: Option<String>,
+    local_hour: Option<u8>,
+    min_wind_pct: Option<u8>,
+    min_rain_pct: Option<u8>,
+    min_raudal_pct: Option<u8>,
+    quiet_start_h: Option<u8>,
+    quiet_end_h: Option<u8>,
+}
+
+async fn preview_alert(Query(q): Query<PreviewQuery>) -> Json<CapAlertPreview> {
+    let prefs = AlertPreferences {
+        dept_id: "CEN".into(),
+        min_wind_pct: q.min_wind_pct.unwrap_or(70),
+        min_rain_pct: q.min_rain_pct.unwrap_or(75),
+        min_raudal_pct: q.min_raudal_pct.unwrap_or(60),
+        quiet_start_h: q.quiet_start_h.unwrap_or(23),
+        quiet_end_h: q.quiet_end_h.unwrap_or(6),
+        max_per_day: 4,
+    };
+    let preview = evaluate_alert_rules(
+        q.dept_name.as_deref().unwrap_or("Central"),
+        q.wind_pct.unwrap_or(84),
+        q.rain_pct.unwrap_or(91),
+        q.raudal_pct.unwrap_or(48),
+        q.eta_window.as_deref().unwrap_or("+0h · Ahora"),
+        q.local_hour.unwrap_or(18),
+        0,
+        60,
+        &prefs,
+    );
+    Json(preview)
+}
+
+#[derive(Deserialize, Serialize)]
+struct ShadowSubscribeReq {
+    dept_id: String,
+    channel: String, // "web_push_shadow" | "telegram_shadow"
+    min_wind_pct: u8,
+    min_rain_pct: u8,
+    min_raudal_pct: u8,
+    quiet_start_h: u8,
+    quiet_end_h: u8,
+}
+
+#[derive(Serialize)]
+struct ShadowSubscribeRes {
+    saved: bool,
+    shadow_mode: bool,
+    note: &'static str,
+}
+
+async fn subscribe_shadow(
+    state: axum::extract::State<AppState>,
+    Json(req): Json<ShadowSubscribeReq>,
+) -> Json<ShadowSubscribeRes> {
+    let bytes = serde_json::to_vec(&req).unwrap_or_default();
+    let now_sec = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let fname = format!("sub_{}_{}.json", req.dept_id, compact_utc_stamp(now_sec));
+    let ok = state
+        .store
+        .write_snapshot("subscribers_shadow", &fname, &req.channel, &bytes, "shadow_saved")
+        .is_ok();
+    Json(ShadowSubscribeRes {
+        saved: ok,
+        shadow_mode: true,
+        note: "Preferencias guardadas sin GPS exacto (Ley 7593/2025). Sin envíos públicos mientras shadow_mode = true.",
+    })
+}
+
 #[tokio::main]
 async fn main() {
     let payload = Arc::new(build_mvp_payload());
@@ -254,6 +337,8 @@ async fn main() {
         .route("/api/sources", get(get_sources))
         .route("/api/archive", get(get_archive))
         .route("/api/ingest/now", post(trigger_ingest))
+        .route("/api/alerts/preview", get(preview_alert))
+        .route("/api/alerts/subscribe", post(subscribe_shadow))
         .with_state(state)
         .fallback_service(ServeDir::new(&static_dir))
         .layer(CorsLayer::permissive());

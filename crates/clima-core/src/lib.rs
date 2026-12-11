@@ -266,6 +266,142 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
     }
 }
 
+/// User notification preferences (privacy-safe: department/cell only, never raw GPS).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AlertPreferences {
+    pub dept_id: String,
+    pub min_wind_pct: u8,
+    pub min_rain_pct: u8,
+    pub min_raudal_pct: u8,
+    pub quiet_start_h: u8,
+    pub quiet_end_h: u8,
+    pub max_per_day: u8,
+}
+
+impl Default for AlertPreferences {
+    fn default() -> Self {
+        Self {
+            dept_id: "CEN".into(),
+            min_wind_pct: 70,
+            min_rain_pct: 75,
+            min_raudal_pct: 60,
+            quiet_start_h: 23,
+            quiet_end_h: 6,
+            max_per_day: 4,
+        }
+    }
+}
+
+/// Actionable 3-line CAP-style notification preview (always `shadow_only` in Phase 0/1).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CapAlertPreview {
+    pub level: String, // "amarillo" | "naranja" | "rojo" | "ninguno"
+    pub phenomenon: String,
+    pub department: String,
+    pub eta_window: String,
+    pub action_text: String,
+    pub headline: String,
+    pub disclaimer: &'static str,
+    pub shadow_only: bool,
+    pub would_dispatch: bool,
+    pub suppressed_reason: Option<String>,
+}
+
+fn is_quiet_hour(local_hour: u8, start: u8, end: u8) -> bool {
+    if start == end {
+        return false;
+    }
+    if start < end {
+        local_hour >= start && local_hour < end
+    } else {
+        local_hour >= start || local_hour < end
+    }
+}
+
+/// Evaluate anti-fatigue notification rules (thresholds, quiet hours, hysteresis, daily cap).
+pub fn evaluate_alert_rules(
+    dept_name: &str,
+    wind_pct: u8,
+    rain_pct: u8,
+    raudal_pct: u8,
+    eta_window: &str,
+    local_hour: u8,
+    sent_today: u8,
+    mins_since_last: u32,
+    prefs: &AlertPreferences,
+) -> CapAlertPreview {
+    let mut best_phenom = "Sin amenaza significativa";
+    let mut best_val = 0u8;
+    let mut action = "Monitoreo normal.";
+
+    if wind_pct >= prefs.min_wind_pct && wind_pct >= best_val {
+        best_val = wind_pct;
+        best_phenom = "Viento / Wake Low";
+        action = "Asegurá objetos sueltos y evitá zonas arboladas.";
+    }
+    if raudal_pct >= prefs.min_raudal_pct && raudal_pct > best_val {
+        best_val = raudal_pct;
+        best_phenom = "Riesgo de Raudal";
+        action = "Evitá cruces de arroyos y calles anegables.";
+    }
+    if rain_pct >= prefs.min_rain_pct && rain_pct > best_val {
+        best_val = rain_pct;
+        best_phenom = "Lluvia Intensa / Tormenta";
+        action = "Buscá resguardo seguro y desconectá equipos sensibles.";
+    }
+
+    if best_val == 0 {
+        return CapAlertPreview {
+            level: "ninguno".into(),
+            phenomenon: best_phenom.into(),
+            department: dept_name.into(),
+            eta_window: eta_window.into(),
+            action_text: action.into(),
+            headline: format!("Sin alertas sobre tus umbrales en {dept_name}"),
+            disclaimer: "NO OFICIAL DMH-DINAC · SHADOW MODE",
+            shadow_only: true,
+            would_dispatch: false,
+            suppressed_reason: Some("Debajo de tus umbrales configurados".into()),
+        };
+    }
+
+    let level = if best_val >= 85 {
+        "rojo"
+    } else if best_val >= 70 {
+        "naranja"
+    } else {
+        "amarillo"
+    };
+
+    let mut suppressed: Option<String> = None;
+    if level != "rojo" && sent_today >= prefs.max_per_day {
+        suppressed = Some(format!("Tope diario alcanzado ({}/{})", sent_today, prefs.max_per_day));
+    } else if level != "rojo" && mins_since_last < 20 {
+        suppressed = Some(format!("Histéresis activa ({mins_since_last} min < 20 min)"));
+    } else if level == "amarillo" && is_quiet_hour(local_hour, prefs.quiet_start_h, prefs.quiet_end_h) {
+        suppressed = Some("Silenciado por horario nocturno (solo Naranja/Rojo despiertan)".into());
+    }
+
+    let badge = match level {
+        "rojo" => "🔴 ALERTA ROJA",
+        "naranja" => "🟠 ALERTA NARANJA",
+        _ => "🟡 ALERTA AMARILLA",
+    };
+
+    CapAlertPreview {
+        level: level.into(),
+        phenomenon: best_phenom.into(),
+        department: dept_name.into(),
+        eta_window: eta_window.into(),
+        action_text: action.into(),
+        headline: format!("{badge} · {best_phenom} en {dept_name}"),
+        disclaimer: "NO OFICIAL DMH-DINAC · SHADOW MODE",
+        shadow_only: true,
+        would_dispatch: suppressed.is_none(),
+        suppressed_reason: suppressed,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,5 +450,36 @@ mod tests {
         assert!(h.storm_prob > 0.8);
         assert!(h.hail_proxy > 0.4);
         assert!(h.flash_flood_risk > 0.4);
+    }
+
+    #[test]
+    fn test_alert_anti_fatigue_and_quiet_hours() {
+        let prefs = AlertPreferences::default();
+        // Amarillo at 02:00 local -> suppressed by quiet hours
+        let q = evaluate_alert_rules("Central", 65, 76, 40, "02:00–03:00", 2, 0, 60, &prefs);
+        assert_eq!(q.level, "naranja"); // rain 76% -> naranja wakes up
+        assert!(q.would_dispatch);
+
+        let y = evaluate_alert_rules(
+            "Central",
+            65,
+            65,
+            62,
+            "02:00–03:00",
+            2,
+            0,
+            60,
+            &AlertPreferences {
+                min_raudal_pct: 60,
+                ..prefs.clone()
+            },
+        );
+        assert_eq!(y.level, "amarillo");
+        assert!(!y.would_dispatch);
+        assert!(y.suppressed_reason.is_some());
+
+        // Hysteresis (< 20 min) suppresses non-rojo
+        let hyst = evaluate_alert_rules("Central", 75, 40, 20, "18:00–19:00", 18, 1, 10, &prefs);
+        assert!(!hyst.would_dispatch);
     }
 }
