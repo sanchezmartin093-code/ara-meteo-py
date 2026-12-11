@@ -20,6 +20,31 @@ const RAMP = [
   [100,192,  38, 211, 245],
 ];
 
+export const PY_RAUDAL_HOTSPOTS = [
+  { id: "R1", name: "Arroyo Mburicaó / Av. España", lon: -57.602, lat: -25.286 },
+  { id: "R2", name: "Arroyo Itay / Mme. Lynch", lon: -57.547, lat: -25.276 },
+  { id: "R3", name: "Av. Eusebio Ayala / Boggiani", lon: -57.575, lat: -25.308 },
+  { id: "R4", name: "Av. Artigas / Costanera", lon: -57.612, lat: -25.271 },
+  { id: "R5", name: "Lambaré / Cacique Lambaré", lon: -57.624, lat: -25.344 },
+  { id: "R6", name: "San Lorenzo / Mcal. Estigarribia", lon: -57.515, lat: -25.341 },
+];
+
+export function formatAsuncionHour(baseUtcStr, offsetHours) {
+  const base = baseUtcStr ? new Date(baseUtcStr) : new Date();
+  if (Number.isNaN(base.getTime())) return `+${offsetHours}h`;
+  const target = new Date(base.getTime() + offsetHours * 3600 * 1000);
+  try {
+    return new Intl.DateTimeFormat("es-PY", {
+      timeZone: "America/Asuncion",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(target);
+  } catch {
+    return `+${offsetHours}h`;
+  }
+}
+
 export function severityColor(prob) {
   if (prob >= 0.75) return "#ef4444";
   if (prob >= 0.55) return "#f97316";

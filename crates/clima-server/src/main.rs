@@ -1,15 +1,24 @@
-//! Ára Alert Production Server (Rust + Axum + Rayon).
+//! Ára Alert Production Server (Rust + Axum + Rayon + Archive + Live Ingest).
 //! Computes South America / Paraguay hourly hazard grids in parallel via Rayon,
-//! serves `/api/mvp_hourly.json`, `/health`, and the Svelte 5 static bundle (`web/dist`).
+//! archives surface + hourly snapshots in `datos/archive/`, and serves `web/dist`.
 
-use axum::{routing::get, Json, Router};
+mod archive;
+mod ingest;
+
+use archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
+use axum::{
+    routing::{get, post},
+    Json, Router,
+};
 use clima_core::{compute_hourly_frame, detect_wake_low, BBox, GridSpec, HourlyFrame, StationPressureObs};
+use ingest::{initial_sources, run_ingest_cycle, spawn_ingest_scheduler, SharedSources};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 
@@ -24,12 +33,14 @@ struct HealthStatus {
     macro_bbox: BBox,
     paraguay_bbox: BBox,
     wake_low_demo_triggered: bool,
+    archive_dir: String,
 }
 
 #[derive(Serialize, Clone)]
 struct MvpMeta {
     product: &'static str,
     engine: &'static str,
+    generated_utc: String,
     shadow_mode: bool,
     disclaimer: &'static str,
     case_reference: &'static str,
@@ -75,6 +86,11 @@ fn build_mvp_payload() -> MvpPayload {
     for (k, v) in computed {
         frames.insert(k, v);
     }
+
+    let now_sec = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
 
     let stations = vec![
         StationInfo {
@@ -142,7 +158,8 @@ fn build_mvp_payload() -> MvpPayload {
     MvpPayload {
         meta: MvpMeta {
             product: "Ára Alert (Rust + Svelte 5)",
-            engine: "clima-server (Rust + Rayon)",
+            engine: "clima-server (Rust + Rayon + Archive)",
+            generated_utc: format_epoch_utc(now_sec),
             shadow_mode: true,
             disclaimer: "NO OFICIAL — La autoridad competente en Paraguay es la DMH-DINAC.",
             case_reference: "2026-12-08 (Wake Low / MCS Asunción & Central)",
@@ -154,7 +171,14 @@ fn build_mvp_payload() -> MvpPayload {
     }
 }
 
-async fn health() -> Json<HealthStatus> {
+#[derive(Clone)]
+struct AppState {
+    payload: Arc<MvpPayload>,
+    store: ArchiveStore,
+    sources: SharedSources,
+}
+
+async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
     let sample = vec![
         StationPressureObs {
             station_id: "SGAS".into(),
@@ -169,30 +193,68 @@ async fn health() -> Json<HealthStatus> {
     ];
     Json(HealthStatus {
         service: "ara-alert-mvp",
-        runtime: "rust-axum-rayon",
+        runtime: "rust-axum-rayon-archive",
         shadow_mode: true,
         official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
         macro_bbox: BBox::SOUTH_AMERICA_MACRO,
         paraguay_bbox: BBox::PARAGUAY_FOCUS,
         wake_low_demo_triggered: detect_wake_low(&sample),
+        archive_dir: state.store.root.display().to_string(),
     })
+}
+
+async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
+    Json((*state.payload).clone())
+}
+
+async fn get_sources(state: axum::extract::State<AppState>) -> Json<Vec<ingest::SourceStatus>> {
+    let guard = state.sources.read().await;
+    Json(guard.values().cloned().collect())
+}
+
+async fn get_archive(state: axum::extract::State<AppState>) -> Json<Vec<serde_json::Value>> {
+    Json(state.store.list_recent(25))
+}
+
+async fn trigger_ingest(state: axum::extract::State<AppState>) -> Json<Vec<ingest::SourceStatus>> {
+    run_ingest_cycle(&state.store, &state.sources).await;
+    let guard = state.sources.read().await;
+    Json(guard.values().cloned().collect())
 }
 
 #[tokio::main]
 async fn main() {
     let payload = Arc::new(build_mvp_payload());
+    let store = ArchiveStore::from_env();
+    let sources = initial_sources();
+
+    // Persist initial model snapshot to archive
+    if let Ok(bytes) = serde_json::to_vec(&*payload) {
+        let now_sec = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let fname = format!("mvp_{}.json", compact_utc_stamp(now_sec));
+        let _ = store.write_snapshot("snapshots", &fname, "clima_server", &bytes, "ok");
+    }
+
+    spawn_ingest_scheduler(store.clone(), sources.clone());
+
+    let state = AppState {
+        payload,
+        store,
+        sources,
+    };
+
     let static_dir = PathBuf::from(std::env::var("ARA_WEB_DIR").unwrap_or_else(|_| "web/dist".into()));
 
-    let shared = payload.clone();
     let app = Router::new()
         .route("/health", get(health))
-        .route(
-            "/api/mvp_hourly.json",
-            get(move || {
-                let p = shared.clone();
-                async move { Json((*p).clone()) }
-            }),
-        )
+        .route("/api/mvp_hourly.json", get(get_mvp))
+        .route("/api/sources", get(get_sources))
+        .route("/api/archive", get(get_archive))
+        .route("/api/ingest/now", post(trigger_ingest))
+        .with_state(state)
         .fallback_service(ServeDir::new(&static_dir))
         .layer(CorsLayer::permissive());
 

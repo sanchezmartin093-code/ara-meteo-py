@@ -1,10 +1,11 @@
 <script>
   import { PY_DEPARTMENTS } from "./departments.js";
-  import { sampleGridValue, severityColor } from "./geo.js";
+  import { formatAsuncionHour, sampleGridValue, severityColor } from "./geo.js";
 
   let {
     open = false,
     mvpData = null,
+    sources = [],
     activeHourIdx = 0,
     onClose = () => {},
     onSelectDepartment = (_dept) => {},
@@ -212,7 +213,8 @@
                       onclick={() => onSelectHourIdx(idx)}
                       title="Sincronizar mapa a +{h}h"
                     >
-                      +{h}h
+                      <span>+{h}h</span>
+                      <span class="bm-hr-py">{formatAsuncionHour(mvpData.meta.generated_utc, h)}</span>
                     </button>
                   </th>
                 {/each}
@@ -251,6 +253,17 @@
           </tbody>
         </table>
       </div>
+
+      {#if sources.length}
+        <div class="bm-sources">
+          {#each sources as s}
+            <span class="bm-src-pill" class:live={s.status === "live"} class:degraded={s.status === "degraded"}>
+              {s.id === "dmh_emas" ? "EMAs" : s.id === "metar" ? "METAR" : s.id === "ombg_una" ? "OMBG" : s.id === "goes19" ? "GOES-19" : "NWP"}:
+              {s.status === "live" ? "vivo" : s.status === "degraded" ? "degrad." : "archivo"}
+            </span>
+          {/each}
+        </div>
+      {/if}
 
       <footer class="bm-foot">
         Vista experimental derivada de la grilla horaria (sin radar DMH desde mayo 2026: granizo es proxy). No reemplaza los boletines oficiales de la DMH-DINAC.

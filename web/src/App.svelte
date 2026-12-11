@@ -4,6 +4,8 @@
   import "maplibre-gl/dist/maplibre-gl.css";
   import {
     LAYER_META,
+    PY_RAUDAL_HOTSPOTS,
+    formatAsuncionHour,
     severityColor,
     renderGridToDataUrl,
     sampleGridValue,
@@ -20,6 +22,7 @@
 
   // Svelte 5 Runes reactive state
   let mvpData = $state(null);
+  let sources = $state([]);
   let domain = $state("focus_py");
   let layer = $state("rain");
   let hourIdx = $state(0);
@@ -48,14 +51,14 @@
     const grid = mvpData.meta.grid;
     return forecastHours.map((h) => {
       const f = mvpData.frames[String(h)];
-      return {
-        h,
-        rain: sampleGridValue(f.rain, grid, pickedPoint.lon, pickedPoint.lat),
-        storm: sampleGridValue(f.storm, grid, pickedPoint.lon, pickedPoint.lat),
-        wind_gust: sampleGridValue(f.wind_gust, grid, pickedPoint.lon, pickedPoint.lat),
-        hail_proxy: sampleGridValue(f.hail_proxy, grid, pickedPoint.lon, pickedPoint.lat),
-        flash_flood: sampleGridValue(f.flash_flood, grid, pickedPoint.lon, pickedPoint.lat),
-      };
+      const rain = sampleGridValue(f.rain, grid, pickedPoint.lon, pickedPoint.lat);
+      const storm = sampleGridValue(f.storm, grid, pickedPoint.lon, pickedPoint.lat);
+      const wind_gust = sampleGridValue(f.wind_gust, grid, pickedPoint.lon, pickedPoint.lat);
+      const hail_proxy = sampleGridValue(f.hail_proxy, grid, pickedPoint.lon, pickedPoint.lat);
+      const flash_flood = sampleGridValue(f.flash_flood, grid, pickedPoint.lon, pickedPoint.lat);
+      // Wake-low pressure dip proxy (1012 hPa baseline minus convective/wind dip up to -14 hPa)
+      const qnh = 1012.0 - 11.0 * wind_gust - 3.0 * storm;
+      return { h, rain, storm, wind_gust, hail_proxy, flash_flood, qnh };
     });
   });
 
@@ -71,7 +74,9 @@
       const val = s[layer];
       const x = padX + idx * stepX;
       const y = padY + usableH * (1 - val);
-      return { x, y, val, h: s.h, barH: Math.max(2, padY + usableH - y) };
+      const qnhNorm = Math.max(0, Math.min(1, (s.qnh - 996) / 18));
+      const yQnh = padY + usableH * (1 - qnhNorm);
+      return { x, y, yQnh, val, qnh: s.qnh, h: s.h, barH: Math.max(2, padY + usableH - y) };
     });
   });
 
@@ -93,6 +98,9 @@
     void layer;
     void mvpData;
     updateMapFrame();
+    if (map?.getLayer("raudals-circle")) {
+      map.setLayoutProperty("raudals-circle", "visibility", layer === "flash_flood" ? "visible" : "none");
+    }
   });
 
   function toggleStations() {
@@ -198,8 +206,19 @@
     };
     animFrameId = requestAnimationFrame(animate);
 
-    const dataRes = await fetch("./data/mvp_hourly.json");
-    const loaded = await dataRes.json();
+    let loaded = null;
+    try {
+      const apiRes = await fetch("/api/mvp_hourly.json");
+      if (apiRes.ok) loaded = await apiRes.json();
+    } catch { /* static mode */ }
+    if (!loaded) {
+      const dataRes = await fetch("./data/mvp_hourly.json");
+      loaded = await dataRes.json();
+    }
+    try {
+      const srcRes = await fetch("/api/sources");
+      if (srcRes.ok) sources = await srcRes.json();
+    } catch { /* static mode */ }
 
     map = new maplibregl.Map({
       container: mapContainer,
@@ -279,8 +298,37 @@
         selectPoint(Number(p.lon), Number(p.lat), `${p.id} — ${p.name}`, p);
       });
 
+      map.addSource("raudals", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: PY_RAUDAL_HOTSPOTS.map((r) => ({
+            type: "Feature",
+            properties: r,
+            geometry: { type: "Point", coordinates: [r.lon, r.lat] },
+          })),
+        },
+      });
+      map.addLayer({
+        id: "raudals-circle",
+        type: "circle",
+        source: "raudals",
+        layout: { visibility: layer === "flash_flood" ? "visible" : "none" },
+        paint: {
+          "circle-radius": 6,
+          "circle-color": "#f59e0b",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#0b0f17",
+        },
+      });
+      map.on("click", "raudals-circle", (ev) => {
+        ev.originalEvent.stopPropagation();
+        const p = ev.features[0].properties;
+        selectPoint(Number(p.lon), Number(p.lat), `🌊 Punto Raudal: ${p.name}`);
+      });
+
       map.on("click", (ev) => {
-        const feats = map.queryRenderedFeatures(ev.point, { layers: ["stations-circle"] });
+        const feats = map.queryRenderedFeatures(ev.point, { layers: ["stations-circle", "raudals-circle"] });
         if (feats.length > 0) return;
         selectPoint(ev.lngLat.lng, ev.lngLat.lat, "Punto en el mapa");
       });
@@ -304,7 +352,7 @@
     <div class="brand-dot">Á</div>
     <div class="brand-text">
       <span class="brand-title">Ára Alert <small class="fw-badge">Svelte 5</small></span>
-      <span class="brand-sub">NO OFICIAL DMH · SHADOW MODE</span>
+      <span class="brand-sub">NO OFICIAL DMH</span>
     </div>
   </div>
   <div class="topbar-actions">
@@ -377,7 +425,7 @@
 
     <div class="meteogram-box">
       <div class="meteogram-title">
-        <span>Meteograma horario (+0h a +24h)</span>
+        <span>Meteograma + Presión (QNH {currentPick.qnh.toFixed(0)} hPa)</span>
         <span>{LAYER_META[layer].full}</span>
       </div>
       <svg viewBox="0 0 320 72" width="100%" height="72">
@@ -394,6 +442,14 @@
           <text x={p.x.toFixed(1)} y="70" text-anchor="middle" fill="#94a3b8" font-size="8">+{p.h}h</text>
         {/each}
         {#if svgPoints.length}
+          <polyline
+            fill="none"
+            stroke="#38bdf8"
+            stroke-width="1.3"
+            stroke-dasharray="3 2"
+            points={svgPoints.map((p) => `${p.x.toFixed(1)},${p.yQnh.toFixed(1)}`).join(" ")}
+            opacity="0.9"
+          />
           <polyline
             fill="none"
             stroke="#ffffff"
@@ -426,6 +482,7 @@
 <BulletinModal
   open={bulletinOpen}
   {mvpData}
+  {sources}
   activeHourIdx={hourIdx}
   onClose={() => (bulletinOpen = false)}
   onSelectDepartment={handleSelectDepartment}
@@ -439,7 +496,9 @@
     </button>
     <div class="slider-wrap">
       <div class="slider-meta">
-        <strong>{activeHour === 0 ? "+0h · Nowcast + NWP" : `+${activeHour}h · Pronóstico horario`}</strong>
+        <strong>
+          +{activeHour}h · {formatAsuncionHour(mvpData?.meta?.generated_utc, activeHour)} PY
+        </strong>
         <span>{LAYER_META[layer].full}</span>
       </div>
       <input type="range" min="0" max={forecastHours.length - 1} step="1" bind:value={hourIdx} />

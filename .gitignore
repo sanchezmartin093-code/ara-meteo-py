@@ -27,6 +27,7 @@ web/dist/
 web/node_modules/
 result
 result-*
+datos/archive/
 
 # Secrets and personal data (privacy guard)
 _privado/

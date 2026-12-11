@@ -1,0 +1,11 @@
+{
+  "name": "Ára Alert — Paraguay",
+  "short_name": "Ára Alert",
+  "description": "Nowcasting experimental de viento destructivo, lluvias y tormentas para Paraguay.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "lang": "es-PY",
+  "icons": []
+}
