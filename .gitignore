@@ -25,6 +25,8 @@ __pycache__/
 target/
 web/dist/
 web/node_modules/
+result
+result-*
 
 # Secrets and personal data (privacy guard)
 _privado/
