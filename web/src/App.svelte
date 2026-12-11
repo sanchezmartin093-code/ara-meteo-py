@@ -20,10 +20,7 @@
   import ReportModal from "./lib/ReportModal.svelte";
   import ScienceModal from "./lib/ScienceModal.svelte";
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
-
-  // Cloudflare Pages (static) builds set VITE_STATIC_MODE=true. The Rust server
-  // build leaves it false so /api/* and live GOES-19 data stay enabled.
-  const STATIC_MODE = import.meta.env.VITE_STATIC_MODE === "true";
+  import { STATIC_MODE } from "./lib/mode.js";
 
   let mapContainer;
   let windCanvas;
@@ -100,6 +97,7 @@
   });
 
   async function runRemoteSearch() {
+    if (STATIC_MODE) return;
     const q = searchQuery.trim();
     if (q.length < 2) return;
     try {
@@ -247,6 +245,7 @@
   }
 
   async function resolveExactPlace(lon, lat, prefix = "") {
+    if (STATIC_MODE) return;
     try {
       const res = await fetch(`/api/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`);
       if (res.ok) {

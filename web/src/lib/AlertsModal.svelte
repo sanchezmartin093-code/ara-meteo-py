@@ -1,6 +1,7 @@
 <script>
   import { PY_DEPARTMENTS } from "./departments.js";
   import { formatAsuncionHour, sampleGridValue } from "./geo.js";
+  import { STATIC_MODE } from "./mode.js";
 
   let {
     open = false,
@@ -33,6 +34,10 @@
   }
 
   async function enableDevicePush() {
+    if (STATIC_MODE) {
+      pushStatus = "Modo demo: Web Push requiere el servidor API.";
+      return;
+    }
     if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) {
       pushStatus = "Este navegador no soporta Web Push.";
       return;
@@ -160,6 +165,10 @@
       localStorage.setItem("ara_alert_qend", String(quietEnd));
     }
     saveMsg = "Guardando...";
+    if (STATIC_MODE) {
+      saveMsg = "Preferencias guardadas localmente (modo demo).";
+      return;
+    }
     try {
       const res = await fetch("/api/alerts/subscribe", {
         method: "POST",

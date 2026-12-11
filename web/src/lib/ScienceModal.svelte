@@ -1,6 +1,7 @@
 <script>
   import { PY_DEPARTMENTS } from "./departments.js";
   import { sampleGridValue } from "./geo.js";
+  import { STATIC_MODE } from "./mode.js";
 
   let {
     open = false,
@@ -12,6 +13,7 @@
   let verif = $state(null);
 
   async function loadVerif() {
+    if (STATIC_MODE) return;
     try {
       const res = await fetch("/api/verification");
       if (res.ok) verif = await res.json();
@@ -54,6 +56,10 @@
         <button class="bm-tab" class:active={lang === "es"} onclick={() => (lang = "es")}>🇪🇸 Español</button>
         <button class="bm-tab" class:active={lang === "gn"} onclick={() => (lang = "gn")}>🇵🇾 Guaraní (piloto)</button>
       </div>
+
+      {#if STATIC_MODE}
+        <p class="bm-sub" style="margin:0.2rem 0;">Modo demo: la verificación en vivo requiere el servidor API.</p>
+      {/if}
 
       {#if verif}
         <div class="verif-grid">

@@ -1,5 +1,6 @@
 <script>
   import { PY_DEPARTMENTS } from "./departments.js";
+  import { STATIC_MODE } from "./mode.js";
 
   let {
     open = false,
@@ -32,6 +33,7 @@
   let reports = $state([]);
 
   async function loadReports() {
+    if (STATIC_MODE) return;
     try {
       const res = await fetch("/api/reports");
       if (res.ok) reports = await res.json();
@@ -70,6 +72,10 @@
   }
 
   async function submit() {
+    if (STATIC_MODE) {
+      statusMsg = "Modo demo: el envío de reportes requiere el servidor API.";
+      return;
+    }
     statusMsg = "Enviando...";
     try {
       const res = await fetch("/api/reports", {
