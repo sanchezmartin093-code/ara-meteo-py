@@ -4,6 +4,7 @@
 
 mod archive;
 mod ingest;
+mod surface;
 
 use archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
 use axum::{
@@ -16,7 +17,11 @@ use clima_core::{
     CapAlertPreview, GridSpec, HourlyFrame, StationPressureObs,
 };
 use serde::Deserialize;
-use ingest::{initial_sources, run_ingest_cycle, spawn_ingest_scheduler, SharedSources};
+use ingest::{
+    initial_live_stations, initial_sources, run_ingest_cycle, spawn_ingest_scheduler,
+    SharedLiveStations, SharedPressureHistory, SharedSources,
+};
+use surface::{LiveStationsSnapshot, PressureHistory};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -181,6 +186,8 @@ struct AppState {
     payload: Arc<MvpPayload>,
     store: ArchiveStore,
     sources: SharedSources,
+    live_stations: SharedLiveStations,
+    history: SharedPressureHistory,
 }
 
 async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
@@ -221,8 +228,13 @@ async fn get_archive(state: axum::extract::State<AppState>) -> Json<Vec<serde_js
     Json(state.store.list_recent(25))
 }
 
+async fn get_live_stations(state: axum::extract::State<AppState>) -> Json<LiveStationsSnapshot> {
+    let guard = state.live_stations.read().await;
+    Json(guard.clone())
+}
+
 async fn trigger_ingest(state: axum::extract::State<AppState>) -> Json<Vec<ingest::SourceStatus>> {
-    run_ingest_cycle(&state.store, &state.sources).await;
+    run_ingest_cycle(&state.store, &state.sources, &state.live_stations, &state.history).await;
     let guard = state.sources.read().await;
     Json(guard.values().cloned().collect())
 }
@@ -310,6 +322,8 @@ async fn main() {
     let payload = Arc::new(build_mvp_payload());
     let store = ArchiveStore::from_env();
     let sources = initial_sources();
+    let live_stations = initial_live_stations();
+    let history = Arc::new(tokio::sync::RwLock::new(PressureHistory::default()));
 
     // Persist initial model snapshot to archive
     if let Ok(bytes) = serde_json::to_vec(&*payload) {
@@ -321,12 +335,14 @@ async fn main() {
         let _ = store.write_snapshot("snapshots", &fname, "clima_server", &bytes, "ok");
     }
 
-    spawn_ingest_scheduler(store.clone(), sources.clone());
+    spawn_ingest_scheduler(store.clone(), sources.clone(), live_stations.clone(), history.clone());
 
     let state = AppState {
         payload,
         store,
         sources,
+        live_stations,
+        history,
     };
 
     let static_dir = PathBuf::from(std::env::var("ARA_WEB_DIR").unwrap_or_else(|_| "web/dist".into()));
@@ -336,6 +352,7 @@ async fn main() {
         .route("/api/mvp_hourly.json", get(get_mvp))
         .route("/api/sources", get(get_sources))
         .route("/api/archive", get(get_archive))
+        .route("/api/stations/live", get(get_live_stations))
         .route("/api/ingest/now", post(trigger_ingest))
         .route("/api/alerts/preview", get(preview_alert))
         .route("/api/alerts/subscribe", post(subscribe_shadow))

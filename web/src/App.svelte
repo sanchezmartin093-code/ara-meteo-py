@@ -24,6 +24,7 @@
   // Svelte 5 Runes reactive state
   let mvpData = $state(null);
   let sources = $state([]);
+  let liveSnapshot = $state(null);
   let domain = $state("focus_py");
   let layer = $state("rain");
   let hourIdx = $state(0);
@@ -277,6 +278,10 @@
       const srcRes = await fetch("/api/sources");
       if (srcRes.ok) sources = await srcRes.json();
     } catch { /* static mode */ }
+    try {
+      const liveRes = await fetch("/api/stations/live");
+      if (liveRes.ok) liveSnapshot = await liveRes.json();
+    } catch { /* static mode */ }
 
     map = new maplibregl.Map({
       container: mapContainer,
@@ -326,11 +331,14 @@
         },
       });
 
+      const stationList =
+        liveSnapshot?.stations?.length > 0 ? liveSnapshot.stations : loaded.stations;
+
       map.addSource("stations", {
         type: "geojson",
         data: {
           type: "FeatureCollection",
-          features: loaded.stations.map((st) => ({
+          features: stationList.map((st) => ({
             type: "Feature",
             properties: st,
             geometry: { type: "Point", coordinates: [st.lon, st.lat] },
@@ -343,8 +351,16 @@
         source: "stations",
         layout: { visibility: stationsVisible ? "visible" : "none" },
         paint: {
-          "circle-radius": 6,
-          "circle-color": "#38bdf8",
+          "circle-radius": ["match", ["get", "severity"], "storm", 8, "rain", 7, 5.5],
+          "circle-color": [
+            "match",
+            ["get", "severity"],
+            "storm",
+            "#ef4444",
+            "rain",
+            "#eab308",
+            "#38bdf8",
+          ],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#0b0f17",
         },
@@ -557,7 +573,15 @@
     </div>
 
     <div class="sheet-note">
-      {#if pickedPoint.station?.peak_gust_kmh}
+      {#if pickedPoint.station?.source === "DMH_EMA" || pickedPoint.station?.source === "METAR"}
+        En vivo ({pickedPoint.station.source} · {pickedPoint.station.obs_local}):
+        {pickedPoint.station.temp_c != null ? ` ${pickedPoint.station.temp_c}°C` : ""}
+        {pickedPoint.station.qnh_hpa != null ? ` · QNH ${pickedPoint.station.qnh_hpa} hPa` : ""}
+        {pickedPoint.station.wind_kmh != null ? ` · Viento ${pickedPoint.station.wind_kmh} km/h` : ""}
+        {pickedPoint.station.precip_mm != null ? ` · Lluvia ${pickedPoint.station.precip_mm} mm` : ""}
+        {pickedPoint.station.wx ? ` · Fenómeno: ${pickedPoint.station.wx}` : ""}
+        . NO OFICIAL DMH-DINAC.
+      {:else if pickedPoint.station?.peak_gust_kmh}
         Caso 2026-12-08 ({pickedPoint.station.id}): ráfaga pico {pickedPoint.station.peak_gust_kmh} km/h{pickedPoint.station.min_qnh_hpa ? `, QNH mín ${pickedPoint.station.min_qnh_hpa} hPa (${pickedPoint.station.delta_p_hpa_h} hPa/h)` : ""}. Experimental · No oficial DMH-DINAC.
       {:else}
         Radar DMH fuera de servicio desde mayo 2026: granizo es proxy sin radar. No reemplaza avisos oficiales de DMH-DINAC.
