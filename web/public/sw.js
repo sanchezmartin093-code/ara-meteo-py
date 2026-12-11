@@ -1,4 +1,4 @@
-const CACHE_NAME = "ara-alert-v5";
+const CACHE_NAME = "ara-alert-v6";
 const CORE_ASSETS = [
   "/manifest.webmanifest",
   "/data/mvp_hourly.json",
@@ -15,7 +15,10 @@ const CORE_ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) =>
+      // Cache each asset independently: a missing /api feed must not break offline docs.
+      Promise.allSettled(CORE_ASSETS.map((url) => cache.add(url)))
+    )
   );
   self.skipWaiting();
 });
