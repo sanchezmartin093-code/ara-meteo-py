@@ -151,6 +151,25 @@ export function renderGridToDataUrl(values, grid) {
   return offscreen.toDataURL("image/png");
 }
 
+export function getBestGridForPoint(mvpData, hour, lon, lat) {
+  const pyGrid = mvpData?.meta?.py_grid;
+  const pyFrame = mvpData?.py_frames?.[String(hour)];
+  if (pyGrid && pyFrame) {
+    const [w, s, e, n] = pyGrid.bbox;
+    if (lon >= w && lon <= e && lat >= s && lat <= n) {
+      return { grid: pyGrid, frame: pyFrame };
+    }
+  }
+  return { grid: mvpData.meta.grid, frame: mvpData.frames[String(hour)] };
+}
+
+export function getRenderGridForDomain(mvpData, hour, domain) {
+  if (domain === "focus_py" && mvpData?.meta?.py_grid && mvpData?.py_frames?.[String(hour)]) {
+    return { grid: mvpData.meta.py_grid, frame: mvpData.py_frames[String(hour)] };
+  }
+  return { grid: mvpData.meta.grid, frame: mvpData.frames[String(hour)] };
+}
+
 export function sampleGridValue(values, grid, lon, lat) {
   const { bbox, nx, ny } = grid;
   const [w, s, e, n] = bbox;

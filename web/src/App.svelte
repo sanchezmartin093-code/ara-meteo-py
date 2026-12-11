@@ -7,6 +7,8 @@
     PY_RAUDAL_HOTSPOTS,
     classifyWatchWarning,
     formatAsuncionHour,
+    getBestGridForPoint,
+    getRenderGridForDomain,
     severityColor,
     renderGridToDataUrl,
     sampleGridValue,
@@ -52,7 +54,8 @@
 
   const maxPct = $derived.by(() => {
     if (!mvpData) return 0;
-    const arr = mvpData.frames[String(activeHour)]?.[layer] ?? [];
+    const { frame } = getRenderGridForDomain(mvpData, activeHour, domain);
+    const arr = frame?.[layer] ?? [];
     let m = 0;
     for (const v of arr) if (v > m) m = v;
     return m;
@@ -62,9 +65,8 @@
 
   const pickerSeries = $derived.by(() => {
     if (!pickedPoint || !mvpData) return [];
-    const grid = mvpData.meta.grid;
     return forecastHours.map((h) => {
-      const f = mvpData.frames[String(h)];
+      const { grid, frame: f } = getBestGridForPoint(mvpData, h, pickedPoint.lon, pickedPoint.lat);
       const rain = sampleGridValue(f.rain, grid, pickedPoint.lon, pickedPoint.lat);
       const storm = sampleGridValue(f.storm, grid, pickedPoint.lon, pickedPoint.lat);
       const wind_gust = sampleGridValue(f.wind_gust, grid, pickedPoint.lon, pickedPoint.lat);
@@ -119,9 +121,8 @@
 
   function updateMapFrame() {
     if (!mvpData || !map || !map.getSource("hazard-raster")) return;
-    const grid = mvpData.meta.grid;
+    const { grid, frame } = getRenderGridForDomain(mvpData, activeHour, domain);
     const [w, s, e, n] = grid.bbox;
-    const frame = mvpData.frames[String(activeHour)];
     map.getSource("hazard-raster").updateImage({
       url: renderGridToDataUrl(frame[layer], grid),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
@@ -130,9 +131,10 @@
   }
 
   $effect(() => {
-    // Re-run whenever activeHour, layer, or mvpData changes
+    // Re-run whenever activeHour, layer, domain, or mvpData changes
     void activeHour;
     void layer;
+    void domain;
     void mvpData;
     updateMapFrame();
     if (map?.getLayer("raudals-circle")) {

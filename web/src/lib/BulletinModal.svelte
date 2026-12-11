@@ -1,6 +1,6 @@
 <script>
-  import { PY_DEPARTMENTS } from "./departments.js";
-  import { formatAsuncionHour, sampleGridValue, severityColor } from "./geo.js";
+  import { PY_DEPARTMENTS, PY_DISTRICTS } from "./departments.js";
+  import { formatAsuncionHour, getBestGridForPoint, sampleGridValue, severityColor } from "./geo.js";
 
   let {
     open = false,
@@ -11,6 +11,8 @@
     onSelectDepartment = (_dept) => {},
     onSelectHourIdx = (_idx) => {},
   } = $props();
+
+  let scopeMode = $state("depts"); // "depts" | "districts"
 
   let pinnedId = $state(
     (typeof localStorage !== "undefined" && localStorage.getItem("ara_pinned_dept")) || "CEN"
@@ -59,8 +61,7 @@
     if (!mvpData) {
       return { val: 0, maxVal: 0, ico: "·", label: "-", rain: 0, wind_gust: 0, hail_proxy: 0, storm: 0, flash_flood: 0 };
     }
-    const f = mvpData.frames[String(h)];
-    const grid = mvpData.meta.grid;
+    const { grid, frame: f } = getBestGridForPoint(mvpData, h, dept.lon, dept.lat);
     const rain = sampleGridValue(f.rain, grid, dept.lon, dept.lat);
     const storm = sampleGridValue(f.storm, grid, dept.lon, dept.lat);
     const wind_gust = sampleGridValue(f.wind_gust, grid, dept.lon, dept.lat);
@@ -80,10 +81,16 @@
     };
   }
 
+  const activePlaces = $derived(
+    scopeMode === "districts"
+      ? PY_DISTRICTS.map((d) => ({ id: d.id, name: d.label.split(",")[0], region: d.region, lon: d.lon, lat: d.lat }))
+      : PY_DEPARTMENTS
+  );
+
   const rows = $derived.by(() => {
     if (!mvpData) return [];
     const hours = mvpData.meta.forecast_hours;
-    return PY_DEPARTMENTS.map((dept) => {
+    return activePlaces.map((dept) => {
       const cells = WINDOW_INDICES.map((idx) => {
         const h = hours[idx] ?? 0;
         return { idx, h, ...cellSummary(dept, h) };
@@ -194,6 +201,8 @@
       {/if}
 
       <div class="bm-tabs" role="tablist" aria-label="Filtrar matriz por fenómeno">
+        <button class="bm-tab" class:active={scopeMode === "depts"} onclick={() => (scopeMode = "depts")}>18 Deptos</button>
+        <button class="bm-tab" class:active={scopeMode === "districts"} onclick={() => (scopeMode = "districts")}>+48 Distritos/Barrios</button>
         {#each METRIC_TABS as t}
           <button
             class="bm-tab"

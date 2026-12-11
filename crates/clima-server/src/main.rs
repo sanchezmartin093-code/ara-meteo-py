@@ -56,6 +56,7 @@ struct MvpMeta {
     case_reference: &'static str,
     forecast_hours: Vec<u32>,
     grid: GridSpec,
+    py_grid: GridSpec,
 }
 
 #[derive(Serialize, Clone)]
@@ -90,6 +91,7 @@ struct MvpPayload {
     stations: Vec<StationInfo>,
     eta_vectors: Vec<EtaVector>,
     frames: BTreeMap<String, HourlyFrame>,
+    py_frames: BTreeMap<String, HourlyFrame>,
 }
 
 fn build_mvp_payload() -> MvpPayload {
@@ -98,15 +100,28 @@ fn build_mvp_payload() -> MvpPayload {
         nx: 96,
         ny: 138,
     };
+    let py_spec = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 110,
+        ny: 110,
+    };
 
-    let computed: Vec<(String, HourlyFrame)> = FORECAST_HOURS
+    let computed: Vec<(String, HourlyFrame, HourlyFrame)> = FORECAST_HOURS
         .par_iter()
-        .map(|&h| (h.to_string(), compute_hourly_frame(&spec, h)))
+        .map(|&h| {
+            (
+                h.to_string(),
+                compute_hourly_frame(&spec, h),
+                compute_hourly_frame(&py_spec, h),
+            )
+        })
         .collect();
 
     let mut frames = BTreeMap::new();
-    for (k, v) in computed {
-        frames.insert(k, v);
+    let mut py_frames = BTreeMap::new();
+    for (k, f_sa, f_py) in computed {
+        frames.insert(k.clone(), f_sa);
+        py_frames.insert(k, f_py);
     }
 
     let now_sec = SystemTime::now()
@@ -208,10 +223,12 @@ fn build_mvp_payload() -> MvpPayload {
             case_reference: "2026-12-08 (Wake Low / MCS Asunción & Central)",
             forecast_hours: FORECAST_HOURS.to_vec(),
             grid: spec,
+            py_grid: py_spec,
         },
         stations,
         eta_vectors,
         frames,
+        py_frames,
     }
 }
 
@@ -302,12 +319,6 @@ async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
         }
 
         // 2. Assimilate live storm/rain stations into +0h and +1h frames
-        let [w, s, e, n] = out.meta.grid.bbox;
-        let nx = out.meta.grid.nx;
-        let ny = out.meta.grid.ny;
-        let dlon = (e - w) / (nx - 1) as f64;
-        let dlat = (n - s) / (ny - 1) as f64;
-
         let active_obs: Vec<_> = live
             .stations
             .iter()
@@ -315,29 +326,49 @@ async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
             .collect();
 
         if !active_obs.is_empty() {
-            for h_key in ["0", "1"] {
-                if let Some(frame) = out.frames.get_mut(h_key) {
-                    let shift = if h_key == "1" { 0.25 } else { 0.0 };
-                    for iy in 0..ny {
-                        let lat = n - (iy as f64) * dlat;
-                        for ix in 0..nx {
-                            let lon = w + (ix as f64) * dlon;
-                            let idx = iy * nx + ix;
-                            for st in &active_obs {
-                                let d = (lon - (st.lon + shift)).hypot(lat - (st.lat + shift * 0.8));
-                                if d < 2.2 {
-                                    let w_gauss = (-(d / 0.95).powi(2)).exp();
-                                    let boost_storm = if st.severity == "storm" { 96.0 } else { 72.0 };
-                                    let boost_rain = if st.severity == "storm" { 92.0 } else { 78.0 };
-                                    let s_val = (boost_storm * w_gauss).round() as u8;
-                                    let r_val = (boost_rain * w_gauss).round() as u8;
-                                    if s_val > frame.storm[idx] {
-                                        frame.storm[idx] = s_val;
-                                    }
-                                    if r_val > frame.rain[idx] {
-                                        frame.rain[idx] = r_val;
-                                    }
-                                }
+            // Assimilate into macro SA grid
+            assimilate_grid(&mut out.frames, &out.meta.grid, &active_obs, 0.95, 2.2);
+            // Assimilate with finer ~35 km local radius into high-res Paraguay grid
+            assimilate_grid(&mut out.py_frames, &out.meta.py_grid, &active_obs, 0.35, 1.0);
+        }
+    }
+    Json(out)
+}
+
+fn assimilate_grid(
+    frames_map: &mut BTreeMap<String, HourlyFrame>,
+    grid: &GridSpec,
+    active_obs: &[&surface::LiveStation],
+    sigma_deg: f64,
+    cutoff_deg: f64,
+) {
+    let [w, s, e, n] = grid.bbox;
+    let nx = grid.nx;
+    let ny = grid.ny;
+    let dlon = (e - w) / (nx - 1) as f64;
+    let dlat = (n - s) / (ny - 1) as f64;
+
+    for h_key in ["0", "1"] {
+        if let Some(frame) = frames_map.get_mut(h_key) {
+            let shift = if h_key == "1" { 0.25 } else { 0.0 };
+            for iy in 0..ny {
+                let lat = n - (iy as f64) * dlat;
+                for ix in 0..nx {
+                    let lon = w + (ix as f64) * dlon;
+                    let idx = iy * nx + ix;
+                    for st in active_obs {
+                        let d = (lon - (st.lon + shift)).hypot(lat - (st.lat + shift * 0.8));
+                        if d < cutoff_deg {
+                            let w_gauss = (-(d / sigma_deg).powi(2)).exp();
+                            let boost_storm = if st.severity == "storm" { 96.0 } else { 72.0 };
+                            let boost_rain = if st.severity == "storm" { 92.0 } else { 78.0 };
+                            let s_val = (boost_storm * w_gauss).round() as u8;
+                            let r_val = (boost_rain * w_gauss).round() as u8;
+                            if s_val > frame.storm[idx] {
+                                frame.storm[idx] = s_val;
+                            }
+                            if r_val > frame.rain[idx] {
+                                frame.rain[idx] = r_val;
                             }
                         }
                     }
@@ -345,7 +376,6 @@ async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
             }
         }
     }
-    Json(out)
 }
 
 async fn get_sources(state: axum::extract::State<AppState>) -> Json<Vec<ingest::SourceStatus>> {
@@ -535,12 +565,15 @@ async fn reverse_geocode(
                         .and_then(|x| x.as_str());
                     let country = addr.get("country").and_then(|x| x.as_str());
 
-                    let parts: Vec<&str> = [road, hood, city, dept, country]
-                        .into_iter()
-                        .flatten()
-                        .filter(|s| !s.is_empty())
-                        .take(3)
-                        .collect();
+                    let mut parts: Vec<String> = Vec::new();
+                    for item in [road, hood, city, dept, country].into_iter().flatten() {
+                        if !item.is_empty() && !parts.iter().any(|p| p == item) {
+                            parts.push(item.to_string());
+                        }
+                        if parts.len() == 4 {
+                            break;
+                        }
+                    }
                     if !parts.is_empty() {
                         label = parts.join(", ");
                     }
