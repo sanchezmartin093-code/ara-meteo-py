@@ -131,6 +131,14 @@ def main() -> int:
         health = {}
     check("api_health", status == 200 and health.get("status") == "ok", f"HTTP {status}")
     check("api_shadow", health.get("shadow_mode") is True, str(health.get("shadow_mode")))
+    check("api_kill_switch", isinstance(health.get("kill_switch"), bool), str(health.get("kill_switch")))
+
+    status, headers, body = fetch(base + "/api/archive/verify", args.timeout)
+    try:
+        archive_verify = json.loads(body)
+    except json.JSONDecodeError:
+        archive_verify = {}
+    check("archive_verify", status == 200 and archive_verify.get("ok") is True, f"HTTP {status}")
 
     status, headers, body = fetch(base + "/api/alerts.json", args.timeout)
     try:

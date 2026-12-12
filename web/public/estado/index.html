@@ -225,7 +225,7 @@
 
       fetch("/api/health", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
-        .then((h) => { if (h && h.kill_switch === false) set("kill-switch", "No armado (demo)"); })
+        .then((h) => { if (h) set("kill-switch", h.kill_switch ? "ARMADO — sin avisos" : "No armado (demo)"); })
         .catch(() => {});
 
       fetch("/api/mvp_hourly.json", { cache: "no-store" })

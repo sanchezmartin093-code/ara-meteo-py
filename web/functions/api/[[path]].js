@@ -47,6 +47,7 @@ function capXml(now) {
     <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>
     <headline>Sin alertas activas sobre umbral en Paraguay</headline>
     <description>Demo estatica de Pages. Autoridad oficial: DMH-DINAC. Configura ARA_API_ORIGIN para datos en vivo.</description>
+    <instruction>Seguí los avisos oficiales de la DMH-DINAC.</instruction>
     <web>https://www.ara-alert.com</web>
     <area><areaDesc>Paraguay</areaDesc></area>
   </info>
@@ -109,6 +110,9 @@ async function demo(request, url, env) {
       mode: "demo_fallback",
       shadow_mode: true,
       kill_switch: false,
+      archive_entries: 0,
+      archive_bytes: 0,
+      archive_last_utc: null,
       radar: "out_of_service",
       generated_utc: now.toISOString(),
       checks: { app: "ok", api: "demo", feeds: "ok", archive: "demo" },
@@ -168,6 +172,9 @@ async function demo(request, url, env) {
   if (path === "/api/search") return json([]);
   if (path === "/api/push/vapid-key") return json({ configured: false });
   if (path === "/api/archive") return json([]);
+  if (path === "/api/archive/verify") {
+    return json({ checked: 0, missing_files: 0, size_mismatch: 0, hash_mismatch: 0, without_hash: 0, ok: true, note: "demo_fallback" });
+  }
 
   return json({ error: "not_available", mode: "demo_fallback" }, 404);
 }
