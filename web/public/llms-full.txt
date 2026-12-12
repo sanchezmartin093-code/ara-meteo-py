@@ -58,7 +58,7 @@ QNH, ráfaga, CAPE y lluvia estimados en el punto que tocás en el mapa.
 GOES-19 infrarrojo, rayos GLM y observaciones de superficie cuando están disponibles.
 #### Alcance
 | Dimensión | Definición
-| Geografía inicial | Asunción y Departamento Central; dominio ampliado a Sudamérica.
+| Geografía | Paraguay: los 18 departamentos (grilla nacional ~7 km); validación inicial en Asunción y Central.
 | Peligros | Viento severo (baja de estela, downburst, línea de turbonada), lluvia torrencial, granizo (proxy) y raudal.
 | Horizonte | 0–18 h; énfasis en 0–60 min.
 | Idiomas | Español y guaraní (piloto); documentación técnica en inglés.
@@ -169,7 +169,7 @@ legitimidad ni reemplaza un aviso oficial.
 Los sistemas oficiales de la región son amplios, tempranos y legales: cubren
 múltiples amenazas, todo el territorio y horizontes de 6 a 48 horas, con niveles de color y
 canales institucionales. Ára Alert es local, corto y probabilístico: dos
-amenazas, Asunción y Central, 0–60 minutos, polígonos de 10 km, evidencia física por aviso y
+amenazas, los 18 departamentos, 0–60 minutos, polígonos de 10 km, evidencia física por aviso y
 verificación publicada. No compite: ocupa la franja sub-horaria que el aviso departamental no
 resuelve, y lo hace en modo sombra hasta demostrar que gana minutos sin aumentar falsas alarmas.
 #### Cómo se compara
@@ -299,7 +299,7 @@ los mandatos, presupuestos y perfiles de amenaza son demasiado distintos para pu
 - WMO/CAP: mantener CAP 1.2 como contrato de intercambio y registrar el feed.
 #### Posicionamiento honesto
 Ára Alert es una capa cívica, abierta y sub-horaria para viento severo y lluvia torrencial en
-Asunción y Central. Complementa —y nunca reemplaza— los avisos de la DMH-DINAC y la coordinación
+Paraguay. Complementa —y nunca reemplaza— los avisos de la DMH-DINAC y la coordinación
 de la SEN. Su valor se mide en minutos de anticipación a un FAR fijo, en polígonos en lugar de
 departamentos y en un registro público de verificación que la región hoy no tiene.
 Si la temporada en sombra no muestra una ganancia medible de anticipación a un FAR fijo, el
@@ -420,7 +420,7 @@ No. Ára Alert es un proyecto experimental y no oficial. La Dirección de Meteor
 ¿Qué peligros cubre Ára Alert?
 Cubre lluvia torrencial, tormenta eléctrica, viento destructivo (baja de estela, downburst y línea de turbonada), granizo como proxy experimental y raudal o inundación repentina. El horizonte es de 0 a 18 horas, con énfasis en los primeros 60 minutos.
 ¿Dónde funciona?
-El foco inicial es Asunción y el Departamento Central, Paraguay. El mapa también permite un dominio ampliado de Sudamérica. La expansión al Paraguay Oriental está prevista en fases posteriores.
+La cobertura es nacional: los 18 departamentos de Paraguay, con una grilla de unos 7 km. La validación inicial se concentra en Asunción y Central, y se amplía con cada temporada en sombra.
 ¿De dónde salen los datos?
 De fuentes abiertas: NOAA GFS 0.25°, satélite GOES-19 (ABI C13 y GLM), METAR/SPECI, estaciones automáticas de la DMH y la red de barómetros OMBG-UNA. Cada fuente conserva su licencia original; el inventario está en la [página de datos](https://www.ara-alert.com/datos/).
 ¿Por qué el granizo es un proxy?

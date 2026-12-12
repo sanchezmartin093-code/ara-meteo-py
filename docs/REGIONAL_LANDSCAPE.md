@@ -206,7 +206,7 @@ concede the second.
 ## 7. Positioning statement
 
 > Ára Alert is a civic, open, sub-hourly nowcasting layer for severe wind and torrential
-> rain in Asunción and Central. It complements — and never replaces — the official
+> rain in Paraguay (validation focused on Asunción and Central). It complements — and never replaces — the official
 > warnings of the DMH-DINAC and the emergency coordination of the SEN. Its value is
 > measured in minutes of lead time at a fixed false-alarm ratio, in polygons rather than
 > departments, and in a public verification record that the region currently lacks.

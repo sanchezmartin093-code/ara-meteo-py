@@ -799,6 +799,17 @@ fn value_at(v: &Option<Vec<f32>>, i: usize) -> Option<f32> {
     v.as_ref().and_then(|a| a.get(i)).copied()
 }
 
+/// Sampler for optional arrays that can carry per-cell `null` (e.g. GFS soil
+/// moisture over masked/water cells). A null or non-finite cell is "no data",
+/// never zero.
+fn opt_value_at(v: &Option<Vec<Option<f32>>>, i: usize) -> Option<f32> {
+    v.as_ref()
+        .and_then(|a| a.get(i))
+        .copied()
+        .flatten()
+        .filter(|x| x.is_finite())
+}
+
 fn int_at(v: &Option<Vec<i32>>, i: usize) -> Option<i32> {
     v.as_ref().and_then(|a| a.get(i)).copied()
 }
@@ -898,7 +909,7 @@ fn recompute_live_hazards(
                 // converted to a 0-60 mm equivalent. It is a model state, not a
                 // rain-gauge accumulation, but it replaces the previous
                 // hard-coded 0.0 that capped the raudal index at 0.35.
-                antecedent_rain_24h_mm: value_at(&frame.soil_moisture_0_10cm, i)
+                antecedent_rain_24h_mm: opt_value_at(&frame.soil_moisture_0_10cm, i)
                     .map(soil_moisture_to_antecedent_mm)
                     .unwrap_or(0.0),
                 urban_basin_weight: urban_basin_weight(lon, lat) as f32,
@@ -2836,7 +2847,7 @@ async fn handle_telegram_message(
             notifier::send_telegram_text(
                 &chat,
                 &format!(
-                    "👋 <b>Ára Alert</b>\n<i>Experimental · No oficial DMH</i>\n\n<b>Qué es</b>\n• Nowcast de tormentas, viento y lluvia para Paraguay\n• Avisos breves cuando hay riesgo en tu zona\n\n<b>Para qué sirve</b>\n• Anticipar 10–60 minutos\n• Decidir: asegurar techo, mover el auto, suspender clases\n\n<b>Cómo funciona</b>\n• GOES-19 + GFS + estaciones\n• Un mensaje por evento, sin spam\n\n<b>Paso 1/3 · ¿Dónde estás?</b>\nElegí tu departamento 👇",
+                    "👋 <b>Ára Alert</b>\n<i>Experimental · No oficial DMH</i>\n\n<b>Qué es</b>\n• Nowcast de tormentas, viento y lluvia para Paraguay\n• Cobertura: los 18 departamentos\n• Avisos breves cuando hay riesgo en tu zona\n\n<b>Para qué sirve</b>\n• Anticipar 10–60 minutos\n• Decidir: asegurar techo, mover el auto, suspender clases\n\n<b>Cómo funciona</b>\n• Satélite: ve nubes y rayos\n• Pronóstico: estima viento y lluvia\n• Estaciones: confirman en el suelo\n• Se actualiza cada 10 minutos\n\n<b>Paso 1/3 · ¿Dónde estás?</b>\nElegí tu departamento 👇",
                 ),
                 Some(notifier::departments_reply_markup()),
             )
@@ -4191,14 +4202,17 @@ mod tests {
             frame.ens_rain_1mm = Some(vec![1.0; n]);
             frame.ens_rain_15mm = Some(vec![1.0; n]);
             frame.ens_gust_70kmh = Some(vec![0.0; n]);
-            frame.soil_moisture_0_10cm = Some(vec![soilw; n]);
+            frame.soil_moisture_0_10cm = Some(vec![Some(soilw); n]);
             frames.insert("0".to_string(), frame);
             frames
         };
         let mut dry = make_frames(0.05);
         let mut wet = make_frames(0.40);
+        let mut masked = make_frames(0.05);
+        masked.get_mut("0").unwrap().soil_moisture_0_10cm = Some(vec![None; n]);
         recompute_live_hazards(&mut dry, &grid, None);
         recompute_live_hazards(&mut wet, &grid, None);
+        recompute_live_hazards(&mut masked, &grid, None);
         assert!(
             dry["0"].flash_flood[4] >= 55,
             "dry urban raudal must reach the high band, got {}",
@@ -4207,6 +4221,10 @@ mod tests {
         assert!(
             wet["0"].flash_flood[4] > dry["0"].flash_flood[4],
             "wet soil must raise the raudal risk"
+        );
+        assert_eq!(
+            masked["0"].flash_flood, dry["0"].flash_flood,
+            "a masked soil cell must fall back to the dry floor, not saturate"
         );
     }
 

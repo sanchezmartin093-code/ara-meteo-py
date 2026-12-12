@@ -3,7 +3,7 @@
 **Product:** `www.ara-alert.com` · **Repository:** `ara-meteo-py` · **Status:** Phase 0.
 
 Ára Alert is a public, map-first nowcasting service for severe wind and torrential rain
-in Asunción and Central. It shows the current level, the expected window, the physical
+in Paraguay, with validation initially focused on Asunción and Central. It shows the current level, the expected window, the physical
 evidence behind the call, and sends alerts by push, email and SMS.
 
 It is **decision support**, not an official warning service. The DMH/DINAC remains the
@@ -21,7 +21,7 @@ authority.
 
 ## 2. Scope
 
-- **Geography:** Asunción + Central (phase 1); Paraguay Oriental (phase 4).
+- **Geography:** all 18 departments (national grid, ~7 km); validation initially focused on Asunción and Central.
 - **Hazards:** severe wind (wake low, downburst, squall line) and torrential rain.
 - **Horizon:** 0–18 h, with emphasis on 0–60 min.
 - **Languages:** Spanish and Guaraní (public), English (technical).
