@@ -274,7 +274,10 @@ main <- function() {
   if (threshold < 0 || threshold > 1) stop("threshold must be in [0, 1]")
   if ("impact_level" %in% names(df)) {
     allowed_impact <- c("low", "moderate", "high", "extreme")
-    bad <- unique(df$impact_level[!is.na(df$impact_level) & !df$impact_level %in% allowed_impact])
+    impact <- trimws(as.character(df$impact_level))
+    impact[!is.na(impact) & impact == ""] <- NA_character_
+    df$impact_level <- impact
+    bad <- unique(impact[!is.na(impact) & !impact %in% allowed_impact])
     if (length(bad)) {
       stop("impact_level must be one of: ", paste(allowed_impact, collapse = ", "))
     }
@@ -294,7 +297,8 @@ main <- function() {
     by_regime = by_group(df, "regime", threshold, B),
     by_lead_window = by_group(df, "lead_window", threshold, B),
     by_impact_level = if ("impact_level" %in% names(df)) {
-      by_group(df, "impact_level", threshold, B)
+      labeled <- df[!is.na(df$impact_level) & df$impact_level != "", , drop = FALSE]
+      by_group(labeled, "impact_level", threshold, B)
     } else {
       list(available = FALSE,
            note = "no impact_level column; add it to stratify POD/FAR by expected impact")

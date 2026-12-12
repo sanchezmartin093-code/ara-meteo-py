@@ -271,6 +271,31 @@ only). The GFS-only field missed the wake-low. That is a useful negative result:
 is the evidence for keeping the pressure/wake-low branch and the dense barometer
 network in the product, rather than replacing them with deterministic GFS gusts.
 
+### 8.2 Multi-event result (35 station-verified rows)
+
+After the nearest-lead GFS fetch and snapshot build:
+
+| Metric | Value |
+|---|---|
+| Rows / events | 35 / 33 |
+| Lead windows | 13 × 0–30 min, 10 × 30–120 min, 11 × 2–6 h, 1 × 6–18 h |
+| POD | 0.000 |
+| FAR | 1.000 |
+| CSI | 0.000 |
+| Bias | 0.050 |
+| Brier | 0.3946 |
+| BSS | −0.611 |
+
+Interpretation: the deterministic GFS gust index is **not** a useful severe-wind
+alert at the 70 km/h threshold. It under-alerts (Bias 0.05), misses every positive
+event, and its few alerts are false alarms. This is a valid, if uncomfortable,
+result: it confirms that the value of Ára Alert is not “GFS says strong wind”; it is
+the pressure/wake-low branch, the satellite/GLM evidence and the dense PWS network.
+
+The 6–18 h window has only one row because the nearest-lead fetch uses a single
+cycle per event. `hindcast_fetch_cycles.py` is the next step to fill the other
+windows; it is implemented but not yet run across the full catalog.
+
 ## 9. Scientific guardrails
 
 - Pre-register the analysis (`docs/SAP.md`) and do not tune thresholds on the same
