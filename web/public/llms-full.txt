@@ -26,6 +26,7 @@ opera en shadow mode: todavía no emite avisos públicos.
 La aplicación interactiva necesita JavaScript. Mientras tanto, podés leer:
 - [Qué es Ára Alert](https://www.ara-alert.com/sobre/)
 - [Metodología y límites del nowcasting](https://www.ara-alert.com/metodologia/)
+- [Comparativa con los sistemas oficiales de la región](https://www.ara-alert.com/comparativa/)
 - [Verificación y reporte](https://www.ara-alert.com/verificacion/)
 - [Qué hacer según el nivel](https://www.ara-alert.com/impacto/)
 - [Preguntas frecuentes](https://www.ara-alert.com/faq/)
@@ -78,6 +79,9 @@ meteorológico del país está fuera de servicio desde mayo de 2026.
 - Modo sombra: una temporada completa de verificación antes de cualquier aviso público.
 - Trazabilidad: cada número público se remonta al expediente y a los hashes del proyecto.
 - Código abierto: el código es AGPL-3.0-or-later y el expediente del caso es CC BY 4.0; los datos originales conservan sus licencias.
+¿Cómo se compara con la DMH, la SEN y los servicios meteorológicos de América Latina?
+La [comparativa regional](https://www.ara-alert.com/comparativa/) documenta alcance, niveles, canales,
+verificación y brechas, con fuentes y fecha de revisión.
 #### Quién lo hace
 Ára Alert es un proyecto independiente de investigación e ingeniería, creado y mantenido
 por Martín Sánchez (Universidad Nacional de Asunción), sin fines de lucro y con presupuesto
@@ -145,6 +149,174 @@ hashes SHA-256. Cualquier número citado en el sitio o en el material público s
 expediente del caso. La documentación completa (SAP, protocolo de verificación y gobernanza) está
 en el repositorio.
 [Ver protocolo y reporte](https://www.ara-alert.com/verificacion/)[Qué hacer](https://www.ara-alert.com/impacto/)[Datos y licencias](https://www.ara-alert.com/datos/)[Preguntas frecuentes](https://www.ara-alert.com/faq/)
+
+## Comparativa regional
+URL: https://www.ara-alert.com/comparativa/
+
+### Ára Alert frente a los sistemas oficiales de alerta
+Paraguay y América Latina ya tienen servicios meteorológicos con mandato legal y avisos
+oficiales. La pregunta correcta no es «¿cuál es mejor?», sino qué capa del problema
+queda sin cubrir y quién puede cubrirla con evidencia.
+Ára Alert no es un servicio oficial. La Dirección de Meteorología e
+Hidrología (DMH-DINAC) es la autoridad competente en Paraguay y la Secretaría de Emergencia
+Nacional (SEN) coordina la respuesta. Esta página compara capacidades públicas; no otorga
+legitimidad ni reemplaza un aviso oficial.
+#### Respuesta corta
+Los sistemas oficiales de la región son amplios, tempranos y legales: cubren
+múltiples amenazas, todo el territorio y horizontes de 6 a 48 horas, con niveles de color y
+canales institucionales. Ára Alert es local, corto y probabilístico: dos
+amenazas, Asunción y Central, 0–60 minutos, polígonos de 10 km, evidencia física por aviso y
+verificación publicada. No compite: ocupa la franja sub-horaria que el aviso departamental no
+resuelve, y lo hace en modo sombra hasta demostrar que gana minutos sin aumentar falsas alarmas.
+#### Cómo se compara
+Seis criterios, elegidos porque cambian decisiones reales y no solo la presentación:
+- Mandato: quién puede emitir un aviso oficial y con qué responsabilidad legal.
+- Alcance y horizonte: qué amenazas, qué territorio y con cuánta anticipación.
+- Resolución: departamento, zona, polígono de tormenta o celda de 10 km.
+- Probabilidad y evidencia: texto determinista o probabilidad calibrada con disparadores verificables.
+- Entrega: difusión masiva (cell broadcast, SMS, app) frente a canales opt-in.
+- Verificación: si el sistema publica aciertos, fallos y falsas alarmas de forma reproducible.
+#### Paraguay: quién hace qué
+| Actor | Rol | Productos públicos observados (dic. 2026)
+| DMH-DINAC
+| Autoridad meteorológica competente
+| Pronóstico diario, avisos meteorológicos numerados, boletines especiales con zonas de color, olas de calor y frío, WRF, niveles de río, radar e imágenes satelitales; difusión por web, X, canal de WhatsApp y prensa.
+| SEN
+| Protección civil y coordinación de respuesta
+| SAT-SEN: app, alertas por SMS por departamento y dispositivos comunitarios SAT (sirena y voz en español y guaraní) y SATITO (receptor portátil).
+| MSPBS / DGVS
+| Vigilancia y comunicación en salud
+| Alertas por calor, boletines epidemiológicos y sistema nacional de alerta temprana para eventos de salud.
+| Municipios
+| Respuesta local
+| Recomendaciones por calor, refugios y protocolos municipales (por ejemplo, Asunción).
+##### Cómo se lee un aviso de la DMH
+Un aviso es un texto oficial con campos fijos: fenómeno esperado, fecha y hora de emisión,
+cuerpo del aviso, zona de cobertura y departamentos afectados. Se numera de forma secuencial
+(por ejemplo, Aviso Meteorológico N° 1432/2026) y cada aviso nuevo reemplaza al
+anterior. Los boletines especiales agregan zonas de color —naranja, amarilla y blanca— con
+umbrales de lluvia y ráfagas para eventos de varios días.
+Ese formato es sólido para decidir a escala departamental con horas de anticipación. Lo que no
+ofrece, por diseño o por capacidad, es un nowcast sub-horario de una tormenta concreta, un
+polígono probabilístico con confianza calibrada, verificación pública de aciertos y falsas
+alarmas, un feed CAP identificable en los canales revisados, ni difusión masiva por cell
+broadcast. El único radar nacional estuvo fuera de servicio desde mayo de 2026, según el
+expediente del proyecto.
+#### América Latina: el mapa de referencia
+La tabla resume la superficie pública y documentada de cada sistema. No es un ranking:
+los mandatos, presupuestos y perfiles de amenaza son demasiado distintos para puntuar.
+| País | Autoridad | Producto y niveles | Entrega masiva | Fortaleza | Límite para 0–60 min
+| Argentina | SMN
+| Alertas verde/amarilla/naranja/roja + SAT-TE Calor (57 localidades, emisión diaria 19 h, validez 24 h)
+| Web, app, medios, sistemas provinciales
+| Sistema de calor con metodología y evidencia de mortalidad publicadas
+| Nowcast convectivo areal; sin polígono por objeto
+| Bolivia | SENAMHI
+| Advertencias y avisos por región
+| Web, medios, defensa civil
+| Cobertura andina y amazónica
+| Densidad de radares y estaciones; capacidad institucional
+| Brasil | INMET + CEMADEN + Defesa Civil
+| INMET amarelo/laranja/vermelho; CEMADEN para amenazas hidrogeológicas
+| SMS 40199, apps, TV, pruebas de cell broadcast
+| Ecosistema multiagencia maduro y denso en el Sur/Sudeste
+| Cobertura y respuesta muy desigual por estado
+| Chile | DMC + SENAPRED
+| DMC aviso/alerta/alarma; SENAPRED verde/amarilla/roja y ATP
+| SAE cell broadcast, apps, medios
+| Separación limpia entre amenaza meteorológica y nivel de protección civil
+| Fuerte en eventos frontales; nowcast convectivo menos desarrollado
+| Colombia | IDEAM + UNGRD
+| Alertas roja/naranja/amarilla y boletines
+| Web, medios, cadena UNGRD
+| Integración hidrológica, deslizamientos e incendios
+| Nowcast convectivo y verificación limitados
+| Ecuador | INAMHI
+| Advertencias y avisos por zona, incluido nowcasting
+| Web, medios, ECU 911
+| Avisos zonales y productos de corto plazo
+| Anticipación corta para celdas aisladas; diseminación
+| Paraguay | DMH-DINAC + SEN
+| Avisos numerados; boletines especiales con zonas de color
+| SAT-SEN (app, SMS, dispositivos), web, X, WhatsApp
+| Autoridad oficial y entrega opt-in con voz en guaraní
+| Sin polígono sub-horario, sin CAP público identificado, sin cell broadcast, radar fuera de servicio
+| Perú | SENAMHI + INDECI
+| Cuatro niveles (blanco/amarillo/naranja/rojo), hasta 96 h
+| SISMATE cell broadcast, apps, medios
+| Semántica explícita de cuatro niveles y shapefiles por aviso
+| Predominantemente sinóptico; nowcast convectivo limitado fuera de Lima
+| Uruguay | INUMET + SINAE
+| Advertencias; SINAE verde/amarilla/naranja/roja
+| SAT-Móvil por cell broadcast (decreto 244/026, operativo antes del 31/12/2026)
+| Marco legal moderno de alerta masiva, con integración de Alerta Amber
+| Capacidad de nowcast convectivo acotada
+##### Tres lecturas transversales
+- La escala de color es local, no regional. Un «naranja» paraguayo, argentino o peruano no significa lo mismo. Cualquier producto regional debe decir de qué escala habla.
+- La entrega masiva se resuelve fuera del servicio meteorológico. Chile, Perú, Brasil y Uruguay muestran que el cell broadcast es una decisión de protección civil y telecomunicaciones. Paraguay es la excepción en ese grupo.
+- La verificación es el punto débil regional. Ninguno de los servicios revisados publica de rutina POD/FAR por evento para nowcast convectivo. Ahí un proyecto abierto puede aportar evidencia incluso sin autoridad.
+#### Comparación directa de capacidades
+| Dimensión | Sistemas oficiales (mediana regional) | Ára Alert (fase 0) | Lectura
+| Mandato legal | Sí | Ninguno | Ganan los oficiales
+| Amenazas | Multi-amenaza, nacional | Viento y lluvia torrencial, granizo (proxy), raudal; Asunción/Central | Ganan los oficiales
+| Horizonte | 6–48 h y 1–6 h donde hay radar | 0–18 h de entorno; 0–60 min de nowcast | Complemento
+| Unidad espacial | Departamento / provincia / zona | Grilla de 10 km y polígono por objeto | Ára Alert más fino
+| Frecuencia | Horas | 10 min satélite/superficie (diseño) | Ára Alert más rápido
+| Probabilidad | Texto determinista | P50/P90 y probabilidad calibrada (diseño) | Ára Alert agrega
+| Evidencia | Narrativa | BT, GLM, presión, viento y NWP por aviso | Ára Alert agrega
+| CAP | Parcial en la región | CAP 1.2, RSS y JSON | Compatible
+| Entrega masiva | Cell broadcast / SMS / app, variable | PWA, email y Telegram (push previsto) | Ganan los oficiales
+| Verificación | Rara vez pública | POD/FAR/CSI/Brier pre-registrados | Ára Alert agrega
+| Apertura | Productos cerrados | Código AGPL, expediente CC BY, feeds abiertos | Ára Alert agrega
+| Costo | Presupuesto público | ≈ USD 0–5/mes de infraestructura | No comparable
+| Operación 24/7 | Institucional | Mejor esfuerzo | Ganan los oficiales
+| Cobertura rural | Nacional | Sistemas organizados, red urbana | Ganan los oficiales
+#### Qué puede y qué no puede afirmar Ára Alert
+##### Puede afirmar
+- Polígono de 20–60 min para sistemas organizados (líneas de turbonada, MCS, bajas de estela), con disparadores y confianza explícitos.
+- Un «sin alerta» defendible cuando el entorno es favorable pero no hay organización.
+- POD/FAR/anticipación públicos a un FAR fijo, con archivo y hashes reproducibles.
+- Una capa CAP/RSS/JSON que una defensa civil o una radio comunitaria puede consumir sin contrato.
+- Mensajes en español y guaraní con criterios de accesibilidad y bajo ancho de banda.
+##### No puede afirmar
+- Estatus oficial ni paridad con el mandato nacional de la DMH.
+- Sesenta minutos para celdas aisladas (la física permite 20–30).
+- Magnitud exacta de ráfaga: da rango y probabilidad, no «120 km/h».
+- Cobertura 24/7 de seguridad de vida sin personal y sin sede institucional.
+- Calor, crecidas fluviales, sequía ni multi-amenaza en fase 0.
+- Cobertura rural donde no hay red de superficie.
+#### Qué conviene adoptar de cada sistema
+- Argentina (SMN): publicar la metodología y la evidencia de impacto detrás de los umbrales, con hora fija de emisión.
+- Brasil (INMET/CEMADEN): separar la amenaza meteorológica del nivel de impacto y documentar la cadena.
+- Chile (DMC/SENAPRED): modelo de dos capas —amenaza y nivel de protección civil— sin mezclarlas.
+- Perú (SENAMHI): cuatro niveles con un «blanco» explícito: el «sin alerta» debe ser un producto de primera clase.
+- Uruguay (SAT-Móvil): impulsar el cell broadcast como canal masivo en lugar de construir un SMS paralelo.
+- Paraguay (SAT-SEN): voz en guaraní y dispositivos comunitarios para incluir a quien no tiene smartphone.
+- WMO/CAP: mantener CAP 1.2 como contrato de intercambio y registrar el feed.
+#### Posicionamiento honesto
+Ára Alert es una capa cívica, abierta y sub-horaria para viento severo y lluvia torrencial en
+Asunción y Central. Complementa —y nunca reemplaza— los avisos de la DMH-DINAC y la coordinación
+de la SEN. Su valor se mide en minutos de anticipación a un FAR fijo, en polígonos en lugar de
+departamentos y en un registro público de verificación que la región hoy no tiene.
+Si la temporada en sombra no muestra una ganancia medible de anticipación a un FAR fijo, el
+proyecto no debe lanzarse. Esa es la regla de decisión, pública y previa a los resultados.
+[Ver metodología y límites](https://www.ara-alert.com/metodologia/)
+[Protocolo de verificación](https://www.ara-alert.com/verificacion/)
+[Qué es Ára Alert](https://www.ara-alert.com/sobre/)
+#### Fuentes y fecha de revisión
+Revisión: diciembre de 2026. Fuentes públicas institucionales y el
+expediente congelado del proyecto; no se usaron datos privados. La versión técnica y ampliada,
+con la metodología de esta comparación, está en el repositorio
+(docs/REGIONAL_LANDSCAPE.md).
+- [DMH — Avisos meteorológicos](https://meteorologia.gov.py/avisos/)
+- [SEN — SAT-SEN](https://satsen.com.py/)
+- [SMN Argentina — Alertas y SAT-TE Calor](https://www.smn.gob.ar/alertas)
+- [INMET — Alertas](https://alertas2.inmet.gov.br/)
+- [DMC Chile](https://www.meteochile.gob.cl/) · [SENAPRED](https://senapred.cl/)
+- [SENAMHI Perú — Avisos](https://www.senamhi.gob.pe/?p=avisos)
+- [INAMHI Ecuador](https://www.inamhi.gob.ec/) · [IDEAM Colombia](https://www.ideam.gov.co/)
+- [INUMET Uruguay](https://www.inumet.gub.uy/) · [SINAE](https://www.gub.uy/sistema-nacional-emergencias/)
+- [WMO Register of Alerting Authorities](https://alertingauthority.wmo.int/) · [WMO SWIC](https://severeweather.wmo.int/)
 
 ## Verificación
 URL: https://www.ara-alert.com/verificacion/

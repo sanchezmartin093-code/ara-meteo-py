@@ -4,6 +4,17 @@
 use geo::{Contains, Coord, LineString, Polygon};
 use serde::{Deserialize, Serialize};
 
+/// Wake-low detector thresholds. These mirror `docs/SAP.md` section 4 (Layer C)
+/// and `docs/MECHANISM_2026-12-08.md`; keep them in one place so the API and the
+/// documentation cannot drift apart again.
+pub const WAKE_LOW_DELTA_P_HPA_H: f64 = -3.0;
+pub const WAKE_LOW_AMPLITUDE_HPA: f64 = 8.0;
+pub const WAKE_LOW_RADIUS_KM: f64 = 60.0;
+pub const WAKE_LOW_WIND_VEER_DEG: f64 = 30.0;
+/// Below this fraction of the expected pressure network the detector must say
+/// `insufficient_data`, never "no alert" (SAP section 3.1).
+pub const PRESSURE_NETWORK_MIN_FRACTION: f64 = 0.70;
+
 /// Bounding box in EPSG:4326 [west, south, east, north].
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct BBox {
@@ -48,10 +59,14 @@ pub struct CellInputs {
     pub ens_rain_15mm: f32,
     /// MUCAPE (J/kg)
     pub mucape_j_kg: f32,
+    /// Convective inhibition (J/kg, positive magnitude)
+    pub cin_j_kg: f32,
     /// 0-6 km bulk wind shear (m/s)
     pub shear_0_6km_ms: f32,
-    /// Freezing level height (m AGL)
+    /// Freezing level height (m AGL); used as a WBZ proxy
     pub freezing_level_m: f32,
+    /// 700-500 hPa lapse rate (C/km)
+    pub lapse_700_500_c_km: f32,
     /// Antecedent 24h precipitation (mm)
     pub antecedent_rain_24h_mm: f32,
     /// Static urban basin susceptibility weight (0..1)
@@ -68,10 +83,13 @@ pub struct CellInputs {
 pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
     let rain_prob = x.ens_rain_1mm.clamp(0.0, 1.0);
 
-    // Storm probability combines CAPE/shear environment with live GOES/GLM if present
-    let cape_term = (x.mucape_j_kg / 2000.0).clamp(0.0, 1.0);
+    // Storm probability combines CAPE/shear environment with live GOES/GLM if present.
+    // CIN is a suppressor: high CAPE under a strong cap is not a trigger.
+    let cin_penalty = 1.0 - 0.60 * (x.cin_j_kg / 200.0).clamp(0.0, 1.0);
+    let cape_term = (x.mucape_j_kg / 2500.0).clamp(0.0, 1.0) * cin_penalty;
     let shear_term = (x.shear_0_6km_ms / 20.0).clamp(0.0, 1.0);
-    let mut storm_prob = (0.55 * cape_term + 0.25 * shear_term + 0.20 * x.ens_rain_1mm).clamp(0.0, 1.0);
+    let mut storm_prob =
+        (0.55 * cape_term + 0.25 * shear_term + 0.20 * x.ens_rain_1mm).clamp(0.0, 1.0);
 
     if let (Some(bt_k), Some(flashes)) = (x.goes_bt_k, x.glm_flashes) {
         let cold_top = ((240.0 - bt_k) / 40.0).clamp(0.0, 1.0); // < 213 K (-60 C) boosts
@@ -79,12 +97,17 @@ pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
         storm_prob = (0.5 * storm_prob + 0.3 * cold_top + 0.2 * glm_boost).clamp(0.0, 1.0);
     }
 
-    // Experimental hail proxy (NOT radar-confirmed): high CAPE * shear * favorable freezing level
+    // Experimental hail proxy (NOT radar-confirmed): MUCAPE * 0-6 km shear *
+    // 700-500 hPa lapse rate * favorable WBZ/freezing level.
     let fzl_factor = ((4800.0 - x.freezing_level_m) / 1800.0).clamp(0.1, 1.0);
-    let hail_proxy = (cape_term * shear_term * fzl_factor * storm_prob).clamp(0.0, 1.0);
+    let lapse_term = ((x.lapse_700_500_c_km - 4.0) / 5.0).clamp(0.0, 1.0);
+    let hail_proxy =
+        (cape_term * shear_term * (0.5 + 0.5 * lapse_term) * fzl_factor * storm_prob * 1.1)
+            .clamp(0.0, 1.0);
 
     // Urban flash flood ("raudal") risk: heavy rain prob * antecedent saturation * urban basin weight
-    let sat_factor = (0.35 + 0.65 * (x.antecedent_rain_24h_mm / 60.0).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    let sat_factor =
+        (0.35 + 0.65 * (x.antecedent_rain_24h_mm / 60.0).clamp(0.0, 1.0)).clamp(0.0, 1.0);
     let basin = (0.30 + 0.70 * x.urban_basin_weight.clamp(0.0, 1.0)).clamp(0.0, 1.0);
     let flash_flood_risk = (x.ens_rain_15mm * sat_factor * basin).clamp(0.0, 1.0);
 
@@ -100,6 +123,11 @@ pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
 }
 
 /// Wake-low surface pressure tendency check (from 2026-12-08 case diagnosis).
+///
+/// `wind_veer_deg` is the absolute wind-direction change over the last hour.
+/// `cold_cloud_top` is the GOES-19 cloud-shield test (`T_B <= -60 C`). `None`
+/// means "satellite not available" and is treated as neutral, never as a
+/// positive trigger.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StationPressureObs {
     pub station_id: String,
@@ -107,6 +135,32 @@ pub struct StationPressureObs {
     pub lon: f64,
     pub delta_p_hpa_per_h: f64,
     pub amplitude_hpa: f64,
+    #[serde(default)]
+    pub wind_veer_deg: Option<f64>,
+    #[serde(default)]
+    pub cold_cloud_top: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WakeLowStatus {
+    Detected,
+    NotDetected,
+    InsufficientData,
+}
+
+impl WakeLowStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Detected => "detected",
+            Self::NotDetected => "not_detected",
+            Self::InsufficientData => "insufficient_data",
+        }
+    }
+
+    pub fn triggered(self) -> bool {
+        matches!(self, Self::Detected)
+    }
 }
 
 fn haversine_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
@@ -118,35 +172,69 @@ fn haversine_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     2.0 * r * a.sqrt().asin()
 }
 
-pub fn detect_wake_low(stations: &[StationPressureObs]) -> bool {
+/// Detect a wake low with the SAP Layer-C criteria.
+///
+/// `expected_stations` is the historical size of the pressure network. If the
+/// active network is below `PRESSURE_NETWORK_MIN_FRACTION` of that value the
+/// result is [`WakeLowStatus::InsufficientData`], not "no alert".
+pub fn detect_wake_low(stations: &[StationPressureObs], expected_stations: usize) -> WakeLowStatus {
+    let active = stations
+        .iter()
+        .filter(|s| s.delta_p_hpa_per_h.is_finite())
+        .count();
+    let expected = expected_stations.max(active);
+    if active < 2
+        || (expected > 0 && (active as f64) / (expected as f64) < PRESSURE_NETWORK_MIN_FRACTION)
+    {
+        return WakeLowStatus::InsufficientData;
+    }
+
     let flagged: Vec<&StationPressureObs> = stations
         .iter()
-        .filter(|s| s.delta_p_hpa_per_h <= -3.0 && s.amplitude_hpa >= 8.0)
+        .filter(|s| {
+            s.delta_p_hpa_per_h <= WAKE_LOW_DELTA_P_HPA_H
+                && s.amplitude_hpa >= WAKE_LOW_AMPLITUDE_HPA
+                && s.wind_veer_deg
+                    .map(|v| v.abs() >= WAKE_LOW_WIND_VEER_DEG)
+                    .unwrap_or(false)
+                && s.cold_cloud_top.unwrap_or(true)
+        })
         .collect();
+
     for i in 0..flagged.len() {
         for j in (i + 1)..flagged.len() {
-            if haversine_km(flagged[i].lat, flagged[i].lon, flagged[j].lat, flagged[j].lon) <= 150.0 {
-                return true;
+            if haversine_km(
+                flagged[i].lat,
+                flagged[i].lon,
+                flagged[j].lat,
+                flagged[j].lon,
+            ) <= WAKE_LOW_RADIUS_KM
+            {
+                return WakeLowStatus::Detected;
             }
         }
     }
-    false
+    WakeLowStatus::NotDetected
 }
 
 /// GOES-19 ABI Fixed Grid (radians x, y) -> geographic (lat, lon in degrees).
 /// Standard GOES-R PUG-L2+ projection constants (GRS80 ellipsoid, lon_0 = -75.2 deg).
-pub fn goes_fixed_grid_to_latlon(x_rad: f64, y_rad: f64, lon_origin_deg: f64) -> Option<(f64, f64)> {
+pub fn goes_fixed_grid_to_latlon(
+    x_rad: f64,
+    y_rad: f64,
+    lon_origin_deg: f64,
+) -> Option<(f64, f64)> {
     const R_EQ: f64 = 6_378_137.0;
-    const R_POL: f64 = 6_356_752.31414;
+    const R_POL: f64 = 6_356_752.314_14;
     const H: f64 = 42_164_160.0;
-    const E2: f64 = 1.0 - (R_POL * R_POL) / (R_EQ * R_EQ);
 
     let sin_x = x_rad.sin();
     let cos_x = x_rad.cos();
     let sin_y = y_rad.sin();
     let cos_y = y_rad.cos();
 
-    let a = sin_x * sin_x + cos_x * cos_x * (cos_y * cos_y + (R_EQ * R_EQ) / (R_POL * R_POL) * sin_y * sin_y);
+    let a = sin_x * sin_x
+        + cos_x * cos_x * (cos_y * cos_y + (R_EQ * R_EQ) / (R_POL * R_POL) * sin_y * sin_y);
     let b = -2.0 * H * cos_x * cos_y;
     let c = H * H - R_EQ * R_EQ;
     let disc = b * b - 4.0 * a * c;
@@ -159,10 +247,118 @@ pub fn goes_fixed_grid_to_latlon(x_rad: f64, y_rad: f64, lon_origin_deg: f64) ->
     let s_y = -r_s * sin_x;
     let s_z = r_s * cos_x * sin_y;
 
-    let lat = ((R_EQ * R_EQ) / (R_POL * R_POL) * (s_z / ((H - s_x).hypot(s_y)))).atan().to_degrees();
+    let lat = ((R_EQ * R_EQ) / (R_POL * R_POL) * (s_z / ((H - s_x).hypot(s_y))))
+        .atan()
+        .to_degrees();
     let lon = lon_origin_deg - (s_y.atan2(H - s_x)).to_degrees();
-    let _ = E2;
     Some((lat, lon))
+}
+
+/// Correct the apparent (surface-intersection) position of a cloud top for
+/// geostationary parallax.
+///
+/// `lat_app`/`lon_app` are the geodetic coordinates returned by
+/// [`goes_fixed_grid_to_latlon`] for the *surface* intersection of the ABI
+/// line of sight. `cloud_top_m` is the cloud-top height above the ellipsoid
+/// (AGL is a good approximation for the ~10-16 km tops that matter here).
+/// The returned coordinates are the true sub-cloud geodetic position.
+///
+/// The cloud is the intersection of the same satellite ray with the ellipsoid
+/// inflated by `cloud_top_m`; its geodetic latitude/longitude are also the
+/// coordinates of the surface point below it. This is the operational
+/// moist-adiabat / thermal-profile method used by Kotarba (2026, AMT).
+pub fn parallax_correct(
+    lat_app: f64,
+    lon_app: f64,
+    cloud_top_m: f64,
+    lon_origin_deg: f64,
+) -> (f64, f64) {
+    const R_EQ: f64 = 6_378_137.0;
+    const R_POL: f64 = 6_356_752.314_14;
+    const H: f64 = 42_164_160.0;
+    const E2: f64 = 1.0 - (R_POL * R_POL) / (R_EQ * R_EQ);
+
+    if !cloud_top_m.is_finite() || cloud_top_m <= 0.0 {
+        return (lat_app, lon_app);
+    }
+
+    let lat = lat_app.to_radians();
+    let dlon = (lon_app - lon_origin_deg).to_radians();
+    let n = R_EQ / (1.0 - E2 * lat.sin().powi(2)).sqrt();
+    let p0 = [
+        n * lat.cos() * dlon.cos(),
+        n * lat.cos() * dlon.sin(),
+        n * (1.0 - E2) * lat.sin(),
+    ];
+    let s = [H, 0.0, 0.0];
+    let d = [p0[0] - s[0], p0[1] - s[1], p0[2] - s[2]];
+
+    let a_z = R_EQ + cloud_top_m;
+    let b_z = R_POL + cloud_top_m;
+    let qa = d[0] * d[0] / (a_z * a_z) + d[1] * d[1] / (a_z * a_z) + d[2] * d[2] / (b_z * b_z);
+    let qb =
+        2.0 * (s[0] * d[0] / (a_z * a_z) + s[1] * d[1] / (a_z * a_z) + s[2] * d[2] / (b_z * b_z));
+    let qc =
+        s[0] * s[0] / (a_z * a_z) + s[1] * s[1] / (a_z * a_z) + s[2] * s[2] / (b_z * b_z) - 1.0;
+
+    let disc = qb * qb - 4.0 * qa * qc;
+    if disc < 0.0 {
+        return (lat_app, lon_app);
+    }
+    let sqrt_disc = disc.sqrt();
+    let t1 = (-qb - sqrt_disc) / (2.0 * qa);
+    let t2 = (-qb + sqrt_disc) / (2.0 * qa);
+    let t = if t1 > 0.0 && t1 < 1.0 {
+        t1
+    } else if t2 > 0.0 && t2 < 1.0 {
+        t2
+    } else {
+        return (lat_app, lon_app);
+    };
+
+    let c = [s[0] + t * d[0], s[1] + t * d[1], s[2] + t * d[2]];
+    let p = (c[0] * c[0] + c[1] * c[1]).sqrt();
+    if p <= f64::EPSILON {
+        return (0.0, lon_origin_deg);
+    }
+
+    // Bowring's closed-form ECEF -> geodetic conversion.
+    let ep2 = (R_EQ * R_EQ - R_POL * R_POL) / (R_POL * R_POL);
+    let theta = (c[2] * R_EQ).atan2(p * R_POL);
+    let lat_corr = (c[2] + ep2 * R_POL * theta.sin().powi(3))
+        .atan2(p - E2 * R_EQ * theta.cos().powi(3))
+        .to_degrees();
+    let lon_corr = (lon_origin_deg + c[1].atan2(c[0]).to_degrees() + 540.0) % 360.0 - 180.0;
+    (lat_corr, lon_corr)
+}
+
+/// Corfidi downshear motion vector (reference implementation for the Phase-2
+/// Rust port; `scripts/nowcast_motion.R` is the numerical oracle).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct MotionVector {
+    pub u_ms: f64,
+    pub v_ms: f64,
+    pub speed_kmh: f64,
+    pub dir_to_deg: Option<f64>,
+}
+
+pub fn corfidi_downshear(u850: f64, v850: f64, u_mean: f64, v_mean: f64) -> MotionVector {
+    let prop_u = u_mean - u850;
+    let prop_v = v_mean - v850;
+    let u = u_mean + prop_u;
+    let v = v_mean + prop_v;
+    let speed = u.hypot(v) * 3.6;
+    let dir = if speed > 1e-9 {
+        Some((u.atan2(v).to_degrees() + 360.0) % 360.0)
+    } else {
+        None
+    };
+    MotionVector {
+        u_ms: u,
+        v_ms: v,
+        speed_kmh: speed,
+        dir_to_deg: dir,
+    }
 }
 
 /// Point-in-polygon helper shared between server and `clima-wasm`.
@@ -184,10 +380,18 @@ pub struct GridSpec {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HourlyFrame {
+    /// Rain hazard index [0..100]. With GEFS this is P(rain >= 1 mm/h);
+    /// the deterministic GFS fallback is a normalized intensity proxy.
     pub rain: Vec<u8>,
+    /// Storm probability proxy [0..100] from CAPE/CIN/shear/rain (and GOES/GLM
+    /// when present).
     pub storm: Vec<u8>,
+    /// Gust hazard index [0..100]. With GEFS this is P(gust >= 70 km/h);
+    /// the deterministic GFS fallback is a normalized gust proxy.
     pub wind_gust: Vec<u8>,
+    /// Experimental hail proxy [0..100], not radar-confirmed.
     pub hail_proxy: Vec<u8>,
+    /// Urban flash-flood ("raudal") risk [0..100].
     pub flash_flood: Vec<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rain_mmh: Option<Vec<f32>>,
@@ -196,9 +400,48 @@ pub struct HourlyFrame {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sallj_kmh: Option<Vec<f32>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sallj_flag: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub qnh_hpa: Option<Vec<f32>>,
+    /// Most-unstable CAPE (J/kg). The historical JSON key is kept for
+    /// compatibility with the web client.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cape_jkg: Option<Vec<i32>>,
+    /// Internal NWP physics: consumed by `compute_hazard_cell`, not sent to
+    /// the public API (keeps the mobile payload small).
+    #[serde(default, skip_serializing)]
+    pub cin_jkg: Option<Vec<i32>>,
+    #[serde(default, skip_serializing)]
+    pub shear_0_6km_ms: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub freezing_level_m: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub lapse_700_500_c_km: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub pwat_mm: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub ens_rain_1mm: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub ens_rain_15mm: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub ens_gust_70kmh: Option<Vec<f32>>,
+    /// Optional Corfidi inputs/outputs from the GFS ingest (Phase 2).
+    #[serde(default, skip_serializing)]
+    pub u_mean_850_300: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub v_mean_850_300: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub u_mean_850_500: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub v_mean_850_500: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub corfidi_u: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub corfidi_v: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub corfidi_speed_kmh: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub corfidi_dir_to_deg: Option<Vec<f32>>,
     #[serde(default)]
     pub polygons: Vec<serde_json::Value>,
 }
@@ -210,6 +453,27 @@ fn rot_gauss(lon: f64, lat: f64, cx: f64, cy: f64, sx: f64, sy: f64, angle_deg: 
     let rx = dx * th.cos() + dy * th.sin();
     let ry = -dx * th.sin() + dy * th.cos();
     (-0.5 * ((rx / sx).powi(2) + (ry / sy).powi(2))).exp()
+}
+
+/// Static urban-basin susceptibility weight for the main La Plata cities.
+/// Used by both the synthetic frame generator and the live NWP hazard pass.
+pub fn urban_basin_weight(lon: f64, lat: f64) -> f64 {
+    let urban_centers = [
+        (-57.58_f64, -25.30_f64, 1.0_f64, 1.4_f64),
+        (-54.61, -25.51, 0.85, 1.1),
+        (-55.86, -27.33, 0.80, 1.0),
+        (-58.38, -34.60, 0.85, 1.8),
+        (-46.63, -23.55, 0.85, 1.8),
+        (-51.23, -30.03, 0.80, 1.5),
+    ];
+    let mut w = 0.22_f64;
+    for &(ux, uy, w_val, rad) in &urban_centers {
+        let dx = (lon - ux) * lat.to_radians().cos();
+        let dy = lat - uy;
+        let d = dx.hypot(dy);
+        w = w.max(w_val * (-(d / rad).powi(2)).exp());
+    }
+    w
 }
 
 /// Compute continuous South America + Paraguay hourly grid frame in pure Rust.
@@ -226,15 +490,6 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
     let mut hail_proxy = Vec::with_capacity(total);
     let mut flash_flood = Vec::with_capacity(total);
 
-    let urban_centers = [
-        (-57.58_f64, -25.30_f64, 1.0_f64, 1.4_f64),
-        (-54.61, -25.51, 0.85, 1.1),
-        (-55.86, -27.33, 0.80, 1.0),
-        (-58.38, -34.60, 0.85, 1.8),
-        (-46.63, -23.55, 0.85, 1.8),
-        (-51.23, -30.03, 0.80, 1.5),
-    ];
-
     for iy in 0..spec.ny {
         let lat = n - (iy as f64) * dlat;
         for ix in 0..spec.nx {
@@ -242,39 +497,93 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
 
             let mcs_band = rot_gauss(lon, lat, -58.4 + 0.24 * h, -26.4 + 0.17 * h, 5.8, 2.1, 32.0);
             let mcs_core = rot_gauss(lon, lat, -57.8 + 0.20 * h, -25.8 + 0.14 * h, 2.6, 1.6, 25.0);
-            let front_tail = 0.72 * rot_gauss(lon, lat, -55.5 + 0.28 * h, -32.2 + 0.12 * h, 7.5, 2.2, -22.0);
-            let sacz = 0.78 * rot_gauss(lon, lat, -53.0 + 0.08 * h, -15.5 + 0.04 * h, 11.0, 4.2, -35.0);
-            let amazon = 0.72 * rot_gauss(lon, lat, -66.5, -4.5 + 0.05 * (h * 0.3).sin(), 10.5, 6.0, 10.0);
+            let front_tail = 0.72
+                * rot_gauss(
+                    lon,
+                    lat,
+                    -55.5 + 0.28 * h,
+                    -32.2 + 0.12 * h,
+                    7.5,
+                    2.2,
+                    -22.0,
+                );
+            let sacz = 0.78
+                * rot_gauss(
+                    lon,
+                    lat,
+                    -53.0 + 0.08 * h,
+                    -15.5 + 0.04 * h,
+                    11.0,
+                    4.2,
+                    -35.0,
+                );
+            let amazon = 0.72
+                * rot_gauss(
+                    lon,
+                    lat,
+                    -66.5,
+                    -4.5 + 0.05 * (h * 0.3).sin(),
+                    10.5,
+                    6.0,
+                    10.0,
+                );
             let andes_nw = 0.58 * rot_gauss(lon, lat, -65.5 + 0.05 * h, -21.5, 3.2, 5.5, 8.0);
             let patagonia = 0.65 * rot_gauss(lon, lat, -71.0 + 0.45 * h, -44.5, 4.8, 6.5, 15.0);
 
             let tex = 0.92 + 0.08 * (lon * 0.9 + h * 0.25).sin() * (lat * 1.1 - h * 0.15).cos();
-            let synoptic = (mcs_band.max(mcs_core).max(front_tail).max(sacz).max(amazon).max(andes_nw).max(patagonia) * tex).clamp(0.0, 1.0);
-            let intense = (mcs_core.max(0.85 * mcs_band).max(0.70 * sacz).max(0.55 * front_tail) * tex).clamp(0.0, 1.0);
+            let synoptic = (mcs_band
+                .max(mcs_core)
+                .max(front_tail)
+                .max(sacz)
+                .max(amazon)
+                .max(andes_nw)
+                .max(patagonia)
+                * tex)
+                .clamp(0.0, 1.0);
+            let intense = (mcs_core
+                .max(0.85 * mcs_band)
+                .max(0.70 * sacz)
+                .max(0.55 * front_tail)
+                * tex)
+                .clamp(0.0, 1.0);
 
             let ens_rain_1mm = (0.95 * synoptic).clamp(0.0, 1.0);
             let ens_rain_15mm = (0.84 * intense.powf(1.25)).clamp(0.0, 1.0);
-            let mucape = 2400.0 * mcs_core.max(0.85 * mcs_band).max(0.65 * sacz).max(0.55 * amazon);
+            let mucape = 2400.0
+                * mcs_core
+                    .max(0.85 * mcs_band)
+                    .max(0.65 * sacz)
+                    .max(0.55 * amazon);
             let shear = 22.0 * mcs_core.max(0.80 * mcs_band).max(0.60 * front_tail) + 5.0;
 
-            let mut urban_w = 0.22_f64;
-            for &(ux, uy, w_val, rad) in &urban_centers {
-                let d = (lon - ux).hypot(lat - uy);
-                urban_w = urban_w.max(w_val * (-(d / rad).powi(2)).exp());
-            }
+            let urban_w = urban_basin_weight(lon, lat);
 
-            let wind_prob = (0.88 * mcs_core).max(0.72 * mcs_band).max(0.62 * front_tail).max(0.58 * patagonia) * tex;
+            let wind_prob = (0.88 * mcs_core)
+                .max(0.72 * mcs_band)
+                .max(0.62 * front_tail)
+                .max(0.58 * patagonia)
+                * tex;
             let haz = compute_hazard_cell(CellInputs {
                 ens_rain_1mm: ens_rain_1mm as f32,
                 ens_rain_15mm: ens_rain_15mm as f32,
                 mucape_j_kg: mucape as f32,
+                cin_j_kg: 0.0,
                 shear_0_6km_ms: shear as f32,
                 freezing_level_m: (3600.0 + (lat + 26.0).abs() * 60.0) as f32,
+                lapse_700_500_c_km: 6.5,
                 antecedent_rain_24h_mm: (35.0 * intense) as f32,
                 urban_basin_weight: urban_w as f32,
                 ens_gust_70kmh: wind_prob.clamp(0.0, 1.0) as f32,
-                goes_bt_k: if hour <= 2 && mcs_core > 0.45 { Some(202.0) } else { None },
-                glm_flashes: if hour <= 2 && mcs_core > 0.45 { Some((11.0 * mcs_core) as f32) } else { None },
+                goes_bt_k: if hour <= 2 && mcs_core > 0.45 {
+                    Some(202.0)
+                } else {
+                    None
+                },
+                glm_flashes: if hour <= 2 && mcs_core > 0.45 {
+                    Some((11.0 * mcs_core) as f32)
+                } else {
+                    None
+                },
             });
 
             rain.push((haz.rain_prob * 100.0).round() as u8);
@@ -294,8 +603,25 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
         rain_mmh: None,
         gust_kmh: None,
         sallj_kmh: None,
+        sallj_flag: None,
         qnh_hpa: None,
         cape_jkg: None,
+        cin_jkg: None,
+        shear_0_6km_ms: None,
+        freezing_level_m: None,
+        lapse_700_500_c_km: None,
+        pwat_mm: None,
+        ens_rain_1mm: None,
+        ens_rain_15mm: None,
+        ens_gust_70kmh: None,
+        u_mean_850_300: None,
+        v_mean_850_300: None,
+        u_mean_850_500: None,
+        v_mean_850_500: None,
+        corfidi_u: None,
+        corfidi_v: None,
+        corfidi_speed_kmh: None,
+        corfidi_dir_to_deg: None,
         polygons: Vec::new(),
     }
 }
@@ -409,10 +735,17 @@ pub fn evaluate_alert_rules(
 
     let mut suppressed: Option<String> = None;
     if level != "rojo" && sent_today >= prefs.max_per_day {
-        suppressed = Some(format!("Tope diario alcanzado ({}/{})", sent_today, prefs.max_per_day));
+        suppressed = Some(format!(
+            "Tope diario alcanzado ({}/{})",
+            sent_today, prefs.max_per_day
+        ));
     } else if level != "rojo" && mins_since_last < 20 {
-        suppressed = Some(format!("Histéresis activa ({mins_since_last} min < 20 min)"));
-    } else if level == "amarillo" && is_quiet_hour(local_hour, prefs.quiet_start_h, prefs.quiet_end_h) {
+        suppressed = Some(format!(
+            "Histéresis activa ({mins_since_last} min < 20 min)"
+        ));
+    } else if level == "amarillo"
+        && is_quiet_hour(local_hour, prefs.quiet_start_h, prefs.quiet_end_h)
+    {
         suppressed = Some("Silenciado por horario nocturno (solo Naranja/Rojo despiertan)".into());
     }
 
@@ -448,10 +781,12 @@ mod tests {
             lon: -57.52,
             delta_p_hpa_per_h: -11.79,
             amplitude_hpa: 12.0,
+            wind_veer_deg: Some(45.0),
+            cold_cloud_top: Some(true),
         }];
-        assert!(!detect_wake_low(&one));
+        assert_eq!(detect_wake_low(&one, 1), WakeLowStatus::InsufficientData);
 
-        // Far station (> 150 km) should NOT trigger wake-low
+        // Far station (> 60 km) should NOT trigger wake-low
         let far = vec![
             one[0].clone(),
             StationPressureObs {
@@ -460,11 +795,13 @@ mod tests {
                 lon: -61.0,
                 delta_p_hpa_per_h: -5.0,
                 amplitude_hpa: 10.0,
+                wind_veer_deg: Some(45.0),
+                cold_cloud_top: Some(true),
             },
         ];
-        assert!(!detect_wake_low(&far));
+        assert_eq!(detect_wake_low(&far, 2), WakeLowStatus::NotDetected);
 
-        // Nearby station (< 150 km) triggers wake-low
+        // Nearby station (< 60 km) triggers wake-low
         let two = vec![
             one[0].clone(),
             StationPressureObs {
@@ -473,9 +810,50 @@ mod tests {
                 lon: -57.51,
                 delta_p_hpa_per_h: -4.2,
                 amplitude_hpa: 9.0,
+                wind_veer_deg: Some(50.0),
+                cold_cloud_top: Some(true),
             },
         ];
-        assert!(detect_wake_low(&two));
+        assert_eq!(detect_wake_low(&two, 2), WakeLowStatus::Detected);
+    }
+
+    #[test]
+    fn test_wake_low_requires_veer_and_cold_cloud() {
+        let base = StationPressureObs {
+            station_id: "A".into(),
+            lat: -25.24,
+            lon: -57.52,
+            delta_p_hpa_per_h: -5.0,
+            amplitude_hpa: 9.0,
+            wind_veer_deg: Some(10.0),
+            cold_cloud_top: Some(true),
+        };
+        let mut b = base.clone();
+        b.station_id = "B".into();
+        b.lat = -25.33;
+        b.wind_veer_deg = Some(45.0);
+        assert_eq!(
+            detect_wake_low(&[base.clone(), b.clone()], 2),
+            WakeLowStatus::NotDetected
+        );
+
+        let mut warm = b.clone();
+        warm.cold_cloud_top = Some(false);
+        assert_eq!(detect_wake_low(&[b, warm], 2), WakeLowStatus::NotDetected);
+    }
+
+    #[test]
+    fn test_wake_low_insufficient_network() {
+        let s = StationPressureObs {
+            station_id: "A".into(),
+            lat: -25.24,
+            lon: -57.52,
+            delta_p_hpa_per_h: -5.0,
+            amplitude_hpa: 9.0,
+            wind_veer_deg: Some(45.0),
+            cold_cloud_top: Some(true),
+        };
+        assert_eq!(detect_wake_low(&[s], 4), WakeLowStatus::InsufficientData);
     }
 
     #[test]
@@ -486,13 +864,50 @@ mod tests {
     }
 
     #[test]
+    fn test_parallax_moves_cloud_toward_subsatellite_point() {
+        // Apparent (surface) position of a 15 km overshooting top over Asuncion
+        // is displaced SE; the correction must bring it back NW.
+        let (lat_c, lon_c) = parallax_correct(-25.3, -57.6, 15_000.0, -75.2);
+        assert!(lat_c > -25.3, "corrected cloud is displaced north");
+        assert!(lon_c < -57.6, "corrected cloud is displaced west");
+        let dlat_km = (lat_c - (-25.3)).abs() * 111.32;
+        let dlon_km = (lon_c - (-57.6)).abs() * 111.32 * (-25.3_f64).to_radians().cos();
+        let d = dlat_km.hypot(dlon_km);
+        assert!((5.0..20.0).contains(&d), "parallax offset {d:.1} km");
+        assert_eq!(parallax_correct(-25.3, -57.6, 0.0, -75.2), (-25.3, -57.6));
+    }
+
+    #[test]
+    fn test_urban_weight_peaks_in_asuncion() {
+        assert!(urban_basin_weight(-57.58, -25.30) > 0.9);
+        assert!(urban_basin_weight(-60.0, -25.3) < 0.3);
+    }
+
+    #[test]
+    fn test_corfidi_downshear_matches_r_module() {
+        // R selftest P1: u850=0, v850=-15, u_mean=10, v_mean=0
+        // -> propagation (10, 15), motion (20, 15), 90 km/h, bearing 53.13.
+        let m = corfidi_downshear(0.0, -15.0, 10.0, 0.0);
+        assert!((m.u_ms - 20.0).abs() < 1e-9);
+        assert!((m.v_ms - 15.0).abs() < 1e-9);
+        assert!((m.speed_kmh - 90.0).abs() < 1e-9);
+        let dir = m.dir_to_deg.unwrap();
+        assert!((dir - 53.130102).abs() < 1e-4, "bearing {dir}");
+        let calm = corfidi_downshear(0.0, 0.0, 0.0, 0.0);
+        assert_eq!(calm.speed_kmh, 0.0);
+        assert!(calm.dir_to_deg.is_none());
+    }
+
+    #[test]
     fn test_hazard_cell_bounds() {
         let h = compute_hazard_cell(CellInputs {
             ens_rain_1mm: 0.85,
             ens_rain_15mm: 0.60,
             mucape_j_kg: 2400.0,
+            cin_j_kg: 0.0,
             shear_0_6km_ms: 22.0,
             freezing_level_m: 3800.0,
+            lapse_700_500_c_km: 6.5,
             antecedent_rain_24h_mm: 45.0,
             urban_basin_weight: 0.9,
             ens_gust_70kmh: 0.55,
@@ -502,6 +917,30 @@ mod tests {
         assert!(h.storm_prob > 0.8);
         assert!(h.hail_proxy > 0.4);
         assert!(h.flash_flood_risk > 0.4);
+    }
+
+    #[test]
+    fn test_cin_suppresses_storm_probability() {
+        let base = CellInputs {
+            ens_rain_1mm: 0.8,
+            ens_rain_15mm: 0.5,
+            mucape_j_kg: 2500.0,
+            cin_j_kg: 0.0,
+            shear_0_6km_ms: 20.0,
+            freezing_level_m: 3800.0,
+            lapse_700_500_c_km: 6.5,
+            antecedent_rain_24h_mm: 20.0,
+            urban_basin_weight: 0.5,
+            ens_gust_70kmh: 0.4,
+            goes_bt_k: None,
+            glm_flashes: None,
+        };
+        let uncapped = compute_hazard_cell(base);
+        let capped = compute_hazard_cell(CellInputs {
+            cin_j_kg: 250.0,
+            ..base
+        });
+        assert!(capped.storm_prob < uncapped.storm_prob - 0.1);
     }
 
     #[test]

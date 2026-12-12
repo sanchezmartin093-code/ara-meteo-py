@@ -5,6 +5,22 @@ use clima_core::{detect_wake_low, StationPressureObs};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
+use std::f64::consts::PI;
+
+/// Semi-diurnal barometric tide S2 (Paraguay): amplitude ~1.4 hPa, phase
+/// ~10:00 local time. The detector must remove this astronomical signal before
+/// attributing a pressure fall to a wake low.
+const S2_AMPLITUDE_HPA: f64 = 1.4;
+const S2_PHASE_LOCAL_H: f64 = 10.0;
+const PARAGUAY_UTC_OFFSET_H: f64 = -3.0;
+const MAX_PRESSURE_SAMPLES: usize = 48; // ~8 h at 10-min cadence
+const MAX_WIND_SAMPLES: usize = 18; // ~3 h at 10-min cadence
+
+#[derive(Debug, Clone, Copy)]
+struct PressureSample {
+    epoch: u64,
+    qnh: f64,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LiveStation {
@@ -19,6 +35,8 @@ pub struct LiveStation {
     pub rh_pct: Option<f64>,
     pub qnh_hpa: Option<f64>,
     pub delta_p_hpa_h: Option<f64>,
+    pub delta_p_60m_hpa_h: Option<f64>,
+    pub wind_veer_deg: Option<f64>,
     pub wind_kmh: Option<f64>,
     pub gust_kmh: Option<f64>,
     pub wind_dir_deg: Option<f64>,
@@ -33,29 +51,137 @@ pub struct LiveStationsSnapshot {
     pub n_stations: usize,
     pub n_storm_wx: usize,
     pub wake_low_triggered: bool,
+    pub wake_low_status: String,
+    pub pressure_network_expected: usize,
+    pub pressure_network_active: usize,
     pub stations: Vec<LiveStation>,
 }
 
 #[derive(Default)]
 pub struct PressureHistory {
-    // station_id -> deque of (epoch_sec, qnh_hpa)
-    series: BTreeMap<String, VecDeque<(u64, f64)>>,
+    // station_id -> chronological pressure samples (obs time, QNH)
+    series: BTreeMap<String, VecDeque<PressureSample>>,
+    // station_id -> chronological wind direction samples (obs time, degrees)
+    wind: BTreeMap<String, VecDeque<(u64, f64)>>,
+}
+
+fn s2_tide_hpa(epoch_sec: u64) -> f64 {
+    let utc_hour = (epoch_sec % 86_400) as f64 / 3_600.0;
+    let local_hour = (utc_hour + PARAGUAY_UTC_OFFSET_H).rem_euclid(24.0);
+    let omega = 2.0 * PI / 12.0; // 4*pi/24
+    S2_AMPLITUDE_HPA * (omega * (local_hour - S2_PHASE_LOCAL_H)).cos()
+}
+
+fn corrected_tendency(now: PressureSample, old: PressureSample) -> Option<f64> {
+    if now.epoch <= old.epoch {
+        return None;
+    }
+    let dt_h = (now.epoch - old.epoch) as f64 / 3_600.0;
+    if dt_h <= 0.0 {
+        return None;
+    }
+    let p_now = now.qnh - s2_tide_hpa(now.epoch);
+    let p_old = old.qnh - s2_tide_hpa(old.epoch);
+    Some(((p_now - p_old) / dt_h * 100.0).round() / 100.0)
+}
+
+fn find_tendency(q: &VecDeque<PressureSample>, min_dt: u64, max_dt: u64) -> Option<f64> {
+    let now = *q.back()?;
+    // Iterate from the newest observation backwards: the previous bug picked
+    // the oldest sample in the buffer and diluted 15-30 min wake-low falls.
+    for old in q.iter().rev().skip(1) {
+        let dt = now.epoch.saturating_sub(old.epoch);
+        if dt >= min_dt && dt <= max_dt {
+            return corrected_tendency(now, *old);
+        }
+    }
+    None
 }
 
 impl PressureHistory {
-    pub fn record_and_tendency(&mut self, id: &str, epoch_sec: u64, qnh: f64) -> Option<f64> {
+    /// Record an observation indexed by its real observation time and return
+    /// the S2-corrected short-term tendency (15-30 min window). Re-polling the
+    /// same observation must not create a duplicate sample.
+    pub fn record_and_tendency(&mut self, id: &str, obs_epoch: u64, qnh: f64) -> Option<f64> {
         let q = self.series.entry(id.to_string()).or_default();
-        if q.back().map(|&(t, _)| t != epoch_sec).unwrap_or(true) {
-            q.push_back((epoch_sec, qnh));
+        let sample = PressureSample {
+            epoch: obs_epoch,
+            qnh,
+        };
+
+        match q.back() {
+            Some(last) if last.epoch == obs_epoch => {
+                if let Some(last_mut) = q.back_mut() {
+                    last_mut.qnh = qnh;
+                }
+            }
+            Some(last) if last.epoch < obs_epoch => q.push_back(sample),
+            Some(_) => {
+                // Out-of-order observation: insert in chronological order and
+                // drop exact duplicates.
+                let pos = q
+                    .iter()
+                    .position(|s| s.epoch > obs_epoch)
+                    .unwrap_or(q.len());
+                if q.get(pos.saturating_sub(1)).map(|s| s.epoch) != Some(obs_epoch) {
+                    q.insert(pos, sample);
+                }
+            }
+            None => q.push_back(sample),
         }
-        while q.len() > 24 {
+
+        while q.len() > MAX_PRESSURE_SAMPLES {
             q.pop_front();
         }
-        // Look for an observation at least 15 minutes older
-        for &(t_old, p_old) in q.iter() {
-            if epoch_sec > t_old && (epoch_sec - t_old) >= 900 {
-                let dt_h = (epoch_sec - t_old) as f64 / 3600.0;
-                return Some(((qnh - p_old) / dt_h * 100.0).round() / 100.0);
+
+        find_tendency(q, 900, 1_800).or_else(|| find_tendency(q, 600, 900))
+    }
+
+    /// S2-corrected 60-minute tendency for diagnostics.
+    pub fn tendency_60m(&self, id: &str) -> Option<f64> {
+        let q = self.series.get(id)?;
+        find_tendency(q, 2_700, 4_500)
+    }
+
+    pub fn record_wind(&mut self, id: &str, obs_epoch: u64, direction_deg: f64) {
+        if !direction_deg.is_finite() {
+            return;
+        }
+        let w = self.wind.entry(id.to_string()).or_default();
+        match w.back() {
+            Some(&(t, _)) if t == obs_epoch => {
+                if let Some(last) = w.back_mut() {
+                    last.1 = direction_deg;
+                }
+            }
+            Some(&(t, _)) if t < obs_epoch => w.push_back((obs_epoch, direction_deg)),
+            Some(_) => {
+                let pos = w
+                    .iter()
+                    .position(|&(t, _)| t > obs_epoch)
+                    .unwrap_or(w.len());
+                if w.get(pos.saturating_sub(1)).map(|&(t, _)| t) != Some(obs_epoch) {
+                    w.insert(pos, (obs_epoch, direction_deg));
+                }
+            }
+            None => w.push_back((obs_epoch, direction_deg)),
+        }
+        while w.len() > MAX_WIND_SAMPLES {
+            w.pop_front();
+        }
+    }
+
+    pub fn wind_veer(&self, id: &str) -> Option<f64> {
+        let w = self.wind.get(id)?;
+        let (now_t, now_dir) = *w.back()?;
+        for &(old_t, old_dir) in w.iter().rev().skip(1) {
+            let dt = now_t.saturating_sub(old_t);
+            if (1_800..=3_600).contains(&dt) {
+                let mut delta = (now_dir - old_dir + 540.0) % 360.0 - 180.0;
+                if delta < -180.0 {
+                    delta += 360.0;
+                }
+                return Some(delta.abs());
             }
         }
         None
@@ -67,12 +193,13 @@ impl PressureHistory {
         };
         let mut min_p = f64::INFINITY;
         let mut max_p = f64::NEG_INFINITY;
-        for &(_, p) in q.iter() {
-            if p < min_p {
-                min_p = p;
+        for &PressureSample { epoch, qnh: p } in q.iter() {
+            let p_corr = p - s2_tide_hpa(epoch);
+            if p_corr < min_p {
+                min_p = p_corr;
             }
-            if p > max_p {
-                max_p = p;
+            if p_corr > max_p {
+                max_p = p_corr;
             }
         }
         if min_p.is_finite() && max_p.is_finite() {
@@ -80,6 +207,10 @@ impl PressureHistory {
         } else {
             0.0
         }
+    }
+
+    pub fn n_stations(&self) -> usize {
+        self.series.len()
     }
 }
 
@@ -106,6 +237,68 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
+}
+
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = mp + if mp < 10 { 3 } else { -9 };
+    (y + i64::from(m <= 2), m, d)
+}
+
+fn days_in_month(y: i64, m: i64) -> i64 {
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 30,
+    }
+}
+
+fn shift_month(y: i64, m: i64, delta: i64) -> (i64, i64) {
+    let idx = y * 12 + (m - 1) + delta;
+    (idx.div_euclid(12), idx.rem_euclid(12) + 1)
+}
+
+/// METAR/SPECI timestamps are `DDHHMMZ` (no month/year). Resolve the closest
+/// plausible calendar date around `now_epoch` instead of using the poll time.
+fn parse_metar_obs_epoch(token: &str, now_epoch: u64) -> Option<u64> {
+    if token.len() != 7 || !token.ends_with('Z') {
+        return None;
+    }
+    let day: i64 = token.get(0..2)?.parse().ok()?;
+    let hh: i64 = token.get(2..4)?.parse().ok()?;
+    let mm: i64 = token.get(4..6)?.parse().ok()?;
+    if !(1..=31).contains(&day) || hh > 23 || mm > 59 {
+        return None;
+    }
+
+    let (y0, m0, _) = civil_from_days((now_epoch / 86_400) as i64);
+    let mut best: Option<(u64, u64)> = None; // (abs_diff, epoch)
+    for shift in [-1_i64, 0, 1] {
+        let (yy, mm_month) = shift_month(y0, m0, shift);
+        if day > days_in_month(yy, mm_month) {
+            continue;
+        }
+        let secs = days_from_civil(yy, mm_month, day) * 86_400 + hh * 3_600 + mm * 60;
+        if secs < 0 {
+            continue;
+        }
+        let epoch = secs as u64;
+        let diff = epoch.abs_diff(now_epoch);
+        if best.map(|(d, _)| diff < d).unwrap_or(true) {
+            best = Some((diff, epoch));
+        }
+    }
+    best.map(|(_, epoch)| epoch)
 }
 
 fn val_f64(v: &Value, path: &[&str]) -> Option<f64> {
@@ -185,7 +378,12 @@ pub fn parse_dmh_emas(
         let wind_kmh = wind_ms.map(|w| (w * 3.6 * 10.0).round() / 10.0);
         let wind_dir_deg = val_f64(obs, &["direccion_viento", "valor"]);
 
-        let delta_p_hpa_h = qnh_hpa.and_then(|p| history.record_and_tendency(code, epoch_sec, p));
+        if let Some(dir) = wind_dir_deg {
+            history.record_wind(code, obs_epoch, dir);
+        }
+        let delta_p_hpa_h = qnh_hpa.and_then(|p| history.record_and_tendency(code, obs_epoch, p));
+        let delta_p_60m_hpa_h = history.tendency_60m(code);
+        let wind_veer_deg = history.wind_veer(code);
 
         let severity = if wind_kmh.unwrap_or(0.0) >= 60.0 || precip_mm.unwrap_or(0.0) >= 15.0 {
             "storm"
@@ -207,6 +405,8 @@ pub fn parse_dmh_emas(
             rh_pct,
             qnh_hpa,
             delta_p_hpa_h,
+            delta_p_60m_hpa_h,
+            wind_veer_deg,
             wind_kmh,
             gust_kmh: None,
             wind_dir_deg,
@@ -251,6 +451,7 @@ pub fn parse_metar_raw(
             continue;
         };
         let mut obs_time = String::new();
+        let mut obs_epoch = epoch_sec;
         let mut wind_kmh = None;
         let mut gust_kmh = None;
         let mut wind_dir = None;
@@ -261,6 +462,9 @@ pub fn parse_metar_raw(
         for tok in line.split_whitespace() {
             if tok.ends_with('Z') && tok.len() == 7 {
                 obs_time = tok.to_string();
+                if let Some(epoch) = parse_metar_obs_epoch(tok, epoch_sec) {
+                    obs_epoch = epoch;
+                }
             } else if tok.ends_with("KT") && tok.len() >= 7 {
                 if let Ok(dir) = tok[..3].parse::<f64>() {
                     wind_dir = Some(dir);
@@ -302,7 +506,16 @@ pub fn parse_metar_raw(
             }
         }
 
-        let delta_p_hpa_h = qnh_hpa.and_then(|p| history.record_and_tendency(&icao, epoch_sec, p));
+        if epoch_sec > obs_epoch && (epoch_sec - obs_epoch) > 10_800 {
+            continue;
+        }
+
+        if let Some(dir) = wind_dir {
+            history.record_wind(&icao, obs_epoch, dir);
+        }
+        let delta_p_hpa_h = qnh_hpa.and_then(|p| history.record_and_tendency(&icao, obs_epoch, p));
+        let delta_p_60m_hpa_h = history.tendency_60m(&icao);
+        let wind_veer_deg = history.wind_veer(&icao);
         let wx = if wx_tokens.is_empty() {
             None
         } else {
@@ -330,6 +543,8 @@ pub fn parse_metar_raw(
             rh_pct: None,
             qnh_hpa,
             delta_p_hpa_h,
+            delta_p_60m_hpa_h,
+            wind_veer_deg,
             wind_kmh,
             gust_kmh,
             wind_dir_deg: wind_dir,
@@ -345,6 +560,7 @@ pub fn build_live_snapshot(
     updated_utc: String,
     stations: Vec<LiveStation>,
     history: &PressureHistory,
+    cold_cloud_top: Option<bool>,
 ) -> LiveStationsSnapshot {
     let n_storm_wx = stations.iter().filter(|s| s.severity == "storm").count();
     let obs: Vec<StationPressureObs> = stations
@@ -356,15 +572,21 @@ pub fn build_live_snapshot(
                 lon: s.lon,
                 delta_p_hpa_per_h: dp,
                 amplitude_hpa: history.amplitude(&s.id),
+                wind_veer_deg: history.wind_veer(&s.id),
+                cold_cloud_top,
             })
         })
         .collect();
-    let wake_low_triggered = detect_wake_low(&obs);
+    let expected = history.n_stations().max(stations.len());
+    let status = detect_wake_low(&obs, expected);
     LiveStationsSnapshot {
         updated_utc,
         n_stations: stations.len(),
         n_storm_wx,
-        wake_low_triggered,
+        wake_low_triggered: status.triggered(),
+        wake_low_status: status.as_str().into(),
+        pressure_network_expected: expected,
+        pressure_network_active: obs.len(),
         stations,
     }
 }
@@ -384,5 +606,82 @@ mod tests {
         assert_eq!(stations[0].temp_c, Some(23.0));
         assert_eq!(stations[0].wx.as_deref(), Some("TSRA"));
         assert_eq!(stations[0].severity, "storm");
+    }
+
+    #[test]
+    fn test_pressure_tendency_uses_short_recent_window() {
+        let mut hist = PressureHistory::default();
+        let t0 = 1_797_000_000u64;
+        // 90 minutes of slow fall, followed by a 15 hPa/h collapse.
+        let series = [
+            (0, 1010.0),
+            (600, 1009.6),
+            (1200, 1009.2),
+            (1800, 1008.8),
+            (2400, 1008.4),
+            (3000, 1008.0),
+            (3600, 1007.2),
+            (4200, 1005.0),
+        ];
+        let mut last = None;
+        for (dt, p) in series {
+            last = hist.record_and_tendency("SGAS", t0 + dt, p);
+        }
+        let dp = last.expect("tendency");
+        // The 20-minute window (t=3600 -> t=4200) is about -6.6 hPa/h before
+        // the S2 correction (and ~-8 hPa/h after it). The old implementation
+        // picked t=0 and reported only -3.6 hPa/h.
+        assert!(dp < -5.0 && dp > -10.0, "unexpected tendency {dp}");
+    }
+
+    #[test]
+    fn test_pressure_duplicate_observation_is_not_double_counted() {
+        let mut hist = PressureHistory::default();
+        let t = 1_797_000_000u64;
+        assert!(hist.record_and_tendency("SGAS", t, 1008.0).is_none());
+        assert!(hist.record_and_tendency("SGAS", t, 1008.1).is_none());
+        assert_eq!(hist.n_stations(), 1);
+        assert_eq!(hist.amplitude("SGAS"), 0.0); // last value replaced, not appended
+        let dp = hist.record_and_tendency("SGAS", t + 1200, 1006.0).unwrap();
+        assert!(dp < -5.0, "unexpected tendency {dp}");
+    }
+
+    #[test]
+    fn test_s2_tide_is_removed_from_tendency() {
+        let mut hist = PressureHistory::default();
+        let t = 1_797_023_700u64; // 2026-12-11 21:15 UTC (18:15 local)
+        let p1 = 1000.0 + s2_tide_hpa(t);
+        let p2 = 1000.0 + s2_tide_hpa(t + 1_800);
+        hist.record_and_tendency("SGAS", t, p1);
+        let dp = hist.record_and_tendency("SGAS", t + 1_800, p2).unwrap();
+        assert!(dp.abs() < 0.05, "S2 not removed: {dp}");
+    }
+
+    #[test]
+    fn test_s2_tide_is_removed_from_amplitude() {
+        let mut hist = PressureHistory::default();
+        let t = 1_797_000_000u64;
+        hist.record_and_tendency("SGAS", t, 1000.0 + s2_tide_hpa(t));
+        hist.record_and_tendency("SGAS", t + 21_600, 1000.0 + s2_tide_hpa(t + 21_600));
+        assert!(hist.amplitude("SGAS") < 0.01, "S2 inflates amplitude");
+    }
+
+    #[test]
+    fn test_wind_veer() {
+        let mut hist = PressureHistory::default();
+        let t = 1_797_000_000u64;
+        hist.record_wind("SGAS", t, 350.0);
+        hist.record_wind("SGAS", t + 3_600, 20.0);
+        let veer = hist.wind_veer("SGAS").unwrap();
+        assert!((veer - 30.0).abs() < 1e-6, "veer {veer}");
+    }
+
+    #[test]
+    fn test_metar_timestamp_is_observation_time() {
+        let now = 1_797_023_700u64; // 21:15 UTC
+        let obs = parse_metar_obs_epoch("112115Z", now).unwrap();
+        assert_eq!(obs, now);
+        let obs_prev = parse_metar_obs_epoch("112055Z", now).unwrap();
+        assert_eq!(now - obs_prev, 1_200);
     }
 }

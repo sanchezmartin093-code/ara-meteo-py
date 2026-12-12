@@ -29,7 +29,7 @@ tables:
       - "a station with quality_flag != ok never triggers an alert"
 
   pressure_tendency:
-    description: "Derived 10-min pressure change per station, used by the wake-low detector."
+    description: "S2-corrected 15-30 min pressure change per station, used by the wake-low detector."
     primary_key: [station_id, window_end_utc]
     fields:
       station_id:       {type: string}
@@ -37,6 +37,8 @@ tables:
       dp_hpa:           {type: float, min: -25, max: 25}
       dt_minutes:       {type: integer, min: 5, max: 180}
       dpdt_hpa_per_h:   {type: float, min: -60, max: 60}
+      tide_corrected:   {type: boolean}
+      wind_veer_deg:    {type: float, min: 0, max: 180, nullable: true}
       n_stations_same_sign: {type: integer, min: 1, max: 50}
 
   alert_event:

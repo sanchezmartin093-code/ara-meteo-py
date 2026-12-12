@@ -251,5 +251,75 @@
       "mean_prob": 0.8612,
       "obs_freq": 1
     }
-  ]
+  ],
+  "brier_decomposition": {
+    "reliability": 0.0571,
+    "resolution": 0.2066,
+    "uncertainty": 0.2066,
+    "brier": 0.0571,
+    "bins": [
+      {
+        "bin": "[0,0.1]",
+        "n": 7,
+        "mean_prob": 0.0886,
+        "obs_freq": 0
+      },
+      {
+        "bin": "(0.1,0.2]",
+        "n": 15,
+        "mean_prob": 0.1557,
+        "obs_freq": 0
+      },
+      {
+        "bin": "(0.2,0.3]",
+        "n": 6,
+        "mean_prob": 0.2383,
+        "obs_freq": 0
+      },
+      {
+        "bin": "(0.3,0.4]",
+        "n": 2,
+        "mean_prob": 0.3275,
+        "obs_freq": 0
+      },
+      {
+        "bin": "(0.4,0.5]",
+        "n": 2,
+        "mean_prob": 0.4675,
+        "obs_freq": 0
+      },
+      {
+        "bin": "(0.5,0.6]",
+        "n": 2,
+        "mean_prob": 0.5675,
+        "obs_freq": 0
+      },
+      {
+        "bin": "(0.6,0.7]",
+        "n": 2,
+        "mean_prob": 0.645,
+        "obs_freq": 1
+      },
+      {
+        "bin": "(0.7,0.8]",
+        "n": 4,
+        "mean_prob": 0.735,
+        "obs_freq": 1
+      },
+      {
+        "bin": "(0.8,0.9]",
+        "n": 8,
+        "mean_prob": 0.8612,
+        "obs_freq": 1
+      }
+    ]
+  },
+  "crps": {
+    "available": false,
+    "note": "no ens_* and observed_value columns"
+  },
+  "fss": {
+    "available": false,
+    "note": "no x_km/y_km columns"
+  }
 }

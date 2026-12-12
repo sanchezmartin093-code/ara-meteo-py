@@ -1,0 +1,397 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.ara-alert.com/schemas/goes_products.schema.json",
+  "title": "Ára Alert GOES-19 quantitative products summary",
+  "description": "Latest-state JSON written by scripts/fetch_goes_products.R. Derived diagnostics only: not an alert object and not connected to the alert engine. Optional members are absent in the 'unavailable' payload; nullable members follow the script's NA/null convention.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "product",
+    "schema_version",
+    "generated_utc",
+    "status",
+    "frame_utc",
+    "bbox",
+    "warnings"
+  ],
+  "properties": {
+    "product": {"const": "goes19_quantitative_products"},
+    "schema_version": {"const": "1.0.0"},
+    "generated_utc": {"type": "string", "format": "date-time"},
+    "status": {"enum": ["ok", "partial", "unavailable"]},
+    "frame_utc": {"type": ["string", "null"], "format": "date-time"},
+    "frame_label": {"type": "string"},
+    "reference_band": {"enum": ["C08", "C13", "C15"]},
+    "bbox": {
+      "type": "array",
+      "description": "Paraguay window in [xmin, ymin, xmax, ymax] order.",
+      "items": {"type": "number"},
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "grid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nrow", "ncol", "crs", "resolution_deg", "resolution_km_approx"],
+      "properties": {
+        "nrow": {"type": "integer", "minimum": 1},
+        "ncol": {"type": "integer", "minimum": 1},
+        "crs": {"const": "EPSG:4326"},
+        "resolution_deg": {
+          "type": "array",
+          "items": {"type": "number", "exclusiveMinimum": 0},
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "resolution_km_approx": {
+          "type": "array",
+          "items": {"type": "number", "exclusiveMinimum": 0},
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bucket", "abi_product", "glm_product", "licence"],
+      "properties": {
+        "bucket": {"const": "s3://noaa-goes19"},
+        "abi_product": {"const": "ABI-L2-CMIPF"},
+        "glm_product": {"const": "GLM-L2-LCFA"},
+        "licence": {"type": "string"}
+      }
+    },
+    "bands": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["C08", "C13", "C15"],
+      "properties": {
+        "C08": {"$ref": "#/$defs/band"},
+        "C13": {"$ref": "#/$defs/band"},
+        "C15": {"$ref": "#/$defs/band"}
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["json", "archive_grid", "csv", "png"],
+      "properties": {
+        "json": {"type": "string", "minLength": 1},
+        "archive_grid": {"type": ["string", "null"]},
+        "csv": {"type": ["string", "null"]},
+        "png": {"type": ["string", "null"]}
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bt_c13_c", "btd_c08_c13_k", "btd_c13_c15_k", "cooling_rate_k_per_min"],
+      "properties": {
+        "bt_c13_c": {"$ref": "#/$defs/statBlock"},
+        "btd_c08_c13_k": {"$ref": "#/$defs/statBlock"},
+        "btd_c13_c15_k": {"$ref": "#/$defs/statBlock"},
+        "cooling_rate_k_per_min": {"$ref": "#/$defs/statBlock"}
+      }
+    },
+    "stats_apparent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bt_c13_c", "btd_c08_c13_k", "btd_c13_c15_k"],
+      "properties": {
+        "bt_c13_c": {"$ref": "#/$defs/statBlock"},
+        "btd_c08_c13_k": {"$ref": "#/$defs/statBlock"},
+        "btd_c13_c15_k": {"$ref": "#/$defs/statBlock"}
+      }
+    },
+    "cloud_fractions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bt_lt_m35", "bt_lt_m52", "bt_lt_m60", "bt_lt_m70"],
+      "properties": {
+        "bt_lt_m35": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "bt_lt_m52": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "bt_lt_m60": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "bt_lt_m70": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      }
+    },
+    "parallax": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "applied", "method", "lon_0_deg", "satellite_height_m",
+        "orbital_radius_m", "height_approximation", "mean_displacement_km",
+        "mean_displacement_shifted_km", "p95_displacement_km",
+        "max_displacement_km", "n_shifted_gt_1km", "height_class_counts", "caveat"
+      ],
+      "properties": {
+        "applied": {"type": "boolean"},
+        "method": {"type": "string"},
+        "lon_0_deg": {"type": "number"},
+        "satellite_height_m": {"type": "number"},
+        "orbital_radius_m": {"type": "number"},
+        "height_approximation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bt_lt_m52_c", "bt_m52_to_m35_c", "bt_ge_m35_c"],
+          "properties": {
+            "bt_lt_m52_c": {"type": "string"},
+            "bt_m52_to_m35_c": {"type": "string"},
+            "bt_ge_m35_c": {"type": "string"}
+          }
+        },
+        "mean_displacement_km": {"type": ["number", "null"]},
+        "mean_displacement_shifted_km": {"type": ["number", "null"]},
+        "p95_displacement_km": {"type": ["number", "null"]},
+        "max_displacement_km": {"type": ["number", "null"]},
+        "n_shifted_gt_1km": {"type": "integer", "minimum": 0},
+        "height_class_counts": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["z_0_km", "z_8_km", "z_12_km"],
+              "properties": {
+                "z_0_km": {"type": "integer", "minimum": 0},
+                "z_8_km": {"type": "integer", "minimum": 0},
+                "z_12_km": {"type": "integer", "minimum": 0}
+              }
+            }
+          ]
+        },
+        "caveat": {"type": "string"}
+      }
+    },
+    "cooling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status", "previous_frame_utc", "previous_file",
+        "delta_t_minutes", "source", "grid", "stats"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "ok", "band_missing", "no_previous_frame",
+            "stale_previous_frame", "previous_grid_unreadable"
+          ]
+        },
+        "previous_frame_utc": {"type": ["string", "null"], "format": "date-time"},
+        "previous_file": {"type": ["string", "null"]},
+        "delta_t_minutes": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "source": {"type": ["string", "null"]},
+        "grid": {
+          "oneOf": [
+            {"type": "null"},
+            {"enum": ["parallax_corrected", "apparent"]}
+          ],
+          "description": "Which C13 grid was differenced: parallax-corrected, apparent, or null when no grid exists."
+        },
+        "stats": {"$ref": "#/$defs/statBlock"}
+      }
+    },
+    "glm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status", "files", "window_utc", "flash_count_total",
+        "flash_count_bbox", "flash_rate_per_min_bbox", "fed", "mfa", "toe",
+        "availability"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "ok", "records_only", "header_unavailable",
+            "available_but_unreadable", "unavailable", "download_failed", "error"
+          ]
+        },
+        "files": {
+          "oneOf": [
+            {"type": "null"},
+            {"type": "array", "items": {"type": "string"}}
+          ]
+        },
+        "n_files": {"type": "integer", "minimum": 0},
+        "flash_read_status": {
+          "enum": ["ok", "partial", "read_failed"],
+          "description": "Outcome of reading flash_lat/flash_lon records; present only in the normal records branch."
+        },
+        "window_utc": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["start", "end"],
+              "properties": {
+                "start": {"type": ["string", "null"], "format": "date-time"},
+                "end": {"type": ["string", "null"], "format": "date-time"}
+              }
+            }
+          ]
+        },
+        "window_minutes": {"type": ["number", "null"], "minimum": 0},
+        "time_alignment": {
+          "type": "object",
+          "description": "ABI frame vs GLM window midpoint; the two feeds are not guaranteed to coincide.",
+          "additionalProperties": false,
+          "required": ["abi_frame_utc", "glm_window_mid_utc", "offset_minutes", "note"],
+          "properties": {
+            "abi_frame_utc": {"type": ["string", "null"], "format": "date-time"},
+            "glm_window_mid_utc": {"type": ["string", "null"], "format": "date-time"},
+            "offset_minutes": {"type": ["number", "null"]},
+            "note": {"type": "string"}
+          }
+        },
+        "bbox": {
+          "type": "array",
+          "items": {"type": "number"},
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "flash_count_total": {"type": ["integer", "null"], "minimum": 0},
+        "flash_count_bbox": {"type": ["integer", "null"], "minimum": 0},
+        "flash_rate_per_min_bbox": {"type": ["number", "null"], "minimum": 0},
+        "fed": {"$ref": "#/$defs/glmGrid"},
+        "mfa": {"$ref": "#/$defs/glmGrid"},
+        "toe": {"$ref": "#/$defs/glmGrid"},
+        "availability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fed", "mfa", "toe"],
+          "properties": {
+            "fed": {"$ref": "#/$defs/glmAvailability"},
+            "mfa": {"$ref": "#/$defs/glmAvailability"},
+            "toe": {"$ref": "#/$defs/glmAvailability"}
+          }
+        },
+        "glm_products_in_bucket": {
+          "oneOf": [
+            {"type": "null"},
+            {"type": "array", "items": {"type": "string"}}
+          ]
+        },
+        "header_variables": {
+          "oneOf": [
+            {"type": "null"},
+            {"type": "array", "items": {"type": "string"}}
+          ]
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {"type": "string"}
+    }
+  },
+  "$defs": {
+    "band": {
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "Band not present in the reference frame.",
+          "additionalProperties": false,
+          "required": ["status", "key", "scan_utc", "wavelength_um"],
+          "properties": {
+            "status": {"const": "missing"},
+            "key": {"type": "null"},
+            "scan_utc": {"type": "null"},
+            "wavelength_um": {"type": "number"}
+          }
+        },
+        {
+          "type": "object",
+          "description": "Band listed but download or read failed.",
+          "additionalProperties": false,
+          "required": ["status", "key", "scan_utc", "wavelength_um"],
+          "properties": {
+            "status": {"enum": ["download_failed", "read_failed"]},
+            "key": {"type": "string"},
+            "scan_utc": {"type": ["string", "null"], "format": "date-time"},
+            "wavelength_um": {"type": "number"}
+          }
+        },
+        {
+          "type": "object",
+          "description": "Band processed successfully.",
+          "additionalProperties": false,
+          "required": [
+            "status", "key", "scan_utc", "wavelength_um",
+            "delta_from_reference_s", "bytes", "n_total", "n_valid",
+            "dqf_masked_pixels", "dqf_conditional_pixels"
+          ],
+          "properties": {
+            "status": {"const": "ok"},
+            "key": {"type": "string"},
+            "scan_utc": {"type": "string", "format": "date-time"},
+            "wavelength_um": {"type": "number"},
+            "delta_from_reference_s": {"type": "number", "minimum": 0},
+            "bytes": {"type": "integer", "minimum": 0},
+            "n_total": {"type": "integer", "minimum": 0},
+            "n_valid": {"type": "integer", "minimum": 0},
+            "dqf_masked_pixels": {"type": "integer", "minimum": 0},
+            "dqf_conditional_pixels": {"type": "integer", "minimum": 0}
+          }
+        }
+      ]
+    },
+    "statBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min", "mean", "max", "sd", "n_valid", "n_total",
+        "fraction_valid", "unit", "status"
+      ],
+      "properties": {
+        "min": {"type": ["number", "null"]},
+        "mean": {"type": ["number", "null"]},
+        "max": {"type": ["number", "null"]},
+        "sd": {"type": ["number", "null"]},
+        "n_valid": {"type": "integer", "minimum": 0},
+        "n_total": {"type": "integer", "minimum": 0},
+        "fraction_valid": {"type": "number", "minimum": 0, "maximum": 1},
+        "unit": {"type": "string", "examples": ["degC", "K", "K min-1"]},
+        "status": {
+          "enum": [
+            "ok", "no_valid_data", "no_valid_delta", "band_missing",
+            "no_previous_frame", "stale_previous_frame",
+            "previous_grid_unreadable"
+          ]
+        }
+      }
+    },
+    "glmGrid": {
+      "oneOf": [
+        {"type": "null"},
+        {"$ref": "#/$defs/statBlock"},
+        {
+          "type": "object",
+          "description": "The variable is declared in the header but the gridded field could not be read.",
+          "additionalProperties": false,
+          "required": ["available", "variable", "unit", "status"],
+          "properties": {
+            "available": {"const": true},
+            "variable": {
+              "enum": ["flash_extent_density", "minimum_flash_area", "total_optical_energy"]
+            },
+            "unit": {"type": "string"},
+            "status": {"const": "read_failed"}
+          }
+        }
+      ]
+    },
+    "glmAvailability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["available", "variable", "reason"],
+      "properties": {
+        "available": {"type": "boolean"},
+        "variable": {
+          "enum": ["flash_extent_density", "minimum_flash_area", "total_optical_energy"]
+        },
+        "reason": {"type": "string"}
+      }
+    }
+  }
+}

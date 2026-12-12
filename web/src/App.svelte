@@ -52,6 +52,8 @@
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
   let weatherExplainOpen = $state(true);
+  let infoMenuOpen = $state(false);
+  let legendHelpOpen = $state(false);
   let drawerScope = $state("NAT");
   let searchQuery = $state("");
   let remoteHits = $state([]);
@@ -717,6 +719,7 @@
   <nav aria-label="Información del proyecto">
     <a href="/sobre/">Sobre Ára Alert</a>
     <a href="/metodologia/">Metodología</a>
+    <a href="/comparativa/">Comparativa regional</a>
     <a href="/faq/">Preguntas frecuentes</a>
     <a href="/datos/">Datos y licencias</a>
     <a href="/agentes/">API y agentes</a>
@@ -824,19 +827,55 @@
     </div>
 
     <div class="drawer-section">
+      <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">
+        Alertas y reportes
+      </div>
       <button class="drawer-nav-btn" type="button" onclick={() => { alertsOpen = true; drawerOpen = false; }}>
         <span>🔔 Configurar alertas</span>
-        <span>›</span>
-      </button>
-      <button class="drawer-nav-btn" type="button" onclick={() => { reportOpen = true; drawerOpen = false; }}>
-        <span>📸 Reporte ciudadano (ESWD)</span>
         <span>›</span>
       </button>
       <button class="drawer-nav-btn" type="button" onclick={() => { bulletinOpen = true; drawerOpen = false; }}>
         <span>📋 Boletín por Departamento</span>
         <span>›</span>
       </button>
+      <button class="drawer-nav-btn" type="button" onclick={() => { reportOpen = true; drawerOpen = false; }}>
+        <span>📸 Reporte ciudadano (ESWD)</span>
+        <span>›</span>
+      </button>
     </div>
+
+    <div class="drawer-acc">
+      <button class="drawer-acc-head" type="button" onclick={() => (infoMenuOpen = !infoMenuOpen)}>
+        <span>ℹ️ Información del sitio</span>
+        <span>{infoMenuOpen ? "▾" : "▸"}</span>
+      </button>
+      {#if infoMenuOpen}
+        <ul style="list-style:none;margin:0;padding:0 10px 10px;display:flex;flex-direction:column;gap:4px;">
+          {#each [
+            ["/sobre/", "• Acerca de Ára Alert"],
+            ["/metodologia/", "• Metodología científica"],
+            ["/comparativa/", "• Comparativa regional"],
+            ["/verificacion/", "• Verificación (Shadow Mode)"],
+            ["/impacto/", "• Qué hacer ante tormentas"],
+            ["/faq/", "• Preguntas frecuentes (FAQ)"],
+            ["/datos/", "• Datos y fuentes abiertas"],
+            ["/estado/", "• Estado del sistema"],
+            ["/agentes/", "• Agentes y APIs"],
+            ["/privacidad/", "• Privacidad (Ley 7593/2025)"],
+          ] as [href, label]}
+            <li>
+              <a
+                {href}
+                style="display:block;padding:6px 8px;border-radius:7px;color:#cbd5e1;text-decoration:none;font-size:12.5px;background:rgba(30,41,59,0.45);"
+              >
+                {label}
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+    <div style="font-size:11px;color:#f59e0b;font-weight:700;padding:0 4px;">NO OFICIAL DMH-DINAC</div>
   </aside>
 {/if}
 
@@ -1076,12 +1115,34 @@
       </div>
     </div>
   </div>
-  <div class="legend-strip">
-    <span>10%</span>
-    <div class="legend-grad"></div>
-    <span>90%+</span>
-    <span style="color:#cbd5e1;">· Tocá el mapa para meteograma</span>
+  <div class="legend-strip" style="flex-wrap:wrap;gap:6px;align-items:center;">
+    {#each LAYER_META[layer].cuts as cut}
+      <span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;" title={cut.meaning}>
+        <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;"></i>
+        {cut.label}
+      </span>
+    {/each}
+    <button
+      type="button"
+      class="bm-tab"
+      style="padding:1px 6px;font-size:10px;"
+      onclick={() => (legendHelpOpen = !legendHelpOpen)}
+      aria-label="Explicar niveles de la leyenda"
+    >
+      {legendHelpOpen ? "Ocultar ?" : "¿Qué significa?"}
+    </button>
   </div>
+  {#if legendHelpOpen}
+    <div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.94);border:1px solid var(--border);display:grid;gap:4px;font-size:11px;color:#cbd5e1;">
+      <strong style="color:#f8fafc;">{LAYER_META[layer].full}</strong>
+      {#each LAYER_META[layer].cuts as cut}
+        <div style="display:flex;align-items:flex-start;gap:6px;">
+          <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;margin-top:4px;flex-shrink:0;"></i>
+          <span><strong style="color:#f8fafc;">{cut.label}:</strong> {cut.meaning}</span>
+        </div>
+      {/each}
+    </div>
+  {/if}
   <nav class="site-links" aria-label="Información del sitio">
     <a href="/sobre/">Acerca</a>
     <a href="/metodologia/">Metodología</a>

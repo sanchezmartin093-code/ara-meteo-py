@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CASE = ROOT / "auditoria" / "fase0_linea_base" / "2026-12-08" / "derivados"
+GOES_PARALLAX = ROOT / "datos" / "outputs" / "goes19_parallax_2026-12-08" / "goes19_bt_asuncion_parallax.csv"
 OUT_PATH = ROOT / "web" / "public" / "data" / "mvp_hourly.json"
 
 FORECAST_HOURS = [0, 1, 2, 3, 6, 12, 18, 24]
@@ -130,7 +131,8 @@ def build_alert_polygons(_hour: int) -> list[dict]:
 
 def load_case_stations() -> list[dict]:
     metrics = json.loads((CASE / "metricas_clave.json").read_text())
-    bt_rows = list(csv.DictReader((CASE / "goes19_bt_asuncion.csv").open()))
+    bt_path = GOES_PARALLAX if GOES_PARALLAX.exists() else CASE / "goes19_bt_asuncion.csv"
+    bt_rows = list(csv.DictReader(bt_path.open()))
     latest_bt = bt_rows[-1] if bt_rows else {}
 
     out = []
@@ -147,7 +149,7 @@ def load_case_stations() -> list[dict]:
         else:
             row["status"] = "Estación de archivo activa"
         if latest_bt:
-            row["goes_c13_min_bt_c"] = latest_bt.get("min_bt_c")
+            row["goes_c13_min_bt_c"] = latest_bt.get("bt_min_c") or latest_bt.get("min_bt_c")
         out.append(row)
     return out
 

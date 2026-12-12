@@ -36,7 +36,7 @@ understand and cite.
 | `web/public/.well-known/security.txt` | RFC 9116 security contact |
 | `web/public/schemas/` | Public copies of `alert.schema.json` and `CAP-v1.2.xsd` for agent validation |
 | `web/public/agentes/` | Human-readable API/agent page with examples, MCP config, usage rules and FAQ JSON-LD |
-| `web/public/{sobre,metodologia,verificacion,impacto,faq,datos,estado,accesibilidad,privacidad}/` | Server-rendered static pages with real text, one `<h1>`, canonical and JSON-LD (`AboutPage`, `TechArticle`, `FAQPage`, `DataCatalog`, `WebPage`) |
+| `web/public/{sobre,metodologia,comparativa,verificacion,impacto,faq,datos,estado,accesibilidad,privacidad}/` | Server-rendered static pages with real text, one `<h1>`, canonical and JSON-LD (`AboutPage`, `TechArticle`, `FAQPage`, `DataCatalog`, `WebPage`) |
 | `web/public/404.html` | Human-readable, `noindex` fallback (used by static hosts) |
 | `web/public/_redirects` | Forces `ara-alert.com/*` → `www.ara-alert.com/*` (Cloudflare Pages) |
 | `web/public/_headers` | Security headers, long-lived caching for hashed assets, CORS for agent documents, and `Link` discovery headers (Cloudflare Pages) |

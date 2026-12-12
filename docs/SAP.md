@@ -1,6 +1,7 @@
 # Statistical Analysis Plan (SAP) — Ára Alert
 
 **Version:** 0.1 (draft, pre-freeze)
+**Revision:** 2026-12-11 (Phase-1 scientific audit corrections; still pre-freeze)
 **Scope:** research prototype and verification of the nowcasting model.
 **Not in scope:** issuing official warnings. DMH/DINAC remains the competent authority.
 
@@ -58,21 +59,37 @@ double-penalising displacement.
 ## 4. Predictors (v0 rule engine)
 
 ### Layer A — environment (6–18 h)
-- SALLJ proxy: 850 hPa wind ≥ 12 m/s from the north, IFS/ICON/GEFS agreement.
-- MUCAPE ≥ 1500 J/kg; 0–6 km shear ≥ 18 m/s.
+- SALLJ proxy: 850 hPa wind ≥ 12 m/s **from the north** (`v850 < 0`), and a
+  850–700 hPa speed maximum ≥ 6 m/s. A south-westerly post-frontal jet does not
+  qualify. IFS/ICON/GEFS agreement is required for the orange/red levels.
+- MUCAPE ≥ 1500 J/kg; **CIN is reported, not hidden**: high CAPE with a strong cap
+  is not a storm trigger. 0–6 km shear ≥ 18 m/s.
 - PWAT ≥ 50 mm; mid-level RH (700–500 hPa) for the wind/rain branch.
-- Ensemble exceedance: fraction of members with gust proxy ≥ threshold (not the raw
-  P90 of a 25 km gust field).
+- Ensemble exceedance: fraction of GEFS members (31, public domain) with gust
+  proxy ≥ threshold (not the raw P90 of a 25 km gust field). The deterministic GFS
+  member is only a fallback and is labelled as such.
 
 ### Layer B — mesoscale (2–6 h)
 - WRF-SMN 4 km: 10 m wind, precipitation, hourly evolution. **No reflectivity, no
   gusts, no pressure levels** — these are not available in the open dataset.
-- GOES-19: cold-cloud shield area, cloud-top cooling rate, overshooting tops.
+- Motion: GFS Corfidi downshear vector (850–300 hPa simple mean; 300 hPa requested
+  explicitly) sampled at each station for `+1 h`; the fixed NE offset remains only
+  for the public ETA labels until the optical-flow/observation vector is wired.
+- GOES-19: cold-cloud shield area, cloud-top cooling rate, overshooting tops,
+  BTD (C08−C13, C13−C15) and GLM FED/MFA/TOE when the quantitative ingestion is
+  enabled. Cloud-top positions are corrected for parallax (~10–15 km at 14–16 km
+  tops over Asunción) before any 10 km cell verification.
 - Radar (when available): bow echo, rear-edge reflectivity gradient, RIJ.
 
 ### Layer C — nowcast (10–60 min)
-- **Pressure-network wake-low detector** (primary): Δp ≤ −3 hPa/h at ≥ 2 stations,
-  amplitude ≥ 8 hPa, wind veer ≥ 30°.
+- **Pressure-network wake-low detector** (primary): Δp ≤ −3 hPa/h in a 15–30 min
+  window at ≥ 2 stations within 60 km, amplitude ≥ 8 hPa, wind veer ≥ 30°, and a
+  cold cloud shield (T_B ≤ −60 °C) over the target. The tendency is corrected for
+  the semi-diurnal barometric tide S2 (A₂ ≈ 1.4 hPa, phase ≈ 10:00 local). The
+  current cold-cloud flag is areal over the Paraguay window (fraction of pixels
+  ≤ −60 °C ≥ 0.5), not a per-station test; per-cell GOES ingestion is Phase 2.
+- If more than 30% of the pressure network is missing, the detector returns
+  `insufficient_data`, never "no alert".
 - GOES IR cooling rate and GLM flash-rate trend (secondary; not sufficient alone).
 - Radar extrapolation and RIJ detection (when available).
 
@@ -122,8 +139,9 @@ downburst (see `MECHANISM_2026-12-08.md`).
 ## 8. Metrics
 
 Primary: POD, FAR, CSI for W1 and R1 at each lead window, with 95% bootstrap CIs
-(block bootstrap by event). Secondary: FSS (neighbourhood 20/40/60 km), Brier score,
-reliability slope, lead-time curve, and message latency.
+(block bootstrap by event). Secondary: FSS (neighbourhood 20/40/60 km), Brier score
+with its reliability/resolution/uncertainty decomposition, CRPS for ensemble
+forecasts, reliability slope, lead-time curve, and message latency.
 
 Full definitions and reporting template: `VERIFICATION_PROTOCOL.md`.
 

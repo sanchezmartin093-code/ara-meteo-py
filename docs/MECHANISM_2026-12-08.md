@@ -29,7 +29,9 @@ Supporting evidence:
   brightness temperature in a 60 km box was −72.5 °C at 20:50, −71.4 °C at 21:30,
   −69.9 °C at 21:50 and −69.2 °C at 22:00; the minimum was −79.3 °C at 20:50. Every
   pixel in the box was below −60 °C. This is a mature MCS anvil, not a clear-air
-  environment.
+  environment. (These are apparent-pixel values. The parallax-corrected reanalysis,
+  which shifts the box ~10 km NW, gives −71.0, −70.5, −69.2 and −68.5 °C; every
+  pixel remains below −60 °C.)
 - **Wind direction.** The peak gust came from **070°** (ENE) while the system moved
   north/northeast. In a wake low the wind blows **toward the rear** of the MCS, i.e.
   roughly opposite to its motion; a downburst would blow **along** the storm motion.
@@ -77,12 +79,20 @@ explain the observations and would contradict the pressure sign and wind directi
 4. **The "cone" must include the rear flank.** An optical-flow cone that follows the
    convective core would have pointed away from Asunción.
 5. **Triggers to test** (draft, to be calibrated):
-   - Δp ≤ −3 hPa/h at ≥ 2 stations within 60 km;
+   - Δp ≤ −3 hPa/h in a 15–30 min window at ≥ 2 stations within 60 km;
    - pressure amplitude ≥ 8 hPa between mesohigh and mesolow;
    - wind veer ≥ 30° with falling pressure;
    - cloud shield ≤ −60 °C over the target area;
    - radar rear-edge reflectivity gradient / RIJ when available.
-6. **Falsification.** A radar radial-velocity cross-section showing a descending RIJ
+   The pressure tendency must be corrected for the semi-diurnal barometric tide
+   S2 (A₂ ≈ 1.4 hPa, phase ≈ 10:00 local); otherwise the afternoon tide alone can
+   contribute ~0.7 hPa/h to the apparent fall.
+6. **Parallax.** The GOES-19 10.3 µm cloud-top positions used above are apparent
+   (surface-intersection) coordinates. For 14–16 km tops over Asunción the true
+   cloud is displaced ~10–15 km NW of the apparent pixel; the corrected analysis
+   is in `datos/outputs/goes19_parallax_2026-12-08/` (the frozen case directory is
+   preserved unchanged).
+7. **Falsification.** A radar radial-velocity cross-section showing a descending RIJ
    together with a mesohigh and wind aligned with storm motion would overturn this
    diagnosis. That is the first target of the next field campaign.
 

@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.ara-alert.com/schemas/nowcast_motion.schema.json",
+  "title": "Ára Alert nowcast motion report",
+  "description": "Output of scripts/nowcast_motion.R (schema ara-alert/nowcast-motion/v0). Phase 2 research helper: not integrated into clima-server and never used for alerting. Missing numbers are JSON null; each record contains at least one of the corfidi, displacement or blend blocks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "phase",
+    "status",
+    "generated_utc",
+    "input",
+    "units",
+    "methods",
+    "integration",
+    "n_records",
+    "records"
+  ],
+  "properties": {
+    "schema": {"const": "ara-alert/nowcast-motion/v0"},
+    "phase": {"const": "phase-2"},
+    "status": {"const": "research-not-integrated"},
+    "generated_utc": {
+      "type": "string",
+      "description": "ISO 8601 UTC timestamp; can be pinned with --generated-utc for reproducible fixtures."
+    },
+    "input": {"type": "string", "description": "Input JSON path exactly as supplied with --input."},
+    "units": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wind_input", "speed", "direction"],
+      "properties": {
+        "wind_input": {"enum": ["m_s", "km_h"]},
+        "speed": {"const": "km_h"},
+        "direction": {"type": "string"}
+      }
+    },
+    "methods": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["corfidi", "displacement", "blend", "obs_weight"],
+      "properties": {
+        "corfidi": {"type": "string"},
+        "displacement": {"type": "string"},
+        "blend": {"type": "string"},
+        "obs_weight": {"type": "string"}
+      }
+    },
+    "integration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rust_server", "note"],
+      "properties": {
+        "rust_server": {"type": "string"},
+        "note": {"type": "string"}
+      }
+    },
+    "n_records": {"type": "integer", "minimum": 0},
+    "records": {
+      "type": "array",
+      "minItems": 0,
+      "items": {"$ref": "#/$defs/record"}
+    }
+  },
+  "$defs": {
+    "nullableNumber": {"type": ["number", "null"]},
+    "direction": {
+      "type": ["number", "null"],
+      "description": "Meteorological degrees clockwise from north; null for a calm vector.",
+      "minimum": 0,
+      "maximum": 360
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "anyOf": [
+        {"required": ["corfidi"]},
+        {"required": ["displacement"]},
+        {"required": ["blend"]}
+      ],
+      "properties": {
+        "id": {"type": "string"},
+        "corfidi": {"$ref": "#/$defs/corfidi"},
+        "displacement": {"$ref": "#/$defs/displacement"},
+        "blend": {"$ref": "#/$defs/blend"}
+      }
+    },
+    "corfidi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs", "u_prop", "v_prop", "speed_kmh", "dir_from_deg",
+        "dir_to_deg", "u_motion", "v_motion", "motion_speed_kmh",
+        "motion_dir_from_deg", "motion_dir_to_deg"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["u850", "v850", "u_mean", "v_mean"],
+          "properties": {
+            "u850": {"$ref": "#/$defs/nullableNumber"},
+            "v850": {"$ref": "#/$defs/nullableNumber"},
+            "u_mean": {"$ref": "#/$defs/nullableNumber"},
+            "v_mean": {"$ref": "#/$defs/nullableNumber"}
+          }
+        },
+        "u_prop": {"$ref": "#/$defs/nullableNumber"},
+        "v_prop": {"$ref": "#/$defs/nullableNumber"},
+        "speed_kmh": {"$ref": "#/$defs/nullableNumber"},
+        "dir_from_deg": {"$ref": "#/$defs/direction"},
+        "dir_to_deg": {"$ref": "#/$defs/direction"},
+        "u_motion": {"$ref": "#/$defs/nullableNumber"},
+        "v_motion": {"$ref": "#/$defs/nullableNumber"},
+        "motion_speed_kmh": {"$ref": "#/$defs/nullableNumber"},
+        "motion_dir_from_deg": {"$ref": "#/$defs/direction"},
+        "motion_dir_to_deg": {"$ref": "#/$defs/direction"}
+      }
+    },
+    "displacement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs", "dx_km", "dy_km", "u_kmh", "v_kmh",
+        "speed_kmh", "dir_from_deg", "dir_to_deg"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["lon0", "lat0", "lon1", "lat1", "dt_min"],
+          "properties": {
+            "lon0": {"$ref": "#/$defs/nullableNumber"},
+            "lat0": {"$ref": "#/$defs/nullableNumber"},
+            "lon1": {"$ref": "#/$defs/nullableNumber"},
+            "lat1": {"$ref": "#/$defs/nullableNumber"},
+            "dt_min": {
+              "type": ["number", "null"],
+              "description": "Elapsed minutes; must be > 0 when supplied."
+            }
+          }
+        },
+        "dx_km": {"$ref": "#/$defs/nullableNumber"},
+        "dy_km": {"$ref": "#/$defs/nullableNumber"},
+        "u_kmh": {"$ref": "#/$defs/nullableNumber"},
+        "v_kmh": {"$ref": "#/$defs/nullableNumber"},
+        "speed_kmh": {"$ref": "#/$defs/nullableNumber"},
+        "dir_from_deg": {"$ref": "#/$defs/direction"},
+        "dir_to_deg": {"$ref": "#/$defs/direction"}
+      }
+    },
+    "blend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs", "w_obs", "w_source", "u", "v",
+        "speed_kmh", "dir_from_deg", "dir_to_deg"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["nwp_u", "nwp_v", "obs_u", "obs_v"],
+          "properties": {
+            "nwp_u": {"$ref": "#/$defs/nullableNumber"},
+            "nwp_v": {"$ref": "#/$defs/nullableNumber"},
+            "obs_u": {"$ref": "#/$defs/nullableNumber"},
+            "obs_v": {"$ref": "#/$defs/nullableNumber"}
+          }
+        },
+        "w_obs": {
+          "type": "number",
+          "description": "Effective observation weight after clamping and missing-observation fallback.",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "w_source": {"enum": ["provided", "lead_min_fill", "lead_min"]},
+        "u": {"$ref": "#/$defs/nullableNumber"},
+        "v": {"$ref": "#/$defs/nullableNumber"},
+        "speed_kmh": {"$ref": "#/$defs/nullableNumber"},
+        "dir_from_deg": {"$ref": "#/$defs/direction"},
+        "dir_to_deg": {"$ref": "#/$defs/direction"},
+        "lead_min": {"$ref": "#/$defs/nullableNumber"}
+      }
+    }
+  }
+}

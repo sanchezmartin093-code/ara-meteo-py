@@ -5,13 +5,14 @@ PROJ := $(CURDIR)
 CASE := auditoria/fase0_linea_base/2026-12-08
 THRESHOLD ?= 0.5
 BOOT ?= 1000
+GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck verify verify-demo verify-publish data-check archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck verify verify-demo verify-publish data-check nwp nwp-test gefs motion-test goes-test ecmwf-test archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck verify verify-demo verify-publish data-check archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck verify verify-demo verify-publish data-check nwp nwp-test gefs motion-test goes-test ecmwf-test archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -26,7 +27,25 @@ freeze:
 analyze:
 	Rscript scripts/parse_metar.R $(CASE)
 	Rscript scripts/analyze_mechanism.R
-	Rscript scripts/analyze_goes.R
+	Rscript scripts/analyze_goes.R datos/outputs/goes19_parallax_2026-12-08 .
+
+nwp:
+	Rscript scripts/fetch_nwp_gfs.R datos/archive/nwp/gfs_live_latest.json
+
+nwp-test:
+	Rscript scripts/fetch_nwp_gfs.R --selftest
+
+gefs:
+	GEFS_MEMBERS=$(GEFS_MEMBERS) Rscript scripts/fetch_nwp_gefs.R datos/archive/nwp/gefs_live_latest.json
+
+motion-test:
+	Rscript scripts/nowcast_motion.R --selftest
+
+goes-test:
+	Rscript scripts/fetch_goes_products.R --selftest
+
+ecmwf-test:
+	Rscript scripts/fetch_nwp_ecmwf_open.R --selftest
 
 manifest:
 	python3 scripts/build_manifest.py
@@ -74,7 +93,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify
+audit: check-env test hashes seo verify nwp-test motion-test goes-test ecmwf-test
 	@echo "audit: ok"
 
 clean:

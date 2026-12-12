@@ -36,10 +36,22 @@ spatial metric. A forecast that is right but 30 km off is not a total miss.
 
 ## 4. Probabilistic verification
 
-- Brier score and Brier skill score against climatology.
+- Brier score and Brier skill score against climatology, reported together with the
+  **reliability–resolution–uncertainty decomposition**. The decomposition is computed
+  on the same probability bins as the reliability table; it approximates the Brier
+  score and must converge to it as the bins are refined.
 - Reliability diagram and slope (calibration).
 - Sharpness (distribution of forecast probabilities).
+- **CRPS** for ensemble/quantile forecasts (`ens_1..ens_n` columns plus
+  `observed_value`); lower is better.
 - Ranked probability score for the four alert levels.
+
+## 4.1 Implementation
+
+`scripts/verify_forecasts.R` computes POD/FAR/CSI/Bias, Brier/BSS, the Brier
+decomposition, empirical CRPS when ensemble columns are present, and FSS for
+neighbourhoods of 20/40/60 km when `x_km`/`y_km` columns are present. The script
+must pass `--selftest` before any result is published.
 
 ## 5. Lead-time curve
 

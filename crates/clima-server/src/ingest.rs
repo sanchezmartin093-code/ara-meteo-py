@@ -7,7 +7,7 @@ use crate::surface::{
     build_live_snapshot, parse_dmh_emas, parse_metar_raw, LiveStation, LiveStationsSnapshot,
     PressureHistory,
 };
-use clima_core::{GridSpec, HourlyFrame};
+use clima_core::{GridSpec, HourlyFrame, WakeLowStatus};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -52,8 +52,14 @@ pub fn initial_sources() -> SharedSources {
         ("metar", "METAR/SPECI (SGAS/SGES/NEA)", 15),
         ("ombg_una", "OMBG San Lorenzo (UNA)", 60),
         ("goes19", "GOES-19 ABI/GLM (NOAA S3)", 10),
-        ("nwp_gefs", "NOAA GFS 0.25° (NOMADS)", 360),
-        ("ecmwf_ifs", "ECMWF IFS 0.25° (Open-Meteo)", 360),
+        ("goes19_products", "GOES-19 ABI/GLM products (NOAA S3)", 30),
+        ("nwp_gfs", "NOAA GFS 0.25° (NOMADS)", 360),
+        ("nwp_gefs", "NOAA GEFS 31-member (NOMADS)", 360),
+        (
+            "ecmwf_ifs",
+            "ECMWF IFS/AIFS Open Data (pending GRIB decode)",
+            360,
+        ),
         ("sinarame_radar", "Radares Fronterizos SINARAME (NEA)", 15),
     ];
     for (id, label, cadence_min) in entries {
@@ -63,7 +69,7 @@ pub fn initial_sources() -> SharedSources {
                 id: id.to_string(),
                 label: label.to_string(),
                 cadence_min,
-                status: if id == "nwp_gefs" {
+                status: if id == "nwp_gfs" {
                     "frozen_case".into()
                 } else {
                     "pending".into()
@@ -85,6 +91,9 @@ pub fn initial_live_stations() -> SharedLiveStations {
         n_stations: 0,
         n_storm_wx: 0,
         wake_low_triggered: false,
+        wake_low_status: WakeLowStatus::InsufficientData.as_str().into(),
+        pressure_network_expected: 0,
+        pressure_network_active: 0,
         stations: Vec::new(),
     }))
 }
@@ -113,9 +122,34 @@ fn goes19_prefix_for_epoch(epoch_sec: u64) -> String {
     let day: i64 = utc_str[8..10].parse().unwrap_or(11);
     let _ = days_since_epoch;
     let is_leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
-    let mdays = [31, if is_leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let mdays = [
+        31,
+        if is_leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
     let doy: i64 = mdays[..(month as usize - 1)].iter().sum::<i64>() + day;
     format!("ABI-L2-CMIPF/{year:04}/{doy:03}/{hour:02}/")
+}
+
+/// Read the latest quantitative GOES products and decide whether a cold cloud
+/// shield covered >50% of the Paraguay window. `None` means no fresh product.
+fn read_cold_cloud_flag(store: &ArchiveStore) -> Option<bool> {
+    let path = store.root.join("goes").join("goes19_products_latest.json");
+    let bytes = std::fs::read(path).ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let frac = v
+        .pointer("/cloud_fractions/bt_lt_m60")
+        .and_then(|x| x.as_f64())?;
+    Some(frac >= 0.5)
 }
 
 pub async fn run_ingest_cycle(
@@ -217,16 +251,16 @@ pub async fn run_ingest_cycle(
 
     if !collected_stations.is_empty() {
         let h_guard = history.read().await;
-        let snap = build_live_snapshot(now_utc.clone(), collected_stations, &h_guard);
+        let cold_cloud = read_cold_cloud_flag(store);
+        let snap = build_live_snapshot(now_utc.clone(), collected_stations, &h_guard, cold_cloud);
         let mut live_guard = live_stations.write().await;
         *live_guard = snap;
     }
 
     // 3. GOES-19 ABI live S3 probe
     let prefix = goes19_prefix_for_epoch(now_sec);
-    let goes_url = format!(
-        "https://noaa-goes19.s3.amazonaws.com/?list-type=2&prefix={prefix}&max-keys=5"
-    );
+    let goes_url =
+        format!("https://noaa-goes19.s3.amazonaws.com/?list-type=2&prefix={prefix}&max-keys=5");
     match fetch_url_bytes(&goes_url).await {
         Ok(bytes) if !bytes.is_empty() => {
             let mut guard = sources.write().await;
@@ -278,11 +312,7 @@ pub async fn run_ingest_cycle(
     }
 }
 
-pub async fn refresh_nwp_gfs(
-    store: &ArchiveStore,
-    sources: &SharedSources,
-    nwp_data: &SharedNwp,
-) {
+pub async fn refresh_nwp_gfs(store: &ArchiveStore, sources: &SharedSources, nwp_data: &SharedNwp) {
     let gfs_path = store.root.join("nwp").join("gfs_live_latest.json");
     let needs_fetch = match std::fs::metadata(&gfs_path).and_then(|m| m.modified()) {
         Ok(mod_t) => SystemTime::now()
@@ -306,7 +336,7 @@ pub async fn refresh_nwp_gfs(
             *guard = Some(parsed);
 
             let mut s_guard = sources.write().await;
-            if let Some(st) = s_guard.get_mut("nwp_gefs") {
+            if let Some(st) = s_guard.get_mut("nwp_gfs") {
                 st.status = "live".into();
                 st.last_ok_utc = Some(cy);
                 st.last_bytes = bytes.len();
@@ -316,96 +346,84 @@ pub async fn refresh_nwp_gfs(
     }
 }
 
-pub async fn refresh_nwp_ecmwf(
-    store: &ArchiveStore,
-    sources: &SharedSources,
-    nwp_data: &SharedNwp,
-) {
-    let url = "https://api.open-meteo.com/v1/ecmwf?latitude=-25.28,-25.45,-25.51,-27.05,-22.55&longitude=-57.63,-57.50,-54.85,-55.85,-59.80&hourly=precipitation,wind_gusts_10m&forecast_hours=24";
-    let now_sec = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let now_utc = format_epoch_utc(now_sec);
+fn same_grid(a: &GridSpec, b: &GridSpec) -> bool {
+    a.nx == b.nx && a.ny == b.ny && a.bbox == b.bbox
+}
 
-    let bytes = match fetch_url_bytes(url).await {
-        Ok(b) => b,
-        Err(err) => {
-            let mut s_guard = sources.write().await;
-            if let Some(st) = s_guard.get_mut("ecmwf_ifs") {
-                st.last_attempt_utc = Some(now_utc);
-                st.last_error = Some(err);
-                st.status = "degraded".into();
-            }
-            return;
-        }
-    };
-
-    let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) {
+    if !same_grid(&base.grid, &ens.grid) || !same_grid(&base.py_grid, &ens.py_grid) {
         return;
-    };
-    let Some(arr) = parsed.as_array() else {
-        return;
-    };
-
-    let fname = format!("ecmwf_{}.json", compact_utc_stamp(now_sec));
-    let _ = store.write_snapshot("nwp", &fname, "ecmwf_ifs", &bytes, "ok");
-
-    // Multi-model blend (50% GFS + 50% ECMWF IFS) on matching anchor points
-    let anchors: [(f64, f64); 5] = [
-        (-25.28, -57.63), // Asunción
-        (-25.45, -57.50), // Central
-        (-25.51, -54.85), // Alto Paraná
-        (-27.05, -55.85), // Itapúa
-        (-22.55, -59.80), // Chaco
-    ];
-
-    let mut nwp_guard = nwp_data.write().await;
-    if let Some(ref mut gfs) = *nwp_guard {
-        let [w, s, e, n] = gfs.py_grid.bbox;
-        let nx = gfs.py_grid.nx;
-        let ny = gfs.py_grid.ny;
-        let dlon = (e - w) / (nx - 1).max(1) as f64;
-        let dlat = (n - s) / (ny - 1).max(1) as f64;
-
-        for (h_key, frame) in gfs.py_frames.iter_mut() {
-            let h_idx: usize = h_key.parse().unwrap_or(0).min(23);
-            for (idx_pt, (alat, alon)) in anchors.iter().enumerate() {
-                let Some(pt) = arr.get(idx_pt) else { continue };
-                let precip_mm = pt["hourly"]["precipitation"][h_idx].as_f64().unwrap_or(0.0);
-                let gust_kmh = pt["hourly"]["wind_gusts_10m"][h_idx].as_f64().unwrap_or(0.0);
-                let ecmwf_rain_pct = ((precip_mm / 15.0) * 100.0).clamp(0.0, 100.0);
-                let ecmwf_wind_pct = (((gust_kmh - 25.0) / 55.0) * 100.0).clamp(0.0, 100.0);
-
-                for iy in 0..ny {
-                    let lat = n - (iy as f64) * dlat;
-                    for ix in 0..nx {
-                        let lon = w + (ix as f64) * dlon;
-                        let d = (lon - alon).hypot(lat - alat);
-                        if d < 1.2 {
-                            let w_blend = 0.5 * (-(d / 0.55).powi(2)).exp();
-                            let i = iy * nx + ix;
-                            frame.rain[i] = ((frame.rain[i] as f64) * (1.0 - w_blend) + ecmwf_rain_pct * w_blend).round() as u8;
-                            frame.wind_gust[i] = ((frame.wind_gust[i] as f64) * (1.0 - w_blend) + ecmwf_wind_pct * w_blend).round() as u8;
-                        }
-                    }
-                }
-            }
-        }
-        if !gfs.source.contains("ECMWF") {
-            gfs.source = format!("{} + ECMWF IFS", gfs.source);
+    }
+    for (h, ef) in &ens.frames {
+        if let Some(bf) = base.frames.get_mut(h) {
+            bf.ens_rain_1mm = ef.ens_rain_1mm.clone();
+            bf.ens_rain_15mm = ef.ens_rain_15mm.clone();
+            bf.ens_gust_70kmh = ef.ens_gust_70kmh.clone();
         }
     }
-    drop(nwp_guard);
+    for (h, ef) in &ens.py_frames {
+        if let Some(bf) = base.py_frames.get_mut(h) {
+            bf.ens_rain_1mm = ef.ens_rain_1mm.clone();
+            bf.ens_rain_15mm = ef.ens_rain_15mm.clone();
+            bf.ens_gust_70kmh = ef.ens_gust_70kmh.clone();
+        }
+    }
+    if !base.source.contains("GEFS") {
+        base.source = format!("{} + GEFS {}", base.source, ens.cycle_utc);
+    }
+}
+
+/// Load the NOAA GEFS probability fields (public domain, 31 members) and merge
+/// the ensemble fractions into the deterministic GFS frames. The GFS MUCAPE/CIN
+/// and shear fields are retained; GEFS only supplies real ensemble fractions.
+pub async fn refresh_nwp_gefs(store: &ArchiveStore, sources: &SharedSources, nwp_data: &SharedNwp) {
+    let gefs_path = store.root.join("nwp").join("gefs_live_latest.json");
+    let needs_fetch = match std::fs::metadata(&gefs_path).and_then(|m| m.modified()) {
+        Ok(mod_t) => SystemTime::now()
+            .duration_since(mod_t)
+            .map(|d| d.as_secs() > 21_600)
+            .unwrap_or(true),
+        Err(_) => true,
+    };
+
+    if needs_fetch && Path::new("scripts/fetch_nwp_gefs.R").exists() {
+        let _ = Command::new("Rscript")
+            .args(["scripts/fetch_nwp_gefs.R", &gefs_path.to_string_lossy()])
+            .output()
+            .await;
+    }
+
+    let Ok(bytes) = tokio::fs::read(&gefs_path).await else {
+        return;
+    };
+    let Ok(parsed) = serde_json::from_slice::<LiveNwpDataset>(&bytes) else {
+        return;
+    };
+    let cycle = parsed.cycle_utc.clone();
+    let n_frames = parsed.frames.len();
+    let mut guard = nwp_data.write().await;
+    if let Some(ref mut gfs) = *guard {
+        merge_ensemble(gfs, &parsed);
+    } else {
+        *guard = Some(parsed);
+    }
+    drop(guard);
 
     let mut s_guard = sources.write().await;
-    if let Some(st) = s_guard.get_mut("ecmwf_ifs") {
+    if let Some(st) = s_guard.get_mut("nwp_gefs") {
         st.status = "live".into();
-        st.last_attempt_utc = Some(now_utc.clone());
-        st.last_ok_utc = Some(now_utc);
+        st.last_attempt_utc = Some(format_epoch_utc(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+        ));
+        st.last_ok_utc = Some(cycle);
         st.last_bytes = bytes.len();
         st.last_error = None;
-        st.snapshots_saved += 1;
+        if n_frames > 0 {
+            st.snapshots_saved += 1;
+        }
     }
 }
 
@@ -454,6 +472,55 @@ pub async fn refresh_goes_live(store: &ArchiveStore) {
     }
 }
 
+pub async fn refresh_goes_products(store: &ArchiveStore, sources: &SharedSources) {
+    let goes_dir = store.root.join("goes");
+    let products_dir = goes_dir.join("products");
+    let json_path = goes_dir.join("goes19_products_latest.json");
+    let needs_fetch = match std::fs::metadata(&json_path).and_then(|m| m.modified()) {
+        Ok(mod_t) => SystemTime::now()
+            .duration_since(mod_t)
+            .map(|d| d.as_secs() > 1_800)
+            .unwrap_or(true),
+        Err(_) => true,
+    };
+    if needs_fetch && Path::new("scripts/fetch_goes_products.R").exists() {
+        let _ = Command::new("Rscript")
+            .args([
+                "scripts/fetch_goes_products.R",
+                "--out-dir",
+                &goes_dir.to_string_lossy(),
+                "--products-dir",
+                &products_dir.to_string_lossy(),
+            ])
+            .output()
+            .await;
+    }
+
+    let mut guard = sources.write().await;
+    if let Some(st) = guard.get_mut("goes19_products") {
+        st.status = if json_path.exists() {
+            "live"
+        } else {
+            "degraded"
+        }
+        .into();
+        if json_path.exists() {
+            st.last_ok_utc = Some(format_epoch_utc(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0),
+            ));
+            st.last_bytes = std::fs::metadata(&json_path)
+                .map(|m| m.len() as usize)
+                .unwrap_or(0);
+            st.last_error = None;
+        } else {
+            st.last_error = Some("GOES products JSON not produced".into());
+        }
+    }
+}
+
 pub fn spawn_ingest_scheduler(
     store: ArchiveStore,
     sources: SharedSources,
@@ -463,8 +530,9 @@ pub fn spawn_ingest_scheduler(
 ) {
     tokio::spawn(async move {
         refresh_nwp_gfs(&store, &sources, &nwp_data).await;
-        refresh_nwp_ecmwf(&store, &sources, &nwp_data).await;
+        refresh_nwp_gefs(&store, &sources, &nwp_data).await;
         refresh_goes_live(&store).await;
+        refresh_goes_products(&store, &sources).await;
         run_ingest_cycle(&store, &sources, &live_stations, &history).await;
         check_border_radars(&sources).await;
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
@@ -475,9 +543,12 @@ pub fn spawn_ingest_scheduler(
             run_ingest_cycle(&store, &sources, &live_stations, &history).await;
             check_border_radars(&sources).await;
             refresh_goes_live(&store).await;
-            if ticks % 18 == 0 {
+            if ticks.is_multiple_of(3) {
+                refresh_goes_products(&store, &sources).await;
+            }
+            if ticks.is_multiple_of(18) {
                 refresh_nwp_gfs(&store, &sources, &nwp_data).await;
-                refresh_nwp_ecmwf(&store, &sources, &nwp_data).await;
+                refresh_nwp_gefs(&store, &sources, &nwp_data).await;
             }
         }
     });

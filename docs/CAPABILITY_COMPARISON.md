@@ -6,6 +6,12 @@ Short answer: it does not replace the DMH's broad, early, official warning. It f
 **0–2 hour mesoscale gap** with a local, probabilistic, traceable alert — and it is
 honest about what it cannot do.
 
+> **Regional context:** this page compares Ára Alert with the DMH only. For the wider
+> picture — SEN/SAT-SEN, health alerts, and the official systems of Argentina, Brazil,
+> Chile, Colombia, Ecuador, Peru and Uruguay — see
+> [`REGIONAL_LANDSCAPE.md`](REGIONAL_LANDSCAPE.md). The conclusion is the same:
+> complement, never substitute.
+
 ## 1. Side-by-side
 
 | Dimension | Current (DMH) | Ára Alert (proposed) | Delta |

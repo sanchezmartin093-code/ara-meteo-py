@@ -43,6 +43,70 @@ contingency <- function(prob, obs, threshold) {
 
 brier_score <- function(prob, obs) mean((prob - obs)^2)
 
+brier_decomposition <- function(prob, obs, bins = 10) {
+  rt <- reliability_table(prob, obs, bins)
+  n <- length(prob)
+  o_bar <- mean(obs)
+  rel <- sum(rt$n * (rt$mean_prob - rt$obs_freq)^2) / n
+  res <- sum(rt$n * (rt$obs_freq - o_bar)^2) / n
+  unc <- o_bar * (1 - o_bar)
+  list(
+    reliability = rel,
+    resolution = res,
+    uncertainty = unc,
+    brier = rel - res + unc,
+    bins = rt
+  )
+}
+
+crps_one <- function(obs, members) {
+  x <- sort(members[is.finite(members)])
+  n <- length(x)
+  if (n == 0) return(NA_real_)
+  mean(abs(x - obs)) - sum((2 * seq_len(n) - n - 1) * x) / (n * n)
+}
+
+crps_block <- function(df, prefix = "ens_") {
+  cols <- grep(paste0("^", prefix), names(df), value = TRUE)
+  if (!length(cols)) return(NULL)
+  if (!"observed_value" %in% names(df)) return(NULL)
+  vals <- vapply(seq_len(nrow(df)), function(i) {
+    crps_one(df$observed_value[i], as.numeric(df[i, cols]))
+  }, numeric(1))
+  list(crps = mean(vals, na.rm = TRUE), n = sum(is.finite(vals)), members = length(cols))
+}
+
+# Fractions Skill Score on point neighbourhoods (km). Input must contain
+# x_km/y_km; grouping uses event_id and, when present, lead_window.
+fss_block <- function(df, threshold, radii_km) {
+  need <- c("event_id", "forecast_prob", "observed", "x_km", "y_km")
+  if (!all(need %in% names(df))) return(NULL)
+  grp <- if ("lead_window" %in% names(df)) {
+    interaction(df$event_id, df$lead_window, drop = TRUE)
+  } else {
+    factor(df$event_id)
+  }
+  groups <- split(df, grp)
+  out <- list()
+  for (r in radii_km) {
+    vals <- numeric(0)
+    for (part in groups) {
+      if (nrow(part) < 4) next
+      d <- as.matrix(dist(cbind(part$x_km, part$y_km)))
+      f <- vapply(seq_len(nrow(part)), function(i) {
+        mean(part$forecast_prob[d[i, ] <= r] >= threshold)
+      }, numeric(1))
+      o <- vapply(seq_len(nrow(part)), function(i) {
+        mean(part$observed[d[i, ] <= r] == 1)
+      }, numeric(1))
+      den <- mean(f^2 + o^2)
+      if (den > 0) vals <- c(vals, 1 - mean((f - o)^2) / den)
+    }
+    out[[paste0("fss_", r, "km")]] <- if (length(vals)) mean(vals, na.rm = TRUE) else NA_real_
+  }
+  out
+}
+
 brier_skill <- function(prob, obs) {
   bs <- brier_score(prob, obs)
   clim <- mean(obs)
@@ -142,6 +206,32 @@ selftest <- function() {
   stopifnot(abs(ct2$pod - 1) < 1e-9, abs(ct2$far - 0.5) < 1e-9,
             abs(ct2$csi - 0.5) < 1e-9, abs(ct2$bias - 2) < 1e-9)
 
+  # Brier decomposition must add up to the Brier score.
+  bd <- brier_decomposition(prob, obs)
+  stopifnot(abs(bd$brier - brier_score(prob, obs)) < 1e-9)
+  stopifnot(bd$reliability >= -1e-9, bd$resolution >= -1e-9)
+
+  # CRPS: a perfect ensemble has zero score; a two-member [0,1] ensemble
+  # against 0.5 has CRPS 0.25.
+  stopifnot(abs(crps_one(0.7, c(0.7, 0.7))) < 1e-9)
+  stopifnot(abs(crps_one(0.5, c(0, 1)) - 0.25) < 1e-9)
+
+  # FSS: a perfect forecast scores 1.0; a one-cell displacement improves
+  # monotonically as the neighbourhood grows.
+  gx <- rep(0:4, each = 5); gy <- rep(0:4, times = 5)
+  obs_grid <- as.integer(gx == 2 & gy == 2)
+  fct_grid <- as.integer(gx == 3 & gy == 2)
+  gdf <- data.frame(
+    event_id = rep("e1", 25), forecast_prob = fct_grid,
+    observed = obs_grid, x_km = gx * 10, y_km = gy * 10
+  )
+  perfect <- gdf; perfect$forecast_prob <- perfect$observed
+  fss_p <- fss_block(perfect, 0.5, c(10, 20, 30))
+  stopifnot(abs(fss_p$fss_10km - 1) < 1e-9)
+  fss_s <- fss_block(gdf, 0.5, c(10, 20, 30))
+  stopifnot(fss_s$fss_20km >= fss_s$fss_10km,
+            fss_s$fss_30km >= fss_s$fss_20km)
+
   cat("verification selftest: OK\n")
 }
 
@@ -155,6 +245,7 @@ main <- function() {
   if (is.null(input)) stop("--input is required (or use --selftest)")
   threshold <- as.numeric(arg_value("--threshold", "0.5"))
   B <- as.integer(arg_value("--boot", "1000"))
+  fss_radii <- as.numeric(strsplit(arg_value("--fss-km", "20,40,60"), ",")[[1]])
   out <- arg_value("--out", "datos/outputs/verification_report.json")
   mock <- has_flag("--mock")
   generated <- arg_value("--generated-utc", format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
@@ -182,7 +273,16 @@ main <- function() {
     overall = metrics_block(df, threshold, B),
     by_regime = by_group(df, "regime", threshold, B),
     by_lead_window = by_group(df, "lead_window", threshold, B),
-    reliability = reliability_table(df$forecast_prob, df$observed)
+    reliability = reliability_table(df$forecast_prob, df$observed),
+    brier_decomposition = brier_decomposition(df$forecast_prob, df$observed),
+    crps = {
+      x <- crps_block(df)
+      if (is.null(x)) list(available = FALSE, note = "no ens_* and observed_value columns") else x
+    },
+    fss = {
+      x <- fss_block(df, threshold, fss_radii)
+      if (is.null(x)) list(available = FALSE, note = "no x_km/y_km columns") else x
+    }
   )
 
   dir.create(dirname(out), recursive = TRUE, showWarnings = FALSE)

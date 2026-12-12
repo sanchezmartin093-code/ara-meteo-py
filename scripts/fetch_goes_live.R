@@ -54,9 +54,13 @@ abi_url <- paste0("https://noaa-goes19.s3.amazonaws.com/", abi_key)
 ok <- download.file(abi_url, tmp_abi, quiet = TRUE, mode = "wb")
 if (!identical(ok, 0L)) stop("Failed to download GOES-19 ABI file")
 
-# Convert GOES ABI Fixed Grid radians extent -> meters (H_sat = 35,786,023 m) so terra::project works accurately
+# GOES-19 ABI Fixed Grid: radians -> geostationary projection metres.
+# The file CRS is lon_0=-75 (metadata default); the operational GOES-19
+# sub-satellite point is -75.2. The previous version assigned EPSG:4326 to
+# scan-angle metres, which is geometrically invalid.
 r_abi <- rast(tmp_abi)[[1]]
 ext(r_abi) <- ext(as.vector(ext(r_abi)) * 35786023)
+crs(r_abi) <- "+proj=geos +lon_0=-75.2 +h=35786023 +x_0=0 +y_0=0 +ellps=GRS80 +units=m +no_defs +sweep=x"
 # South America bbox [-82, -56, -34, 13] in EPSG:3857
 sa_4326 <- ext(-82, -34, -56, 13)
 sa_3857 <- project(sa_4326, from = "EPSG:4326", to = "EPSG:3857")

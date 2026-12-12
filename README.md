@@ -24,7 +24,7 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
   - Live **NOAA GFS 0.25°** physical ingestion + **GEFS 31-member** ensemble fractions + **surface station assimilation** (`+0h`/`+1h`) + **wake-low** pressure tendency detector.
   - Live **GOES-19 ABI C13** infrared imagery and **GLM** lightning density layer.
 - **Progressive Web App (`web/`):**
-  - Built with **Svelte 5 + Vite + MapLibre GL**, 4-track meteogram, bilingual **Spanish / Guaraní** CAP alert previews, and district/barrio search (`/api/search`).
+  - Built with **Svelte 5 + Vite + MapLibre GL**, 2× bilinear interpolated hazard layers, 4-cut severity legend, unified logo-menu drawer (national/department timeline summary, alerts, bulletin, and site info), right-side collapsible layer rail, and bilingual **Spanish / Guaraní** CAP alert previews.
 - **Open Public Feeds (Interoperable Standards):**
   - `GET /api/alerts.json` — Machine-readable alerts following [`schemas/alert.schema.json`](schemas/alert.schema.json) (optional `?dept=CEN`).
   - `GET /api/alerts.cap.xml` — **OASIS CAP 1.2** Common Alerting Protocol XML feed for civil defense, radio stations, and emergency services.
@@ -110,6 +110,24 @@ make audit          # tests + hash verification
 ```
 
 ---
+
+## Documentation
+
+| Document | What it answers |
+|---|---|
+| [`docs/REGIONAL_LANDSCAPE.md`](docs/REGIONAL_LANDSCAPE.md) | How Ára Alert compares with Paraguay (DMH, SEN, MSPBS) and the official alert systems of Latin America, and what it can legitimately add |
+| [`docs/CAPABILITY_COMPARISON.md`](docs/CAPABILITY_COMPARISON.md) | Dimension-by-dimension comparison with the current DMH service, including the 8 December 2026 walkthrough |
+| [`docs/ARCHITECTURE_V1.md`](docs/ARCHITECTURE_V1.md) | Model, grid, ingest and decision architecture |
+| [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md) | Users, scope, latency budget, channels, KPIs and roadmap |
+| [`docs/SAP.md`](docs/SAP.md) | Pre-registered statistical analysis plan and verification gates |
+| [`docs/VERIFICATION_PROTOCOL.md`](docs/VERIFICATION_PROTOCOL.md) | POD/FAR/CSI/Brier definitions and shadow-season protocol |
+| [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Operations, kill switch and degraded modes |
+| [`docs/GOVERNANCE_LEGAL_ETHICS.md`](docs/GOVERNANCE_LEGAL_ETHICS.md) | Authority, liability, privacy and ethics |
+| [`docs/DATA_SOURCES_LICENSES.md`](docs/DATA_SOURCES_LICENSES.md) | Every upstream dataset and its licence |
+| [`docs/SEO_GEO.md`](docs/SEO_GEO.md) | Public web/agent surface and its automated gates |
+
+The public, Spanish-language version of the regional comparison is served at
+**[www.ara-alert.com/comparativa/](https://www.ara-alert.com/comparativa/)**.
 
 ## Repository Map
 

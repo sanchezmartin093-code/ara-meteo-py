@@ -18,24 +18,114 @@ pub struct DeptDef {
 }
 
 pub const PY_DEPTS: &[DeptDef] = &[
-    DeptDef { id: "ASU", name: "Asunción", lon: -57.635, lat: -25.282 },
-    DeptDef { id: "CEN", name: "Central", lon: -57.500, lat: -25.450 },
-    DeptDef { id: "COR", name: "Cordillera", lon: -57.050, lat: -25.230 },
-    DeptDef { id: "PAR", name: "Paraguarí", lon: -57.150, lat: -25.950 },
-    DeptDef { id: "GUA", name: "Guairá", lon: -56.250, lat: -25.800 },
-    DeptDef { id: "CAA", name: "Caaguazú", lon: -55.900, lat: -25.300 },
-    DeptDef { id: "CAZ", name: "Caazapá", lon: -56.100, lat: -26.350 },
-    DeptDef { id: "NEE", name: "Ñeembucú", lon: -57.950, lat: -26.850 },
-    DeptDef { id: "MIS", name: "Misiones", lon: -57.050, lat: -26.950 },
-    DeptDef { id: "ITA", name: "Itapúa", lon: -55.850, lat: -27.050 },
-    DeptDef { id: "APA", name: "Alto Paraná", lon: -54.850, lat: -25.450 },
-    DeptDef { id: "SPE", name: "San Pedro", lon: -56.750, lat: -24.150 },
-    DeptDef { id: "CAN", name: "Canindeyú", lon: -55.100, lat: -24.200 },
-    DeptDef { id: "CON", name: "Concepción", lon: -57.200, lat: -23.150 },
-    DeptDef { id: "AMA", name: "Amambay", lon: -55.950, lat: -22.750 },
-    DeptDef { id: "PHA", name: "Pdte. Hayes", lon: -58.800, lat: -23.800 },
-    DeptDef { id: "BOQ", name: "Boquerón", lon: -60.800, lat: -22.250 },
-    DeptDef { id: "APY", name: "Alto Paraguay", lon: -59.050, lat: -20.650 },
+    DeptDef {
+        id: "ASU",
+        name: "Asunción",
+        lon: -57.635,
+        lat: -25.282,
+    },
+    DeptDef {
+        id: "CEN",
+        name: "Central",
+        lon: -57.500,
+        lat: -25.450,
+    },
+    DeptDef {
+        id: "COR",
+        name: "Cordillera",
+        lon: -57.050,
+        lat: -25.230,
+    },
+    DeptDef {
+        id: "PAR",
+        name: "Paraguarí",
+        lon: -57.150,
+        lat: -25.950,
+    },
+    DeptDef {
+        id: "GUA",
+        name: "Guairá",
+        lon: -56.250,
+        lat: -25.800,
+    },
+    DeptDef {
+        id: "CAA",
+        name: "Caaguazú",
+        lon: -55.900,
+        lat: -25.300,
+    },
+    DeptDef {
+        id: "CAZ",
+        name: "Caazapá",
+        lon: -56.100,
+        lat: -26.350,
+    },
+    DeptDef {
+        id: "NEE",
+        name: "Ñeembucú",
+        lon: -57.950,
+        lat: -26.850,
+    },
+    DeptDef {
+        id: "MIS",
+        name: "Misiones",
+        lon: -57.050,
+        lat: -26.950,
+    },
+    DeptDef {
+        id: "ITA",
+        name: "Itapúa",
+        lon: -55.850,
+        lat: -27.050,
+    },
+    DeptDef {
+        id: "APA",
+        name: "Alto Paraná",
+        lon: -54.850,
+        lat: -25.450,
+    },
+    DeptDef {
+        id: "SPE",
+        name: "San Pedro",
+        lon: -56.750,
+        lat: -24.150,
+    },
+    DeptDef {
+        id: "CAN",
+        name: "Canindeyú",
+        lon: -55.100,
+        lat: -24.200,
+    },
+    DeptDef {
+        id: "CON",
+        name: "Concepción",
+        lon: -57.200,
+        lat: -23.150,
+    },
+    DeptDef {
+        id: "AMA",
+        name: "Amambay",
+        lon: -55.950,
+        lat: -22.750,
+    },
+    DeptDef {
+        id: "PHA",
+        name: "Pdte. Hayes",
+        lon: -58.800,
+        lat: -23.800,
+    },
+    DeptDef {
+        id: "BOQ",
+        name: "Boquerón",
+        lon: -60.800,
+        lat: -22.250,
+    },
+    DeptDef {
+        id: "APY",
+        name: "Alto Paraguay",
+        lon: -59.050,
+        lat: -20.650,
+    },
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -198,13 +288,13 @@ pub fn evaluate_public_alerts(
             "surface:metar_ombg".to_string(),
         ];
 
-        let confidence = if peak >= 75 {
-            "medium"
-        } else {
-            "low"
-        };
+        let confidence = if peak >= 75 { "medium" } else { "low" };
 
-        let suffix = format!("{:03}{:03}", dept.id.to_ascii_lowercase(), (peak as u32 * 7 + best_hour) % 1000);
+        let suffix = format!(
+            "{:03}{:03}",
+            dept.id.to_ascii_lowercase(),
+            (peak as u32 * 7 + best_hour) % 1000
+        );
         let alert_id = format!("ara-{date_part}T{time_part}Z-{suffix}");
 
         let msg_es = format!(
@@ -240,7 +330,9 @@ pub fn evaluate_public_alerts(
         );
 
         let impact_action = match hazard {
-            "severe_wind" => "Asegurá objetos sueltos y evitá zonas arboladas o tendidos eléctricos.",
+            "severe_wind" => {
+                "Asegurá objetos sueltos y evitá zonas arboladas o tendidos eléctricos."
+            }
             "torrential_rain" => "Evitá cruces de arroyos y calles con historial de raudal.",
             _ => "Buscá resguardo seguro, evitá raudales y desconectá equipos sensibles.",
         }
@@ -348,11 +440,16 @@ fn dept_polygon_wgs84(lat: f64, lon: f64) -> String {
     let d = 0.30;
     format!(
         "{:.3},{:.3} {:.3},{:.3} {:.3},{:.3} {:.3},{:.3} {:.3},{:.3}",
-        lat - d, lon - d,
-        lat - d, lon + d,
-        lat + d, lon + d,
-        lat + d, lon - d,
-        lat - d, lon - d
+        lat - d,
+        lon - d,
+        lat - d,
+        lon + d,
+        lat + d,
+        lon + d,
+        lat + d,
+        lon - d,
+        lat - d,
+        lon - d
     )
 }
 
@@ -378,9 +475,15 @@ pub fn build_alerts_cap_xml(
 
     let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     xml.push_str("<alert xmlns=\"urn:oasis:names:tc:emergency:cap:1.2\">\n");
-    xml.push_str(&format!("  <identifier>ara-alert-feed-{}</identifier>\n", xml_escape(&stamp)));
+    xml.push_str(&format!(
+        "  <identifier>ara-alert-feed-{}</identifier>\n",
+        xml_escape(&stamp)
+    ));
     xml.push_str("  <sender>alerts@ara-alert.com</sender>\n");
-    xml.push_str(&format!("  <sent>{}</sent>\n", xml_escape(&cap_time(&sent))));
+    xml.push_str(&format!(
+        "  <sent>{}</sent>\n",
+        xml_escape(&cap_time(&sent))
+    ));
     xml.push_str("  <status>Test</status>\n");
     xml.push_str("  <msgType>Alert</msgType>\n");
     xml.push_str("  <scope>Public</scope>\n");
@@ -458,19 +561,39 @@ pub fn build_alerts_cap_xml(
             xml.push_str("    <urgency>Expected</urgency>\n");
             xml.push_str(&format!("    <severity>{severity}</severity>\n"));
             xml.push_str(&format!("    <certainty>{certainty}</certainty>\n"));
-            xml.push_str(&format!("    <effective>{}</effective>\n", xml_escape(&cap_time(&a.valid_from_utc))));
-            xml.push_str(&format!("    <onset>{}</onset>\n", xml_escape(&cap_time(&a.valid_from_utc))));
-            xml.push_str(&format!("    <expires>{}</expires>\n", xml_escape(&cap_time(&a.valid_to_utc))));
-            xml.push_str("    <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>\n");
-            xml.push_str(&format!("    <headline>{}</headline>\n", xml_escape(&headline)));
-            xml.push_str(&format!("    <description>{}</description>\n", xml_escape(&desc)));
+            xml.push_str(&format!(
+                "    <effective>{}</effective>\n",
+                xml_escape(&cap_time(&a.valid_from_utc))
+            ));
+            xml.push_str(&format!(
+                "    <onset>{}</onset>\n",
+                xml_escape(&cap_time(&a.valid_from_utc))
+            ));
+            xml.push_str(&format!(
+                "    <expires>{}</expires>\n",
+                xml_escape(&cap_time(&a.valid_to_utc))
+            ));
+            xml.push_str(
+                "    <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>\n",
+            );
+            xml.push_str(&format!(
+                "    <headline>{}</headline>\n",
+                xml_escape(&headline)
+            ));
+            xml.push_str(&format!(
+                "    <description>{}</description>\n",
+                xml_escape(&desc)
+            ));
             xml.push_str(&format!(
                 "    <instruction>{}</instruction>\n",
                 xml_escape(&format!("{} NO OFICIAL DMH-DINAC.", a.impact_action))
             ));
             xml.push_str("    <web>https://www.ara-alert.com</web>\n");
             xml.push_str("    <area>\n");
-            xml.push_str(&format!("      <areaDesc>{}, Paraguay</areaDesc>\n", xml_escape(&a.area.dept_name)));
+            xml.push_str(&format!(
+                "      <areaDesc>{}, Paraguay</areaDesc>\n",
+                xml_escape(&a.area.dept_name)
+            ));
             xml.push_str(&format!(
                 "      <polygon>{}</polygon>\n",
                 dept_polygon_wgs84(a.area.lat, a.area.lon)
@@ -504,18 +627,28 @@ pub fn build_alerts_rss(
 
     let mut rss = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     rss.push_str("<rss version=\"2.0\">\n<channel>\n");
-    rss.push_str("  <title>Ára Alert — Feed Abierto de Alertas (Paraguay · Experimental)</title>\n");
+    rss.push_str(
+        "  <title>Ára Alert — Feed Abierto de Alertas (Paraguay · Experimental)</title>\n",
+    );
     rss.push_str("  <link>https://www.ara-alert.com</link>\n");
     rss.push_str("  <description>Nowcasting experimental de viento severo y lluvia torrencial. NO OFICIAL DMH. Licencia AGPL-3.0.</description>\n");
     rss.push_str("  <language>es-py</language>\n");
-    rss.push_str(&format!("  <lastBuildDate>{}</lastBuildDate>\n", xml_escape(&pub_date)));
+    rss.push_str(&format!(
+        "  <lastBuildDate>{}</lastBuildDate>\n",
+        xml_escape(&pub_date)
+    ));
 
     if alerts.is_empty() {
         rss.push_str("  <item>\n");
         rss.push_str("    <title>Sin alertas activas sobre umbral en Paraguay</title>\n");
         rss.push_str("    <link>https://www.ara-alert.com</link>\n");
-        rss.push_str(&format!("    <guid isPermaLink=\"false\">ara-empty-{now_sec}</guid>\n"));
-        rss.push_str(&format!("    <pubDate>{}</pubDate>\n", xml_escape(&pub_date)));
+        rss.push_str(&format!(
+            "    <guid isPermaLink=\"false\">ara-empty-{now_sec}</guid>\n"
+        ));
+        rss.push_str(&format!(
+            "    <pubDate>{}</pubDate>\n",
+            xml_escape(&pub_date)
+        ));
         rss.push_str("    <description>Monitoreo continuo activo. Fuente oficial: DMH/DINAC.</description>\n");
         rss.push_str("  </item>\n");
     } else {
@@ -528,8 +661,14 @@ pub fn build_alerts_rss(
                 a.probability * 100.0
             ));
             rss.push_str("    <link>https://www.ara-alert.com</link>\n");
-            rss.push_str(&format!("    <guid isPermaLink=\"false\">{}</guid>\n", xml_escape(&a.alert_id)));
-            rss.push_str(&format!("    <pubDate>{}</pubDate>\n", xml_escape(&a.issued_at_utc)));
+            rss.push_str(&format!(
+                "    <guid isPermaLink=\"false\">{}</guid>\n",
+                xml_escape(&a.alert_id)
+            ));
+            rss.push_str(&format!(
+                "    <pubDate>{}</pubDate>\n",
+                xml_escape(&a.issued_at_utc)
+            ));
             rss.push_str(&format!(
                 "    <description>{} | GN: {}</description>\n",
                 xml_escape(&a.message.es),
@@ -567,7 +706,14 @@ mod tests {
     #[test]
     fn cap_xml_and_rss_render_valid_structure() {
         let (grid, frames) = mock_grid_and_frames();
-        let json_feed = build_alerts_json(&grid, &frames, "test_mock", "2026-12-11T20:00:00Z", 1797019200, Some("CEN"));
+        let json_feed = build_alerts_json(
+            &grid,
+            &frames,
+            "test_mock",
+            "2026-12-11T20:00:00Z",
+            1797019200,
+            Some("CEN"),
+        );
         assert_eq!(json_feed.alerts_count, 1);
         assert_eq!(json_feed.alerts[0].area.dept_id, "CEN");
         assert!(json_feed.alerts[0].shadow);
@@ -583,7 +729,8 @@ mod tests {
         assert!(cap.find("<effective>").unwrap() < cap.find("<senderName>").unwrap());
         assert!(cap.contains("NO OFICIAL DMH"));
 
-        let cap_cb = build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), true);
+        let cap_cb =
+            build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), true);
         assert!(cap_cb.contains("NO OFICIAL DMH."));
 
         let rss = build_alerts_rss(&grid, &frames, "test_mock", 1797019200, Some("CEN"));
@@ -642,8 +789,8 @@ mod tests {
         }
         let (grid, frames) = mock_grid_and_frames();
         let cap = build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), false);
-        let xsd = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../schemas/CAP-v1.2.xsd");
+        let xsd =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/CAP-v1.2.xsd");
         let path = std::env::temp_dir().join(format!("ara_cap_test_{}.xml", std::process::id()));
         std::fs::write(&path, cap).unwrap();
         let out = std::process::Command::new("xmllint")
@@ -662,6 +809,9 @@ mod tests {
 
     #[test]
     fn xml_escape_handles_special_chars() {
-        assert_eq!(xml_escape("a & b <c> \"d\""), "a &amp; b &lt;c&gt; &quot;d&quot;");
+        assert_eq!(
+            xml_escape("a & b <c> \"d\""),
+            "a &amp; b &lt;c&gt; &quot;d&quot;"
+        );
     }
 }

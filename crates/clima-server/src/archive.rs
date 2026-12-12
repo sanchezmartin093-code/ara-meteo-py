@@ -238,7 +238,10 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        std::env::temp_dir().join(format!("ara_alert_archive_{tag}_{}_{nanos}", std::process::id()))
+        std::env::temp_dir().join(format!(
+            "ara_alert_archive_{tag}_{}_{nanos}",
+            std::process::id()
+        ))
     }
 
     #[test]

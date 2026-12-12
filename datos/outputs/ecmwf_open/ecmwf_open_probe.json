@@ -1,0 +1,131 @@
+{
+  "generated_utc": "2026-12-12T02:16:52Z",
+  "elapsed_seconds": 11.49,
+  "script": "scripts/fetch_nwp_ecmwf_open.R",
+  "mode": "probe",
+  "status": "probe_decoded",
+  "root": "https://data.ecmwf.int/forecasts",
+  "lookback_hours": 24,
+  "cycle_hours": 6,
+  "bbox_wsen": [-63.5, -30.5, -52.5, -19.5],
+  "network": {
+    "reachable": true,
+    "head_attempts": 4,
+    "head_failures": 0
+  },
+  "terra": {
+    "terra_available": true,
+    "terra_version": "1.9.50",
+    "gdal_version": "3.13.3",
+    "grib_driver": true,
+    "eccodes_cli": [],
+    "notes": "ecCodes command-line tools (grib_ls/codes_info) not found"
+  },
+  "models": {
+    "ifs_0p25": {
+      "model": "ifs",
+      "label": "IFS 0.25",
+      "available": true,
+      "cycle_utc": "2026-12-11T18:00:00Z",
+      "index_url": "https://data.ecmwf.int/forecasts/20261211/18z/ifs/0p25/oper/20261211180000-0h-oper-fc.index",
+      "index_bytes": 41917,
+      "index_last_modified": "Sat, 12 Dec 2026 00:27:00 GMT",
+      "grib_url": "https://data.ecmwf.int/forecasts/20261211/18z/ifs/0p25/oper/20261211180000-0h-oper-fc.grib2",
+      "grib_bytes": 95341124,
+      "attempts": [
+        {
+          "cycle_utc": "2026-12-12T00:00:00Z",
+          "url": "https://data.ecmwf.int/forecasts/20261212/00z/ifs/0p25/oper/20261212000000-0h-oper-fc.index",
+          "http_status": 404,
+          "available": false
+        },
+        {
+          "cycle_utc": "2026-12-11T18:00:00Z",
+          "url": "https://data.ecmwf.int/forecasts/20261211/18z/ifs/0p25/oper/20261211180000-0h-oper-fc.index",
+          "http_status": 200,
+          "available": true
+        }
+      ],
+      "index": {
+        "n_fields": 194,
+        "params": ["100u", "100v", "10fg", "10u", "10v", "2d", "2t", "asn", "cp", "d", "ewss", "gh", "hcc", "lcc", "lsm", "mcc", "mn2t3", "msl", "mucape", "mx2t3", "nsss", "ptype", "q", "r", "ro", "rsn", "sd", "sdor", "sf", "sithick", "skt", "slor", "sot", "sp", "ssr", "ssrd", "str", "strd", "sve", "svn", "t", "tcc", "tciw", "tclw", "tcrw", "tcw", "tcwv", "tp", "tprate", "ttr", "u", "v", "vo", "vsw", "w", "z", "zos"],
+        "n_params": 57,
+        "levtypes": ["pl", "sfc", "sol"],
+        "fields_by_levtype": {
+          "pl": 140,
+          "sfc": 46,
+          "sol": 8
+        },
+        "surface_params": ["100u", "100v", "10fg", "10u", "10v", "2d", "2t", "asn", "cp", "ewss", "hcc", "lcc", "lsm", "mcc", "mn2t3", "msl", "mucape", "mx2t3", "nsss", "ptype", "ro", "rsn", "sd", "sdor", "sf", "sithick", "skt", "slor", "sp", "ssr", "ssrd", "str", "strd", "sve", "svn", "tcc", "tciw", "tclw", "tcrw", "tcw", "tcwv", "tp", "tprate", "ttr", "z", "zos"],
+        "pressure_levels_hpa": [10, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000],
+        "soil_levels": [1, 2, 3, 4],
+        "bytes": 41917
+      },
+      "errors": []
+    },
+    "aifs_0p25": {
+      "model": "aifs-single",
+      "label": "AIFS Single 0.25",
+      "available": true,
+      "cycle_utc": "2026-12-11T18:00:00Z",
+      "index_url": "https://data.ecmwf.int/forecasts/20261211/18z/aifs-single/0p25/oper/20261211180000-0h-oper-fc.index",
+      "index_bytes": 30312,
+      "index_last_modified": "Fri, 11 Dec 2026 23:45:00 GMT",
+      "grib_url": "https://data.ecmwf.int/forecasts/20261211/18z/aifs-single/0p25/oper/20261211180000-0h-oper-fc.grib2",
+      "grib_bytes": 61544106,
+      "attempts": [
+        {
+          "cycle_utc": "2026-12-12T00:00:00Z",
+          "url": "https://data.ecmwf.int/forecasts/20261212/00z/aifs-single/0p25/oper/20261212000000-0h-oper-fc.index",
+          "http_status": 404,
+          "available": false
+        },
+        {
+          "cycle_utc": "2026-12-11T18:00:00Z",
+          "url": "https://data.ecmwf.int/forecasts/20261211/18z/aifs-single/0p25/oper/20261211180000-0h-oper-fc.index",
+          "http_status": 200,
+          "available": true
+        }
+      ],
+      "index": {
+        "n_fields": 126,
+        "params": ["100u", "100v", "10u", "10v", "2d", "2t", "cp", "fscov", "gh", "hcc", "lcc", "lsm", "mcc", "msl", "q", "rowe", "sdor", "sf", "skt", "slor", "sot", "sp", "ssrd", "strd", "t", "tcc", "tcw", "tp", "u", "v", "vsw", "w", "z"],
+        "n_params": 33,
+        "levtypes": ["pl", "sfc", "sol"],
+        "fields_by_levtype": {
+          "pl": 97,
+          "sfc": 25,
+          "sol": 4
+        },
+        "surface_params": ["100u", "100v", "10u", "10v", "2d", "2t", "cp", "fscov", "hcc", "lcc", "lsm", "mcc", "msl", "rowe", "sdor", "sf", "skt", "slor", "sp", "ssrd", "strd", "tcc", "tcw", "tp", "z"],
+        "pressure_levels_hpa": [10, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000],
+        "soil_levels": [1, 2],
+        "bytes": 30312
+      },
+      "errors": []
+    }
+  },
+  "primary_model": "ifs_0p25",
+  "grib_decode": {
+    "attempted": true,
+    "ok": true,
+    "field": "2t",
+    "bytes": 319270,
+    "download_scope": "single_field_http_byte_range",
+    "full_step_downloaded": false,
+    "full_step_bytes": 95341124,
+    "bands": 1,
+    "variables": "TMP_2-HTGL",
+    "units": "C",
+    "source_extent": [-180.125, 179.875, -90.125, 90.125],
+    "rotated_from_0_360": false,
+    "subset": {
+      "n_cells": 1936,
+      "min": 20.2385,
+      "mean": 27.8963,
+      "max": 36.9885
+    }
+  },
+  "limitations": ["probe scope: step 0 and at most one surface field; this is not an operational ingestion", "full step files were inventoried with HTTP HEAD but not downloaded (Phase 2)", "only the 0.25 degree tier was checked; the 0.1 degree tier was not", "no bias, skill or station comparison was performed", "ecCodes CLI (grib_ls/codes_info) not found; GDAL GRIB was used for the decode"],
+  "errors": []
+}

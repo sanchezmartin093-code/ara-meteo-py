@@ -1,0 +1,382 @@
+# GOES-19 quantitative products: bands, diagnostics and output contract
+
+**Status:** ingestion/research helper. The JSON summary is served at
+`GET /api/goes/products.json` and the wake-low detector consumes its areal
+cold-cloud fraction; the **numeric grid is not yet ingested** by the hazard engine.
+`shadow_mode` remains `true`; nothing here can raise an alert.
+**Code:** [`scripts/fetch_goes_products.R`](../scripts/fetch_goes_products.R)
+**Schema:** [`schemas/goes_products.schema.json`](../schemas/goes_products.schema.json)
+**Last reviewed:** 2026-12-11
+
+## 1. What the script does
+
+`fetch_goes_products.R` downloads the latest available GOES-19 ABI L2 CMIPF full-disk
+frames for three infrared bands, projects them onto a fixed Paraguay window and derives
+the cloud-top diagnostics that the nowcasting work needs:
+
+1. brightness temperature (BT) at 10.3 µm in degrees Celsius;
+2. brightness-temperature differences BTD(C08−C13) and BTD(C13−C15) in kelvin;
+3. cloud-top cooling rate dBT/dt in K min⁻¹, from the previous archived C13 grid;
+4. a geometric cloud-top parallax correction (approximate, not a retrieval);
+5. flash counts from the last GLM-L2-LCFA records, plus an explicit availability record
+   for the gridded GLM products that this feed does **not** contain.
+
+The output is one JSON summary, an archived C13 GeoTIFF per processed frame, and optional
+diagnostic PNG/CSV files. NOAA data are public domain. Ára Alert is **NO OFICIAL DMH** and
+this is not an official DMH/DINAC product.
+
+The script writes its products only to the two output directories it is given. Downloads
+go to `--cache-dir` when supplied, otherwise to a temporary directory. It never writes to
+`datos/raw/` or `auditoria/fase0_linea_base/`.
+
+## 2. Source products and bands
+
+| Item | Value |
+|---|---|
+| Bucket | `s3://noaa-goes19` (HTTPS endpoint `https://noaa-goes19.s3.amazonaws.com`) |
+| ABI product | `ABI-L2-CMIPF` (Level 2 Cloud and Moisture Imagery, full disk) |
+| GLM product | `GLM-L2-LCFA` (Level 2 Lightning Detection: events, groups and flashes) |
+| Band C08 | 6.2 µm, water-vapour channel |
+| Band C13 | 10.3 µm, clean longwave infrared window (the reference band) |
+| Band C15 | 12.3 µm, longwave infrared window |
+
+Band selection:
+
+- The reference band is **C13** if any C13 scan exists, otherwise C08, otherwise C15.
+- The reference time is the latest scan of that band found in the lookback window.
+- For each band, the scan closest in time to the reference is used, provided the offset
+  is at most **900 s**. A band outside that tolerance is treated as missing.
+- The lookback window is `--max-hours` (default 4 h) of hourly S3 prefixes.
+
+The brightness temperature comes from the ABI `CMI` variable (kelvin after the NetCDF
+scale/offset applied by `terra`); the script subtracts 273.15 to report °C. Nothing is
+synthesised: if a band cannot be found, downloaded or read, the frame is incomplete and
+the JSON records why.
+
+## 3. Derived diagnostics
+
+### 3.1 Brightness temperature (C13)
+
+`bt_c13_c = CMI(C13) − 273.15`, in °C, on a **110 × 110** grid over
+
+```text
+lon  −63.5 … −53.5        lat  −28.5 … −19.0        EPSG:4326
+```
+
+The cell size is about 0.091° in longitude and 0.086° in latitude (≈ 9.3 km east–west at
+the domain's mean latitude and ≈ 9.5 km north–south). The grid is built with bilinear
+projection from the GOES fixed grid (`+proj=geos +lon_0=-75.2 +h=35786023`, GRS80).
+
+### 3.2 Brightness-temperature differences (BTD)
+
+| Field | Formula | Meaning |
+|---|---|---|
+| `btd_c08_c13_k` | C08 − C13 | water-vapour minus IR-window difference (K) |
+| `btd_c13_c15_k` | C13 − C15 | split-window difference (K) |
+
+Both are computed on the same grid. They are differences of calibrated BT, not
+radiances, and are reported before and after the parallax re-gridding (see §3.4).
+
+### 3.3 Cooling rate
+
+```text
+cooling_rate = ( BT_C13(current frame) − BT_C13(previous frame) ) / Δt
+```
+
+- Units: **K min⁻¹**. Negative values mean the cloud top is cooling.
+- The previous frame is the most recent `goes19_c13_bt_*.tif` in the same `--out-dir`.
+- The previous frame is accepted only if `0.5 < Δt ≤ --max-cooling-minutes`
+  (default **30 min**). An older file is reported as `stale_previous_frame` and the
+  rate is `null`; it is never reported as a multi-hour rate.
+- The current frame is archived **after** the comparison, so the next run can use it.
+- The first run, or a run with no recent predecessor, yields `no_previous_frame` and a
+  `null` cooling block.
+
+The cooling block always reports `status`, the previous frame time and file, Δt, the grid
+used (`grid`: `parallax_corrected`, `apparent` or `null`) and the statistics object.
+Possible statuses: `ok`, `band_missing`, `no_previous_frame`, `stale_previous_frame`,
+`previous_grid_unreadable`, plus `no_valid_delta` when the difference raster contains no
+valid cells.
+
+### 3.4 Parallax correction
+
+Cloud tops are displaced away from the sub-satellite point when seen from a
+geostationary satellite. The script applies the **GOES-R Product User Guide**
+geostationary ellipsoid-ray intersection (`goes_ll` + `parallax_correct`), reused from
+`scripts/analyze_goes.R`, with:
+
+| Cloud-top BT (C13) | Assumed height | Displacement |
+|---|---:|---|
+| `BT < −52 °C` | 12 km | applied |
+| `−52 °C ≤ BT < −35 °C` | 8 km | applied |
+| `BT ≥ −35 °C` | 0 km | none |
+
+The displaced pixels are re-gridded onto the regular Paraguay template with
+nearest-neighbour interpolation inside a 0.15° search radius. Nearest neighbour is
+intentional: it preserves the observed BT instead of smoothing it. The PUG equations use
+the orbital radius `h + a = 42,164,160 m`; the JSON emits both `satellite_height_m`
+(35,786,023 m) and `orbital_radius_m`.
+
+This is a **crude operational first guess**, not a retrieved cloud-top height. It must
+not be used for quantitative cloud-height studies. The JSON records both the corrected
+and the apparent statistics (`stats` and `stats_apparent`) so the effect is auditable,
+and reports `parallax.applied`, the geometry (`satellite_height_m`, `orbital_radius_m`),
+displacement quantiles over all finite pixels (`mean_displacement_km`,
+`p95_displacement_km`, `max_displacement_km`), the mean over displaced pixels only
+(`mean_displacement_shifted_km`), the count of pixels moved more than 1 km, and the
+height-class counts.
+
+### 3.5 DQF masking
+
+ABI L2 files carry a Data Quality Flag (`DQF`) per pixel:
+
+- **DQF ≥ 2** (bad), **DQF < 0** (fill) or a missing/non-finite DQF value → masked to
+  `null` and excluded from all statistics.
+- **DQF = 1** (conditionally usable) → **retained**, not masked, and counted in
+  `dqf_conditional_pixels`.
+- **DQF = 0** (good) → retained.
+
+Each `ok` band entry reports `n_total`, `n_valid`, `dqf_masked_pixels` and
+`dqf_conditional_pixels`. If the band's DQF raster cannot be read or projected, the band
+is kept without masking and both DQF counters stay `0`.
+
+### 3.6 Statistics block
+
+Every statistic is a `stat_block` object with the same shape:
+
+```json
+{"min": -78.4, "mean": -52.1, "max": 31.2, "sd": 9.8,
+ "n_valid": 10120, "n_total": 12100, "fraction_valid": 0.8364,
+ "unit": "degC", "status": "ok"}
+```
+
+`min`, `mean`, `max` and `sd` become `null` when no valid data remain; `n_valid` is `0`
+and `status` is `no_valid_data`. BT statistics use a plausibility filter of
+−110…60 °C, so impossible values are excluded from the summary (the raster itself is
+not altered). `sd` is `null` for a single valid cell.
+
+`cloud_fractions` reports the fraction of corrected C13 pixels below −35, −52, −60 and
+−70 °C, or `null` if no valid pixel exists.
+
+## 4. GLM-L2-LCFA: what is actually available
+
+GLM-L2-LCFA contains **event, group and flash records** — point lists with latitude,
+longitude, time and energy. It does **not** contain the gridded products:
+
+| Product | Variable sought | Present in LCFA? |
+|---|---|---|
+| FED (flash extent density) | `flash_extent_density` | **no** |
+| MFA (minimum flash area) | `minimum_flash_area` | **no** |
+| TOE (total optical energy) | `total_optical_energy` | **no** |
+
+The script inspects the NetCDF header (via `ncdf4` if installed, otherwise `ncdump`).
+When a variable is genuinely absent it writes:
+
+```json
+"fed": null,
+"availability": {
+  "fed": {
+    "available": false,
+    "variable": "flash_extent_density",
+    "reason": "variable absent from GLM-L2-LCFA header; NOAA publishes only event/group/flash records in this product"
+  }
+}
+```
+
+The same pattern applies to `mfa` and `toe`. Gridded fields are never interpolated,
+invented or relabelled from point records. If a gridded variable were genuinely present,
+`read_glm_grid()` would resample it; if the read fails, the field becomes the read-failure
+object above instead of a statistics block. That is a contingency, not the current NOAA
+feed.
+
+What the script does report from LCFA:
+
+- up to `--glm-files` (default **6**, roughly 2 min) of the latest files;
+- `flash_count_total` (all valid `flash_lat`/`flash_lon` points read);
+- `flash_count_bbox` (those inside the Paraguay window);
+- `flash_rate_per_min_bbox` = bbox count / window minutes;
+- the observation window (`window_utc`, `window_minutes`) and `time_alignment`, which
+  compares the ABI frame time with the GLM window midpoint (`offset_minutes`); the two
+  feeds are not guaranteed to coincide;
+- `glm.status` ∈ `ok`, `records_only`, `header_unavailable`,
+  `available_but_unreadable`, `unavailable`, `download_failed`, `error`;
+- `flash_read_status` ∈ `ok`, `partial`, `read_failed` (normal records branch only);
+- `glm_products_in_bucket`, the top-level S3 prefixes under `GLM/` seen during the run;
+- `header_variables`, the GLM NetCDF variable names, or `null` if no header reader works.
+
+If a variable is declared in the header but its gridded field cannot be read, `fed`, `mfa`
+or `toe` is not `null`: it becomes
+`{"available": true, "variable": "...", "unit": "...", "status": "read_failed"}` instead
+of a statistics block. Consumers must accept `null`, a statistics block, or that
+read-failure object.
+
+A GLM failure never discards the ABI products. The summary is written with the GLM
+block degraded and a warning.
+
+## 5. Outputs
+
+### 5.1 JSON summary
+
+`<out-dir>/goes19_products_latest.json` (default
+`datos/archive/goes/goes19_products_latest.json`) is overwritten on every run. It is a
+latest-state diagnostic, **not** an immutable raw observation. Schema:
+`schemas/goes_products.schema.json`.
+
+Top-level fields:
+
+| Field | Type | Notes |
+|---|---|---|
+| `product` | string | constant `goes19_quantitative_products` |
+| `schema_version` | string | `1.0.0` |
+| `generated_utc` | ISO 8601 UTC | wall-clock time of the run |
+| `status` | enum | `ok` (all three bands), `partial` (C13 plus a missing band), `unavailable` (no C13) |
+| `frame_utc` | ISO 8601 UTC or null | reference scan time |
+| `frame_label` | string | absent only in the `unavailable` payload |
+| `reference_band` | `C08`/`C13`/`C15` | absent only in the `unavailable` payload |
+| `bbox` | 4 numbers | `[xmin, ymin, xmax, ymax]` |
+| `grid` | object | `nrow`, `ncol`, `crs`, `resolution_deg`, `resolution_km_approx` |
+| `source` | object | bucket, ABI/GLM product names, licence |
+| `bands` | object | `C08`, `C13`, `C15`; each `wavelength_um` plus `ok`, `missing`, `download_failed` or `read_failed` |
+| `paths` | object | `json`, `archive_grid`, `csv`, `png` (relative or null) |
+| `stats` | object | corrected BT, both BTDs, cooling rate |
+| `stats_apparent` | object | same BT/BTD statistics without parallax |
+| `cloud_fractions` | object | `bt_lt_m35`, `bt_lt_m52`, `bt_lt_m60`, `bt_lt_m70` |
+| `parallax` | object | method, geometry, displacement diagnostics, caveat |
+| `cooling` | object | previous-frame metadata, `grid` and `stats` |
+| `glm` | object | flash counts, read status, availability, header variables |
+| `warnings` | array of strings | every degradation encountered |
+
+A band entry in `ok` state carries `wavelength_um`, `key`, `scan_utc`,
+`delta_from_reference_s`, `bytes`, `n_total`, `n_valid`, `dqf_masked_pixels` and
+`dqf_conditional_pixels`. A `missing` band carries `null` key and scan time; a download
+or read failure carries the key, scan time and wavelength so the failure can be traced.
+
+When no usable ABI frame exists, the script still writes a minimal JSON with `status:
+"unavailable"`, `frame_utc: null`, the bbox and the warnings. That keeps monitoring
+simple: the file always exists after a run.
+
+**Server consumption.** `clima-server` serves the file verbatim at
+`GET /api/goes/products.json` and reads `cloud_fractions.bt_lt_m60 >= 0.5` as the
+cold-cloud gate of the live wake-low diagnostic (`crates/clima-server/src/ingest.rs`).
+That status is exposed read-only; it does not set an alert level or dispatch a CAP
+message. When the file is absent the endpoint returns a 200 stub
+`{"status":"pending","note":"No quantitative GOES products yet."}` which is **not**
+described by this schema.
+
+### 5.2 Archived C13 GeoTIFF
+
+`<out-dir>/goes19_c13_bt_YYYYMMDDHHMMSS.tif`, one file per processed frame:
+
+- 110 × 110, EPSG:4326, Float32 (`FLT4S`) with DEFLATE compression;
+- values are **C13 brightness temperature in °C**, already parallax-corrected when the
+  correction succeeded;
+- named with the scan time in UTC to the second;
+- written atomically (temporary `.tmp.tif` then rename).
+
+These files are the input for the next run's cooling rate. They are an archive of derived
+grids, not raw ABI data.
+
+### 5.3 Diagnostic CSV and PNG
+
+`<products-dir>/goes19_products_latest.csv` — one row per grid cell, comma-delimited
+UTF-8 with no quoting (all fields are numeric), empty string for missing values:
+
+```text
+lon,lat,bt_c13_c,btd_c08_c13_k,btd_c13_c15_k,cooling_rate_k_per_min
+```
+
+`<products-dir>/goes19_products_latest.png` — 1350 × 420 three-panel diagnostic: corrected
+BT C13, BTD C08−C13, and dBT/dt (or BTD C13−C15 when no cooling raster exists).
+
+Default `<products-dir>` is `datos/outputs/goes_products`. **If `--out-dir` is given
+without `--products-dir`, the CSV/PNG go to `<out-dir>/products`**, not to the repository
+default. `--no-csv` and `--no-figure` suppress them independently.
+
+## 6. Command line
+
+```bash
+# Offline geometry, statistics and parsing checks (no network, no files)
+Rscript scripts/fetch_goes_products.R --selftest
+
+# Normal run with the repository defaults
+Rscript scripts/fetch_goes_products.R
+
+# Explicit directories
+Rscript scripts/fetch_goes_products.R \
+  --out-dir /tmp/goes \
+  --products-dir /tmp/goes/products
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--selftest` | — | run offline checks and exit |
+| `--out-dir DIR` | `datos/archive/goes` | JSON + C13 GeoTIFF archive |
+| `--products-dir DIR` | `datos/outputs/goes_products` | CSV and PNG |
+| `--max-hours N` | `4` | hours of S3 listings to scan |
+| `--glm-files N` | `6` | latest LCFA files to read (≥ 1) |
+| `--max-cooling-minutes N` | `30` | oldest acceptable previous C13 grid (> 0) |
+| `--cache-dir DIR` | none | cache downloaded NetCDF files |
+| `--no-figure` | figure enabled | skip the PNG |
+| `--no-csv` | CSV enabled | skip the gridded CSV |
+| `--quiet` | off | suppress progress messages |
+| `--help`, `-h` | — | print usage |
+
+A single positional argument is accepted as `--out-dir` for backwards compatibility.
+Unknown options and missing values abort with exit code 1.
+
+### Exit codes
+
+| Code | Meaning |
+|---:|---|
+| `0` | at least the C13 reference frame was processed (`ok` or `partial`) |
+| `2` | no usable ABI frame; a diagnostic JSON was still written |
+| `1` | invalid command line or unexpected fatal error |
+
+A missing band or a missing GLM product degrades the output; it does not abort. The JSON
+is written before the exit code is chosen.
+
+## 7. Dependencies and self-test
+
+- R packages: `terra` and `jsonlite` (required).
+- `curl` executable (used for S3 listing and downloads).
+- `ncdf4` or `ncdump` (optional, only for GLM header inspection).
+
+`--selftest` exercises S3 XML parsing, NetCDF header parsing, scan-time decoding, the
+geostationary geometry, the parallax no-op at zero height, the north-west displacement of
+a 12 km top, the statistics block, `fraction_below`, the cooling formula, frame selection
+across bands, parallax re-gridding and second-resolution archive-name discovery. It makes
+no network request and writes no file.
+
+## 8. Limitations and integration status
+
+- **Not connected to alert levels or delivery.** There is no Makefile target for a live
+  ingestion and no CAP message uses the file. `clima-server` does serve it read-only at
+  `/api/goes/products.json` and uses its areal cold-cloud fraction as a gate in the live
+  wake-low diagnostic, but that diagnostic is not passed to `evaluate_alert_rules`, does
+  not set alert levels and the numeric grid is not ingested by the hazard engine. The
+  `goes-test` target (also part of `make audit`) only runs `--selftest`.
+- **Latest-state only.** The JSON is overwritten. The GeoTIFF archive is the only
+  per-frame history, and it stores derived BT, not raw radiances.
+- **Parallax height is assumed, not retrieved.** The three height classes are a rough
+  operational approximation.
+- **GLM is point data.** FED, MFA and TOE are unavailable by design in LCFA; consumers
+  must handle `null`, not expect a gridded field.
+- **No gridded lightning product is wired in.** A future gridded GLM feed would need its
+  own ingestion and schema extension.
+- **No uncertainty.** The summary provides distribution statistics, not confidence
+  intervals for the derived diagnostics.
+- **No calibration against DMH observations.** BT/BTD thresholds are diagnostic, not
+  validated alert thresholds.
+- **`n_total` depends on the block.** A statistic computed over a present raster has
+  `n_total = 12,100` (110 × 110); a block whose raster is absent reports `n_total = 0`.
+  `n_valid` counts finite cells after projection and DQF masking, so `fraction_valid`
+  mixes genuinely missing data with masked pixels.
+
+## 9. References
+
+- NOAA GOES-19 S3 bucket: `s3://noaa-goes19` (public domain).
+- GOES-R Series Product Definition and User's Guide (PUG), Volume 3: Level 2 Products —
+  ABI and GLM product descriptions, including the geostationary parallax geometry.
+- GOES-R ABI L2 CMIPF and GLM L2 LCFA product documentation (NOAA/NESDIS).
+- Ára Alert `docs/SAP.md` (missing-data rule) and `docs/NOWCAST_MOTION.md` (downstream
+  use of motion vectors).

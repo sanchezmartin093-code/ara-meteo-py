@@ -211,8 +211,8 @@ pub async fn dispatch_web_push_if_configured(
     if pub_key.trim().is_empty() || priv_key.trim().is_empty() || subs.is_empty() {
         return 0;
     }
-    let worker_path = std::env::var("ARA_PUSH_WORKER")
-        .unwrap_or_else(|_| "scripts/push_worker.mjs".into());
+    let worker_path =
+        std::env::var("ARA_PUSH_WORKER").unwrap_or_else(|_| "scripts/push_worker.mjs".into());
 
     let push_payload = serde_json::json!({
         "title": format!("Ára Alert · {} ({})", alert.area.dept_name, alert.level.to_ascii_uppercase()),

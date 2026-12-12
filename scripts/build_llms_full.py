@@ -28,6 +28,7 @@ PAGES = [
     ("", "Inicio / mapa interactivo"),
     ("sobre", "Qué es Ára Alert"),
     ("metodologia", "Metodología"),
+    ("comparativa", "Comparativa regional"),
     ("verificacion", "Verificación"),
     ("impacto", "Qué hacer"),
     ("faq", "Preguntas frecuentes"),

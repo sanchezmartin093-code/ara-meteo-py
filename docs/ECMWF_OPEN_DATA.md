@@ -1,0 +1,203 @@
+# ECMWF Open Data: availability, licence and integration status
+
+**Status:** availability probe only. ECMWF IFS and AIFS are **not** connected to
+`clima-server` yet and no field from them feeds an alert. This document records what was
+actually verified, not what the final ingestion is expected to do.
+
+Last probe: **2026-12-12T02:16Z** with `scripts/fetch_nwp_ecmwf_open.R --probe`.
+Report written to a temporary directory (`/tmp/ara_ecmwf_final/ecmwf_open_probe.json`).
+
+## 1. What was verified
+
+| Item | IFS 0.25° | AIFS Single 0.25° |
+|---|---|---|
+| Cycle found | 2026-12-11 18 UTC | 2026-12-11 18 UTC |
+| Cycle time | 2026-12-11T18:00Z | 2026-12-11T18:00Z |
+| Index `Last-Modified` | 2026-12-12 00:27 UTC | 2026-12-11 23:45 UTC |
+| Index size | 41,917 B | 30,312 B |
+| Step-0 GRIB size (HEAD only) | 95,341,124 B | 61,544,106 B |
+| Indexed fields | 194 | 126 |
+| Distinct parameter codes | 57 | 33 |
+| Level types | `pl`, `sfc`, `sol` | `pl`, `sfc`, `sol` |
+| Pressure levels (hPa) | 10, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 | same list |
+| Soil levels | 1, 2, 3, 4 | 1, 2 |
+| Fields by level type | pl 140 / sfc 46 / sol 8 | pl 97 / sfc 25 / sol 4 |
+| GRIB decode test | yes, one field (`2t`) | not attempted |
+| Paraguay subset | 44 × 44 cells = 1,936 cells | not attempted |
+
+At that moment the 00 UTC cycle of 2026-12-12 was still absent (HTTP 404 on the index),
+so the newest published cycle was 18 UTC on 2026-12-11. This is consistent with the
+published latency: the 0.25° IFS files become visible several hours after the cycle time.
+It is an observation, not an SLA.
+
+The decode test used `terra` 1.9.50 with GDAL 3.13.3 (GRIB raster driver present). It
+fetched **one field** of step 0, `2t` (2 m temperature), with an HTTP byte-range request
+of 319,270 B. `terra::rast` returned one band named `TMP_2-HTGL` with unit `C`, on a
+1440 × 721 global grid (0.25°). The `config.yml` bounding box
+`[-63.5, -30.5, -52.5, -19.5]` cropped to 1,936 cells; the observed sample had
+min 20.24, mean 27.90 and max 36.99 in the unit reported by GDAL. The unit conversion
+and the values themselves still need independent verification before operational use.
+
+The full step-0 file (61–95 MB) was **not** downloaded. Only its size was read with
+HTTP HEAD and documented here.
+
+No ecCodes command-line tools (`grib_ls`, `codes_info`, `grib_dump`) are installed on
+the probe machine. GDAL's GRIB driver is enough to read the field, but ecCodes remains
+the reference decoder and should be part of the production image.
+
+## 2. URL and cycle convention
+
+Verified pattern (0.25° tier):
+
+```text
+https://data.ecmwf.int/forecasts/<yyyymmdd>/<HH>z/<model>/0p25/<stream>/
+  <yyyymmdd><HH>0000-<step>h-<stream>-<type>.<format>
+```
+
+- `model`: `ifs` or `aifs-single`.
+- `stream` / `type`: `oper` / `fc` for the deterministic forecast.
+- `format`: `grib2`, plus a small `index` text file with one JSON record per field.
+- Each index record has `_offset` and `_length`, so a single field can be fetched with
+  `Range: bytes=<offset>-<offset + length - 1>`.
+- Cycles: 00, 06, 12 and 18 UTC. The 0.25° tier is a single combined file per step; the
+  0.1° tier is split into `-sfc` and `-pl` files and is not used here.
+- ECMWF keeps a rolling archive of the latest runs (about 4 days / 12 runs). There is no
+  long-term archive at this endpoint; historical data requires a separate arrangement.
+
+The probe checks only the last 24 h, newest cycle first. A 404 is expected while a cycle
+is still being published and is recorded in the report, not treated as a failure.
+
+## 3. Fields advertised by ECMWF
+
+Parameter codes below are the raw ECMWF `shortName` values copied from the index. No
+semantic mapping has been approved yet.
+
+**IFS surface fields (46 codes):**
+`100u, 100v, 10fg, 10u, 10v, 2d, 2t, asn, cp, ewss, hcc, lcc, lsm, mcc, mn2t3, msl,
+mucape, mx2t3, nsss, ptype, ro, rsn, sd, sdor, sf, sithick, skt, slor, sp, ssr, ssrd,
+str, strd, sve, svn, tcc, tciw, tclw, tcrw, tcw, tcwv, tp, tprate, ttr, z, zos`
+
+**AIFS surface fields (25 codes):**
+`100u, 100v, 10u, 10v, 2d, 2t, cp, fscov, hcc, lcc, lsm, mcc, msl, rowe, sdor, sf, skt,
+slor, sp, ssrd, strd, tcc, tcw, tp, z`
+
+Relevant gaps for Ára Alert:
+
+- AIFS has **no `10fg`** (10 m gust) and **no `mucape`/CAPE**, so it cannot replace the
+  gust and instability diagnostics that the severe-wind trigger needs.
+- AIFS has no `tprate` and no `tcwv`; only accumulated `tp` and `cp`.
+- Both models lack radar reflectivity and lightning fields. Those must keep coming from
+  GOES/GLM, not from this source.
+- Pressure-level temperature, wind, humidity and geopotential are available, but no
+  level selection, interpolation or derived index has been validated.
+
+## 4. Licence and attribution
+
+ECMWF Open Data is published under **CC BY 4.0**. The attribution text already approved
+for the project is:
+
+> Contains modified ECMWF IFS/AIFS data (CC BY 4.0).
+
+Conditions that matter for the product:
+
+- Attribution must remain visible in the web app, API responses and any redistributed
+  figure or CAP message that uses the data.
+- The licence does not imply endorsement by ECMWF and gives no warranty.
+- ECMWF asks users not to imply that modified products are official ECMWF products.
+  Ára Alert is already "NO OFICIAL DMH"; it is also not an ECMWF product.
+- Redistribution of the derived JSON is allowed with attribution, but the upstream GRIB
+  files should not be mirrored as a substitute for ECMWF's service.
+- There is no SLA. The endpoint can be delayed, throttled or changed. A production
+  ingestion needs a fallback (GFS/GEFS or DWD ICON) and a health check.
+
+## 5. What the probe script does
+
+`scripts/fetch_nwp_ecmwf_open.R`:
+
+```bash
+# Offline checks: URL building, cycle selection, index parsing, JSON writing.
+Rscript scripts/fetch_nwp_ecmwf_open.R --selftest
+
+# Network probe, default report path.
+Rscript scripts/fetch_nwp_ecmwf_open.R --probe
+
+# Network probe to a temporary report.
+Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
+```
+
+It sends HTTP HEAD requests for the step-0 `.index` of each candidate cycle for both
+models, then downloads the index (tens of KB) and summarises it. If terra exposes the
+GDAL GRIB driver, it downloads exactly one field with a byte-range request, decodes it,
+crops Paraguay and records the result. The full step is never downloaded.
+
+Report fields include: timestamp, cycle found per model, URLs, HTTP status of every
+attempt, index size, field/parameter inventory, pressure and soil levels, GRIB driver
+status, decode result, source extent, bbox, subset statistics, limitations and errors.
+
+Exit code is 0 for every completed probe, including "no GRIB support" and "no cycle
+found". Exit code 2 is reserved for a bad command line and 1 for an unexpected internal
+error. A missing GRIB decoder therefore does not break `make audit` or CI.
+
+The report is written to `datos/outputs/ecmwf_open/ecmwf_open_probe.json` by default. It
+is a probe artifact, not a forecast product, and must not be consumed by the alert engine.
+
+## 6. Why it is not connected to `clima-server` yet
+
+1. **No GRIB ingestion in the Rust service.** `clima-server` consumes gridded JSON/CSV,
+   not GRIB2. Decoding, unit handling and regridding currently live only in the R probe.
+2. **Volume and cadence.** One step is 61–95 MB and a 00/12 UTC run has 0–144 h every 3 h
+   plus 150–360 h every 6 h. Downloading whole steps for both models is tens of GB per
+   day. A production design must fetch selected fields by byte range, cache them, and
+   define exactly which leads and levels are needed.
+3. **Field selection is not approved.** The alert engine needs 10 m wind, gusts, MSLP,
+   precipitation and CAPE at specific leads. IFS provides them; AIFS does not provide
+   gusts or CAPE. A mixed IFS/AIFS strategy has not been validated.
+4. **No bias or skill assessment.** No comparison against DMH stations, METAR, GOES or
+   GFS/GEFS has been done. The values decoded by GDAL (including the reported °C unit for
+   `2t`) need a reference check with ecCodes before being trusted.
+5. **Archive policy.** The endpoint is a rolling archive of roughly 12 runs. The project
+   requires an auditable archive with SHA-256 and a retention rule. That recorder does
+   not exist for ECMWF yet.
+6. **Data contract and provenance.** There is no schema, hash manifest or `MANIFEST.json`
+   entry for ECMWF fields, and the probe JSON is intentionally outside the data contract.
+7. **Shadow mode.** The product is still in shadow mode. Adding a new NWP source before
+   the SAP freeze and the G2 gate would change the evidence base without a protocol.
+8. **Operational dependencies.** No monitoring, retry budget, disk quota, fallback or
+   on-call runbook exists for this source. The probe's curl retries are not a substitute.
+
+## 7. Phase 2 integration checklist
+
+- [ ] Pin an ecCodes version in the runtime image and validate `2t` against ecCodes and
+      GDAL; record the unit conversion explicitly.
+- [ ] Select the minimum field set: `10u`, `10v`, `10fg`, `msl`, `tp`, `mucape` (IFS),
+      plus the pressure levels needed by the diagnostics. Document every code and unit.
+- [ ] Fetch fields by byte range from the index, not whole steps; store the index and the
+      byte ranges used for each run.
+- [ ] Convert GRIB to a versioned gridded artifact (COG/Parquet/ONNX-friendly table) and
+      add it to `datos/processed/` with a SHA-256 manifest.
+- [ ] Add temporal and spatial alignment to the alert grid, including lead-time handling
+      and the 0.25° → local grid interpolation method.
+- [ ] Validate against DMH stations, METAR and GFS/GEFS; report bias and skill before any
+      threshold uses ECMWF.
+- [ ] Add a recorder with retention, disk quota and a health check; define behaviour when
+      ECMWF is late or unavailable.
+- [ ] Wire the derived fields into `clima-server` behind a feature flag, with attribution
+      in API responses and the web UI.
+- [ ] Add the source to `DATA_SOURCES_LICENSES.md` status once the above is complete, and
+      keep the CC BY 4.0 attribution in every output.
+
+## 8. Reproduce
+
+```bash
+Rscript -e 'invisible(parse("scripts/fetch_nwp_ecmwf_open.R"))'
+Rscript scripts/fetch_nwp_ecmwf_open.R --selftest
+Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
+```
+
+`--selftest` performs no network access. `--probe` needs outbound HTTPS to
+`data.ecmwf.int` and, for the decode test, `terra` with the GDAL GRIB driver.
+
+## 9. Change log
+
+- 2026-12-12: first probe. IFS and AIFS 18 UTC cycles found; one `2t` field decoded with
+  terra/GDAL; no integration. Document created.

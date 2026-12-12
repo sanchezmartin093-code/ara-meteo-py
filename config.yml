@@ -25,8 +25,14 @@ alerts:
   thresholds_draft:              # to be calibrated; never hard-coded in copy
     gust_kmh:   {amarillo: 70, naranja: 90, rojo: 110}
     rain_mm_h:  {amarillo: 15, naranja: 30, rojo: 50}
-    pressure_fall_hpa_h: 3.0     # wake-low detector, over >= 2 stations
+    pressure_fall_hpa_h: 3.0     # wake-low detector, 15-30 min window, S2-corrected
     pressure_amplitude_hpa: 8.0
+    pressure_window_min: "15-30"
+    pressure_tide_correction: true   # S2: A2=1.4 hPa, phase=10:00 local
+    wake_low_radius_km: 60
+    wake_low_wind_veer_deg: 30
+    pressure_network_min_fraction: 0.70
+    sallj: {v850_max_ms: 0, speed_min_ms: 12, shear_850_700_min_ms: 6}
   hysteresis_minutes: 20
   max_messages_per_day: 4
   require_two_sources: true
@@ -35,7 +41,7 @@ alerts:
 channels:
   web:  {enabled: true,  status: "not_built"}
   push: {enabled: false, status: "planned"}
-  email:{enabled: false, status: "planned"}
+  email: {enabled: false, status: "planned"}
   sms:  {enabled: false, status: "planned", provider: null}
   whatsapp: {enabled: false, status: "later"}
 

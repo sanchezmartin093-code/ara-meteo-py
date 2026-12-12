@@ -1,9 +1,54 @@
 export const LAYER_META = {
-  rain: { short: "Lluvia", full: "Lluvia (≥ 1 mm/h)" },
-  storm: { short: "Tormenta", full: "Tormentas / Rayos (GOES+GLM)" },
-  wind_gust: { short: "Viento", full: "Viento / Wake Low (≥ 70 km/h)" },
-  hail_proxy: { short: "Granizo*", full: "Proxy Granizo (sin radar)" },
-  flash_flood: { short: "Raudal", full: "Riesgo de Raudal Urbano" },
+  rain: {
+    short: "Lluvia",
+    full: "Lluvia (intensidad probable)",
+    cuts: [
+      { color: "#22c55e", label: "<30% Débil", meaning: "Llovizna o lluvia ligera (< 2 mm/h). Sin impacto en tránsito." },
+      { color: "#eab308", label: "30–54% Mod.", meaning: "Lluvia moderada (2–10 mm/h). Calzada mojada y visibilidad reducida." },
+      { color: "#f97316", label: "55–74% Fuerte", meaning: "Lluvia fuerte (10–25 mm/h). Posibles encharcamientos rápidos." },
+      { color: "#ef4444", label: "≥75% Intensa", meaning: "Lluvia torrencial (> 25 mm/h). Alto riesgo de raudales y anegamientos." },
+    ],
+  },
+  storm: {
+    short: "Tormenta",
+    full: "Tormentas / Rayos (GOES+GLM)",
+    cuts: [
+      { color: "#22c55e", label: "<30% Baja", meaning: "Nubosidad sin actividad eléctrica significativa." },
+      { color: "#eab308", label: "30–54% Mod.", meaning: "Tormentas aisladas con descargas eléctricas ocasionales." },
+      { color: "#f97316", label: "55–74% Alta", meaning: "Tormenta activa frecuente; evitar espacios abiertos." },
+      { color: "#ef4444", label: "≥75% Severa", meaning: "Núcleo convectivo intenso con rayos frecuentes y ráfagas posibles." },
+    ],
+  },
+  wind_gust: {
+    short: "Viento",
+    full: "Viento / Ráfagas (≥ 70 km/h)",
+    cuts: [
+      { color: "#22c55e", label: "<30% Brisa", meaning: "Viento normal (< 40 km/h). Sin riesgo estructural." },
+      { color: "#eab308", label: "30–54% Mod.", meaning: "Ráfagas moderadas (40–55 km/h). Precaución al conducir en ruta." },
+      { color: "#f97316", label: "55–74% Fuerte", meaning: "Ráfagas fuertes (55–75 km/h). Pueden caer ramas débiles o carteles." },
+      { color: "#ef4444", label: "≥75% Peligroso", meaning: "Ráfagas severas (> 75 km/h). Riesgo de caída de árboles, techos y cortes." },
+    ],
+  },
+  hail_proxy: {
+    short: "Granizo*",
+    full: "Potencial de Granizo (sin radar)",
+    cuts: [
+      { color: "#22c55e", label: "<30% Bajo", meaning: "Ambiente desfavorable para granizo." },
+      { color: "#eab308", label: "30–54% Posible", meaning: "Granizo menudo aislado posible en núcleos fuertes." },
+      { color: "#f97316", label: "55–74% Alto", meaning: "Condiciones favorables para granizo; resguardar vehículos." },
+      { color: "#ef4444", label: "≥75% Severo", meaning: "Alto potencial de granizo dañino (proxy sin radar Doppler)." },
+    ],
+  },
+  flash_flood: {
+    short: "Raudal",
+    full: "Riesgo de Raudal Urbano",
+    cuts: [
+      { color: "#22c55e", label: "<30% Bajo", meaning: "Drenaje urbano normal sin escurrimiento peligroso." },
+      { color: "#eab308", label: "30–54% Precaución", meaning: "Acumulación en puntos bajos y bocacalles." },
+      { color: "#f97316", label: "55–74% Alto", meaning: "Raudal activo en avenidas y arroyos urbanos; evitar cruces." },
+      { color: "#ef4444", label: "≥75% Crítico", meaning: "Raudal peligroso capaz de arrastrar vehículos. No cruzar." },
+    ],
+  },
 };
 
 const PY_THREAT_BBOX = [-63.5, -28.0, -53.5, -19.0]; // Paraguay + ~180 km sentinel belt
