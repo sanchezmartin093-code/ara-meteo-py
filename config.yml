@@ -47,6 +47,15 @@ alerts:
     wake_low_wind_veer_deg: 30
     pressure_network_min_fraction: 0.70
     sallj: {v850_max_ms: 0, speed_min_ms: 12, shear_850_700_min_ms: 6}
+    # Mirrored in clima-core::compute_hazard_cell and documented in docs/RAUDAL.md.
+    # Change the code and this block together; the Rust constants are authoritative.
+    raudal:
+      heavy_rain_threshold_mm_h: 15
+      intense_rain_threshold_mm_h: 30
+      p30_bonus: 0.20
+      dry_floor: 0.60
+      soil_moisture_dry_m3_m3: 0.10
+      soil_moisture_wet_m3_m3: 0.40
   hysteresis_minutes: 20
   max_messages_per_day: 4
   require_two_sources: true
@@ -79,7 +88,12 @@ channels:
 sources:
   goes19:
     bucket: "s3://noaa-goes19"
-    products: ["ABI-L2-CMIPF", "ABI-L2-RRQPEF", "GLM-L2-LCFA"]
+    # ABI-L2-RRQPEF (legacy rainfall-rate product) was retired by NOAA on
+    # 2026-11-02 1500 UTC. The operational successor is the Enterprise FLDK
+    # Rainfall Rate product; it is listed here but not yet ingested by the
+    # alert engine (the current pipeline uses CMIPF + GLM).
+    products: ["ABI-L2-CMIPF", "ABI-L2-FLDK-RRQPE-AWIPS", "GLM-L2-LCFA"]
+    retired_products: ["ABI-L2-RRQPEF"]
     latency_minutes: 1-5
     licence: "public domain (NOAA)"
   ecmwf_open:

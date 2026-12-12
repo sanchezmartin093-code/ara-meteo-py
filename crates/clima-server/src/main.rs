@@ -19,15 +19,17 @@ use axum::{
     Json, Router,
 };
 use clima_core::{
-    assess_impacts, compute_hazard_cell, compute_hourly_frame, detect_wake_low,
-    evaluate_alert_rules, soil_moisture_to_antecedent_mm, urban_basin_weight, AlertPreferences,
-    BBox, CapAlertPreview, CellInputs, CivilProtectionLevel, GridSpec, HazardSeverity, HourlyFrame,
-    StationPressureObs, PARAGUAY_GRID_NX, PARAGUAY_GRID_NY,
+    assess_impacts, compute_hazard_cell, compute_hourly_frame, compute_raudal_risk,
+    detect_wake_low, evaluate_alert_rules, soil_moisture_to_antecedent_mm, urban_basin_weight,
+    AlertPreferences, BBox, CapAlertPreview, CellInputs, CivilProtectionLevel, GridSpec,
+    HazardSeverity, HourlyFrame, RaudalInputs, StationPressureObs, PARAGUAY_GRID_NX,
+    PARAGUAY_GRID_NY,
 };
 use ingest::{
     initial_goes_motion, initial_goes_numeric, initial_live_stations, initial_sources,
     run_ingest_cycle, spawn_ingest_scheduler, GoesMotion, GoesNumeric, SharedGoesMotion,
-    SharedGoesNumeric, SharedLiveStations, SharedNwp, SharedPressureHistory, SharedSources,
+    SharedGoesNumeric, SharedLiveStations, SharedNwp, SharedPressureHistory, SharedRainHistory,
+    SharedSources,
 };
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -38,7 +40,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
-use surface::{LiveStationsSnapshot, PressureHistory};
+use surface::{LiveStationsSnapshot, PressureHistory, RainHistory};
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
@@ -268,6 +270,12 @@ struct CitizenReport {
     hazard: String, // "granizo" | "raudal" | "viento_fuerte" | "tormenta" | "sin_energia" | "arbol_caido"
     #[serde(default = "default_severity")]
     severity: String, // "leve" | "moderado" | "severo"
+    /// Raudal-only: estimated water depth in cm. `None` means not reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    water_depth_cm: Option<u8>,
+    /// Raudal-only: crossing impassable / vehicle stalled or swept.
+    #[serde(default)]
+    impassable: bool,
     note: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     approx_lat: Option<f64>,
@@ -294,6 +302,12 @@ struct NewReportReq {
     hazard: String,
     #[serde(default)]
     severity: Option<String>,
+    /// Raudal-only: estimated water depth in cm (0..300).
+    #[serde(default)]
+    water_depth_cm: Option<u16>,
+    /// Raudal-only: crossing impassable / vehicle stalled or swept.
+    #[serde(default)]
+    impassable: bool,
     note: String,
     #[serde(default)]
     lat: Option<f64>,
@@ -488,6 +502,7 @@ struct AppState {
     sources: SharedSources,
     live_stations: SharedLiveStations,
     history: SharedPressureHistory,
+    rain_history: SharedRainHistory,
     nwp_data: SharedNwp,
     goes_numeric: SharedGoesNumeric,
     goes_motion: SharedGoesMotion,
@@ -592,9 +607,20 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
     // Recompute the hazard fields from the physical NWP arrays with the same
     // `compute_hazard_cell` used by the core engine. This closes the previous
     // gap where the live path only used GFS linear indices.
+    let station_obs = state.live_stations.read().await.stations.clone();
     let goes_guard = state.goes_numeric.read().await;
-    recompute_live_hazards(&mut out.frames, &out.meta.grid, goes_guard.as_ref());
-    recompute_live_hazards(&mut out.py_frames, &out.meta.py_grid, goes_guard.as_ref());
+    recompute_live_hazards_with_stations(
+        &mut out.frames,
+        &out.meta.grid,
+        goes_guard.as_ref(),
+        Some(&station_obs),
+    );
+    recompute_live_hazards_with_stations(
+        &mut out.py_frames,
+        &out.meta.py_grid,
+        goes_guard.as_ref(),
+        Some(&station_obs),
+    );
     drop(goes_guard);
 
     let live = state.live_stations.read().await;
@@ -848,10 +874,47 @@ fn goes_bt_at(goes: Option<&GoesNumeric>, lon: f64, lat: f64) -> Option<f32> {
     goes_field_at(g, &g.bt_c13_c, lon, lat).map(|v| v + 273.15)
 }
 
+/// Nearest station with a 24 h rain total within `radius_km`. The station value
+/// is an observed antecedent; it is combined with the model soil estimate by
+/// taking the larger of the two, never by averaging incompatible quantities.
+fn station_antecedent_mm(
+    stations: Option<&[surface::LiveStation]>,
+    lon: f64,
+    lat: f64,
+    radius_km: f64,
+) -> Option<f32> {
+    let stations = stations?;
+    let mut best: Option<(f64, f64)> = None;
+    for st in stations {
+        let Some(rain) = st.rain_24h_mm else {
+            continue;
+        };
+        if !rain.is_finite() || rain < 0.0 {
+            continue;
+        }
+        let dx = (lon - st.lon) * lat.to_radians().cos() * 111.32;
+        let dy = (lat - st.lat) * 110.57;
+        let d = (dx * dx + dy * dy).sqrt();
+        if d <= radius_km && best.map_or(true, |(best_d, _)| d < best_d) {
+            best = Some((d, rain));
+        }
+    }
+    best.map(|(_, rain)| rain as f32)
+}
+
 fn recompute_live_hazards(
     frames: &mut BTreeMap<String, HourlyFrame>,
     grid: &GridSpec,
     goes: Option<&GoesNumeric>,
+) {
+    recompute_live_hazards_with_stations(frames, grid, goes, None);
+}
+
+fn recompute_live_hazards_with_stations(
+    frames: &mut BTreeMap<String, HourlyFrame>,
+    grid: &GridSpec,
+    goes: Option<&GoesNumeric>,
+    stations: Option<&[surface::LiveStation]>,
 ) {
     let [w, s, e, n] = grid.bbox;
     let nx = grid.nx;
@@ -895,9 +958,24 @@ fn recompute_live_hazards(
                 .unwrap_or_else(|| frame.rain.get(i).copied().unwrap_or(0) as f32 / 100.0);
             let rain15 = value_at(&frame.ens_rain_15mm, i)
                 .unwrap_or_else(|| frame.flash_flood.get(i).copied().unwrap_or(0) as f32 / 100.0);
+            let rain30 = value_at(&frame.ens_rain_30mm, i).unwrap_or(0.0);
             let gust = value_at(&frame.ens_gust_70kmh, i)
                 .unwrap_or_else(|| frame.wind_gust.get(i).copied().unwrap_or(0) as f32 / 100.0);
-            let haz = compute_hazard_cell(CellInputs {
+            // Antecedent wetness: GFS top-layer volumetric soil moisture
+            // converted to a 0-60 mm equivalent. It is a model state, not a
+            // rain-gauge accumulation, but it replaces the previous hard-coded
+            // 0.0 that capped the raudal index at 0.35.
+            let soil_mm = opt_value_at(&frame.soil_moisture_0_10cm, i)
+                .map(soil_moisture_to_antecedent_mm)
+                .unwrap_or(0.0);
+            // Observed 24 h station rain, when a station is within 60 km. Use
+            // the larger of the observed and model-soil estimates; they are
+            // different quantities and must not be averaged.
+            let antecedent_mm = station_antecedent_mm(stations, lon, lat, 60.0)
+                .map(|rain| rain.max(soil_mm))
+                .unwrap_or(soil_mm);
+            let urban_w = urban_basin_weight(lon, lat) as f32;
+            let mut haz = compute_hazard_cell(CellInputs {
                 ens_rain_1mm: rain1,
                 ens_rain_15mm: rain15,
                 mucape_j_kg: int_at(&frame.cape_jkg, i).unwrap_or(0) as f32,
@@ -905,14 +983,8 @@ fn recompute_live_hazards(
                 shear_0_6km_ms: value_at(&frame.shear_0_6km_ms, i).unwrap_or(0.0),
                 freezing_level_m: value_at(&frame.freezing_level_m, i).unwrap_or(4000.0),
                 lapse_700_500_c_km: value_at(&frame.lapse_700_500_c_km, i).unwrap_or(6.0),
-                // Antecedent wetness: GFS top-layer volumetric soil moisture
-                // converted to a 0-60 mm equivalent. It is a model state, not a
-                // rain-gauge accumulation, but it replaces the previous
-                // hard-coded 0.0 that capped the raudal index at 0.35.
-                antecedent_rain_24h_mm: opt_value_at(&frame.soil_moisture_0_10cm, i)
-                    .map(soil_moisture_to_antecedent_mm)
-                    .unwrap_or(0.0),
-                urban_basin_weight: urban_basin_weight(lon, lat) as f32,
+                antecedent_rain_24h_mm: antecedent_mm,
+                urban_basin_weight: urban_w,
                 ens_gust_70kmh: gust,
                 goes_bt_k: goes_bt_at(goes, lon, lat),
                 // GLM flash density (flashes / 10 min / cell) is emitted by the
@@ -934,6 +1006,15 @@ fn recompute_live_hazards(
                 cooling_k_per_min: goes
                     .and_then(|g| goes_field_at(g, &g.cooling_k_per_min, lon, lat))
                     .unwrap_or(0.0),
+            });
+            // The generic `compute_hazard_cell` has no P30 field; the live
+            // server extends the raudal branch with the GEFS P30 fraction.
+            haz.flash_flood_risk = compute_raudal_risk(RaudalInputs {
+                ens_rain_15mm: rain15,
+                ens_rain_30mm: rain30,
+                antecedent_rain_24h_mm: antecedent_mm,
+                urban_basin_weight: urban_w,
+                wrf_rain_mmh: value_at(&frame.wrf_rain_mmh, i).unwrap_or(0.0),
             });
             frame.storm[i] = (haz.storm_prob * 100.0).round() as u8;
             frame.hail_proxy[i] = (haz.hail_proxy * 100.0).round() as u8;
@@ -1290,6 +1371,7 @@ async fn trigger_ingest(state: axum::extract::State<AppState>) -> Json<Vec<inges
         &state.sources,
         &state.live_stations,
         &state.history,
+        &state.rain_history,
     )
     .await;
     let guard = state.sources.read().await;
@@ -1986,6 +2068,7 @@ async fn contribute_station(
         gust_kmh: req.wind_gust_kmh,
         wind_dir_deg: None,
         precip_mm: req.rain_mm_h,
+        rain_24h_mm: None,
         wx: if severity == "storm" {
             Some("TSRA".into())
         } else if severity == "rain" {
@@ -2795,6 +2878,8 @@ async fn handle_telegram_callback(
                 locality: "Telegram Bot".into(),
                 hazard,
                 severity: "moderado".into(),
+                water_depth_cm: None,
+                impassable: false,
                 note,
                 approx_lat: None,
                 approx_lon: None,
@@ -3163,6 +3248,14 @@ async fn submit_report(
         .take(6)
         .collect();
     let hazard = sanitize_hazard(&req.hazard);
+    let water_depth_cm = if hazard == "raudal" {
+        req.water_depth_cm
+            .filter(|v| *v > 0)
+            .map(|v| v.min(300) as u8)
+    } else {
+        None
+    };
+    let impassable = hazard == "raudal" && req.impassable;
     let note: String = req.note.trim().chars().take(160).collect();
     if note.chars().count() < 3 {
         return Err(bad_request("note_too_short"));
@@ -3200,6 +3293,8 @@ async fn submit_report(
             .collect(),
         hazard,
         severity: sanitize_severity(req.severity.as_deref()),
+        water_depth_cm,
+        impassable,
         note,
         approx_lat,
         approx_lon,
@@ -3309,11 +3404,11 @@ async fn list_reports(
     match q.format.as_deref() {
         Some("csv") => {
             let mut csv = String::from(
-                "id,timestamp_utc,dept_id,locality,hazard,severity,approx_lat,approx_lon,verified_status,moderation_status,note\n",
+                "id,timestamp_utc,dept_id,locality,hazard,severity,approx_lat,approx_lon,verified_status,moderation_status,note,water_depth_cm,impassable\n",
             );
             for r in &filtered {
                 csv.push_str(&format!(
-                    "{},{},{},{},{},{},{},{},{},{},{}\n",
+                    "{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
                     csv_escape(&r.id),
                     csv_escape(&r.timestamp_utc),
                     csv_escape(&r.dept_id),
@@ -3325,6 +3420,8 @@ async fn list_reports(
                     csv_escape(&r.verified_status),
                     csv_escape(&r.moderation_status),
                     csv_escape(&r.note),
+                    r.water_depth_cm.map(|v| v.to_string()).unwrap_or_default(),
+                    r.impassable,
                 ));
             }
             Ok((
@@ -3349,6 +3446,8 @@ async fn list_reports(
                             "locality": r.locality,
                             "hazard": r.hazard,
                             "severity": r.severity,
+                            "water_depth_cm": r.water_depth_cm,
+                            "impassable": r.impassable,
                             "note": r.note,
                             "verified_status": r.verified_status,
                             "moderation_status": r.moderation_status,
@@ -3779,6 +3878,7 @@ async fn main() {
     let sources = initial_sources();
     let live_stations = initial_live_stations();
     let history = Arc::new(tokio::sync::RwLock::new(PressureHistory::default()));
+    let rain_history = Arc::new(tokio::sync::RwLock::new(RainHistory::default()));
     let nwp_data: SharedNwp = Arc::new(tokio::sync::RwLock::new(None));
     let goes_numeric = initial_goes_numeric();
     let goes_motion = initial_goes_motion();
@@ -3798,6 +3898,7 @@ async fn main() {
         sources.clone(),
         live_stations.clone(),
         history.clone(),
+        rain_history.clone(),
         nwp_data.clone(),
         goes_numeric.clone(),
         goes_motion.clone(),
@@ -3811,6 +3912,7 @@ async fn main() {
         sources,
         live_stations,
         history,
+        rain_history,
         nwp_data,
         goes_numeric,
         goes_motion,
@@ -3902,6 +4004,7 @@ mod tests {
             sources: initial_sources(),
             live_stations: initial_live_stations(),
             history: Arc::new(tokio::sync::RwLock::new(PressureHistory::default())),
+            rain_history: Arc::new(tokio::sync::RwLock::new(RainHistory::default())),
             nwp_data: Arc::new(tokio::sync::RwLock::new(None)),
             goes_numeric: initial_goes_numeric(),
             goes_motion: initial_goes_motion(),
@@ -4004,6 +4107,7 @@ mod tests {
             gust_kmh: None,
             wind_dir_deg: Some(0.0),
             precip_mm: Some(0.0),
+            rain_24h_mm: None,
             wx: None,
             severity: severity.into(),
         }
@@ -4195,24 +4299,29 @@ mod tests {
             ny: 3,
         };
         let n = grid.nx * grid.ny;
-        let make_frames = |soilw: f32| {
+        let make_frames = |soilw: f32, p15: f32, p30: f32| {
             let mut frames = BTreeMap::new();
             let mut frame = compute_hourly_frame(&grid, 0);
             frame.cape_jkg = Some(vec![1000; n]);
             frame.ens_rain_1mm = Some(vec![1.0; n]);
-            frame.ens_rain_15mm = Some(vec![1.0; n]);
+            frame.ens_rain_15mm = Some(vec![p15; n]);
+            frame.ens_rain_30mm = Some(vec![p30; n]);
             frame.ens_gust_70kmh = Some(vec![0.0; n]);
             frame.soil_moisture_0_10cm = Some(vec![Some(soilw); n]);
             frames.insert("0".to_string(), frame);
             frames
         };
-        let mut dry = make_frames(0.05);
-        let mut wet = make_frames(0.40);
-        let mut masked = make_frames(0.05);
+        let mut dry = make_frames(0.05, 1.0, 0.0);
+        let mut wet = make_frames(0.40, 1.0, 0.0);
+        let mut masked = make_frames(0.05, 1.0, 0.0);
         masked.get_mut("0").unwrap().soil_moisture_0_10cm = Some(vec![None; n]);
+        let mut p30 = make_frames(0.40, 0.8, 1.0);
+        let mut no_p30 = make_frames(0.40, 0.8, 0.0);
         recompute_live_hazards(&mut dry, &grid, None);
         recompute_live_hazards(&mut wet, &grid, None);
         recompute_live_hazards(&mut masked, &grid, None);
+        recompute_live_hazards(&mut p30, &grid, None);
+        recompute_live_hazards(&mut no_p30, &grid, None);
         assert!(
             dry["0"].flash_flood[4] >= 55,
             "dry urban raudal must reach the high band, got {}",
@@ -4226,6 +4335,31 @@ mod tests {
             masked["0"].flash_flood, dry["0"].flash_flood,
             "a masked soil cell must fall back to the dry floor, not saturate"
         );
+        assert!(
+            p30["0"].flash_flood[4] > no_p30["0"].flash_flood[4],
+            "P30 must add the bounded intensity bonus"
+        );
+    }
+
+    #[test]
+    fn test_station_antecedent_uses_nearest_within_radius() {
+        let mut near = live_station("rain", -57.6, -25.3);
+        near.rain_24h_mm = Some(42.0);
+        let mut far = live_station("rain", -56.0, -25.3);
+        far.rain_24h_mm = Some(90.0);
+        let stations = vec![near, far];
+        assert_eq!(
+            station_antecedent_mm(Some(&stations), -57.6, -25.3, 60.0),
+            Some(42.0)
+        );
+        // A station with no rain archive is not used.
+        let mut dry = live_station("rain", -57.6, -25.3);
+        dry.rain_24h_mm = None;
+        assert_eq!(
+            station_antecedent_mm(Some(&[dry]), -57.6, -25.3, 60.0),
+            None
+        );
+        assert_eq!(station_antecedent_mm(None, -57.6, -25.3, 60.0), None);
     }
 
     #[test]
@@ -4590,6 +4724,29 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"], "note_too_short");
+    }
+
+    #[tokio::test]
+    async fn test_raudal_report_carries_depth_and_impassable() {
+        let app = test_app(test_state());
+
+        let mut body = report_body("Raudal en Av. España");
+        body["hazard"] = serde_json::json!("raudal");
+        body["water_depth_cm"] = serde_json::json!(45);
+        body["impassable"] = serde_json::json!(true);
+        let (status, report) = post_json(&app, "/api/reports", body, "203.0.113.12", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(report["water_depth_cm"], 45);
+        assert_eq!(report["impassable"], true);
+
+        // Raudal-only fields are ignored for a non-raudal hazard.
+        let mut hail = report_body("Granizo grande en Luque");
+        hail["water_depth_cm"] = serde_json::json!(45);
+        hail["impassable"] = serde_json::json!(true);
+        let (status, report) = post_json(&app, "/api/reports", hail, "203.0.113.13", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(report["water_depth_cm"].is_null());
+        assert_eq!(report["impassable"], false);
     }
 
     #[tokio::test]

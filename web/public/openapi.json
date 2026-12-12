@@ -504,6 +504,8 @@
                   "locality": { "type": "string" },
                   "hazard": { "type": "string", "enum": ["granizo", "raudal", "viento_fuerte", "tormenta", "sin_energia", "arbol_caido"] },
                   "severity": { "type": "string", "enum": ["leve", "moderado", "severo"] },
+                  "water_depth_cm": { "type": "integer", "minimum": 0, "maximum": 300, "description": "Raudal only: estimated water depth in cm." },
+                  "impassable": { "type": "boolean", "description": "Raudal only: crossing impassable, vehicle stalled or swept." },
                   "note": { "type": "string", "maxLength": 160 },
                   "lat": { "type": "number" },
                   "lon": { "type": "number" },

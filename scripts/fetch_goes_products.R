@@ -234,6 +234,17 @@ fmt_utc <- function(t) {
          "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
 }
 
+# Parse the ISO-8601 UTC timestamps written by this script. Returns NULL instead
+# of a silent NA so callers can distinguish "missing time" from "epoch zero".
+parse_iso_utc <- function(x) {
+  if (is.null(x) || length(x) != 1L || is.na(x) || !nzchar(x)) return(NULL)
+  t <- suppressWarnings(as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
+  if (is.na(t)) {
+    t <- suppressWarnings(as.POSIXct(x, tz = "UTC"))
+  }
+  if (is.na(t)) NULL else t
+}
+
 rel_path <- function(p) {
   if (is.null(p) || !nzchar(p)) return(NULL)
   wd <- normalizePath(getwd(), winslash = "/", mustWork = FALSE)
@@ -964,6 +975,111 @@ glm_flash_density_grid <- function(flash_lat, flash_lon, window_minutes,
   round(counts * per_minutes / window_minutes, 3)
 }
 
+# Read the previous run's compact numeric grid before it is overwritten. The
+# flash-rate change proxy needs the previous `glm_flash_density` array and its
+# frame time. A missing, unreadable or stale artifact returns a status instead
+# of an invented trend. The accepted separation is deliberately narrow
+# (default 4-30 min) because consecutive 10-min GOES frames are the intended
+# comparison and a longer gap mixes different convective stages.
+previous_flash_density <- function(out_dir, current_frame,
+                                   min_minutes = 4, max_minutes = 30) {
+  path <- file.path(out_dir, NUMERIC_FILENAME)
+  if (!file.exists(path)) return(list(status = "no_previous_numeric"))
+  prev <- tryCatch(
+    jsonlite::fromJSON(path, simplifyVector = TRUE),
+    error = function(e) NULL
+  )
+  if (is.null(prev) || !is.list(prev)) {
+    return(list(status = "previous_unreadable"))
+  }
+  prev_time <- parse_iso_utc(prev$frame_utc)
+  if (is.null(prev_time)) return(list(status = "previous_time_missing"))
+  delta <- as.numeric(difftime(current_frame, prev_time, units = "mins"))
+  if (!is.finite(delta) || delta <= 0) {
+    return(list(status = "previous_not_older"))
+  }
+  if (delta < min_minutes) {
+    return(list(status = "too_close", delta_minutes = round(delta, 2)))
+  }
+  if (delta > max_minutes) {
+    return(list(status = "stale_previous", delta_minutes = round(delta, 2)))
+  }
+  density <- prev$glm_flash_density
+  if (is.null(density) || !is.numeric(density) ||
+      length(density) != PY_NROW * PY_NCOL) {
+    return(list(
+      status = "previous_density_missing",
+      delta_minutes = round(delta, 2)
+    ))
+  }
+  list(
+    status = "ok",
+    density = as.numeric(density),
+    window_min = prev$glm_flash_density_window_min,
+    previous_frame_utc = prev$frame_utc,
+    delta_minutes = round(delta, 2)
+  )
+}
+
+# Grid-cell flash-rate change proxy. Both densities are in flashes per 10 min
+# per cell over their own observation windows. The flag is a deliberately
+# simple, uncalibrated rule: the cell must already be active (>= 2 flashes per
+# 10 min) and the density must at least double, with an absolute floor of 2.
+# This is NOT a storm-cell tracked 2-sigma lightning jump: no object tracking,
+# no cell-area normalisation and no calibration against severe reports exist
+# yet. It is emitted for research and later verification, never as an alert
+# trigger.
+lightning_jump_proxy <- function(current_density, previous_density, delta_minutes,
+                                 current_min = 2, change_min = 2) {
+  n_cells <- PY_NROW * PY_NCOL
+  if (is.null(current_density) || !is.numeric(current_density) ||
+      length(current_density) != n_cells) {
+    return(list(status = "no_current_density"))
+  }
+  if (is.null(previous_density) || !is.numeric(previous_density) ||
+      length(previous_density) != n_cells) {
+    return(list(status = "previous_density_missing"))
+  }
+  if (!is.finite(delta_minutes) || delta_minutes <= 0) {
+    return(list(status = "invalid_delta"))
+  }
+  cur <- as.numeric(current_density)
+  prev <- as.numeric(previous_density)
+  change <- cur - prev
+  need <- pmax(change_min, prev)
+  ok <- is.finite(cur) & is.finite(prev) & is.finite(change)
+  jump <- rep(0L, n_cells)
+  jump[ok & cur >= current_min & change >= need] <- 1L
+  list(
+    status = "ok",
+    change = round(change, 3),
+    change_per_min = round(change / delta_minutes, 4),
+    jump = jump,
+    n_jump = sum(jump, na.rm = TRUE)
+  )
+}
+
+# Overshooting-top proxy from the C13 brightness temperature and the
+# water-vapour minus infrared difference (C08-C13). A penetrating top is cold
+# and the 6.2 um channel approaches or exceeds the 10.3 um temperature as the
+# top enters the stratosphere. Thresholds are transparent and uncalibrated;
+# no cooling rate is combined here because that grid is computed on the
+# apparent frame, not on this parallax-corrected grid.
+ot_proxy_values <- function(bt_c, btd_c08_c13_k,
+                            bt_max_c = -55, btd_min_k = 0) {
+  n <- length(bt_c)
+  if (n < 1 || length(btd_c08_c13_k) != n) return(NULL)
+  as.integer(
+    is.finite(bt_c) & is.finite(btd_c08_c13_k) &
+      bt_c <= bt_max_c & btd_c08_c13_k >= btd_min_k
+  )
+}
+
+ot_proxy_grid <- function(bt_c, btd1) {
+  if (is.null(bt_c) || is.null(btd1)) return(NULL)
+  ot_proxy_values(values_vec(bt_c), values_vec(btd1))
+}
+
 # Per-cell aggregate of a per-flash quantity (flash_area -> min, flash_energy ->
 # sum) over the LCFA records read for the run. Cells without a flash centroid
 # keep NA for a minimum (no value to take) and 0 for a sum (empty sum). The
@@ -1480,12 +1596,17 @@ numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
                             cooling_info, glm_density = NULL,
                             glm_density_window_min = NULL,
                             glm_mfa = NULL, glm_toe = NULL,
-                            glm_proxy_window_min = NULL) {
+                            glm_proxy_window_min = NULL,
+                            glm_jump = NULL, ot = NULL) {
   bt_v <- flat_values(bt_c, 2)
   cooling_status <- if (!is.null(cooling_info$status)) cooling_info$status else "band_missing"
   density_ok <- !is.null(glm_density) && length(glm_density) == PY_NROW * PY_NCOL
   mfa_ok <- !is.null(glm_mfa) && length(glm_mfa) == PY_NROW * PY_NCOL
   toe_ok <- !is.null(glm_toe) && length(glm_toe) == PY_NROW * PY_NCOL
+  jump_ok <- !is.null(glm_jump) && identical(glm_jump$status, "ok") &&
+    length(glm_jump$change) == PY_NROW * PY_NCOL &&
+    length(glm_jump$jump) == PY_NROW * PY_NCOL
+  ot_ok <- !is.null(ot) && length(ot) == PY_NROW * PY_NCOL
   window_value <- function(x) {
     if (is.null(x) || !length(x) || !isTRUE(is.finite(as.numeric(x)[1]))) {
       return(NULL)
@@ -1506,11 +1627,14 @@ numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
     order = "row-major: rows north to south, columns west to east",
     rounding = list(
       bt_c13_c = 2L, btd_c08_c13_k = 2L, btd_c13_c15_k = 2L,
-      cooling_k_per_min = 3L, glm_flash_density = 3L
+      cooling_k_per_min = 3L, glm_flash_density = 3L,
+      glm_flash_density_change = 3L, glm_flash_density_change_per_min = 4L
     ),
     units = list(
       bt_c13_c = "degC", btd_c08_c13_k = "K", btd_c13_c15_k = "K",
       cooling_k_per_min = "K min-1",
+      glm_flash_density_change = "flashes per 10 min per cell",
+      glm_flash_density_change_per_min = "flashes per 10 min per cell per minute",
       glm_mfa_proxy_m2 = "m2", glm_toe_proxy_j = "J"
     ),
     null_representation = "JSON null marks an invalid, DQF-masked or missing cell",
@@ -1534,6 +1658,37 @@ numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
     glm_flash_density_unit = "flashes per 10 min per cell",
     glm_flash_density_window_min = window_value(glm_density_window_min),
     glm_flash_density_note = "proxy from LCFA flash centroids; not FED/MFA/TOE",
+    # Grid-cell flash-rate change and overshooting-top diagnostics. Both are
+    # research products: they are not consumed by the alert engine and have no
+    # calibration against severe reports yet.
+    glm_flash_density_change = if (!jump_ok) NULL else as.numeric(glm_jump$change),
+    glm_flash_density_change_per_min = if (!jump_ok) {
+      NULL
+    } else {
+      as.numeric(glm_jump$change_per_min)
+    },
+    glm_lightning_jump_proxy = if (!jump_ok) NULL else as.integer(glm_jump$jump),
+    glm_lightning_jump_status = if (is.null(glm_jump)) "not_computed" else glm_jump$status,
+    glm_lightning_jump_previous_frame_utc = if (is.null(glm_jump)) {
+      NULL
+    } else {
+      glm_jump$previous_frame_utc
+    },
+    glm_lightning_jump_delta_minutes = if (is.null(glm_jump)) {
+      NULL
+    } else {
+      glm_jump$delta_minutes
+    },
+    glm_lightning_jump_note = paste(
+      "grid-cell flash-rate change proxy;",
+      "not a storm-cell tracked 2-sigma lightning jump;",
+      "uncalibrated and not an alert trigger"
+    ),
+    ot_proxy = if (!ot_ok) NULL else as.integer(ot),
+    ot_proxy_note = paste(
+      "1 where BT C13 <= -55 C and BTD(C08-C13) >= 0 K;",
+      "uncalibrated overshooting-top proxy, not an operational OT product"
+    ),
     # Per-flash proxies. MFA is a per-cell minimum (null when a cell saw no
     # flash); TOE is a per-cell total over the window (0.0 when a cell saw no
     # flash). Neither is the operational gridded product.
@@ -1880,6 +2035,28 @@ main <- function(cli) {
   glm_mfa <- glm$mfa_proxy
   glm_toe <- glm$toe_proxy
   glm_proxy_window_min <- glm$proxy_window_min
+
+  # Flash-rate change against the previous numeric grid. The previous file is
+  # read before this run overwrites it. A missing/stale frame yields a status,
+  # never a fabricated trend.
+  prev_density <- previous_flash_density(out_dir, frame_time)
+  glm_jump <- if (is.null(glm_density)) {
+    list(status = "no_current_density")
+  } else if (!identical(prev_density$status, "ok")) {
+    list(
+      status = prev_density$status,
+      delta_minutes = prev_density$delta_minutes,
+      previous_frame_utc = prev_density$previous_frame_utc
+    )
+  } else {
+    j <- lightning_jump_proxy(
+      glm_density, prev_density$density, prev_density$delta_minutes
+    )
+    j$delta_minutes <- prev_density$delta_minutes
+    j$previous_frame_utc <- prev_density$previous_frame_utc
+    j
+  }
+  ot <- ot_proxy_grid(bt13_corr, btd1_corr)
   glm$flash_density <- NULL
   glm$flash_density_window_min <- NULL
   glm$mfa_proxy <- NULL
@@ -2008,7 +2185,9 @@ main <- function(cli) {
     glm_density_window_min = glm_density_window_min,
     glm_mfa = glm_mfa,
     glm_toe = glm_toe,
-    glm_proxy_window_min = glm_proxy_window_min
+    glm_proxy_window_min = glm_proxy_window_min,
+    glm_jump = glm_jump,
+    ot = ot
   ))
 
   if (!cli$quiet) {
@@ -2347,6 +2526,85 @@ run_selftest <- function() {
         grepl('"glm_mfa_proxy_m2":\\[', js3) &&
           grepl('"glm_toe_proxy_j":\\[', js3) &&
           !grepl("NaN|Inf", js3))
+
+  # Flash-rate change and overshooting-top proxies (research only, never an
+  # alert trigger).
+  cur <- rep(0, PY_NROW * PY_NCOL)
+  prev <- rep(0, PY_NROW * PY_NCOL)
+  cur[1:3] <- c(0, 5, 10)
+  prev[1:3] <- c(0, 2, 5)
+  jp <- lightning_jump_proxy(cur, prev, 10)
+  check("lightning_jump_proxy computes the per-cell change",
+        identical(jp$status, "ok") && nearly(jp$change[3], 5) &&
+          nearly(jp$change_per_min[3], 0.5))
+  check("lightning_jump_proxy applies the doubling-plus-floor rule",
+        identical(as.integer(jp$jump[1:3]), c(0L, 1L, 1L)) &&
+          identical(as.integer(jp$n_jump), 2L))
+  check("lightning_jump_proxy refuses missing inputs",
+        identical(lightning_jump_proxy(NULL, prev, 10)$status,
+                  "no_current_density") &&
+          identical(lightning_jump_proxy(cur, NULL, 10)$status,
+                    "previous_density_missing") &&
+          identical(lightning_jump_proxy(cur, prev, 0)$status,
+                    "invalid_delta"))
+  otv <- ot_proxy_values(c(-60, -50, NA, -70), c(2, 2, 2, -1))
+  check("ot_proxy_values flags cold tops with non-negative WV-IR",
+        identical(otv, c(1L, 0L, 0L, 0L)))
+  check("ot_proxy_values refuses misaligned arrays",
+        is.null(ot_proxy_values(c(-60, -50), 2)))
+
+  td2 <- tempfile("goes_jump_")
+  dir.create(td2)
+  jsonlite::write_json(
+    list(
+      product = "goes19_numeric_grid",
+      frame_utc = "2026-12-12T02:00:20Z",
+      glm_flash_density = rep(0, PY_NROW * PY_NCOL),
+      glm_flash_density_window_min = 2
+    ),
+    file.path(td2, NUMERIC_FILENAME), auto_unbox = TRUE, null = "null"
+  )
+  pd <- previous_flash_density(
+    td2, as.POSIXct("2026-12-12 02:10:20", tz = "UTC")
+  )
+  check("previous_flash_density reads a 10-minute-old numeric grid",
+        identical(pd$status, "ok") && abs(pd$delta_minutes - 10) < 0.05 &&
+          length(pd$density) == PY_NROW * PY_NCOL)
+  check("previous_flash_density rejects too-close and stale frames",
+        identical(previous_flash_density(
+          td2, as.POSIXct("2026-12-12 02:02:20", tz = "UTC")
+        )$status, "too_close") &&
+          identical(previous_flash_density(
+            td2, as.POSIXct("2026-12-12 03:00:20", tz = "UTC")
+          )$status, "stale_previous"))
+  unlink(td2, recursive = TRUE)
+
+  ot <- rep(0L, PY_NROW * PY_NCOL)
+  ot[1:4] <- otv
+  np4 <- numeric_payload(
+    "ok", as.POSIXct("2026-12-12 02:00:20", tz = "UTC"),
+    full, full, full, NULL,
+    list(status = "no_previous_frame", grid = "apparent_fixed_grid",
+         previous_frame_utc = NULL),
+    glm_density = cur, glm_density_window_min = 2,
+    glm_jump = list(
+      status = "ok", change = jp$change,
+      change_per_min = jp$change_per_min, jump = jp$jump,
+      previous_frame_utc = "2026-12-12T01:50:20Z", delta_minutes = 10
+    ),
+    ot = ot
+  )
+  check("numeric_payload carries the flash-rate change and OT arrays",
+        length(np4$glm_flash_density_change) == PY_NROW * PY_NCOL &&
+          length(np4$glm_flash_density_change_per_min) == PY_NROW * PY_NCOL &&
+          length(np4$glm_lightning_jump_proxy) == PY_NROW * PY_NCOL &&
+          length(np4$ot_proxy) == PY_NROW * PY_NCOL &&
+          identical(np4$glm_lightning_jump_status, "ok"))
+  check("numeric_payload leaves jump/OT null without a previous frame",
+        is.null(np$glm_flash_density_change) &&
+          is.null(np$glm_lightning_jump_proxy) &&
+          identical(np$glm_lightning_jump_status, "not_computed") &&
+          is.null(np$ot_proxy))
 
   # Previous-frame discovery accepts both the new 14-digit (seconds) and the
   # legacy 12-digit (minutes) archive names.

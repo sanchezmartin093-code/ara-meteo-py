@@ -40,8 +40,10 @@ honest about what it cannot do.
 3. **Pre-position ANDE crews** before the outage, not after.
 4. **Say "no alert" with confidence** when the environment is favourable but no storm is
    organising — the current system has no way to express that.
-5. **Show your work:** every alert carries the triggers (cloud-top cooling, GLM jump,
-   pressure fall, wind veer) and the sources.
+5. **Show your work:** every alert carries the triggers (cloud-top cooling, GLM flash
+   density, pressure fall, wind veer) and the sources. A grid-cell flash-rate change
+   proxy exists as a research diagnostic; it is not yet a storm-cell lightning jump and
+   does not trigger alerts.
 6. **Verify and publish** POD/FAR/lead time; the current system has no public verification.
 7. **Learn from every event** because the archive is yours.
 8. **Cover the whole country read-only** at near-zero cost.

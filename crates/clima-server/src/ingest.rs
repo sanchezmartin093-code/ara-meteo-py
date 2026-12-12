@@ -7,8 +7,8 @@
 
 use crate::archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
 use crate::surface::{
-    build_live_snapshot, parse_dmh_emas, parse_metar_raw, LiveStation, LiveStationsSnapshot,
-    PressureHistory,
+    build_live_snapshot, parse_dmh_emas, parse_metar_raw, parse_utc_to_epoch, LiveStation,
+    LiveStationsSnapshot, PressureHistory, RainHistory,
 };
 use clima_core::{GridSpec, HourlyFrame, WakeLowStatus};
 use serde::{Deserialize, Serialize};
@@ -169,6 +169,7 @@ pub struct SourceStatus {
 pub type SharedSources = Arc<RwLock<BTreeMap<String, SourceStatus>>>;
 pub type SharedLiveStations = Arc<RwLock<LiveStationsSnapshot>>;
 pub type SharedPressureHistory = Arc<RwLock<PressureHistory>>;
+pub type SharedRainHistory = Arc<RwLock<RainHistory>>;
 
 pub fn initial_sources() -> SharedSources {
     let mut map = BTreeMap::new();
@@ -185,6 +186,7 @@ pub fn initial_sources() -> SharedSources {
             "ECMWF IFS 0.25° Open Data (deterministic blend)",
             360,
         ),
+        ("wrf_smn", "WRF-SMN 4 km precipitation artifact", 360),
         ("sinarame_radar", "Radares Fronterizos SINARAME (NEA)", 15),
     ];
     for (id, label, cadence_min) in entries {
@@ -277,11 +279,36 @@ fn read_cold_cloud_flag(store: &ArchiveStore) -> Option<bool> {
     Some(frac >= 0.5)
 }
 
+const RAIN_HISTORY_FILE: &str = "rain_history.json";
+
+fn load_rain_history(store: &ArchiveStore, now_sec: u64) -> RainHistory {
+    let path = store.root.join("surface").join(RAIN_HISTORY_FILE);
+    let mut history = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<RainHistory>(&bytes).ok())
+        .unwrap_or_default();
+    history.prune(now_sec);
+    history
+}
+
+fn persist_rain_history(store: &ArchiveStore, history: &RainHistory) {
+    let dir = store.root.join("surface");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join(RAIN_HISTORY_FILE);
+    let tmp = dir.join(format!(".{RAIN_HISTORY_FILE}.tmp"));
+    if let Ok(bytes) = serde_json::to_vec(history) {
+        if std::fs::write(&tmp, &bytes).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+}
+
 pub async fn run_ingest_cycle(
     store: &ArchiveStore,
     sources: &SharedSources,
     live_stations: &SharedLiveStations,
     history: &SharedPressureHistory,
+    rain_history: &SharedRainHistory,
 ) {
     let now_sec = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -298,7 +325,8 @@ pub async fn run_ingest_cycle(
             let fname = format!("dmh_emas_{stamp}.json");
             let saved = store.write_snapshot("surface", &fname, "dmh_emas", &bytes, "ok");
             let mut h_guard = history.write().await;
-            let mut parsed = parse_dmh_emas(&bytes, now_sec, &mut h_guard);
+            let mut r_guard = rain_history.write().await;
+            let mut parsed = parse_dmh_emas(&bytes, now_sec, &mut h_guard, &mut r_guard);
             collected_stations.append(&mut parsed);
 
             let mut guard = sources.write().await;
@@ -435,6 +463,12 @@ pub async fn run_ingest_cycle(
             }
         }
     }
+
+    // Persist the rolling rain archive after every cycle. It is small (one
+    // sample per station per 10 min for 72 h) and lets a restart keep the
+    // observed antecedent instead of starting dry.
+    let rain = rain_history.read().await;
+    persist_rain_history(store, &rain);
 }
 
 pub async fn refresh_nwp_gfs(store: &ArchiveStore, sources: &SharedSources, nwp_data: &SharedNwp) {
@@ -475,6 +509,143 @@ fn same_grid(a: &GridSpec, b: &GridSpec) -> bool {
     a.nx == b.nx && a.ny == b.ny && a.bbox == b.bbox
 }
 
+/// WRF-SMN 4 km precipitation artifact written by
+/// `scripts/fetch_wrf_smn.R --fetch`. Only the fields the merge consumes are
+/// typed; the producer can grow without breaking the server.
+#[derive(Debug, Clone, Deserialize)]
+struct WrfSmnArtifact {
+    #[serde(default)]
+    product: String,
+    #[serde(default)]
+    cycle_utc: Option<String>,
+    #[serde(default)]
+    valid_utc: Option<String>,
+    #[serde(default)]
+    lead_hours: u32,
+    #[serde(default)]
+    bbox: Option<[f64; 4]>,
+    #[serde(default)]
+    nx: Option<usize>,
+    #[serde(default)]
+    ny: Option<usize>,
+    #[serde(default)]
+    rain_mmh: Vec<Option<f32>>,
+}
+
+/// Merge a WRF-SMN artifact into the matching `py_frames` lead. The artifact is
+/// a deterministic 4 km prior; it never overwrites the GEFS probabilities. A
+/// null cell becomes 0.0 (no bonus), never a fabricated rain rate.
+fn apply_wrf_smn(base: &mut LiveNwpDataset, artifact: &WrfSmnArtifact) -> bool {
+    if artifact.product != "wrf_smn_precip" {
+        return false;
+    }
+    // A lead is relative to its own cycle. Merging a 00Z WRF f003 into a 06Z
+    // GFS f003 would be a three-hour time shift, so cycles must match exactly.
+    let Some(ref cycle) = artifact.cycle_utc else {
+        return false;
+    };
+    if cycle != &base.cycle_utc {
+        return false;
+    }
+    let n = base.py_grid.nx * base.py_grid.ny;
+    if artifact.rain_mmh.len() != n {
+        return false;
+    }
+    if artifact.nx.is_some_and(|v| v != base.py_grid.nx)
+        || artifact.ny.is_some_and(|v| v != base.py_grid.ny)
+    {
+        return false;
+    }
+    if artifact
+        .bbox
+        .is_some_and(|bbox| bbox != base.py_grid.bbox)
+    {
+        return false;
+    }
+    let key = artifact.lead_hours.to_string();
+    let Some(frame) = base.py_frames.get_mut(&key) else {
+        return false;
+    };
+    frame.wrf_rain_mmh = Some(
+        artifact
+            .rain_mmh
+            .iter()
+            .map(|v| v.filter(|x| x.is_finite()).unwrap_or(0.0))
+            .collect(),
+    );
+    true
+}
+
+/// A WRF-SMN artifact is usable only when its valid time is not older than
+/// 6 h and not more than 3 h in the future. Without this gate a stale file
+/// would keep adding a rain bonus from a previous cycle.
+fn wrf_artifact_fresh(valid_utc: Option<&str>, now_sec: u64) -> bool {
+    let Some(t) = valid_utc.and_then(parse_utc_to_epoch) else {
+        return false;
+    };
+    t <= now_sec.saturating_add(3 * 3_600)
+        && now_sec.saturating_sub(t) <= 6 * 3_600
+}
+
+pub async fn refresh_wrf_smn(
+    store: &ArchiveStore,
+    sources: &SharedSources,
+    nwp_data: &SharedNwp,
+) {
+    let path = store.root.join("nwp").join("wrf_smn_latest.json");
+    let Ok(bytes) = tokio::fs::read(&path).await else {
+        return;
+    };
+    let parsed = match serde_json::from_slice::<WrfSmnArtifact>(&bytes) {
+        Ok(v) => v,
+        Err(err) => {
+            let mut guard = sources.write().await;
+            if let Some(st) = guard.get_mut("wrf_smn") {
+                st.last_error = Some(format!("artifact parse failed: {err}"));
+                st.status = "degraded".into();
+            }
+            return;
+        }
+    };
+    let cycle = parsed.cycle_utc.clone().unwrap_or_default();
+    let valid = parsed.valid_utc.clone().unwrap_or_default();
+    let lead = parsed.lead_hours;
+    let now_sec = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let fresh = wrf_artifact_fresh(parsed.valid_utc.as_deref(), now_sec);
+    let mut guard = nwp_data.write().await;
+    let merged = if fresh {
+        guard
+            .as_mut()
+            .map(|base| apply_wrf_smn(base, &parsed))
+            .unwrap_or(false)
+    } else {
+        false
+    };
+    drop(guard);
+
+    let mut s_guard = sources.write().await;
+    if let Some(st) = s_guard.get_mut("wrf_smn") {
+        st.last_attempt_utc = Some(valid.clone());
+        st.last_bytes = bytes.len();
+        if merged {
+            st.status = "live".into();
+            st.last_ok_utc = Some(cycle);
+            st.last_error = None;
+            st.snapshots_saved += 1;
+        } else {
+            st.status = "degraded".into();
+            st.last_error = Some(if fresh {
+                format!("artifact does not match the national grid or lead {lead}")
+            } else {
+                "artifact valid_utc is missing, stale (>6 h) or too far in the future".into()
+            });
+        }
+    }
+}
+
 fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) {
     if !same_grid(&base.grid, &ens.grid) || !same_grid(&base.py_grid, &ens.py_grid) {
         return;
@@ -483,6 +654,7 @@ fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) {
         if let Some(bf) = base.frames.get_mut(h) {
             bf.ens_rain_1mm = ef.ens_rain_1mm.clone();
             bf.ens_rain_15mm = ef.ens_rain_15mm.clone();
+            bf.ens_rain_30mm = ef.ens_rain_30mm.clone();
             bf.ens_gust_70kmh = ef.ens_gust_70kmh.clone();
         }
     }
@@ -490,6 +662,7 @@ fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) {
         if let Some(bf) = base.py_frames.get_mut(h) {
             bf.ens_rain_1mm = ef.ens_rain_1mm.clone();
             bf.ens_rain_15mm = ef.ens_rain_15mm.clone();
+            bf.ens_rain_30mm = ef.ens_rain_30mm.clone();
             bf.ens_gust_70kmh = ef.ens_gust_70kmh.clone();
         }
     }
@@ -1204,25 +1377,32 @@ pub fn spawn_ingest_scheduler(
     sources: SharedSources,
     live_stations: SharedLiveStations,
     history: SharedPressureHistory,
+    rain_history: SharedRainHistory,
     nwp_data: SharedNwp,
     goes_numeric: SharedGoesNumeric,
     goes_motion: SharedGoesMotion,
 ) {
     tokio::spawn(async move {
+        let now_sec = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        *rain_history.write().await = load_rain_history(&store, now_sec);
         refresh_nwp_gfs(&store, &sources, &nwp_data).await;
         refresh_nwp_gefs(&store, &sources, &nwp_data).await;
+        refresh_wrf_smn(&store, &sources, &nwp_data).await;
         refresh_nwp_ecmwf(&store, &sources, &nwp_data).await;
         refresh_goes_live(&store).await;
         refresh_goes_products(&store, &sources, &goes_numeric).await;
         refresh_optical_flow(&store, &goes_motion).await;
-        run_ingest_cycle(&store, &sources, &live_stations, &history).await;
+        run_ingest_cycle(&store, &sources, &live_stations, &history, &rain_history).await;
         check_border_radars(&sources).await;
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
         let mut ticks = 0u64;
         loop {
             interval.tick().await;
             ticks += 1;
-            run_ingest_cycle(&store, &sources, &live_stations, &history).await;
+            run_ingest_cycle(&store, &sources, &live_stations, &history, &rain_history).await;
             check_border_radars(&sources).await;
             refresh_goes_live(&store).await;
             if ticks.is_multiple_of(3) {
@@ -1232,6 +1412,7 @@ pub fn spawn_ingest_scheduler(
             if ticks.is_multiple_of(18) {
                 refresh_nwp_gfs(&store, &sources, &nwp_data).await;
                 refresh_nwp_gefs(&store, &sources, &nwp_data).await;
+                refresh_wrf_smn(&store, &sources, &nwp_data).await;
                 // The GFS refresh replaces the whole dataset, so the ECMWF
                 // deterministic blend is re-applied right after it. That keeps
                 // the blend inside the 6 h ECMWF cadence (it is refreshed
@@ -1270,8 +1451,11 @@ mod tests {
             freezing_level_m: None,
             lapse_700_500_c_km: None,
             pwat_mm: None,
+            soil_moisture_0_10cm: None,
             ens_rain_1mm: None,
             ens_rain_15mm: None,
+            ens_rain_30mm: None,
+            wrf_rain_mmh: None,
             ens_gust_70kmh: None,
             u_mean_850_300: None,
             v_mean_850_300: None,
@@ -1291,6 +1475,104 @@ mod tests {
         frame.qnh_hpa = Some(vec![1000.0; n]);
         frame.cape_jkg = Some(vec![100; n]);
         frame
+    }
+
+    #[test]
+    fn test_rain_history_persists_and_prunes() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!(
+            "ara_rain_test_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        let store = ArchiveStore::new(root.join("archive"));
+        let t = 1_797_000_000u64;
+        let mut rain = RainHistory::default();
+        rain.record("CEN01", t - 3_600, 7.5);
+        persist_rain_history(&store, &rain);
+        let loaded = load_rain_history(&store, t);
+        assert_eq!(loaded.total_24h("CEN01", t), Some(7.5));
+        // 80 h later the sample is outside the 72 h retention and is pruned.
+        let old = load_rain_history(&store, t + 80 * 3_600);
+        assert!(old.total_24h("CEN01", t + 80 * 3_600).is_none());
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn test_wrf_artifact_freshness_gate() {
+        let t = parse_utc_to_epoch("2026-12-12T03:00:00Z").unwrap();
+        assert!(wrf_artifact_fresh(Some("2026-12-12T03:00:00Z"), t + 3 * 3_600));
+        assert!(!wrf_artifact_fresh(Some("2026-12-12T03:00:00Z"), t + 7 * 3_600));
+        assert!(!wrf_artifact_fresh(None, t));
+        assert!(!wrf_artifact_fresh(Some("not-a-time"), t));
+        assert!(!wrf_artifact_fresh(Some("2026-12-12T03:00:00Z"), t - 4 * 3_600));
+    }
+
+    #[test]
+    fn test_wrf_smn_merges_at_the_matching_lead() {
+        let mut nwp = synthetic_nwp(2, 2);
+        let artifact = WrfSmnArtifact {
+            product: "wrf_smn_precip".into(),
+            cycle_utc: Some("2026-12-11T18:00:00Z".into()),
+            valid_utc: Some("2026-12-11T21:00:00Z".into()),
+            lead_hours: 3,
+            bbox: Some(PY_BBOX),
+            nx: Some(3),
+            ny: Some(3),
+            rain_mmh: vec![Some(1.0), None, Some(12.0), Some(0.0), Some(5.0),
+                          Some(7.0), Some(2.0), Some(3.0), Some(4.0)],
+        };
+        assert!(apply_wrf_smn(&mut nwp, &artifact));
+        let values = nwp.py_frames["3"].wrf_rain_mmh.as_ref().unwrap();
+        assert_eq!(values.len(), 9);
+        assert_eq!(values[1], 0.0); // null -> no bonus
+        assert_eq!(values[2], 12.0);
+
+        let wrong_lead = WrfSmnArtifact {
+            lead_hours: 6,
+            ..artifact.clone()
+        };
+        assert!(!apply_wrf_smn(&mut nwp, &wrong_lead));
+        let wrong_cycle = WrfSmnArtifact {
+            cycle_utc: Some("2026-12-12T00:00:00Z".into()),
+            ..artifact.clone()
+        };
+        assert!(!apply_wrf_smn(&mut nwp, &wrong_cycle));
+        let wrong_product = WrfSmnArtifact {
+            product: "other".into(),
+            ..artifact
+        };
+        assert!(!apply_wrf_smn(&mut nwp, &wrong_product));
+    }
+
+    #[test]
+    fn test_live_nwp_accepts_null_soil_moisture_cells() {
+        // GFS writes null over masked/water cells; the old `Vec<f32>` field
+        // would reject the whole dataset. Null must survive as "no data".
+        let json = r#"{
+          "source": "test",
+          "cycle_utc": "2026-12-12T00:00:00Z",
+          "grid": {"bbox": [-82.0, -56.0, -34.0, 13.0], "nx": 2, "ny": 1},
+          "py_grid": {"bbox": [-63.5, -28.5, -53.5, -19.0], "nx": 2, "ny": 1},
+          "frames": {"0": {
+            "rain": [0, 0], "storm": [0, 0], "wind_gust": [0, 0],
+            "hail_proxy": [0, 0], "flash_flood": [0, 0],
+            "soil_moisture_0_10cm": [0.3, null]
+          }},
+          "py_frames": {"0": {
+            "rain": [0, 0], "storm": [0, 0], "wind_gust": [0, 0],
+            "hail_proxy": [0, 0], "flash_flood": [0, 0],
+            "soil_moisture_0_10cm": [0.3, null]
+          }}
+        }"#;
+        let parsed: LiveNwpDataset = serde_json::from_str(json).unwrap();
+        let sm = parsed.frames["0"].soil_moisture_0_10cm.as_ref().unwrap();
+        assert_eq!(sm.len(), 2);
+        assert_eq!(sm[0], Some(0.3));
+        assert_eq!(sm[1], None);
     }
 
     fn synthetic_nwp(macro_nx: usize, macro_ny: usize) -> LiveNwpDataset {

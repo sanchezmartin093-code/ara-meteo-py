@@ -23,7 +23,10 @@ the cloud-top diagnostics that the nowcasting work needs:
 5. flash counts from the last GLM-L2-LCFA records, a per-cell flash-density proxy
    in the numeric grid, per-cell MFA and TOE proxies derived from the LCFA
    per-flash records, plus an explicit availability record for the gridded GLM
-   products that this feed does **not** contain.
+   products that this feed does **not** contain;
+6. a grid-cell flash-rate change (with an uncalibrated doubling-plus-floor jump proxy)
+   against the previous numeric grid, and an overshooting-top proxy from BT and
+   BTD(C08−C13). Both are research diagnostics, not alert triggers.
 
 The output is one JSON summary, one flat numeric-grid JSON, an archived C13 GeoTIFF per
 processed frame, and optional diagnostic PNG/CSV files. No numeric array is repeated
@@ -162,6 +165,34 @@ not altered). `sd` is `null` for a single valid cell.
 
 `cloud_fractions` reports the fraction of corrected C13 pixels below −35, −52, −60 and
 −70 °C, or `null` if no valid pixel exists.
+
+### 3.7 Flash-rate change and overshooting-top proxies (research only)
+
+Two additional per-cell diagnostics are written to the **numeric grid only**. They are
+not part of the summary schema, are not consumed by `clima-server`, and never trigger an
+alert.
+
+- **Flash-rate change** (`glm_flash_density_change`): current `glm_flash_density` minus
+  the density in the previous run's numeric grid, in flashes per 10 min per cell. It is
+  emitted only when the previous grid is 4–30 min older and contains a finite
+  `glm_flash_density`. `glm_flash_density_change_per_min` divides by the separation.
+  `glm_lightning_jump_proxy` is `1` when the cell already has ≥ 2 flashes per 10 min and
+  the change is at least the larger of 2 and the previous density (a doubling rule with
+  an absolute floor). This is **not** the storm-cell tracked 2σ lightning-jump algorithm:
+  there is no object tracking, no cell-area normalisation and no calibration against
+  severe reports.
+- **Overshooting-top proxy** (`ot_proxy`): `1` where corrected C13 BT ≤ −55 °C **and**
+  BTD(C08−C13) ≥ 0 K. A penetrating top is cold and the 6.2 µm channel approaches or
+  exceeds the 10.3 µm temperature as the top enters the stratosphere. The cooling rate is
+  deliberately not combined because it is computed on the apparent frame, not on this
+  parallax-corrected grid. The threshold is uncalibrated and is not an operational OT
+  product.
+
+Both arrays follow the same row-major 165×165 indexing as `bt_c13_c`. When the input is
+missing they are scalar `null`, with a status in `glm_lightning_jump_status`
+(`no_current_density`, `no_previous_numeric`, `previous_unreadable`,
+`previous_time_missing`, `previous_not_older`, `too_close`, `stale_previous`,
+`previous_density_missing`, `invalid_delta` or `not_computed`).
 
 ## 4. GLM-L2-LCFA: what is actually available
 
@@ -446,8 +477,8 @@ and `lat = ymax − (row + 0.5) * (ymax − ymin) / ny`.
 | `nx`, `ny`, `n_cells` | integers | `165`, `165`, `27225` |
 | `crs` | string | `EPSG:4326` |
 | `order` | string | `row-major: rows north to south, columns west to east` |
-| `rounding` | object | decimals applied per array (2, 2, 2, 3, 3) |
-| `units` | object | `degC`, `K`, `K`, `K min-1`, plus `m2`/`J` for the LCFA proxies |
+| `rounding` | object | decimals applied per array (2, 2, 2, 3, 3, 3, 4 for the change arrays) |
+| `units` | object | `degC`, `K`, `K`, `K min-1`, flash-density and change units, plus `m2`/`J` for the LCFA proxies |
 | `null_representation` | string | JSON `null` = invalid, DQF-masked or missing cell (and a MFA cell with no flash) |
 | `valid_definition` | string | `1` where `bt_c13_c` is finite, else `0` |
 | `cooling_status` | enum | mirrors `cooling.status` of the summary |
@@ -462,6 +493,15 @@ and `lat = ymax − (row + 0.5) * (ymax − ymin) / ny`.
 | `glm_flash_density_unit` | string | constant `flashes per 10 min per cell` |
 | `glm_flash_density_window_min` | number or null | LCFA window span used for the normalisation |
 | `glm_flash_density_note` | string | constant `proxy from LCFA flash centroids; not FED/MFA/TOE` |
+| `glm_flash_density_change` | 27,225 numbers or null | current minus previous density, flashes per 10 min per cell (§3.7) |
+| `glm_flash_density_change_per_min` | 27,225 numbers or null | change divided by the frame separation, per minute (§3.7) |
+| `glm_lightning_jump_proxy` | 27,225 integers or null | `1` where the doubling-plus-floor rule fires; uncalibrated (§3.7) |
+| `glm_lightning_jump_status` | string | `not_computed` or the reason the change was not emitted (§3.7) |
+| `glm_lightning_jump_previous_frame_utc` | ISO 8601 UTC or null | frame used for the change |
+| `glm_lightning_jump_delta_minutes` | number or null | separation between the two numeric grids |
+| `glm_lightning_jump_note` | string | restates that this is not a storm-cell 2σ jump and not an alert trigger |
+| `ot_proxy` | 27,225 integers or null | overshooting-top proxy from BT and BTD(C08−C13) (§3.7) |
+| `ot_proxy_note` | string | threshold and caveat for the OT proxy |
 | `glm_mfa_proxy_m2` | 27,225 numbers or null | per-cell minimum `flash_area`, m²; `null` where no flash centroid (§4.2) |
 | `glm_mfa_proxy_unit` | string | constant `m2` |
 | `glm_mfa_proxy_aggregation` | string | constant `minimum flash_area per cell over the observation window` |
@@ -502,11 +542,12 @@ flash centroid). Inside a valid MFA array, cells with no flash are `null`; insid
 TOE array, cells with no flash are `0`. The three arrays share the `bt_c13_c` indexing, so
 they overlay directly, but their values are **not** the operational FED/MFA/TOE products.
 
-Rounding: 2 decimals for BT and both BTDs, 3 for the cooling rate and the flash-density
-proxy, the nearest m² for MFA and 6 significant digits for TOE (a per-flash radiant
-energy is ~1e-15 J). `-0` is normalised to `0`. A typical file is **~0.5–0.8 MB** (≈ 0.6 MB
-with a full cooling array); the density and TOE arrays add little because most cells are
-zeros, and the MFA array adds mostly `null`s.
+Rounding: 2 decimals for BT and both BTDs, 3 for the cooling rate, the flash-density
+proxy and the change array, 4 for the change per minute, the nearest m² for MFA and 6
+significant digits for TOE (a per-flash radiant energy is ~1e-15 J). `-0` is normalised to
+`0`. A typical file is **~0.5–1.0 MB** (≈ 0.6 MB with a full cooling array); the density,
+change and OT arrays add little because most cells are zeros, and the MFA array adds
+mostly `null`s.
 
 Minimal example — **arrays shortened to three elements for readability; a real file always
 holds exactly 27,225 entries per array**:
@@ -538,6 +579,15 @@ holds exactly 27,225 entries per array**:
   "glm_flash_density_unit": "flashes per 10 min per cell",
   "glm_flash_density_window_min": 2,
   "glm_flash_density_note": "proxy from LCFA flash centroids; not FED/MFA/TOE",
+  "glm_flash_density_change": [8, 4, 0],
+  "glm_flash_density_change_per_min": [0.8, 0.4, 0.0],
+  "glm_lightning_jump_proxy": [1, 1, 0],
+  "glm_lightning_jump_status": "ok",
+  "glm_lightning_jump_previous_frame_utc": "2026-12-12T02:20:20Z",
+  "glm_lightning_jump_delta_minutes": 10,
+  "glm_lightning_jump_note": "grid-cell flash-rate change proxy; not a storm-cell tracked 2-sigma lightning jump; uncalibrated and not an alert trigger",
+  "ot_proxy": [1, 1, 0],
+  "ot_proxy_note": "1 where BT C13 <= -55 C and BTD(C08-C13) >= 0 K; uncalibrated overshooting-top proxy, not an operational OT product",
   "glm_mfa_proxy_m2": [70196874, 275828561, null],
   "glm_mfa_proxy_unit": "m2",
   "glm_mfa_proxy_aggregation": "minimum flash_area per cell over the observation window",
@@ -664,6 +714,13 @@ It makes no network request and writes no file.
   window in J, not a rate, and its magnitudes (~1e-14 J per cell) reflect sensor radiant
   energy. Neither is normalised for cell area or time, and neither is comparable with the
   NOAA gridded MFA/TOE, which are not present in the `noaa-goes19` bucket used here.
+- **The flash-rate change is not a lightning jump.** It compares two gridded latest
+  states, not tracked storm cells, and the previous window may be only ~1–2 min long.
+  The doubling-plus-floor rule is uncalibrated and can fire on sampling noise; it is a
+  research diagnostic, not an alert trigger.
+- **The OT proxy is not an OT product.** It uses only BT and BTD thresholds, does not
+  retrieve tropopause height or a local thermal gradient, and is not validated against
+  radar or severe reports.
 - **No uncertainty.** The summary provides distribution statistics, not confidence
   intervals for the derived diagnostics.
 - **No calibration against DMH observations.** BT/BTD thresholds are diagnostic, not

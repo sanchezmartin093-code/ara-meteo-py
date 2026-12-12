@@ -65,6 +65,7 @@ const RAMP = [
   [100,192,  38, 211, 245],
 ];
 
+// Keep these coordinates in sync with clima-core::urban_basin_weight.
 export const PY_RAUDAL_HOTSPOTS = [
   { id: "R1", name: "Arroyo Mburicaó / Av. España", lon: -57.602, lat: -25.286 },
   { id: "R2", name: "Arroyo Itay / Mme. Lynch", lon: -57.547, lat: -25.276 },

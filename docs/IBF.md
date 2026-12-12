@@ -45,6 +45,17 @@ ANDE outages, tree fall, roof damage and flash-flood crossings.
 - **Raudal crossings** are the dominant flash-flood life-safety impact in Asunción and
   Central, and they are the reason a rain-only threshold is insufficient.
 
+### 2.2 Raudal is not river flooding
+
+The raudal proxy describes a short urban flash flood (street, low crossing, small
+arroyo), not the slow river flood of the Paraguay/Paraná system. The current chain uses
+GEFS P(rain ≥ 15 mm/h), a bounded P(rain ≥ 30 mm/h) bonus, GFS 0–10 cm soil moisture and
+a static urban-basin weight with six Asunción hotspot anchors. It does **not** include a
+DEM, drainage capacity or imperviousness, and the 3-hourly GEFS rate cannot resolve a
+30-min burst. See [`RAUDAL.md`](RAUDAL.md) for the full chain, verification tiers and
+roadmap. The index is experimental and must not be described as a calibrated probability
+of a raudal.
+
 ## 3. Representation in the API
 
 JSON (`/api/alerts.json`, `schemas/alert.schema.json`):
@@ -94,7 +105,9 @@ Requirements before any calibration claim:
 - The matrix is **expert-defined**, not calibrated. The `basis` token says so.
 - Impact data are opportunistic and biased toward urban, media-covered events.
 - A single wind band cannot represent exposure or vulnerability; Phase 1 will add
-  modifiers (antecedent rain, soil saturation, time of day, ANDE fragility).
+  modifiers (antecedent rain, soil saturation, time of day, ANDE fragility). The raudal
+  branch already consumes GFS top-layer soil moisture, but the urban-basin weight is
+  static and the 3-hourly GEFS rate is too coarse for a 30-min burst.
 - The matrix is Spanish-first because it is public copy; translations must preserve
   the impact meaning, not just the words.
 
@@ -120,3 +133,4 @@ such in the verification report.
 | Date | Change |
 |---|---|
 | 2026-12-12 | First version: matrix, API/CAP representation, verification plan |
+| 2026-12-12 | Raudal branch clarified: GFS soil-moisture antecedent, dry-soil floor, R2a–R2c tiers and 3-hourly GEFS limitation (`docs/RAUDAL.md`) |

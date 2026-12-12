@@ -2,8 +2,9 @@
 # NOAA GEFS 0.25-deg selected-field ensemble probabilities for Ára Alert.
 #
 # Public domain (NOAA). Downloads the control + perturbed members from NOMADS,
-# computes the ensemble fractions required by `compute_hazard_cell`, and writes
-# the same JSON schema as `fetch_nwp_gfs.R` (only the optional fields differ).
+# computes the ensemble fractions required by `compute_hazard_cell` (including
+# P(rain >= 30 mm/h) for the raudal intensity bonus), and writes the same JSON
+# schema as `fetch_nwp_gfs.R` (only the optional fields differ).
 #
 # Default: 31 members (gec00 + gep01..gep30) and forecast hours 0/3/6/12/18/24.
 # Override with GEFS_MEMBERS (e.g. 11 for a quick test) and GEFS_HOURS.
@@ -89,8 +90,8 @@ pick_layer <- function(rr, pattern, default = 0) {
 # Accumulators (SA and Paraguay grids).
 acc <- function(n) list(
   n = 0L,
-  rain1 = rep(0, n), rain15 = rep(0, n), gust70 = rep(0, n),
-  cape = rep(0, n), cin = rep(0, n),
+  rain1 = rep(0, n), rain15 = rep(0, n), rain30 = rep(0, n),
+  gust70 = rep(0, n), cape = rep(0, n), cin = rep(0, n),
   rain_rate = rep(0, n), gust = rep(0, n)
 )
 n_sa <- ncell(tmpl_sa); n_py <- ncell(tmpl_py)
@@ -130,6 +131,7 @@ for (m in members) {
     sa$n <- sa$n + 1L; py$n <- py$n + 1L
     sa$rain1 <- sa$rain1 + (rate_sa >= 1)
     sa$rain15 <- sa$rain15 + (rate_sa >= 15)
+    sa$rain30 <- sa$rain30 + (rate_sa >= 30)
     sa$gust70 <- sa$gust70 + (gust_sa >= 70)
     sa$cape <- sa$cape + cape_sa
     sa$cin <- sa$cin + cin_sa
@@ -138,6 +140,7 @@ for (m in members) {
 
     py$rain1 <- py$rain1 + (rate_py >= 1)
     py$rain15 <- py$rain15 + (rate_py >= 15)
+    py$rain30 <- py$rain30 + (rate_py >= 30)
     py$gust70 <- py$gust70 + (gust_py >= 70)
     py$cape <- py$cape + cape_py
     py$cin <- py$cin + cin_py
@@ -166,6 +169,7 @@ make_frame <- function(a, n) {
     cin_jkg = as.integer(round(norm(a, "cin", n))),
     ens_rain_1mm = norm(a, "rain1", n),
     ens_rain_15mm = norm(a, "rain15", n),
+    ens_rain_30mm = norm(a, "rain30", n),
     ens_gust_70kmh = norm(a, "gust70", n),
     polygons = list()
   )

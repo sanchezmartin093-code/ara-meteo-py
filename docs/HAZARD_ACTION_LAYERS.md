@@ -58,7 +58,7 @@ The action layer may be raised above the impact baseline by declared modifiers:
 
 | Modifier | Example | Effect |
 |---|---|---|
-| Antecedent rain / soil saturation | 100 mm in the previous 72 h | Raise raudal impact one band |
+| Antecedent rain / soil saturation | GFS 0–10 cm soil moisture (0.10→dry, 0.40→wet) or the nearest EMA 24 h rain total | Raise raudal impact one band; both inputs are implemented, but the 72 h rain modifier remains Phase 1 |
 | Time of day | Overnight event in a flood-prone basin | Raise action for evacuation |
 | Exposure | School dismissal window, outdoor event | Raise action, not hazard |
 | Infrastructure fragility | Known ANDE feeder failure | Raise action for pre-positioning |

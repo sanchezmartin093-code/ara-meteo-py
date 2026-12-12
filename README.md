@@ -126,9 +126,14 @@ make audit          # tests + hash verification
 | [`docs/CAPABILITY_MATURITY.md`](docs/CAPABILITY_MATURITY.md) | Single maturity matrix: implemented / unit-tested / shadow-verified / planned |
 | [`docs/HAZARD_ACTION_LAYERS.md`](docs/HAZARD_ACTION_LAYERS.md) | Two-layer model: meteorological hazard vs. civil-protection action level |
 | [`docs/IBF.md`](docs/IBF.md) | Impact-based matrix (wind, rain, raudal → ANDE, trees, roofs) and calibration plan |
+| [`docs/HINDCAST.md`](docs/HINDCAST.md) | Zero-budget multi-season hindcast: event catalog, free archives and verification |
+| [`docs/PWS_NETWORK.md`](docs/PWS_NETWORK.md) | Zero-budget PWS/barometer network: registry, siting, QC and calibration |
+| [`docs/RAUDAL.md`](docs/RAUDAL.md) | Raudal chain: GEFS rain, GFS soil moisture, static urban weight, verification tiers and limits |
+| [`docs/WRF_SMN.md`](docs/WRF_SMN.md) | WRF-SMN 4 km source probe, data volume and integration plan |
 | [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md) | Users, scope, latency budget, channels, KPIs and roadmap |
 | [`docs/SAP.md`](docs/SAP.md) | Pre-registered statistical analysis plan and verification gates |
 | [`docs/VERIFICATION_PROTOCOL.md`](docs/VERIFICATION_PROTOCOL.md) | POD/FAR/CSI/Brier definitions and shadow-season protocol |
+| [`docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md`](docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md) | Claim-by-claim check of an external radar-free nowcasting roadmap, and what was applied |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Operations, kill switch and degraded modes |
 | [`docs/GOVERNANCE_LEGAL_ETHICS.md`](docs/GOVERNANCE_LEGAL_ETHICS.md) | Authority, liability, privacy and ethics |
 | [`docs/DATA_SOURCES_LICENSES.md`](docs/DATA_SOURCES_LICENSES.md) | Every upstream dataset and its licence |

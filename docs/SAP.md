@@ -1,7 +1,7 @@
 # Statistical Analysis Plan (SAP) — Ára Alert
 
 **Version:** 0.1 (draft, pre-freeze)
-**Revision:** 2026-12-11 (Phase-1 scientific audit corrections; still pre-freeze)
+**Revision:** 2026-12-12 (Phase-1 audit corrections + exploratory R2a–R2c raudal tiers; still pre-freeze)
 **Scope:** national nowcasting and verification for the 17 departments of Paraguay plus
 Asunción. DMH/DINAC remains the competent authority.
 **Not in scope:** issuing official warnings. DMH/DINAC remains the competent authority.
@@ -31,12 +31,16 @@ resolution.
 | W1 | Severe wind | Gust ≥ 90 km/h at a quality-controlled station, or a damage report consistent with ≥ 90 km/h within the polygon | **primary** |
 | W2 | Extreme wind | Gust ≥ 110 km/h | secondary |
 | R1 | Torrential rain | ≥ 30 mm/h at a station, or ≥ 60 mm/6 h over a 10 km cell | **primary** |
-| R2 | Flash-flood proxy | Street flooding / ANDE or SEN report | exploratory |
+| R2a | Minor street flooding | Water on the street, still passable; no vehicle damage | exploratory |
+| R2b | Impassable raudal crossing | Water depth ≥ 30 cm, crossing closed, or a vehicle stalled | exploratory |
+| R2c | Life-threatening raudal | Vehicle swept, rescue, evacuation or injury | exploratory |
 | C1 | Compound | W1 and R1 in the same 10 km cell and 3 h window | secondary |
 
 A "hit" requires the event to occur inside the forecast polygon and inside the valid
 window. Areal verification uses a neighbourhood (fractions skill score) to avoid
-double-penalising displacement.
+double-penalising displacement. R2a–R2c are exploratory raudal severity tiers; they are
+reported separately and never replace the W1/R1 primary endpoint. The full raudal chain
+and its 3-hourly GEFS limitation are in `docs/RAUDAL.md`.
 
 ## 3. Data
 
@@ -96,6 +100,10 @@ double-penalising displacement.
 - If more than 30% of the pressure network is missing, the detector returns
   `insufficient_data`, never "no alert".
 - GOES IR cooling rate and GLM flash-rate trend (secondary; not sufficient alone).
+  The current implementation is a grid-cell density change against the previous
+  numeric grid, not a storm-cell tracked 2σ lightning jump. It is a research
+  diagnostic with no calibration and does not trigger an alert until the shadow
+  season is evaluated.
 - Radar extrapolation and RIJ detection (when available).
 
 ### Layer D — impact and message

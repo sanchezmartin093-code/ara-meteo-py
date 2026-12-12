@@ -2,7 +2,7 @@
 //! and rolling QNH pressure-tendency (`Δp/Δt`) tracker for wake-low detection.
 
 use clima_core::{detect_wake_low, StationPressureObs};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
 use std::f64::consts::PI;
@@ -41,6 +41,9 @@ pub struct LiveStation {
     pub gust_kmh: Option<f64>,
     pub wind_dir_deg: Option<f64>,
     pub precip_mm: Option<f64>,
+    /// Rolling 24 h rain total from the EMA archive. `None` when no sample is
+    /// available in the window; it is never imputed as dry.
+    pub rain_24h_mm: Option<f64>,
     pub wx: Option<String>, // e.g. "TSRA", "TS", "RA"
     pub severity: String,   // "normal" | "rain" | "storm"
 }
@@ -214,7 +217,99 @@ impl PressureHistory {
     }
 }
 
-fn parse_utc_to_epoch(s: &str) -> Option<u64> {
+/// Rolling 72 h rain archive for the raudal antecedent. DMH EMA
+/// `precipitacion` is treated as the accumulation since the previous 10-min
+/// observation; re-polling the same observation time replaces it instead of
+/// double-counting. A missing or non-finite value is never summed as zero.
+#[derive(Default, Serialize, Deserialize)]
+pub struct RainHistory {
+    series: BTreeMap<String, VecDeque<RainSample>>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+struct RainSample {
+    epoch: u64,
+    mm: f64,
+}
+
+impl RainHistory {
+    pub fn record(&mut self, id: &str, obs_epoch: u64, mm: f64) {
+        // A single 10-min sample above 100 mm is physically implausible and
+        // usually means the upstream field is a daily total or a rate, not an
+        // accumulation. Ignore it rather than poisoning the 24 h sum.
+        if !mm.is_finite() || mm < 0.0 || mm > 100.0 {
+            return;
+        }
+        let q = self.series.entry(id.to_string()).or_default();
+        if let Some(last) = q.back_mut() {
+            if last.epoch == obs_epoch {
+                last.mm = mm;
+                return;
+            }
+        }
+        let pos = q
+            .iter()
+            .position(|s| s.epoch > obs_epoch)
+            .unwrap_or(q.len());
+        q.insert(
+            pos,
+            RainSample {
+                epoch: obs_epoch,
+                mm,
+            },
+        );
+        let newest = q.back().map(|s| s.epoch).unwrap_or(obs_epoch);
+        while q
+            .front()
+            .map(|s| newest.saturating_sub(s.epoch) > 72 * 3_600)
+            .unwrap_or(false)
+        {
+            q.pop_front();
+        }
+    }
+
+    /// Drop samples older than 72 h and empty stations. Called after loading a
+    /// persisted archive so a file from a previous season cannot leak into the
+    /// current antecedent.
+    pub fn prune(&mut self, now_epoch: u64) {
+        let cutoff = now_epoch.saturating_sub(72 * 3_600);
+        for q in self.series.values_mut() {
+            while q.front().map(|s| s.epoch < cutoff).unwrap_or(false) {
+                q.pop_front();
+            }
+        }
+        self.series.retain(|_, q| !q.is_empty());
+    }
+
+    /// Number of archived samples in the last 24 h.
+    pub fn samples_24h(&self, id: &str, now_epoch: u64) -> usize {
+        let Some(q) = self.series.get(id) else {
+            return 0;
+        };
+        let cutoff = now_epoch.saturating_sub(24 * 3_600);
+        q.iter().filter(|s| s.epoch >= cutoff).count()
+    }
+
+    /// Sum of the archived samples in the last 24 h. `None` means no sample in
+    /// the window; a real zero is returned as `Some(0.0)`.
+    pub fn total_24h(&self, id: &str, now_epoch: u64) -> Option<f64> {
+        let q = self.series.get(id)?;
+        let cutoff = now_epoch.saturating_sub(24 * 3_600);
+        let mut any = false;
+        let mut sum = 0.0;
+        for s in q.iter().filter(|s| s.epoch >= cutoff) {
+            any = true;
+            sum += s.mm;
+        }
+        if any {
+            Some((sum * 10.0).round() / 10.0)
+        } else {
+            None
+        }
+    }
+}
+
+pub(crate) fn parse_utc_to_epoch(s: &str) -> Option<u64> {
     // Parse "YYYY-MM-DDTHH:MM:SS+0000" or "YYYY-MM-DDTHH:MM:SSZ"
     if s.len() < 19 {
         return None;
@@ -313,6 +408,7 @@ pub fn parse_dmh_emas(
     bytes: &[u8],
     epoch_sec: u64,
     history: &mut PressureHistory,
+    rain: &mut RainHistory,
 ) -> Vec<LiveStation> {
     let Ok(root) = serde_json::from_slice::<Value>(bytes) else {
         return Vec::new();
@@ -374,6 +470,17 @@ pub fn parse_dmh_emas(
         let rh_pct = val_f64(obs, &["humedad_relativa", "valor"]);
         let qnh_hpa = val_f64(obs, &["presion_qnh", "valor"]);
         let precip_mm = val_f64(obs, &["precipitacion", "valor"]);
+        if let Some(mm) = precip_mm {
+            rain.record(code, obs_epoch, mm);
+        }
+        // Require at least ~1 h of samples (6 x 10 min) before exposing a 24 h
+        // total. This prevents a single stale/cumulative value from being
+        // treated as a full-day accumulation after a restart.
+        let rain_24h_mm = if rain.samples_24h(code, epoch_sec) >= 6 {
+            rain.total_24h(code, epoch_sec)
+        } else {
+            None
+        };
         let wind_ms = val_f64(obs, &["velocidad_viento", "valor"]);
         let wind_kmh = wind_ms.map(|w| (w * 3.6 * 10.0).round() / 10.0);
         let wind_dir_deg = val_f64(obs, &["direccion_viento", "valor"]);
@@ -411,6 +518,7 @@ pub fn parse_dmh_emas(
             gust_kmh: None,
             wind_dir_deg,
             precip_mm,
+            rain_24h_mm,
             wx: None,
             severity: severity.into(),
         });
@@ -549,6 +657,7 @@ pub fn parse_metar_raw(
             gust_kmh,
             wind_dir_deg: wind_dir,
             precip_mm: None,
+            rain_24h_mm: None,
             wx,
             severity: severity.into(),
         });
@@ -683,5 +792,27 @@ mod tests {
         assert_eq!(obs, now);
         let obs_prev = parse_metar_obs_epoch("112055Z", now).unwrap();
         assert_eq!(now - obs_prev, 1_200);
+    }
+
+    #[test]
+    fn test_rain_archive_sums_24h_and_deduplicates() {
+        let mut rain = RainHistory::default();
+        let t = 1_797_000_000u64;
+        assert!(rain.total_24h("CEN01", t).is_none());
+        rain.record("CEN01", t - 7_200, 10.0);
+        rain.record("CEN01", t - 3_600, 5.0);
+        assert_eq!(rain.total_24h("CEN01", t), Some(15.0));
+        assert_eq!(rain.samples_24h("CEN01", t), 2);
+        // Re-polling the same observation time replaces, never adds.
+        rain.record("CEN01", t - 3_600, 7.0);
+        assert_eq!(rain.total_24h("CEN01", t), Some(17.0));
+        // A sample older than 24 h is outside the window.
+        rain.record("CEN01", t - 90_000, 50.0);
+        assert_eq!(rain.total_24h("CEN01", t), Some(17.0));
+        // Invalid values are ignored.
+        rain.record("CEN01", t - 1_800, f64::NAN);
+        rain.record("CEN01", t - 1_800, -3.0);
+        rain.record("CEN01", t - 1_800, 150.0); // implausible 10-min total
+        assert_eq!(rain.total_24h("CEN01", t), Some(17.0));
     }
 }

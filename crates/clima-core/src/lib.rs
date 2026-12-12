@@ -110,6 +110,42 @@ fn finite_or(value: f32, neutral: f32) -> f32 {
     }
 }
 
+/// Inputs for the urban flash-flood ("raudal") proxy.
+#[derive(Debug, Clone, Copy)]
+pub struct RaudalInputs {
+    /// Ensemble fraction with rain >= 15 mm/h (0..1).
+    pub ens_rain_15mm: f32,
+    /// Ensemble fraction with rain >= 30 mm/h (0..1). It is a subset of
+    /// `ens_rain_15mm`; it adds a bounded intensity bonus, never replaces it.
+    pub ens_rain_30mm: f32,
+    /// Antecedent wetness equivalent (0-60 mm), from soil moisture or an
+    /// observed rain archive.
+    pub antecedent_rain_24h_mm: f32,
+    /// Static urban-basin susceptibility weight (0..1).
+    pub urban_basin_weight: f32,
+    /// WRF-SMN 4 km rain rate at the matching lead (mm/h). Missing data is
+    /// encoded as `0.0`; it adds at most +20%.
+    pub wrf_rain_mmh: f32,
+}
+
+/// Compute the raudal index. The 0.60 dry-soil floor is deliberate: an
+/// impervious urban basin can flood after an intense burst even when the
+/// preceding soils are dry. `P30` adds at most +20% to account for members
+/// that exceed the higher 30 mm/h threshold. This is an uncalibrated index,
+/// not a probability.
+pub fn compute_raudal_risk(x: RaudalInputs) -> f32 {
+    let p15 = x.ens_rain_15mm.clamp(0.0, 1.0);
+    // P30 is a subset of P15 by definition. Clamp it so a producer that swaps
+    // fields cannot create an impossible >100% risk.
+    let p30 = x.ens_rain_30mm.clamp(0.0, p15);
+    let p30_bonus = 1.0 + 0.20 * p30;
+    let wrf_bonus = 1.0 + 0.20 * (x.wrf_rain_mmh / 30.0).clamp(0.0, 1.0);
+    let sat_factor =
+        (0.60 + 0.40 * (x.antecedent_rain_24h_mm / 60.0).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    let basin = (0.30 + 0.70 * x.urban_basin_weight.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    (p15 * p30_bonus * wrf_bonus * sat_factor * basin).clamp(0.0, 1.0)
+}
+
 /// Compute hourly hazard probabilities and experimental proxies (no radar).
 pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
     let rain_prob = x.ens_rain_1mm.clamp(0.0, 1.0);
@@ -174,11 +210,16 @@ pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
         * (1.0 + 0.10 * sw_term))
         .clamp(0.0, 1.0);
 
-    // Urban flash flood ("raudal") risk: heavy rain prob * antecedent saturation * urban basin weight
-    let sat_factor =
-        (0.35 + 0.65 * (x.antecedent_rain_24h_mm / 60.0).clamp(0.0, 1.0)).clamp(0.0, 1.0);
-    let basin = (0.30 + 0.70 * x.urban_basin_weight.clamp(0.0, 1.0)).clamp(0.0, 1.0);
-    let flash_flood_risk = (x.ens_rain_15mm * sat_factor * basin).clamp(0.0, 1.0);
+    // Urban flash flood ("raudal") risk. `CellInputs` has no P30 field (the
+    // generic engine is used by the demo/tests), so P30 is 0 here; the live
+    // server calls `compute_raudal_risk` with the GEFS P30 fraction.
+    let flash_flood_risk = compute_raudal_risk(RaudalInputs {
+        ens_rain_15mm: x.ens_rain_15mm,
+        ens_rain_30mm: 0.0,
+        antecedent_rain_24h_mm: x.antecedent_rain_24h_mm,
+        urban_basin_weight: x.urban_basin_weight,
+        wrf_rain_mmh: 0.0,
+    });
 
     let wind_gust_prob = x.ens_gust_70kmh.clamp(0.0, 1.0);
 
@@ -488,10 +529,23 @@ pub struct HourlyFrame {
     pub lapse_700_500_c_km: Option<Vec<f32>>,
     #[serde(default, skip_serializing)]
     pub pwat_mm: Option<Vec<f32>>,
+    /// GFS top-layer (0-10 cm) volumetric soil moisture (m3 m-3), used as the
+    /// antecedent-wetness input for the raudal proxy. `None` entries are
+    /// masked/water cells and mean "no soil data", never dry soil. Internal
+    /// only: it is consumed by `compute_hazard_cell`, not published in the
+    /// mobile payload.
+    #[serde(default, skip_serializing)]
+    pub soil_moisture_0_10cm: Option<Vec<Option<f32>>>,
     #[serde(default, skip_serializing)]
     pub ens_rain_1mm: Option<Vec<f32>>,
     #[serde(default, skip_serializing)]
     pub ens_rain_15mm: Option<Vec<f32>>,
+    /// Ensemble fraction with rain >= 30 mm/h; a subset of `ens_rain_15mm`.
+    #[serde(default, skip_serializing)]
+    pub ens_rain_30mm: Option<Vec<f32>>,
+    /// WRF-SMN 4 km rain rate (mm/h) at the matching lead. Internal only.
+    #[serde(default, skip_serializing)]
+    pub wrf_rain_mmh: Option<Vec<f32>>,
     #[serde(default, skip_serializing)]
     pub ens_gust_70kmh: Option<Vec<f32>>,
     /// Optional Corfidi inputs/outputs from the GFS ingest (Phase 2).
@@ -528,12 +582,26 @@ fn rot_gauss(lon: f64, lat: f64, cx: f64, cy: f64, sx: f64, sy: f64, angle_deg: 
 /// Used by both the synthetic frame generator and the live NWP hazard pass.
 pub fn urban_basin_weight(lon: f64, lat: f64) -> f64 {
     let urban_centers = [
-        (-57.58_f64, -25.30_f64, 1.0_f64, 1.4_f64),
+        // Asunción metro: a broad, slightly lower background so the six known
+        // raudal hotspots below stand out instead of being buried in a 1.4 deg
+        // Gaussian.
+        (-57.58_f64, -25.30_f64, 0.90_f64, 0.45_f64),
         (-54.61, -25.51, 0.85, 1.1),
         (-55.86, -27.33, 0.80, 1.0),
         (-58.38, -34.60, 0.85, 1.8),
         (-46.63, -23.55, 0.85, 1.8),
         (-51.23, -30.03, 0.80, 1.5),
+    ];
+    // Expert hotspot anchors from the public map (web/src/lib/geo.js). They are
+    // not a drainage/DEM model; they only keep the known Asunción crossings at
+    // full susceptibility inside the broad metro background.
+    let raudal_hotspots = [
+        (-57.602_f64, -25.286_f64),
+        (-57.547, -25.276),
+        (-57.575, -25.308),
+        (-57.612, -25.271),
+        (-57.624, -25.344),
+        (-57.515, -25.341),
     ];
     let mut w = 0.22_f64;
     for &(ux, uy, w_val, rad) in &urban_centers {
@@ -542,7 +610,25 @@ pub fn urban_basin_weight(lon: f64, lat: f64) -> f64 {
         let d = dx.hypot(dy);
         w = w.max(w_val * (-(d / rad).powi(2)).exp());
     }
+    for &(ux, uy) in &raudal_hotspots {
+        let dx = (lon - ux) * lat.to_radians().cos();
+        let dy = lat - uy;
+        let d = dx.hypot(dy);
+        w = w.max((-(d / 0.10).powi(2)).exp());
+    }
     w
+}
+
+/// Convert GFS top-layer (0-10 cm) volumetric soil moisture (m3 m-3) to a
+/// 0-60 mm antecedent-wetness equivalent for the raudal proxy. The anchors
+/// 0.10 -> 0 mm and 0.40 -> 60 mm are an explicit operational mapping, not a
+/// water-balance calculation. Non-finite input is treated as "no data" (0 mm),
+/// never as saturated soil.
+pub fn soil_moisture_to_antecedent_mm(soilw: f32) -> f32 {
+    if !soilw.is_finite() {
+        return 0.0;
+    }
+    60.0 * ((soilw - 0.10) / 0.30).clamp(0.0, 1.0)
 }
 
 /// Compute continuous South America + Paraguay hourly grid frame in pure Rust.
@@ -685,8 +771,11 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
         freezing_level_m: None,
         lapse_700_500_c_km: None,
         pwat_mm: None,
+        soil_moisture_0_10cm: None,
         ens_rain_1mm: None,
         ens_rain_15mm: None,
+        ens_rain_30mm: None,
+        wrf_rain_mmh: None,
         ens_gust_70kmh: None,
         u_mean_850_300: None,
         v_mean_850_300: None,
@@ -1198,6 +1287,11 @@ mod tests {
     fn test_urban_weight_peaks_in_asuncion() {
         assert!(urban_basin_weight(-57.58, -25.30) > 0.9);
         assert!(urban_basin_weight(-60.0, -25.3) < 0.3);
+        // The six public raudal hotspots stay at full susceptibility, while a
+        // point ~40 km east of the metro is below the hotspot.
+        assert!(urban_basin_weight(-57.602, -25.286) > 0.99);
+        assert!(urban_basin_weight(-57.515, -25.341) > 0.99);
+        assert!(urban_basin_weight(-57.60, -25.29) > urban_basin_weight(-57.10, -25.29));
     }
 
     #[test]
@@ -1237,6 +1331,88 @@ mod tests {
         assert!(h.storm_prob > 0.8);
         assert!(h.hail_proxy > 0.4);
         assert!(h.flash_flood_risk > 0.4);
+    }
+
+    #[test]
+    fn test_dry_urban_basin_is_not_structurally_capped() {
+        let h = compute_hazard_cell(CellInputs {
+            ens_rain_15mm: 1.0,
+            antecedent_rain_24h_mm: 0.0,
+            urban_basin_weight: 1.0,
+            ..hazard_base()
+        });
+        assert!(
+            h.flash_flood_risk >= 0.55,
+            "a dry urban basin with certain heavy rain must reach the high band, got {}",
+            h.flash_flood_risk
+        );
+    }
+
+    #[test]
+    fn test_soil_moisture_mapping() {
+        assert!((soil_moisture_to_antecedent_mm(0.10) - 0.0).abs() < 1e-6);
+        assert!((soil_moisture_to_antecedent_mm(0.25) - 30.0).abs() < 1e-6);
+        assert!((soil_moisture_to_antecedent_mm(0.40) - 60.0).abs() < 1e-6);
+        assert_eq!(soil_moisture_to_antecedent_mm(0.05), 0.0);
+        assert_eq!(soil_moisture_to_antecedent_mm(0.60), 60.0);
+        assert_eq!(soil_moisture_to_antecedent_mm(f32::NAN), 0.0);
+    }
+
+    #[test]
+    fn test_raudal_p30_adds_a_bounded_bonus() {
+        let base = RaudalInputs {
+            ens_rain_15mm: 0.5,
+            ens_rain_30mm: 0.0,
+            antecedent_rain_24h_mm: 30.0,
+            urban_basin_weight: 1.0,
+            wrf_rain_mmh: 0.0,
+        };
+        let no_p30 = compute_raudal_risk(base);
+        let half_p30 = compute_raudal_risk(RaudalInputs {
+            ens_rain_30mm: 0.5,
+            ..base
+        });
+        assert!(half_p30 > no_p30);
+        assert!((half_p30 / no_p30 - 1.10).abs() < 1e-6);
+        // P30 cannot exceed P15: an inconsistent 1.0 is clamped to 0.5.
+        let clamped = compute_raudal_risk(RaudalInputs {
+            ens_rain_30mm: 1.0,
+            ..base
+        });
+        assert!((clamped - half_p30).abs() < 1e-6);
+        // The maximum bonus is +20% when P15 itself is 1.0.
+        let full = RaudalInputs {
+            ens_rain_15mm: 1.0,
+            ens_rain_30mm: 0.0,
+            ..base
+        };
+        let full_p30 = compute_raudal_risk(RaudalInputs {
+            ens_rain_30mm: 1.0,
+            ..full
+        });
+        assert!((full_p30 / compute_raudal_risk(full) - 1.20).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_raudal_wrf_bonus_is_bounded() {
+        let base = RaudalInputs {
+            ens_rain_15mm: 0.5,
+            ens_rain_30mm: 0.0,
+            antecedent_rain_24h_mm: 30.0,
+            urban_basin_weight: 1.0,
+            wrf_rain_mmh: 0.0,
+        };
+        let no_wrf = compute_raudal_risk(base);
+        let half = compute_raudal_risk(RaudalInputs {
+            wrf_rain_mmh: 15.0,
+            ..base
+        });
+        assert!((half / no_wrf - 1.10).abs() < 1e-6);
+        let max = compute_raudal_risk(RaudalInputs {
+            wrf_rain_mmh: 100.0,
+            ..base
+        });
+        assert!((max / no_wrf - 1.20).abs() < 1e-6);
     }
 
     #[test]

@@ -8,6 +8,9 @@
 #   * 0-6 km bulk shear (10 m -> 500 hPa)
 #   * 0 C isotherm height from TMP/HGT at 850/700/500 hPa
 #   * PWAT and 700-500 hPa lapse rate
+#   * top-layer (0-10 cm) volumetric soil moisture for the raudal antecedent
+#     wetness. One f000 request is reused for every lead; JSON null when NOMADS
+#     omits the field, and per-cell nulls mark masked/water cells.
 #   * directional SALLJ test (v850 < 0, speed >= 12 m/s, 850-700 shear >= 6 m/s)
 #
 # Phase-2 Corfidi inputs added on 2026-12-11 (per docs/NOWCAST_MOTION.md):
@@ -197,7 +200,7 @@ estimate_pwat <- function(psfc_hpa, t2, rh2, t850, rh850, t700, rh700, t500, rh5
   pmin(100, pmax(0, rowSums(q_mid * dp) / 9.81))
 }
 
-extract_frame <- function(r, tmpl) {
+extract_frame <- function(r, tmpl, soilw_vec = NULL) {
   rr <- resample(r, tmpl, method = "bilinear")
   prate <- pick_layer(rr, c("^PRATE"))
   mucape <- pick_layer(rr, c("^CAPE_.*SPDL", "^CAPE"))
@@ -231,6 +234,15 @@ extract_frame <- function(r, tmpl) {
   if (max(pwat, na.rm = TRUE) <= 0.1) {
     pwat <- estimate_pwat(prmsl_pa / 100, t2, rh2, t850, rh850, t700, rh700, t500, rh500)
     pwat_estimated <- TRUE
+  }
+  # Top-layer volumetric soil moisture (m3/m3) for the raudal antecedent
+  # wetness. The f000 state is passed in for every lead; if that request failed
+  # the field is JSON null and the server falls back to the dry-soil floor
+  # instead of inventing saturation.
+  soilw <- soilw_vec
+  if (is.null(soilw)) {
+    soilw <- pick_layer_optional(rr, c("^SOILW_0-0.1"))
+    if (!layer_present(soilw)) soilw <- NULL
   }
 
   rain_mmh <- round(pmax(0, prate * 3600), 1)
@@ -284,6 +296,7 @@ extract_frame <- function(r, tmpl) {
     lapse_700_500_c_km = round(lapse_700_500, 1),
     pwat_mm = round(pwat, 1),
     pwat_estimated = pwat_estimated,
+    soil_moisture_0_10cm = if (is.null(soilw)) NULL else round(soilw, 3),
     polygons = list()
   )
 
@@ -326,6 +339,23 @@ build_pwat_url <- function(ymd, hh, fhr) {
       "dir=%%2Fgfs.%s%%2F%s%%2Fatmos&file=gfs.t%sz.pgrb2.0p25.f%03d",
       "&var_PWAT=on",
       "&lev_entire_atmosphere=%%5C%%28considered_as_a_single_layer%%5C%%29=on",
+      "&subregion=&toplat=13&leftlon=-82&rightlon=-34&bottomlat=-56"
+    ),
+    ymd, hh, hh, fhr
+  )
+}
+
+# Soil moisture is a slow state, so one f000 request is reused as the
+# antecedent condition for every lead. Keeping it out of the main multi-field
+# request avoids making each hourly download heavier and more failure-prone.
+build_soilw_url <- function(ymd, hh, fhr = 0L) {
+  sprintf(
+    paste0(
+      "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25_1hr.pl?",
+      "dir=%%2Fgfs.%s%%2F%s%%2Fatmos&file=gfs.t%sz.pgrb2.0p25.f%03d",
+      "&var_SOILW=on",
+      "&lev_0-0.1_m_below_ground=on&lev_0.1-0.4_m_below_ground=on",
+      "&lev_0.4-1_m_below_ground=on&lev_1-2_m_below_ground=on",
       "&subregion=&toplat=13&leftlon=-82&rightlon=-34&bottomlat=-56"
     ),
     ymd, hh, hh, fhr
@@ -445,6 +475,16 @@ run_selftest <- function() {
   stopifnot(is.na(a$corfidi_u), is.na(a$corfidi_speed_kmh),
             is.na(a$corfidi_dir_to_deg))
 
+  # 8. The separate soil-moisture request keeps all four GFS layers and asks
+  # for f000, which is the antecedent state reused across leads.
+  su <- build_soilw_url("20261212", "00", 0)
+  stopifnot(
+    grepl("var_SOILW=on", su, fixed = TRUE),
+    grepl("lev_0-0.1_m_below_ground=on", su, fixed = TRUE),
+    grepl("lev_0.4-1_m_below_ground=on", su, fixed = TRUE),
+    grepl("f000", su, fixed = TRUE)
+  )
+
   cat("fetch_nwp_gfs selftest: OK\n")
 }
 
@@ -477,7 +517,9 @@ main <- function() {
   chosen <- NULL
   tmp_grib <- tempfile(fileext = ".grib2")
   for (cy in cycles) {
-    u <- build_nomads_url(cy$ymd, cy$hh, 1)
+    # Probe the longest requested lead, not f001: a cycle can publish f001
+    # while f012/f024 are still missing, which used to abort mid-run.
+    u <- build_nomads_url(cy$ymd, cy$hh, max(hours))
     if (fetch_url(u, tmp_grib)) {
       chosen <- cy
       break
@@ -488,6 +530,26 @@ main <- function() {
   if (is.null(chosen)) {
     stop("No available GFS 0.25 cycle found on NOMADS")
   }
+
+  # One f000 soil-moisture request, reused as the antecedent state for every
+  # lead. A failure leaves the field null; it never aborts the GFS run.
+  soilw_sa <- NULL
+  soilw_py <- NULL
+  tmp_soilw <- tempfile(fileext = ".grib2")
+  if (fetch_url(build_soilw_url(chosen$ymd, chosen$hh, 0), tmp_soilw)) {
+    rs <- tryCatch(rast(tmp_soilw), error = function(e) NULL)
+    if (!is.null(rs)) {
+      idx <- grep("^SOILW_0-0.1", names(rs))
+      if (length(idx)) {
+        layer <- rs[[idx[1]]]
+        soilw_sa <- values(resample(layer, tmpl_sa, method = "bilinear"), mat = FALSE)
+        soilw_py <- values(resample(layer, tmpl_py, method = "bilinear"), mat = FALSE)
+        if (!any(is.finite(soilw_sa))) soilw_sa <- NULL
+        if (!any(is.finite(soilw_py))) soilw_py <- NULL
+      }
+    }
+  }
+  unlink(tmp_soilw)
 
   frames_sa <- list()
   frames_py <- list()
@@ -507,8 +569,8 @@ main <- function() {
       unlink(tmp_pwat)
     }
 
-    frames_sa[[as.character(h)]] <- extract_frame(r, tmpl_sa)
-    frames_py[[as.character(h)]] <- extract_frame(r, tmpl_py)
+    frames_sa[[as.character(h)]] <- extract_frame(r, tmpl_sa, soilw_sa)
+    frames_py[[as.character(h)]] <- extract_frame(r, tmpl_py, soilw_py)
     Sys.sleep(1)
   }
 

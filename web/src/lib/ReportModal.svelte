@@ -26,6 +26,8 @@
   let locality = $state("");
   let hazard = $state("tormenta");
   let severity = $state("moderado");
+  let waterDepth = $state(0);
+  let impassable = $state(false);
   let note = $state("");
   let shareApproxGeo = $state(false);
   let approxCoords = $state(null);
@@ -86,6 +88,8 @@
           locality,
           hazard,
           severity,
+          water_depth_cm: hazard === "raudal" && waterDepth > 0 ? waterDepth : null,
+          impassable: hazard === "raudal" ? impassable : false,
           note,
           lat: approxCoords?.lat ?? null,
           lon: approxCoords?.lon ?? null,
@@ -96,6 +100,8 @@
         reports = [created, ...reports].slice(0, 15);
         note = "";
         locality = "";
+        waterDepth = 0;
+        impassable = false;
         statusMsg = `Reporte archivado (${created.id}) para verificación ESWD.`;
         return;
       }
@@ -168,6 +174,26 @@
           </button>
         </div>
 
+        {#if hazard === "raudal"}
+          <label class="al-row">
+            <span>Profundidad estimada del agua (cm, opcional)</span>
+            <input
+              class="rep-input"
+              type="number"
+              min="0"
+              max="300"
+              step="5"
+              bind:value={waterDepth}
+            />
+          </label>
+          <label class="al-row">
+            <span>
+              <input type="checkbox" bind:checked={impassable} />
+              Cruce intransitable / vehículo detenido o arrastrado
+            </span>
+          </label>
+        {/if}
+
         <input
           class="rep-input"
           type="text"
@@ -194,7 +220,12 @@
           {#each reports as r}
             <div class="rep-item">
               <strong>{r.dept_id}{r.locality ? ` (${r.locality})` : ""} · {r.hazard} · {r.severity || "moderado"}</strong>
-              <span>{r.note || "Sin descripción"} · <small>{r.timestamp_utc}</small></span>
+              <span>
+                {r.note || "Sin descripción"}
+                {#if r.water_depth_cm} · {r.water_depth_cm} cm{/if}
+                {#if r.impassable} · intransitable{/if}
+                · <small>{r.timestamp_utc}</small>
+              </span>
             </div>
           {/each}
         {/if}

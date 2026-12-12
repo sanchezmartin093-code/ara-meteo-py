@@ -7,12 +7,12 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -92,6 +92,24 @@ calibrate-test:
 calibrate-mock:
 	Rscript scripts/calibrate_thresholds.R --input tests/datos_mock/forecasts_mock.csv --out datos/outputs/calibration_report.json
 
+calibrate-raudal-mock:
+	Rscript scripts/calibrate_thresholds.R --input tests/datos_mock/raudal_events_mock.csv --boot 100 --out datos/outputs/calibration_raudal_mock.json
+
+wrf-test:
+	Rscript scripts/probe_wrf_smn.R --selftest
+
+wrf-probe:
+	Rscript scripts/probe_wrf_smn.R --probe --out datos/outputs/wrf_smn_probe.json
+
+wrf-fetch:
+	Rscript scripts/probe_wrf_smn.R --fetch --lead 3 --out datos/outputs/wrf_smn_probe.json
+
+wrf-nwp-test:
+	Rscript scripts/fetch_wrf_smn.R --selftest
+
+wrf-nwp:
+	Rscript scripts/fetch_wrf_smn.R --fetch --lead 3 --out datos/archive/nwp/wrf_smn_latest.json
+
 monitor-test:
 	python3 scripts/monitor_sources.py --selftest
 
@@ -161,7 +179,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test hindcast-test monitor-test
+audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock wrf-test wrf-nwp-test hindcast-test monitor-test
 	@echo "audit: ok"
 
 clean:

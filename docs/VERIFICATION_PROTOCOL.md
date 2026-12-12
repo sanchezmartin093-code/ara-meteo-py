@@ -15,6 +15,12 @@ is opened and is part of the frozen SAP.
 - **Truth:** quality-controlled station observation (W1, R1) or a documented impact
   report. METAR-only truth is not accepted for gusts because of the 10-min mean and
   station outages.
+- **Independent areal truth (optional):** GPM IMERG Final (0.1°, half-hourly) for
+  accumulated rain and SINARAME radar where the beam is usable. IMERG Final lags about
+  3.5 months, so it is a post-season verification source, not an operational trigger.
+  Radar is only a partial check: the public SINARAME images are token-gated and have no
+  archive, and the beam over Asunción is too high for low-level rain. Neither source
+  replaces the station primary endpoint.
 
 ## 2. Contingency table
 
@@ -37,6 +43,11 @@ No "POD/FAR" is reported without the event definition, the window and the sample
 Displacement is the dominant error at 4–25 km. Use the **fractions skill score** (FSS)
 with neighbourhoods of 20, 40 and 60 km, and report the 60 km FSS as the headline
 spatial metric. A forecast that is right but 30 km off is not a total miss.
+
+The pre-registered scales are 20/40/60 km. The harness also accepts any comma-separated
+list (`--fss-km 10,25,50`); 10/25/50 km is a useful sensitivity set for the 165×165
+(~6 km) display grid, but it must be labelled **supplementary** and cannot replace the
+frozen primary scales.
 
 ## 4. Probabilistic verification
 
@@ -83,6 +94,21 @@ allowed values. Bands with fewer than 30 events are descriptive only.
 The impact-stratified table answers a different question from the hazard contingency
 table: not "did we catch the storm?" but "did the impact we announced materialise?".
 Both must be published; neither replaces the frozen primary endpoint.
+
+### 6.2 Raudal-specific verification (R2a–R2c, exploratory)
+
+Raudal is verified against moderated citizen reports, SEN/municipal reports, media and
+field evidence, using the tiers in `SAP.md` §2. Report time is matched to the
+`flash_flood` field at the nearest 10 km verification cell: ±60 min for R2a/R2b and
+±3 h for R2c. Pending reports are not truth. The citizen report contract now carries
+optional `water_depth_cm` and `impassable`; a report with depth ≥30 cm or
+`impassable=true` can support R2b, but it still requires moderation.
+
+Report POD/FAR/CSI at the 55 and 75 display cuts, FSS at 10/25/50 km as a supplementary
+scale, and the Brier/BSS only as a **score** (the index is not calibrated, so it is not a
+probability). Stratify by Asunción/Central vs other departments and by
+day/overnight. Below 30 R2 events, report descriptive intervals only. The 3-hourly GEFS
+rain rate is a known limitation for 30-min bursts; see `docs/RAUDAL.md`.
 
 ## 7. Baselines
 
