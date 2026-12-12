@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es-PY">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Estado del servicio — Ára Alert</title>
+  <meta name="description" content="Estado operativo de Ára Alert: modo sombra, frescura de datos, radar, fuentes, verificación y canales de entrega. No oficial DMH-DINAC." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="https://www.ara-alert.com/estado/" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Ára Alert" />
+  <meta property="og:locale" content="es_PY" />
+  <meta property="og:title" content="Estado del servicio — Ára Alert" />
+  <meta property="og:description" content="Modo sombra, frescura de datos, radar, fuentes y verificación. No oficial DMH-DINAC." />
+  <meta property="og:url" content="https://www.ara-alert.com/estado/" />
+  <meta property="og:image" content="https://www.ara-alert.com/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Estado del servicio — Ára Alert" />
+  <meta name="twitter:description" content="Modo sombra, frescura de datos, radar, fuentes y verificación. No oficial DMH-DINAC." />
+  <meta name="twitter:image" content="https://www.ara-alert.com/og-image.png" />
+  <link rel="stylesheet" href="/site.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://www.ara-alert.com/estado/#page",
+        "url": "https://www.ara-alert.com/estado/",
+        "name": "Estado del servicio — Ára Alert",
+        "inLanguage": "es-PY",
+        "isPartOf": { "@id": "https://www.ara-alert.com/#website" },
+        "description": "Estado operativo de Ára Alert: modo sombra, datos, radar, fuentes, verificación y entrega.",
+        "dateModified": "2026-12-12"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://www.ara-alert.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Estado del servicio", "item": "https://www.ara-alert.com/estado/" }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <img src="/icon.svg" alt="" width="34" height="34" />
+        <span>Ára Alert <small>NOWCASTING · PARAGUAY</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Navegación principal">
+        <a href="/sobre/">Acerca</a>
+        <a href="/metodologia/">Metodología</a>
+        <a href="/faq/">FAQ</a>
+        <a href="/datos/">Datos</a>
+        <a href="/estado/" aria-current="page">Estado</a>
+        <a href="/">Mapa en vivo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <nav class="breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a> / Estado del servicio</nav>
+
+    <h1>Estado del servicio</h1>
+    <p class="lead">
+      Transparencia operativa: qué está funcionando, qué está degradado y qué no está
+      disponible. Última revisión: 12 de diciembre de 2026.
+    </p>
+
+    <div class="notice">
+      <strong>Modo sombra activo.</strong> Ára Alert es un proyecto experimental y
+      <strong>no</strong> emite avisos públicos. La Dirección de Meteorología e Hidrología
+      (DMH-DINAC) es la autoridad competente. En una emergencia, seguí los avisos oficiales
+      y las instrucciones de la SEN.
+    </div>
+
+    <div class="status-grid" aria-live="polite">
+      <div class="status-card">
+        <span class="k">Modo de datos</span>
+        <span class="v" id="data-mode">Demo (sin datos en vivo)</span>
+      </div>
+      <div class="status-card">
+        <span class="k">Última actualización</span>
+        <span class="v" id="data-updated">—</span>
+      </div>
+      <div class="status-card">
+        <span class="k">Horizonte</span>
+        <span class="v" id="data-horizon">0–18 h</span>
+      </div>
+      <div class="status-card">
+        <span class="k">Radar DMH</span>
+        <span class="v"><span class="status-dot off"></span>Fuera de servicio desde mayo 2026</span>
+      </div>
+      <div class="status-card">
+        <span class="k">Red de presión</span>
+        <span class="v"><span class="status-dot warn"></span>Piloto; sin red operativa</span>
+      </div>
+      <div class="status-card">
+        <span class="k">Verificación</span>
+        <span class="v"><span class="status-dot warn"></span>Protocolo escrito; temporada sombra pendiente</span>
+      </div>
+      <div class="status-card">
+        <span class="k">Entrega de alertas</span>
+        <span class="v"><span class="status-dot off"></span>Web/PWA; push y SMS no operativos</span>
+      </div>
+      <div class="status-card">
+        <span class="k">Kill switch</span>
+        <span class="v" id="kill-switch">No armado (demo)</span>
+      </div>
+    </div>
+
+    <h2>Fuentes</h2>
+    <p>
+      El estado se actualiza desde los endpoints públicos. En modo demo, las fuentes
+      aparecen como archivo y no pueden disparar alertas.
+    </p>
+    <table>
+      <thead><tr><th>Fuente</th><th>Uso</th><th>Estado</th></tr></thead>
+      <tbody>
+        <tr><td>NOAA GFS 0.25°</td><td>Campo de fondo NWP</td><td><span class="badge" id="src-nwp">archivo</span></td></tr>
+        <tr><td>GOES-19 ABI/GLM</td><td>Satélite y rayos</td><td><span class="badge" id="src-goes19">archivo</span></td></tr>
+        <tr><td>METAR/SPECI</td><td>Observación puntual</td><td><span class="badge" id="src-metar">archivo</span></td></tr>
+        <tr><td>EMAs DMH</td><td>Estaciones de superficie</td><td><span class="badge" id="src-dmh_emas">archivo</span></td></tr>
+        <tr><td>OMBG-UNA</td><td>Barómetros</td><td><span class="badge" id="src-ombg_una">archivo</span></td></tr>
+      </tbody>
+    </table>
+
+    <h2>Verificación</h2>
+    <p>
+      El protocolo está escrito y pre-registrado en el repositorio. Todavía no hay una
+      temporada completa en sombra; por eso no se publican métricas de skill.
+    </p>
+    <div class="status-grid">
+      <div class="status-card"><span class="k">Estaciones vivas</span><span class="v" id="v-stations">—</span></div>
+      <div class="status-card"><span class="k">Tormentas TSRA</span><span class="v" id="v-storms">—</span></div>
+      <div class="status-card"><span class="k">Snapshots de archivo</span><span class="v" id="v-archive">—</span></div>
+      <div class="status-card"><span class="k">Reportes ciudadanos</span><span class="v" id="v-reports">—</span></div>
+    </div>
+    <p class="meta">
+      Metas provisionales: POD ≥ 0.60 y FAR ≤ 0.40 a 0–60 min, con IC 95% y
+      estratificación por régimen. Sin resultados públicos hasta completar la temporada.
+    </p>
+
+    <h2>Incidentes y cambios</h2>
+    <table>
+      <thead><tr><th>Fecha</th><th>Estado</th><th>Detalle</th></tr></thead>
+      <tbody>
+        <tr><td>2026-12-12</td><td><span class="badge ok">operativo</span></td><td>Deploy de API/feeds demo, estado público y verificación SEO.</td></tr>
+        <tr><td>2026-12-11</td><td><span class="badge ok">operativo</span></td><td>Publicación del sitio, sitemap, llms.txt y datos estructurados.</td></tr>
+        <tr><td>2026-05</td><td><span class="badge off">degradado</span></td><td>Radar DMH fuera de servicio; granizo pasa a proxy experimental.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Qué significa este estado</h2>
+    <ul>
+      <li><strong>Demo:</strong> la app usa una grilla de ejemplo; no hay ingestión en vivo.</li>
+      <li><strong>Archivo:</strong> la fuente está registrada pero no dispara alertas.</li>
+      <li><strong>Kill switch:</strong> mecanismo para detener avisos y dejar el sistema en silencio.</li>
+      <li><strong>Sin avisos públicos:</strong> el sistema registra decisiones en sombra, no las publica.</li>
+    </ul>
+
+    <p>
+      <a class="cta secondary" href="/metodologia/">Metodología y límites</a>
+      <a class="cta secondary" href="/datos/">Fuentes y licencias</a>
+      <a class="cta" href="/">Abrir el mapa</a>
+    </p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <nav aria-label="Enlaces del sitio">
+        <a href="/">Mapa</a>
+        <a href="/sobre/">Acerca</a>
+        <a href="/metodologia/">Metodología</a>
+        <a href="/faq/">FAQ</a>
+        <a href="/datos/">Datos</a>
+        <a href="/estado/">Estado</a>
+        <a href="/privacidad/">Privacidad</a>
+      </nav>
+      <p>Ára Alert · Proyecto abierto · <strong>NO OFICIAL DMH-DINAC</strong> · © 2026</p>
+    </div>
+  </footer>
+
+  <noscript>
+    <p style="max-width:820px;margin:1rem auto;color:#94a3b8;font-size:.85rem">
+      El estado en vivo requiere JavaScript. La línea base estática indica modo demo,
+      shadow mode activo y radar fuera de servicio.
+    </p>
+  </noscript>
+
+  <script>
+    (function () {
+      const set = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      const badge = (id, status) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const label = status === "live" ? "vivo" : status === "degraded" ? "degradado" : "archivo";
+        el.textContent = label;
+        el.className = "badge " + (status === "live" ? "ok" : status === "degraded" ? "warn" : "");
+      };
+      const fmt = (iso) => {
+        try {
+          return new Date(iso).toLocaleString("es-PY", { timeZone: "America/Asuncion" }) + " PY";
+        } catch { return iso || "—"; }
+      };
+
+      fetch("/api/health", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((h) => { if (h && h.kill_switch === false) set("kill-switch", "No armado (demo)"); })
+        .catch(() => {});
+
+      fetch("/api/mvp_hourly.json", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d || !d.meta) return;
+          const m = d.meta;
+          set("data-mode", m.data_mode === "live_gfs_0p25" ? "GFS/GOES en vivo" : "Demo (grilla base)");
+          set("data-updated", m.generated_utc ? fmt(m.generated_utc) : "Demo: sin timestamp en vivo");
+          if (Array.isArray(m.forecast_hours) && m.forecast_hours.length) {
+            const maxH = Math.max(...m.forecast_hours);
+            set("data-horizon", "0–" + maxH + " h" + (m.data_mode === "live_gfs_0p25" ? "" : " (demo)"));
+          }
+        })
+        .catch(() => {});
+
+      fetch("/api/verification", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((v) => {
+          if (!v) return;
+          set("v-stations", v.live_stations_count ?? "—");
+          set("v-storms", v.live_storm_reports ?? "—");
+          set("v-archive", v.archive_entries_recent ?? "—");
+          set("v-reports", v.citizen_reports_count ?? "—");
+        })
+        .catch(() => {});
+
+      fetch("/api/sources", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((sources) => {
+          if (!Array.isArray(sources)) return;
+          for (const s of sources) badge("src-" + s.id, s.status);
+        })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>

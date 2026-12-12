@@ -103,6 +103,18 @@ async function demo(request, url, env) {
     return json({ error: "demo_data_missing" }, 503);
   }
 
+  if (path === "/api/health") {
+    return json({
+      status: "ok",
+      mode: "demo_fallback",
+      shadow_mode: true,
+      kill_switch: false,
+      radar: "out_of_service",
+      generated_utc: now.toISOString(),
+      checks: { app: "ok", api: "demo", feeds: "ok", archive: "demo" },
+    });
+  }
+
   if (path === "/api/sources") {
     return json([
       { id: "goes19", status: "archive" },
@@ -158,7 +170,8 @@ export async function onRequest(context) {
 
   // Proxy to the Rust API when configured (live GFS/GOES/CAP/RSS/JSON).
   if (env.ARA_API_ORIGIN) {
-    const target = new URL(url.pathname + url.search, env.ARA_API_ORIGIN);
+    const targetPath = url.pathname === "/api/health" ? "/health" : url.pathname;
+    const target = new URL(targetPath + url.search, env.ARA_API_ORIGIN);
     const headers = new Headers(request.headers);
     headers.delete("host");
     headers.delete("content-length");

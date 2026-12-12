@@ -28,7 +28,7 @@ understand and cite.
 | `web/public/robots.txt` | Crawl policy; allows search and generative engines; never blocks `/assets/` |
 | `web/public/sitemap.xml` | Canonical URLs with `lastmod` and priorities |
 | `web/public/llms.txt` | GEO index for LLMs: summary, key facts, page map, sources, limits, contact |
-| `web/public/{sobre,metodologia,faq,datos,privacidad}/` | Server-rendered static pages with real text, one `<h1>`, canonical and JSON-LD (`AboutPage`, `TechArticle`, `FAQPage`, `DataCatalog`, `WebPage`) |
+| `web/public/{sobre,metodologia,faq,datos,estado,privacidad}/` | Server-rendered static pages with real text, one `<h1>`, canonical and JSON-LD (`AboutPage`, `TechArticle`, `FAQPage`, `DataCatalog`, `WebPage`) |
 | `web/public/404.html` | Human-readable, `noindex` fallback (used by static hosts) |
 | `web/public/_redirects` | Forces `ara-alert.com/*` → `www.ara-alert.com/*` (Cloudflare Pages) |
 | `web/public/_headers` | Security headers and long-lived caching for hashed assets (Cloudflare Pages) |

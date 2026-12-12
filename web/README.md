@@ -32,7 +32,7 @@ npx wrangler pages deploy dist --project-name ara-alert --branch main
 | `src/App.svelte` | Map, layers, meteogram, departments and site links |
 | `src/lib/` | Alerts, bulletin, report and science modals; geo and department helpers |
 | `public/` | Static assets copied verbatim to `dist/`: `robots.txt`, `sitemap.xml`, `llms.txt`, `_redirects`, `_headers`, `404.html`, icons, OG image, PWA manifest, service worker |
-| `public/{sobre,metodologia,faq,datos,privacidad}/` | Pre-rendered text pages for search and answer engines |
+| `public/{sobre,metodologia,faq,datos,estado,privacidad}/` | Pre-rendered text pages for search and answer engines |
 | `functions/api/[[path]].js` | Pages Function for `/api/*`: proxy to `ARA_API_ORIGIN` or demo CAP/RSS/JSON feeds |
 
 ## SEO & GEO

@@ -334,6 +334,12 @@ input[type="range"] {
   text-decoration: underline;
 }
 
+.site-links .site-disclaimer {
+  color: #fbbf24;
+  font-weight: 700;
+  margin-left: 2px;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

@@ -13,6 +13,7 @@ El proyecto está en **fase 0** (expediente congelado, diagnóstico del mecanism
 - [Metodología](https://www.ara-alert.com/metodologia/): fuentes de datos, capas del modelo, definición de eventos, límites del nowcasting, verificación y modo sombra.
 - [Preguntas frecuentes](https://www.ara-alert.com/faq/): respuestas directas sobre qué mide, qué no mide, cómo se usa y por qué no reemplaza a la DMH.
 - [Datos y licencias](https://www.ara-alert.com/datos/): inventario de fuentes, latencia, licencias y expediente del temporal del 8 de diciembre de 2026.
+- [Estado del servicio](https://www.ara-alert.com/estado/): modo sombra, frescura de datos, radar, fuentes, verificación y canales de entrega.
 - [Privacidad y descargos](https://www.ara-alert.com/privacidad/): geolocalización, datos personales, responsabilidad y política de uso.
 
 ## Hechos clave
