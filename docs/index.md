@@ -7,8 +7,12 @@ title: Ára Alert
 
 **Nowcasting experimental de viento destructivo y lluvia torrencial para Paraguay.**
 
-> **Estado: Fase 0.** Este sitio publica la documentación y el expediente del caso del
-> 8 de diciembre de 2026. **No hay app, modelo ni envío de alertas todavía.**
+**Sitio público / app:** [https://www.ara-alert.com/](https://www.ara-alert.com/) ·
+**Código:** [GitHub](https://github.com/sanchezmartin093-code/ara-meteo-py)
+
+> **Estado: Fase 0.** La app pública experimental ya está disponible en
+> [ara-alert.com](https://www.ara-alert.com/); el modelo operativo y el envío de alertas
+> siguen en desarrollo. **No hay avisos públicos** (`shadow_mode = true`).
 > Ára Alert **no es un servicio oficial**: la Dirección de Meteorología e Hidrología
 > (DMH-DINAC) es la autoridad competente.
 
