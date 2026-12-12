@@ -314,14 +314,18 @@ not pruned. Retention only applies to the per-cycle snapshots and their manifest
 
 Field set and units:
 
-| Parameter | Meaning | Target unit | Conversion applied |
-|---|---|---|---|
-| `2t` | 2 m temperature | °C | K → °C when reported in K; °C left as is |
-| `10u`, `10v` | 10 m wind components | m/s | km/h → m/s if reported in km/h |
-| `10fg` | 10 m wind gust | m/s | same rule as wind |
-| `msl` | mean sea level pressure | hPa | Pa → hPa when reported in Pa |
-| `mucape` | most-unstable CAPE | J/kg | as reported |
-| `tp` | total precipitation | mm | m → mm when reported in m; kg m⁻² is numerically mm |
+| Parameter | Meaning | IFS | AIFS | Target unit | Conversion applied |
+|---|---|---|---|---|---|
+| `2t` | 2 m temperature | yes | yes | °C | K → °C when reported in K; °C left as is |
+| `10u`, `10v` | 10 m wind components | yes | yes | m/s | km/h → m/s if reported in km/h |
+| `10fg` | 10 m wind gust | yes | **no** | m/s | same rule as wind |
+| `msl` | mean sea level pressure | yes | yes | hPa | Pa → hPa when reported in Pa |
+| `mucape` | most-unstable CAPE | yes | **no** | J/kg | as reported |
+| `tp` | total precipitation | yes | yes | mm | m → mm when reported in m; kg m⁻² is numerically mm |
+
+For AIFS the `10fg` and `mucape` rows are always written as `missing_in_index` with
+`values: null`; `tprate` is likewise absent but is not part of the fetched set. No value
+is copied from IFS and no gust/CAPE is derived from wind or temperature.
 
 If a unit cannot be verified, it is **not** invented. The numbers are kept and the field
 carries `unit`, `unit_reported` and `unit_assumed` as documented; an unrecognised `tp`
@@ -332,7 +336,8 @@ multiplied by 1000. Two magnitude heuristics are explicitly labelled in `convers
 Top-level JSON contract (latest artifact):
 
 ```text
-source, license, attribution, script, mode, model, step_hours,
+source, license, attribution, script, mode,
+model, model_key, model_path, resolution, resolution_deg, step_hours,
 leads_requested, leads_available,
 generated_utc, fetched_utc, cycle_utc,
 bbox (W,S,E,N), bbox_order, nx, ny, n_cells, row_order,
@@ -344,6 +349,11 @@ network (reachable, head_attempts, candidates),
 terra (version, GDAL version, GRIB driver, ecCodes CLI),
 limitations, errors, status, index_url, index
 ```
+
+`model` is the display label (`IFS 0.25`, `AIFS Single 0.25`, `IFS 0.1`), `model_key` is
+`ifs`/`aifs`, `model_path` is the upstream directory, and `resolution` is `0p25`/`0p1`
+with `resolution_deg` as the decimal spelling. The same four fields are repeated in every
+snapshot and, as `model`/`resolution`, in every manifest line.
 
 `leads_available` lists the requested leads that produced at least one field; `step_hours`,
 `fields`, `available_fields`, `missing_fields`, `index_url` and `index` describe the
@@ -360,30 +370,43 @@ Per-field object (`fields.<param>`):
 
 ```text
 field, status, unit, unit_reported, unit_assumed, conversion,
-values (27,225 numbers or []), n, min, max, mean,
+values (27,225 numbers, or null when nothing was decoded), n, min, max, mean,
 bytes, offset, length, step, error
 ```
 
-`status` is one of `ok`, `missing_in_index` (parameter not advertised, written as `null`),
-`lead_missing` (the per-step index for that lead was unavailable, so the whole lead is
-`null`), `download_failed`, `decode_failed`, `not_attempted` (no network/cycle/index) or
-`no_grib_decoder`. A missing field or lead never aborts the other fields/leads.
+`status` is one of `ok`, `missing_in_index` (parameter not advertised **or known to be
+absent for the model**, written as `null`), `lead_missing` (the per-step index for that
+lead was unavailable, so the whole lead is `null`), `download_failed`, `decode_failed`,
+`not_attempted` (no network/cycle/index) or `no_grib_decoder`. A missing field or lead
+never aborts the other fields/leads.
 
 The script exits **0** whenever the latest JSON could be written, including no network, no
 cycle, no GDAL GRIB driver, missing leads and per-field failures, so `make audit` is never
 broken by ECMWF. Exit code 2 is a bad command line and 1 an unexpected internal error.
 
-Verified on 2026-12-12T03:00Z against the 2026-12-11 18 UTC cycle with leads 0 h and 3 h:
-seven fields decoded at both leads (27,225 values each), two immutable snapshots and two
-manifest lines. At step 0 `10fg` and `tp` were constant zero (224-byte constant GRIB
-messages); GDAL reported no unit for the constant `tp` message, so that field is written
-with `unit: null` and `conversion: none_unit_unverified`. At lead 3 h, `10fg` ranged
-2.2–20.5 m/s and `tp` reached 0.02 in the reported (still unverified) unit, so gusts and
-precipitation only become non-zero once a later lead is fetched. GDAL reported `-` as the
-unit for the accumulated `tp` message at both leads, so those numbers are kept unscaled
-and remain `unit: null`. The two snapshot hashes were re-verified with an independent
-SHA-256 check; a second run reported both snapshots as `unchanged`, kept the same hashes
-and did not add manifest lines.
+Verified on 2026-12-12T03:00Z (IFS 0.25, leads 0/3 h) and 2026-12-12T03:31Z (IFS 0.25,
+leads 0/12 h): seven fields decoded at every lead (27,225 values each), with immutable
+snapshots and manifest lines. At step 0 `10fg` and `tp` were constant zero (224-byte
+constant GRIB messages); GDAL reported no unit for the constant `tp` message, so that
+field is written with `unit: null` and `conversion: none_unit_unverified`. At lead 3 h,
+`10fg` ranged 2.2–20.5 m/s; at lead 12 h `10fg` reached 17.6 m/s and `tp` 0.06 in the
+reported (still unverified) unit, so gusts and precipitation only become non-zero once a
+later lead is fetched. GDAL reported `-` as the unit for the accumulated `tp` message, so
+those numbers are kept unscaled and remain `unit: null`. Snapshot hashes were re-verified
+with an independent SHA-256 check; a second run reported the snapshots as `unchanged`,
+kept the same hashes and did not add manifest lines.
+
+Verified on 2026-12-12T03:31Z against AIFS 0.25, cycle 2026-12-11 18 UTC, leads 0 h and
+3 h. Lead 0 h decoded 5/7 fields (`2t`, `10u`, `10v`, `msl`, `tp`) and wrote one snapshot
+named `ecmwf_open_aifs_0p25_20261211T1800Z_000h.json`; `10fg` and `mucape` were
+`missing_in_index` with `values: null` (the manifest lists them under `missing_fields`).
+Lead 3 h was `lead_missing` for every field because the step-3 index returned HTTP 404:
+AIFS 0.25 is 6-hourly. The latest artifact was `fetch_partial`, which is the honest status
+for a model with documented gaps.
+
+Verified on 2026-12-12T03:32Z for IFS 0.1, cycle 2026-12-11 18 UTC, lead 0 h: the URL used
+`...-0h-oper-fc-sfc.index`, 7/7 fields decoded (27,225 values each), and the snapshot was
+`ecmwf_open_ifs_0p1_20261211T1800Z_000h.json`. The `-pl` split was not requested.
 
 Known limitations of this mode:
 
