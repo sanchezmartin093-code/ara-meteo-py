@@ -7,12 +7,12 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test monitor-test archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test monitor-test archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -64,6 +64,27 @@ ecmwf-station-validate:
 
 verify-dataset-test:
 	Rscript scripts/build_verification_dataset.R --selftest
+
+hindcast-catalog:
+	python3 scripts/hindcast_catalog.py --catalog datos/hindcast/events.csv --out-observations datos/hindcast/observations.csv --out-audit datos/hindcast/catalog_audit.json
+
+hindcast-fetch:
+	python3 scripts/hindcast_fetch.py --catalog datos/hindcast/events.csv --out-dir datos/hindcast/raw
+
+hindcast-dataset: hindcast-catalog
+	Rscript scripts/build_verification_dataset.R --snapshots-dir datos/archive/snapshots --observations datos/hindcast/observations.csv --field wind_gust --out datos/hindcast/verification_dataset.csv --audit-out datos/hindcast/verification_dataset_audit.json
+
+hindcast-verify: hindcast-dataset
+	Rscript scripts/verify_forecasts.R --input datos/hindcast/verification_dataset.csv --threshold 0.5 --boot 1000 --out datos/hindcast/verification_report.json
+
+hindcast:
+	python3 scripts/hindcast_run.py --skip-fetch
+
+hindcast-full:
+	python3 scripts/hindcast_run.py
+
+hindcast-test:
+	python3 -m unittest tests.test_hindcast -v
 
 calibrate-test:
 	Rscript scripts/calibrate_thresholds.R --selftest
@@ -140,7 +161,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test monitor-test
+audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test hindcast-test monitor-test
 	@echo "audit: ok"
 
 clean:

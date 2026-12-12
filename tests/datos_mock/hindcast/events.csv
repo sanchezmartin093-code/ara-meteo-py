@@ -1,0 +1,4 @@
+event_id,event_time_utc,station_id,lat,lon,regime,hazard,observed,impact_level,impact_summary,source,source_url,confidence,status,notes
+mock-001,2026-12-08T21:00:00Z,MOCK1,-25.0,-57.5,MCS,wind_gust,1,high,Mock positive,mock,,high,verified,Mock event
+mock-002,2026-12-08T21:00:00Z,MOCK2,-26.0,-56.0,MCS,wind_gust,0,low,Mock negative,mock,,high,verified,Mock control
+mock-003,2026-12-08T21:00:00Z,MOCK3,-25.5,-56.5,MCS,wind_gust,,moderate,Mock candidate,mock,,low,candidate,Not used until verified

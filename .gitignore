@@ -30,6 +30,13 @@ web/.wrangler/
 result
 result-*
 datos/archive/
+datos/hindcast/raw/
+datos/hindcast/observations.csv
+datos/hindcast/catalog_audit.json
+datos/hindcast/verification_dataset.csv
+datos/hindcast/verification_dataset_audit.json
+datos/hindcast/verification_report.json
+datos/hindcast/run_manifest.json
 
 # Secrets and personal data (privacy guard)
 _privado/

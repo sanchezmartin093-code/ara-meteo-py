@@ -82,6 +82,7 @@ CSV given by `--observations`. Minimum columns:
 | `observed` | 0/1 | Event observed (`1`) or not (`0`) for the selected hazard. |
 | `regime` | string, optional | `MCS`, `wake_low`, `isolated`, `front`, … Used for stratification and `event_id`. Missing/blank → `--default-regime` (default `unknown`). |
 | `quality_flag` | string, optional | If present and non-blank, only `ok` (case-insensitive) is accepted. Other values are skipped as `quality_flag_rejected`. |
+| `impact_level` | string, optional | `low`, `moderate`, `high` or `extreme`; carried to the output for impact-stratified verification. Invalid values abort the build. |
 
 Example:
 
@@ -180,12 +181,13 @@ supports a stricter event clustering.
 Exactly the columns consumed by `verify_forecasts.R`, in this order:
 
 ```csv
-event_id,regime,lead_window,forecast_prob,observed
+event_id,regime,lead_window,forecast_prob,observed,impact_level
 ```
 
 - comma separator, dot decimal, UTF-8 without BOM;
 - header unquoted, character fields quoted with doubled quotes when needed;
 - `forecast_prob` in `[0, 1]`; `observed` in `{0, 1}`;
+- `impact_level` is optional: `low|moderate|high|extreme` or empty;
 - deterministic row order: observation time, station, lead-window order;
 - an empty build writes the header only.
 
@@ -209,7 +211,7 @@ Written to `--audit-out` (default
 | `inputs.snapshots` | File count, loaded/failed count, per-file SHA-256, issue time, grid source, frames, combined hash. |
 | `inputs.observations` | Path, SHA-256, bytes, row count, columns. |
 | `parameters` | Field, gap, rounding, default regime, lead windows, pairing rule. |
-| `counts` | Observations, rows, events, positives/negatives, rows per window/regime, skip counts. |
+| `counts` | Observations, rows, events, positives/negatives, rows per window/regime/impact level, skip counts. |
 | `skips[]` | Observations that produced **no** row, with reasons. |
 | `outputs.csv` | Path, SHA-256, bytes, row count. |
 | `provenance` | Script name/SHA-256, R version, platform. |

@@ -326,10 +326,24 @@ read_observations <- function(path) {
     } else {
       rep(NA_character_, n)
     },
+    impact_level = if ("impact_level" %in% names(df)) {
+      tolower(trimws(as.character(df$impact_level)))
+    } else {
+      rep(NA_character_, n)
+    },
     stringsAsFactors = FALSE
   )
   out$row <- seq_len(n)
   out$time <- parse_utc(out$observed_at_utc)
+
+  allowed_impact <- c("low", "moderate", "high", "extreme")
+  bad_impact <- !is.na(out$impact_level) & out$impact_level != "" &
+    !out$impact_level %in% allowed_impact
+  if (any(bad_impact)) {
+    stop("impact_level must be low/moderate/high/extreme; invalid rows: ",
+         paste(utils::head(out$row[bad_impact], 10), collapse = ", "),
+         call. = FALSE)
+  }
 
   bad_observed <- is.na(out$observed) | !(out$observed %in% c(0, 1))
   if (any(bad_observed)) {
@@ -540,6 +554,11 @@ build_rows <- function(obs, snaps, field, max_gap_min, event_round_min,
             lead_window = window,
             forecast_prob = sampled$prob,
             observed = row$observed,
+            impact_level = if ("impact_level" %in% names(row)) {
+              row$impact_level
+            } else {
+              NA_character_
+            },
             .time = as.numeric(t_obs),
             .station = row$station_id,
             .window_order = match(window, LEAD_WINDOWS),
@@ -578,7 +597,8 @@ build_rows <- function(obs, snaps, field, max_gap_min, event_round_min,
     out <- data.frame(
       event_id = character(0), regime = character(0),
       lead_window = character(0), forecast_prob = numeric(0),
-      observed = integer(0), .time = numeric(0), .station = character(0),
+      observed = integer(0), impact_level = character(0),
+      .time = numeric(0), .station = character(0),
       .window_order = integer(0), .obs_row = integer(0),
       stringsAsFactors = FALSE
     )
@@ -605,6 +625,7 @@ write_dataset_csv <- function(rows, path) {
     lead_window = rows$lead_window,
     forecast_prob = rows$forecast_prob,
     observed = as.integer(rows$observed),
+    impact_level = rows$impact_level,
     stringsAsFactors = FALSE
   )
   # Write the header unquoted and the fields RFC 4180-style: comma separator,
@@ -612,7 +633,7 @@ write_dataset_csv <- function(rows, path) {
   # label containing a comma cannot break the record.
   con <- file(path, open = "wb")
   on.exit(close(con), add = TRUE)
-  writeLines("event_id,regime,lead_window,forecast_prob,observed", con)
+  writeLines("event_id,regime,lead_window,forecast_prob,observed,impact_level", con)
   if (nrow(out) > 0) {
     write.table(
       out, file = con, sep = ",", dec = ".", quote = TRUE,
@@ -668,6 +689,12 @@ build_dataset <- function(snapshots_dir, observations_path, field,
     }),
     LEAD_WINDOWS
   )
+
+  by_impact <- if (n_rows && "impact_level" %in% names(rows)) {
+    table_to_list(rows$impact_level)
+  } else {
+    list()
+  }
 
   status <- if (n_rows > 0) "ok" else "empty"
   sufficiency <- if (n_rows > 0 && n_events >= 30 &&
@@ -735,6 +762,7 @@ build_dataset <- function(snapshots_dir, observations_path, field,
       future_candidates_dropped = built$future_dropped,
       rows_by_lead_window = by_window,
       rows_by_regime = table_to_list(rows$regime),
+      rows_by_impact_level = by_impact,
       skips_by_reason = built$skip_reasons,
       window_failures_by_reason = built$window_failures
     ),
@@ -873,6 +901,7 @@ selftest <- function() {
   stopifnot(identical(names(rows)[1:5],
                       c("event_id", "regime", "lead_window",
                         "forecast_prob", "observed")))
+  stopifnot("impact_level" %in% names(rows))
   stopifnot(all(rows$lead_window %in% LEAD_WINDOWS))
   stopifnot(all(rows$forecast_prob >= 0 & rows$forecast_prob <= 1))
   stopifnot(all(rows$observed %in% c(0L, 1L)))
@@ -916,13 +945,13 @@ selftest <- function() {
 
   # The CSV is parseable, has exactly the harness columns and no BOM.
   hdr <- readLines(csv_path, n = 1)
-  stopifnot(identical(hdr, "event_id,regime,lead_window,forecast_prob,observed"))
+  stopifnot(identical(hdr, "event_id,regime,lead_window,forecast_prob,observed,impact_level"))
   raw <- readBin(csv_path, "raw", 3)
   stopifnot(!identical(as.integer(raw), c(0xEF, 0xBB, 0xBF)))
   csv <- read.csv(csv_path, stringsAsFactors = FALSE)
   stopifnot(identical(names(csv),
                       c("event_id", "regime", "lead_window",
-                        "forecast_prob", "observed")))
+                        "forecast_prob", "observed", "impact_level")))
   stopifnot(nrow(csv) == 5)
   stopifnot(all(csv$forecast_prob >= 0 & csv$forecast_prob <= 1))
   stopifnot(all(csv$observed %in% c(0, 1)))
