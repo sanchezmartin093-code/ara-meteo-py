@@ -19,7 +19,10 @@ The product answers one operational question:
 
 The estimand is the **calibrated probability of exceedance** for a defined space-time
 window, not a deterministic gust value. Deterministic magnitudes are reported only as
-P50/P90 with explicit uncertainty.
+P50/P90 with explicit uncertainty. The operational national grid is 165×165 (~6 km);
+verification is aggregated to 10 km cells to match station representativeness. GFS/GEFS
+remain ~25 km, so the fine grid is a display/assimilation grid, not effective NWP
+resolution.
 
 ## 2. Event definitions
 

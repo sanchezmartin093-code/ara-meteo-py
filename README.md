@@ -20,7 +20,7 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
 ## Current Capabilities
 
 - **Rust Backend (`crates/clima-core`, `crates/clima-server`, `crates/clima-wasm`):**
-  - Parallel hourly hazard grids via Rayon (South America macro grid + `110×110` high-resolution Paraguay grid).
+  - Parallel hourly hazard grids via Rayon (South America macro grid + `165×165` high-resolution Paraguay grid).
   - Live **NOAA GFS 0.25°** physical ingestion + **GEFS 31-member** ensemble fractions + **surface station assimilation** (`+0h`/`+1h`) + **wake-low** pressure tendency detector.
   - Live **GOES-19 ABI C13** infrared imagery and **GLM** lightning density layer.
 - **Progressive Web App (`web/`):**
@@ -58,7 +58,7 @@ Discovery documents: [`/agentes/`](https://www.ara-alert.com/agentes/),
 flowchart LR
   A["GOES-19 ABI/GLM + NOAA GFS 0.25 + GEFS + METAR/OMBG"] --> B["clima-server (Rust / Axum / Rayon)"]
   C["Citizen Field Reports (ESWD-style)"] --> B
-  B --> D["110x110 Paraguay Hazard Grids + Wake-Low"]
+  B --> D["165x165 Paraguay Hazard Grids + Wake-Low"]
   D --> E["Web PWA (Svelte 5 + MapLibre + WASM)"]
   D --> F["Open Feeds: /api/alerts.cap.xml · .rss · .json"]
   B --> G["Immutable Archive & Shadow Verification"]

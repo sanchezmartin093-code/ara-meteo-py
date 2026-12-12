@@ -460,7 +460,7 @@ main <- function() {
   py_ext <- ext(-63.5, -53.5, -28.5, -19.0)
 
   tmpl_sa <- rast(nrows = 138, ncols = 96, ext = sa_ext, crs = "EPSG:4326")
-  tmpl_py <- rast(nrows = 110, ncols = 110, ext = py_ext, crs = "EPSG:4326")
+  tmpl_py <- rast(nrows = 165, ncols = 165, ext = py_ext, crs = "EPSG:4326")
 
   # Find latest available GFS cycle (try current and recent 6h cycles).
   now_utc <- as.POSIXct(Sys.time(), tz = "UTC")
@@ -517,7 +517,7 @@ main <- function() {
     cycle_utc = chosen$iso,
     fetched_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
     grid = list(bbox = c(-82, -56, -34, 13), nx = 96L, ny = 138L),
-    py_grid = list(bbox = c(-63.5, -28.5, -53.5, -19.0), nx = 110L, ny = 110L),
+    py_grid = list(bbox = c(-63.5, -28.5, -53.5, -19.0), nx = 165L, ny = 165L),
     frames = frames_sa,
     py_frames = frames_py
   )

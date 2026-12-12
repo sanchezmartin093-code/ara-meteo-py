@@ -20,7 +20,7 @@ use axum::{
 use clima_core::{
     compute_hazard_cell, compute_hourly_frame, detect_wake_low, evaluate_alert_rules,
     urban_basin_weight, AlertPreferences, BBox, CapAlertPreview, CellInputs, GridSpec, HourlyFrame,
-    StationPressureObs,
+    StationPressureObs, PARAGUAY_GRID_NX, PARAGUAY_GRID_NY,
 };
 use ingest::{
     initial_live_stations, initial_sources, run_ingest_cycle, spawn_ingest_scheduler,
@@ -117,8 +117,8 @@ fn build_mvp_payload() -> MvpPayload {
     };
     let py_spec = GridSpec {
         bbox: [-63.5, -28.5, -53.5, -19.0],
-        nx: 110,
-        ny: 110,
+        nx: PARAGUAY_GRID_NX,
+        ny: PARAGUAY_GRID_NY,
     };
 
     let computed: Vec<(String, HourlyFrame, HourlyFrame)> = FORECAST_HOURS

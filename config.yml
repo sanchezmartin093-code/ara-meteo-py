@@ -14,7 +14,7 @@ project:
 scope:
   focus: ["Paraguay (17 departamentos + Asunción)"]
   bbox: [-63.5, -28.5, -53.5, -19.0]   # W, S, E, N — cobertura nacional con buffer
-  grid: {nx: 110, ny: 110}
+  grid: {nx: 165, ny: 165}
   initial_hazards: ["severe_wind", "torrential_rain"]
 
 alerts:

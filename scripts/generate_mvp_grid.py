@@ -21,6 +21,8 @@ OUT_PATH = ROOT / "web" / "public" / "data" / "mvp_hourly.json"
 FORECAST_HOURS = [0, 1, 2, 3, 6, 12, 18, 24]
 SA_BBOX = [-82.0, -56.0, -34.0, 13.0]  # W, S, E, N
 NX, NY = 96, 138  # 0.5 deg continuous grid across all South America
+PY_BBOX = [-63.5, -28.5, -53.5, -19.0]  # national Paraguay + buffer
+PY_NX, PY_NY = 165, 165  # ~6 km display/assimilation grid
 
 STATIONS = [
     {"id": "SGAS", "name": "Silvio Pettirossi (Luque)", "lat": -25.240, "lon": -57.519},
@@ -154,19 +156,17 @@ def load_case_stations() -> list[dict]:
     return out
 
 
-def main() -> None:
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    w, s, e, n = SA_BBOX
-    dlon = (e - w) / (NX - 1)
-    dlat = (n - s) / (NY - 1)
-
+def build_frames(bbox: list[float], nx: int, ny: int) -> dict[str, dict]:
+    w, s, e, n = bbox
+    dlon = (e - w) / (nx - 1)
+    dlat = (n - s) / (ny - 1)
     frames = {}
     for h in FORECAST_HOURS:
         rain, storm, wind, hail, flood = [], [], [], [], []
-        # Row 0 = north (top of image), row NY-1 = south (bottom of image)
-        for iy in range(NY):
+        # Row 0 = north (top of image), row ny-1 = south (bottom of image)
+        for iy in range(ny):
             lat = n - iy * dlat
-            for ix in range(NX):
+            for ix in range(nx):
                 lon = w + ix * dlon
                 r, st, wi, ha, fl = compute_point(lon, lat, h)
                 rain.append(r)
@@ -182,6 +182,13 @@ def main() -> None:
             "flash_flood": flood,
             "polygons": build_alert_polygons(h),
         }
+    return frames
+
+
+def main() -> None:
+    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    frames = build_frames(SA_BBOX, NX, NY)
+    py_frames = build_frames(PY_BBOX, PY_NX, PY_NY)
 
     payload = {
         "meta": {
@@ -189,11 +196,14 @@ def main() -> None:
             "shadow_mode": True,
             "disclaimer": "NO OFICIAL — La autoridad competente en Paraguay es la DMH-DINAC.",
             "case_reference": "2026-12-08 (Wake Low / MCS Asunción & Central)",
+            "coverage": "Paraguay: 17 departamentos + Asunción",
             "forecast_hours": FORECAST_HOURS,
             "grid": {"bbox": SA_BBOX, "nx": NX, "ny": NY},
+            "py_grid": {"bbox": PY_BBOX, "nx": PY_NX, "ny": PY_NY},
         },
         "stations": load_case_stations(),
         "frames": frames,
+        "py_frames": py_frames,
     }
     OUT_PATH.write_text(json.dumps(payload, separators=(",", ":")))
     print(f"Wrote {OUT_PATH} ({OUT_PATH.stat().st_size / 1024:.1f} KB)")

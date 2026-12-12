@@ -5,7 +5,8 @@ is opened and is part of the frozen SAP.
 
 ## 1. Verification units
 
-- **Point:** a 10 km × 10 km cell around a target. The national sample includes at
+- **Point:** a 10 km × 10 km verification cell around a target, sampled from the
+  operational 165×165 (~6 km) national grid. The national sample includes at
   least one target per department (Asunción, Central, Alto Paraná, Itapúa, Boquerón,
   Alto Paraguay, Concepción, Amambay, Canindeyú, San Pedro, Caaguazú, Caazapá,
   Guairá, Paraguarí, Cordillera, Misiones, Ñeembucú and Pdte. Hayes), not only the

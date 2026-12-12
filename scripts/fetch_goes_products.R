@@ -68,8 +68,8 @@ GEOS_CRS <- paste0(
 )
 
 PY_BBOX <- c(xmin = -63.5, ymin = -28.5, xmax = -53.5, ymax = -19.0)
-PY_NROW <- 110L
-PY_NCOL <- 110L
+PY_NROW <- 165L
+PY_NCOL <- 165L
 
 DEFAULT_OUT_DIR <- "datos/archive/goes"
 DEFAULT_PRODUCTS_DIR <- "datos/outputs/goes_products"

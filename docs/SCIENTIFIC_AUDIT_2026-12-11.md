@@ -107,11 +107,14 @@ verification protocol.
 
 ### Delivery
 
+- The national operational grid is now **165×165 (~6 km)** for display and station
+  assimilation, an increase from 110×110. GFS/GEFS remain ~25 km; the fine grid is
+  not effective NWP resolution. Verification is still aggregated to 10 km cells.
 - The `/api/mvp_hourly.json` payload is served with gzip compression when the
-  client advertises `Accept-Encoding: gzip` (7.5 MB → ~1.0 MB in the smoke test).
-  Internal physics arrays (`cin`, `shear`, `freezing_level`, `lapse`, `pwat`,
-  ensemble fractions) are consumed by `compute_hazard_cell` but are not serialized
-  to the public mobile payload.
+  client advertises `Accept-Encoding: gzip`; the 165×165 national payload compresses
+  to ~1.6 MB. Internal physics arrays (`cin`, `shear`, `freezing_level`, `lapse`,
+  `pwat`, ensemble fractions) are consumed by `compute_hazard_cell` but are not
+  serialized to the public mobile payload.
 
 ### Phase-2 assets delivered (not wired to alerts)
 
@@ -146,11 +149,11 @@ verification protocol.
 |---|---|
 | `cargo test --workspace` | 20 server tests + 10 core tests pass |
 | `Rscript scripts/verify_forecasts.R --selftest` | OK |
-| `Rscript scripts/fetch_nwp_gfs.R /tmp/...` | 8 frames, ~18.5 MB, physical + Corfidi fields present |
+| `Rscript scripts/fetch_nwp_gfs.R /tmp/...` | 8 frames, ~30 MB, physical + Corfidi fields present |
 | `make nwp-test` | GFS Corfidi/physics selftest OK |
 | `GEFS_MEMBERS=31 GEFS_HOURS=0,3,6,12,18,24 Rscript scripts/fetch_nwp_gefs.R` | 186 member-hours, per-hour probabilities in [0,1] |
-| Server smoke test (`/api/mvp_hourly.json`) | HTTP 200, mode `live_gfs_gefs`, gzip 7.5 MB → 1.0 MB |
-| `GET /api/goes/products.json` | HTTP 200, status `ok`, cold-cloud fraction 0.0421 |
+| Server smoke test (`/api/mvp_hourly.json`) | HTTP 200, mode `live_gfs_gefs`, `py_grid` 165×165, gzip ~1.6 MB |
+| `GET /api/goes/products.json` | HTTP 200, status `ok`, cold-cloud fraction 0.045 |
 | `make motion-test` | Corfidi/blending selftest OK |
 | `make goes-test` | GOES products selftest: 16 checks |
 | `make ecmwf-test` | ECMWF Open Data selftest OK |

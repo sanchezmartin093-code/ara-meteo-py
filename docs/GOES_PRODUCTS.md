@@ -57,7 +57,7 @@ the JSON records why.
 
 ### 3.1 Brightness temperature (C13)
 
-`bt_c13_c = CMI(C13) − 273.15`, in °C, on a **110 × 110** grid over
+`bt_c13_c = CMI(C13) − 273.15`, in °C, on a **165 × 165** grid over
 
 ```text
 lon  −63.5 … −53.5        lat  −28.5 … −19.0        EPSG:4326
@@ -146,7 +146,7 @@ Every statistic is a `stat_block` object with the same shape:
 
 ```json
 {"min": -78.4, "mean": -52.1, "max": 31.2, "sd": 9.8,
- "n_valid": 10120, "n_total": 12100, "fraction_valid": 0.8364,
+ "n_valid": 22770, "n_total": 27225, "fraction_valid": 0.8364,
  "unit": "degC", "status": "ok"}
 ```
 
@@ -267,7 +267,7 @@ described by this schema.
 
 `<out-dir>/goes19_c13_bt_YYYYMMDDHHMMSS.tif`, one file per processed frame:
 
-- 110 × 110, EPSG:4326, Float32 (`FLT4S`) with DEFLATE compression;
+- 165 × 165, EPSG:4326, Float32 (`FLT4S`) with DEFLATE compression;
 - values are **C13 brightness temperature in °C**, already parallax-corrected when the
   correction succeeded;
 - named with the scan time in UTC to the second;
@@ -368,7 +368,7 @@ no network request and writes no file.
 - **No calibration against DMH observations.** BT/BTD thresholds are diagnostic, not
   validated alert thresholds.
 - **`n_total` depends on the block.** A statistic computed over a present raster has
-  `n_total = 12,100` (110 × 110); a block whose raster is absent reports `n_total = 0`.
+  `n_total = 27,225` (165 × 165); a block whose raster is absent reports `n_total = 0`.
   `n_valid` counts finite cells after projection and DQF masking, so `fraction_valid`
   mixes genuinely missing data with masked pixels.
 

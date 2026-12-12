@@ -33,7 +33,7 @@ impl BBox {
     };
 
     /// National Paraguay grid with a small buffer: all 17 departments plus
-    /// Asunción. The current operational `py_grid` uses this bbox at 110×110.
+    /// Asunción. The operational `py_grid` uses this bbox at 165×165 (~6 km).
     pub const PARAGUAY_NATIONAL: Self = Self {
         west: -63.5,
         south: -28.5,
@@ -44,6 +44,11 @@ impl BBox {
     /// Backwards-compatible alias for the national coverage box.
     pub const PARAGUAY_FOCUS: Self = Self::PARAGUAY_NATIONAL;
 }
+
+/// Operational national grid size. GFS/GEFS remain ~25 km; this is the
+/// display/assimilation grid, not the effective NWP resolution.
+pub const PARAGUAY_GRID_NX: usize = 165;
+pub const PARAGUAY_GRID_NY: usize = 165;
 
 /// Hourly hazard probabilities / experimental proxies [0.0 .. 1.0].
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
