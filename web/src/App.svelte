@@ -481,22 +481,6 @@
       const layers = map.getStyle().layers || [];
       const firstLabel = layers.find((l) => l.type === "symbol")?.id;
 
-      // Subtle base fill so the whole Paraguayan territory reads as covered
-      // even where the hazard raster is transparent (values below the ramp).
-      map.addSource("py-base", {
-        type: "geojson",
-        data: "/data/paraguay_adm0.geojson",
-      });
-      map.addLayer(
-        {
-          id: "py-base-fill",
-          type: "fill",
-          source: "py-base",
-          paint: { "fill-color": "#0ea5e9", "fill-opacity": 0.07 },
-        },
-        firstLabel
-      );
-
       map.addSource("hazard-raster", {
         type: "image",
         url: renderGridToDataUrl(frame0[layer], grid),
