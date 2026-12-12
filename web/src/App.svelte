@@ -1084,6 +1084,8 @@
   <nav class="site-links" aria-label="Información del sitio">
     <a href="/sobre/">Acerca</a>
     <a href="/metodologia/">Metodología</a>
+    <a href="/verificacion/">Verificación</a>
+    <a href="/impacto/">Qué hacer</a>
     <a href="/faq/">FAQ</a>
     <a href="/datos/">Datos</a>
     <a href="/estado/">Estado</a>

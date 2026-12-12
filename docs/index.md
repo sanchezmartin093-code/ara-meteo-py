@@ -57,6 +57,8 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 - [Plantilla de MOU con la DMH](MOU_DMH_TEMPLATE.html)
 - [Checklist de congelamiento del SAP](SAP_FREEZE_CHECKLIST.html)
 - [Arquitectura de entrega de alertas](ALERT_DELIVERY_ARCHITECTURE.html)
+- [Verificación y reporte](https://www.ara-alert.com/verificacion/)
+- [Qué hacer según el nivel](https://www.ara-alert.com/impacto/)
 - [Estado del servicio en vivo](https://www.ara-alert.com/estado/)
 - [Protocolo operativo (es)](es/PROTOCOLO_OPERATIVO.html)
 - [Resumen ejecutivo (es)](es/RESUMEN_EJECUTIVO.html)

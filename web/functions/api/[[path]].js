@@ -143,6 +143,14 @@ async function demo(request, url, env) {
     });
   }
 
+  if (path === "/api/verification/report") {
+    try {
+      const asset = await env.ASSETS.fetch(new URL("/data/verification_report.json", url));
+      if (asset.ok) return asset;
+    } catch { /* no asset binding */ }
+    return json({ status: "pending", note: "No verification report published yet." }, 404);
+  }
+
   if (path === "/api/alerts.json") return json(alertsJson(now));
   if (path === "/api/alerts.rss") return text(rssXml(now, site), "application/rss+xml; charset=utf-8");
   if (path === "/api/alerts.cap.xml") return text(capXml(now), "application/cap+xml; charset=utf-8");

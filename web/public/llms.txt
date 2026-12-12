@@ -11,6 +11,8 @@ El proyecto está en **fase 0** (expediente congelado, diagnóstico del mecanism
 - [Inicio — mapa de nowcasting](https://www.ara-alert.com/): aplicación interactiva con capas de riesgo, animación horaria, meteograma por punto, satélite GOES-19 y estaciones.
 - [Qué es Ára Alert](https://www.ara-alert.com/sobre/): propósito, alcance geográfico, estado del proyecto, gobernanza y relación con la DMH-DINAC.
 - [Metodología](https://www.ara-alert.com/metodologia/): fuentes de datos, capas del modelo, definición de eventos, límites del nowcasting, verificación y modo sombra.
+- [Verificación](https://www.ara-alert.com/verificacion/): protocolo, POD/FAR/CSI/Brier/BSS, IC 95% y reporte reproducible.
+- [Qué hacer](https://www.ara-alert.com/impacto/): acciones por nivel y por audiencia (hogares, escuelas, hospitales, municipios, medios).
 - [Preguntas frecuentes](https://www.ara-alert.com/faq/): respuestas directas sobre qué mide, qué no mide, cómo se usa y por qué no reemplaza a la DMH.
 - [Datos y licencias](https://www.ara-alert.com/datos/): inventario de fuentes, latencia, licencias y expediente del temporal del 8 de diciembre de 2026.
 - [Estado del servicio](https://www.ara-alert.com/estado/): modo sombra, frescura de datos, radar, fuentes, verificación y canales de entrega.
