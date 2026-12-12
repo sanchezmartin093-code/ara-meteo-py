@@ -108,7 +108,8 @@ SHA-256 for hashed entries.
   the clearly labelled demo report.
 - **Post-event** within 48 h: what was said, what happened, what would change the decision.
 - **Monthly:** delivery success, uptime, stale-source minutes, incident count.
-- **Annually:** public verification report, including negative results.
+- **Annually:** public verification report, including negative results; archive
+  retention run (`make archive-retention`, then `--delete`; see `ARCHIVE_RETENTION.md`).
 
 ## 10. On-call checklist
 
