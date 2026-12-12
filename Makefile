@@ -3,13 +3,15 @@ export LC_ALL=C.UTF-8
 
 PROJ := $(CURDIR)
 CASE := auditoria/fase0_linea_base/2026-12-08
+THRESHOLD ?= 0.5
+BOOT ?= 1000
 
-.PHONY: all check-env freeze analyze manifest hashes test seo indexnow healthcheck verify verify-demo data-check audit clean help
+.PHONY: all check-env freeze analyze manifest hashes test seo indexnow healthcheck verify verify-demo verify-publish data-check audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes test seo indexnow healthcheck verify verify-demo data-check audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes test seo indexnow healthcheck verify verify-demo verify-publish data-check audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -50,6 +52,10 @@ verify:
 
 verify-demo:
 	Rscript scripts/verify_forecasts.R --input tests/datos_mock/forecasts_mock.csv --threshold 0.5 --boot 200 --mock --generated-utc 2026-12-12T00:00:00Z --out web/public/data/verification_report.json
+
+verify-publish:
+	@test -n "$(INPUT)" || (echo "Usage: make verify-publish INPUT=path/to/forecasts.csv [THRESHOLD=0.5] [BOOT=1000]"; exit 1)
+	Rscript scripts/verify_forecasts.R --input "$(INPUT)" --threshold $(THRESHOLD) --boot $(BOOT) --out web/public/data/verification_report.json
 
 data-check:
 	python3 scripts/data_quality.py

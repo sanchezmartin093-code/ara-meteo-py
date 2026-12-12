@@ -452,6 +452,7 @@ pub fn build_alerts_cap_xml(
             xml.push_str(&format!("    <certainty>{certainty}</certainty>\n"));
             xml.push_str("    <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>\n");
             xml.push_str(&format!("    <effective>{}</effective>\n", xml_escape(&a.valid_from_utc)));
+            xml.push_str(&format!("    <onset>{}</onset>\n", xml_escape(&a.valid_from_utc)));
             xml.push_str(&format!("    <expires>{}</expires>\n", xml_escape(&a.valid_to_utc)));
             xml.push_str(&format!("    <headline>{}</headline>\n", xml_escape(&headline)));
             xml.push_str(&format!("    <description>{}</description>\n", xml_escape(&desc)));
@@ -568,6 +569,7 @@ mod tests {
         assert!(cap.contains("<severity>Extreme</severity>"));
         assert!(cap.contains("<polygon>"));
         assert!(cap.contains("<instruction>"));
+        assert!(cap.contains("<onset>"));
         assert!(cap.contains("NO OFICIAL DMH"));
 
         let cap_cb = build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), true);

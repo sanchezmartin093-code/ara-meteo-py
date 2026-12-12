@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import tempfile
@@ -34,6 +35,7 @@ def audit(entries: list[dict], root: Path, now: datetime, max_age_hours: float,
     findings: list[dict] = []
     seen_paths: set[str] = set()
     source_rows: dict[str, list[dict]] = {}
+    legacy_without_hash = 0
 
     def add(level: str, check: str, detail: str) -> None:
         findings.append({"level": level, "check": check, "detail": detail})
@@ -75,8 +77,16 @@ def audit(entries: list[dict], root: Path, now: datetime, max_age_hours: float,
             path = root / str(row["rel_path"])
             if not path.exists():
                 add("critical", "missing_file", f"{row['rel_path']}: file not found")
-            elif path.stat().st_size != row["bytes"]:
-                add("warning", "size_mismatch", f"{row['rel_path']}: size {path.stat().st_size} != {row['bytes']}")
+            else:
+                if path.stat().st_size != row["bytes"]:
+                    add("warning", "size_mismatch", f"{row['rel_path']}: size {path.stat().st_size} != {row['bytes']}")
+                expected = row.get("sha256")
+                if expected:
+                    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                    if digest != expected:
+                        add("critical", "hash_mismatch", f"{row['rel_path']}: sha256 mismatch")
+                else:
+                    legacy_without_hash += 1
 
     out_of_order = 0
     last_ts = None
@@ -126,6 +136,7 @@ def audit(entries: list[dict], root: Path, now: datetime, max_age_hours: float,
         "sources": sources,
         "critical": critical,
         "warnings": warnings,
+        "legacy_without_hash": legacy_without_hash,
         "findings": findings,
         "ok": critical == 0,
     }
@@ -140,8 +151,10 @@ def selftest() -> None:
         (root / "snapshots" / "a.json").write_text("{}")
         (root / "old_source").mkdir()
         (root / "old_source" / "old.json").write_text("{}")
+        digest = hashlib.sha256(b"{}").hexdigest()
         base = {"timestamp_utc": "2026-12-12T00:30:00Z", "epoch_sec": 1797035400,
-                "source": "snapshots", "rel_path": "snapshots/a.json", "bytes": 2, "status": "ok"}
+                "source": "snapshots", "rel_path": "snapshots/a.json", "bytes": 2, "status": "ok",
+                "sha256": digest}
         entries = [
             base,
             {**base},  # duplicate
@@ -155,6 +168,10 @@ def selftest() -> None:
         assert "missing_file" in checks, checks
         assert "stale_source" in checks, checks
         assert result["critical"] >= 3
+        # Tamper with a hashed file and confirm the integrity check fires.
+        (root / "snapshots" / "a.json").write_text("x")
+        tampered = audit([base], root, now, 6, check_files=True)
+        assert "hash_mismatch" in {f["check"] for f in tampered["findings"]}, tampered
     print("data quality selftest: OK")
 
 
@@ -191,7 +208,7 @@ def main() -> int:
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
-        print(f"data quality: {result['rows']} rows, {result['critical']} critical, {result['warnings']} warnings")
+        print(f"data quality: {result['rows']} rows, {result['critical']} critical, {result['warnings']} warnings, {result['legacy_without_hash']} legacy without hash")
         for source, data in result["sources"].items():
             print(f"  {source}: {data['rows']} rows · last {data['last']} · age {data['age_hours']} h · max gap {data['max_gap_minutes']} min")
         for finding in result["findings"][:50]:

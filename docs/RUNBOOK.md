@@ -60,7 +60,8 @@ has never been tested is not a kill switch.
 
 Any source older than its declared latency is `stale` and **cannot trigger**. The status
 page must show it. Run `make data-check --strict` before a season and after any ingest
-change; it checks schema, duplicates, status, gaps, freshness and file integrity.
+change; it checks schema, duplicates, status, gaps, freshness, file integrity and
+SHA-256 for hashed entries.
 
 ## 5. Incident severity
 
@@ -102,6 +103,9 @@ change; it checks schema, duplicates, status, gaps, freshness and file integrity
 - **Daily:** `make data-check` (archive schema, duplicates, status, gaps, freshness, files).
 - **Weekly** during the shadow season: data gaps, false alarms, misses, latency; run
   `make verify` on the accumulated forecast/observation pairs.
+- **Publish a real verification report:** `make verify-publish INPUT=path/to/forecasts.csv`
+  (updates `web/public/data/verification_report.json`). Use `make verify-demo` only for
+  the clearly labelled demo report.
 - **Post-event** within 48 h: what was said, what happened, what would change the decision.
 - **Monthly:** delivery success, uptime, stale-source minutes, incident count.
 - **Annually:** public verification report, including negative results.
