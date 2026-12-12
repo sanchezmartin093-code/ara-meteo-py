@@ -108,7 +108,10 @@ The Cloudflare Pages project `ara-alert` is connected to GitHub
 | Build command | `npm ci && VITE_STATIC_MODE=true npm run build` |
 | Output directory | `dist` |
 
-A push to `main` deploys production automatically. Manual fallback:
+If the Cloudflare GitHub App has access to this repository, a push to `main` deploys
+production automatically. In this workspace deployments are triggered manually: the
+GitHub check named `pages build and deployment` belongs to GitHub Pages (docs), not
+Cloudflare. Manual deploy (run from `web/`, so `functions/` is included):
 
 ```bash
 cd web && VITE_STATIC_MODE=true npm run build

@@ -17,8 +17,8 @@ VITE_STATIC_MODE=true npm run build   # static Cloudflare Pages build (demo, no 
 ```
 
 `web/dist/` is a build artifact and must not be edited by hand. Cloudflare Pages is
-connected to this repository (root `web`, build `npm ci && VITE_STATIC_MODE=true npm run
-build`, output `dist`), so a push to `main` deploys production. Manual fallback:
+connected to this repository, but if the Cloudflare GitHub App is not granted access to
+this repo, trigger the deployment manually from `web/` (so `functions/` is included):
 
 ```bash
 npx wrangler pages deploy dist --project-name ara-alert --branch main
