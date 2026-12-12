@@ -386,7 +386,7 @@ Fastest safe rollback, in order:
 1. **Kill switch:** set `SHADOW_MODE=true` and `ARA_KILL_SWITCH=1` in the environment file,
    restart the service. Feeds go empty; no sends.
 2. **Remove credentials:** unset `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNELS`, `TELEGRAM_CHAT_ID`,
-   `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ARA_PUSH_SHADOW` (or set it to `1`), restart.
+   `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and set `ARA_PUSH_SHADOW=0`, restart.
    The channels report `configured: false` and fail silent.
 3. **Delete the webhook** so Telegram stops queueing updates:
 
