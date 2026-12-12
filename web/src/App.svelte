@@ -65,7 +65,7 @@
   let alertsOpen = $state(false);
   let reportOpen = $state(false);
   let scienceOpen = $state(false);
-  let searchOpen = $state(false);
+
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
   let weatherExplainOpen = $state(true);
@@ -74,6 +74,8 @@
   let legendHelpOpen = $state(false);
   let drawerScope = $state("NAT");
   let searchQuery = $state("");
+  let searchExpanded = $state(false);
+  let searchInput = $state(null);
   let remoteHits = $state([]);
   let locating = $state(false);
   let geoError = $state("");
@@ -192,9 +194,14 @@
 
   const localSearchHits = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return PY_DISTRICTS.slice(0, 6);
+    if (!q) return [];
     return PY_DISTRICTS.filter((d) => d.label.toLowerCase().includes(q)).slice(0, 6);
   });
+
+  function expandSearch() {
+    searchExpanded = true;
+    queueMicrotask(() => searchInput?.focus());
+  }
 
   async function runRemoteSearch() {
     if (STATIC_MODE) return;
@@ -207,7 +214,9 @@
   }
 
   function jumpToPlace(hit) {
-    searchOpen = false;
+    searchExpanded = false;
+    searchQuery = "";
+    remoteHits = [];
     domain = "focus_py";
     map?.flyTo({ center: [hit.lon, hit.lat], zoom: 10.5 });
     selectPoint(hit.lon, hit.lat, hit.label, null, false);
@@ -1126,37 +1135,124 @@
       <button class="rail-btn" class:active={stationsVisible} onclick={toggleStations}>
         <span class="ico">📡</span><span class="lbl">Estac</span>
       </button>
-      <button class="rail-btn" class:active={locating} onclick={locateUser} aria-label="Ubicar: buscar mi ubicación exacta">
-        <span class="ico">{locating ? "⏳" : "📍"}</span><span class="lbl">Ubicar</span>
-      </button>
-      <button class="rail-btn" class:active={searchOpen} onclick={() => (searchOpen = !searchOpen)} aria-label="Buscar ciudad o barrio">
-        <span class="ico">🔍</span><span class="lbl">Buscar</span>
-      </button>
     </nav>
   {/if}
 </div>
 
-{#if searchOpen}
-  <div class="search-float" role="dialog" aria-label="Buscar ciudad o barrio de Paraguay">
-    <div class="search-row">
+{#if !searchExpanded}
+  <button
+    class="search-fab"
+    onclick={expandSearch}
+    aria-label="Buscar ciudad o barrio"
+    title="Buscar"
+  >
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <line x1="16.5" y1="16.5" x2="21" y2="21" />
+    </svg>
+  </button>
+{:else}
+  <div
+    class="top-search"
+    role="search"
+    aria-label="Buscar ciudad o barrio"
+    onfocusout={(e) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) searchExpanded = false;
+    }}
+  >
+    <div class="top-search-row">
+      <svg
+        viewBox="0 0 24 24"
+        width="17"
+        height="17"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <line x1="16.5" y1="16.5" x2="21" y2="21" />
+      </svg>
       <input
-        type="text"
-        placeholder="Buscar ciudad o barrio (ej. Luque, Villa Morra)..."
+        bind:this={searchInput}
+        type="search"
+        placeholder="Buscar ciudad o barrio…"
         bind:value={searchQuery}
-        onkeydown={(e) => e.key === "Enter" && runRemoteSearch()}
+        autofocus
+        onkeydown={(e) => {
+          if (e.key === "Enter") runRemoteSearch();
+          if (e.key === "Escape") searchExpanded = false;
+        }}
+        aria-label="Buscar ciudad o barrio"
       />
-      <button class="bm-jump-btn" onclick={runRemoteSearch}>Ir</button>
+      <button
+        class="top-search-clear"
+        type="button"
+        onclick={() => {
+          if (searchQuery) {
+            searchQuery = "";
+            remoteHits = [];
+          } else {
+            searchExpanded = false;
+          }
+        }}
+        aria-label={searchQuery ? "Limpiar búsqueda" : "Cerrar búsqueda"}
+      >
+        ✕
+      </button>
     </div>
-    <div class="search-hits">
-      {#each localSearchHits as hit}
-        <button class="search-hit" onclick={() => jumpToPlace(hit)}>📍 {hit.label}</button>
-      {/each}
-      {#each remoteHits as hit}
-        <button class="search-hit remote" onclick={() => jumpToPlace(hit)}>🌐 {hit.label}</button>
-      {/each}
-    </div>
+    {#if localSearchHits.length || remoteHits.length}
+      <div class="top-search-hits">
+        {#each localSearchHits as hit}
+          <button class="search-hit" onclick={() => jumpToPlace(hit)}>📍 {hit.label}</button>
+        {/each}
+        {#each remoteHits as hit}
+          <button class="search-hit remote" onclick={() => jumpToPlace(hit)}>🌐 {hit.label}</button>
+        {/each}
+      </div>
+    {/if}
   </div>
 {/if}
+
+<button
+  class="locate-fab"
+  class:busy={locating}
+  onclick={locateUser}
+  aria-label="Ubicar mi ubicación exacta"
+  title="Mi ubicación"
+>
+  {#if locating}
+    <span class="locate-spinner" aria-hidden="true"></span>
+  {:else}
+    <svg
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="7" />
+      <line x1="12" y1="2" x2="12" y2="5" />
+      <line x1="12" y1="19" x2="12" y2="22" />
+      <line x1="2" y1="12" x2="5" y2="12" />
+      <line x1="19" y1="12" x2="22" y2="12" />
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
+    </svg>
+  {/if}
+</button>
 
 <section class="sheet" class:open={sheetOpen} aria-live="polite">
   {#if pickedPoint && currentPick}
