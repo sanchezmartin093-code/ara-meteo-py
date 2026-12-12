@@ -719,6 +719,7 @@
     <a href="/metodologia/">Metodología</a>
     <a href="/faq/">Preguntas frecuentes</a>
     <a href="/datos/">Datos y licencias</a>
+    <a href="/agentes/">API y agentes</a>
     <a href="/privacidad/">Privacidad y descargos</a>
   </nav>
 </div>
@@ -1089,6 +1090,7 @@
     <a href="/faq/">FAQ</a>
     <a href="/datos/">Datos</a>
     <a href="/estado/">Estado</a>
+    <a href="/agentes/">Agentes</a>
     <a href="/privacidad/">Privacidad</a>
     <span class="site-disclaimer">NO OFICIAL DMH-DINAC</span>
   </nav>

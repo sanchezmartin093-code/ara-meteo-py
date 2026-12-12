@@ -21,7 +21,7 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
 
 - **Rust Backend (`crates/clima-core`, `crates/clima-server`, `crates/clima-wasm`):**
   - Parallel hourly hazard grids via Rayon (South America macro grid + `110×110` high-resolution Paraguay grid).
-  - Live **NOAA GFS 0.25°** ingestion + **surface station assimilation** (`+0h`/`+1h`) + **wake-low** pressure tendency detector.
+  - Live **NOAA GFS 0.25°** physical ingestion + **GEFS 31-member** ensemble fractions + **surface station assimilation** (`+0h`/`+1h`) + **wake-low** pressure tendency detector.
   - Live **GOES-19 ABI C13** infrared imagery and **GLM** lightning density layer.
 - **Progressive Web App (`web/`):**
   - Built with **Svelte 5 + Vite + MapLibre GL**, 4-track meteogram, bilingual **Spanish / Guaraní** CAP alert previews, and district/barrio search (`/api/search`).
@@ -31,6 +31,12 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
   - `GET /api/alerts.rss` — **RSS 2.0** feed for community media, Telegram/WhatsApp bots, and feed readers.
 - **Structured Citizen Field Reports (ESWD-style):**
   - `POST /api/reports` & `GET /api/reports` (supports `?dept=CEN&format=csv|geojson|json`) for hail, *raudal* (flash flood), damaging wind, fallen trees, and ANDE power outages without storing personal identifiers or exact home GPS coordinates.
+- **Agent Discovery (B2A / A2A):**
+  - `GET /openapi.json` — OpenAPI 3.1 contract with stable `operationId`s.
+  - `GET /.well-known/agent-card.json` — A2A agent card (skills, limits, licence, disclaimer).
+  - `GET /.well-known/api-catalog` — RFC 9727 API catalog.
+  - `POST /mcp` — stateless MCP server (JSON-RPC 2.0 over Streamable HTTP) with read-only tools.
+  - `GET /llms.txt` & `/llms-full.txt` — GEO indexes for LLM answer engines; see [`docs/SEO_GEO.md`](docs/SEO_GEO.md).
 
 ---
 
@@ -38,7 +44,7 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
 
 ```mermaid
 flowchart LR
-  A["GOES-19 ABI/GLM + NOAA GFS 0.25 + METAR/OMBG"] --> B["clima-server (Rust / Axum / Rayon)"]
+  A["GOES-19 ABI/GLM + NOAA GFS 0.25 + GEFS + METAR/OMBG"] --> B["clima-server (Rust / Axum / Rayon)"]
   C["Citizen Field Reports (ESWD-style)"] --> B
   B --> D["110x110 Paraguay Hazard Grids + Wake-Low"]
   D --> E["Web PWA (Svelte 5 + MapLibre + WASM)"]
@@ -86,6 +92,8 @@ node scripts/push_worker.mjs --keygen
 ```bash
 make check-env      # R, Python and package checks
 make analyze        # rebuild case tables, metrics and figures
+make nwp            # fetch NOAA GFS physical fields
+make gefs           # fetch NOAA GEFS ensemble probabilities
 make audit          # tests + hash verification
 ```
 

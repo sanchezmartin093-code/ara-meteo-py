@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es-PY">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>API y agentes — Ára Alert</title>
+  <meta name="description" content="API pública de Ára Alert para agentes: alertas JSON, CAP 1.2, RSS, OpenAPI, MCP y verificación. Sin clave ni registro. Modo sombra, no oficial DMH." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <link rel="canonical" href="https://www.ara-alert.com/agentes/" />
+  <link rel="alternate" type="application/json" href="/openapi.json" title="OpenAPI 3.1" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+  <link rel="alternate" type="application/json" href="/.well-known/agent-card.json" title="Agent Card" />
+  <link rel="alternate" type="application/rss+xml" href="/api/alerts.rss" title="Ára Alert — alertas RSS" />
+  <link rel="alternate" type="application/cap+xml" href="/api/alerts.cap.xml" title="Ára Alert — alertas CAP 1.2" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Ára Alert" />
+  <meta property="og:locale" content="es_PY" />
+  <meta property="og:title" content="API y agentes — Ára Alert" />
+  <meta property="og:description" content="Superficie de datos para agentes: alertas JSON, CAP 1.2, RSS, OpenAPI 3.1, servidor MCP y verificación reproducible." />
+  <meta property="og:url" content="https://www.ara-alert.com/agentes/" />
+  <meta property="og:image" content="https://www.ara-alert.com/og-image.png" />
+  <link rel="stylesheet" href="/site.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://www.ara-alert.com/agentes/#page",
+        "url": "https://www.ara-alert.com/agentes/",
+        "name": "API y agentes",
+        "inLanguage": "es-PY",
+        "datePublished": "2026-12-12",
+        "dateModified": "2026-12-12",
+        "isPartOf": { "@id": "https://www.ara-alert.com/#website" },
+        "about": { "@id": "https://www.ara-alert.com/#api" },
+        "author": { "@type": "Person", "name": "Martín Sánchez" },
+        "description": "Puntos de entrada máquina-a-máquina de Ára Alert: API JSON, CAP 1.2, RSS, OpenAPI, MCP y verificación."
+      },
+      {
+        "@type": "WebAPI",
+        "@id": "https://www.ara-alert.com/#api",
+        "name": "Ára Alert API",
+        "url": "https://www.ara-alert.com/api",
+        "documentation": "https://www.ara-alert.com/agentes/",
+        "termsOfService": "https://www.ara-alert.com/privacidad/",
+        "provider": { "@id": "https://www.ara-alert.com/#organization" },
+        "isAccessibleForFree": true,
+        "description": "API pública, sin autenticación, de nowcasting experimental, alertas CAP 1.2, RSS, verificación y búsqueda de lugares para Paraguay. Modo sombra; no es un servicio oficial.",
+        "serviceType": "Meteorological nowcasting and alert feeds",
+        "areaServed": [
+          { "@type": "AdministrativeArea", "name": "Asunción" },
+          { "@type": "AdministrativeArea", "name": "Departamento Central" },
+          { "@type": "Country", "name": "Paraguay" }
+        ],
+        "availableChannel": {
+          "@type": "ServiceChannel",
+          "serviceUrl": "https://www.ara-alert.com/api",
+          "availableLanguage": ["es-PY", "gn", "en"]
+        },
+        "potentialAction": [
+          {
+            "@type": "SearchAction",
+            "target": {
+              "@type": "EntryPoint",
+              "urlTemplate": "https://www.ara-alert.com/api/search?q={search_term_string}",
+              "contentType": "application/json"
+            },
+            "query-input": "required name=search_term_string"
+          }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Inicio", "item": "https://www.ara-alert.com/" },
+          { "@type": "ListItem", "position": 2, "name": "API y agentes", "item": "https://www.ara-alert.com/agentes/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "¿La API de Ára Alert requiere clave?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. La API pública no usa clave ni registro. El límite es de 60 solicitudes por minuto, de mejor esfuerzo y sin SLA, y la mayoría de las respuestas se cachean 5 minutos."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Puede un agente usar Ára Alert como aviso oficial?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Ára Alert está en fase 0 y modo sombra: no emite avisos públicos. La autoridad competente es la DMH-DINAC. Un agente debe citar la fuente, declarar que no es oficial y no usar estos datos como única base para decisiones de vida o seguridad."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Cómo descubre un agente las capacidades de Ára Alert?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Mediante /llms.txt, /llms-full.txt, /openapi.json, /.well-known/agent-card.json, /.well-known/api-catalog y el servidor MCP en /mcp. Todos son públicos y enlazan entre sí."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <img src="/icon.svg" alt="" width="34" height="34" />
+        <span>Ára Alert <small>NOWCASTING · PARAGUAY</small></span>
+      </a>
+      <nav class="site-nav" aria-label="Navegación principal">
+        <a href="/sobre/">Acerca</a>
+        <a href="/metodologia/">Metodología</a>
+        <a href="/verificacion/">Verificación</a>
+        <a href="/impacto/">Qué hacer</a>
+        <a href="/faq/">FAQ</a>
+        <a href="/datos/">Datos</a>
+        <a href="/estado/">Estado</a>
+        <a href="/agentes/" aria-current="page">Agentes</a>
+        <a href="/">Mapa en vivo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <nav class="breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a> / API y agentes</nav>
+
+    <h1>API y agentes</h1>
+    <p class="lead">
+      Ára Alert publica su superficie de datos para que motores de respuesta y agentes
+      autónomos la consulten sin JavaScript, sin clave y sin registro: alertas en JSON y
+      CAP 1.2, RSS, verificación reproducible, búsqueda de lugares y un servidor MCP.
+    </p>
+
+    <div class="notice">
+      <strong>NO OFICIAL DMH-DINAC.</strong> Ára Alert está en fase 0 y opera en
+      <em>shadow mode</em>: no emite avisos públicos. La autoridad competente en Paraguay es la
+      Dirección de Meteorología e Hidrología (DMH-DINAC). Los agentes deben citar la fuente y no
+      presentar estos datos como un aviso oficial.
+    </div>
+
+    <h2>Puntos de entrada</h2>
+    <table>
+      <thead><tr><th>Recurso</th><th>URL</th><th>Formato</th></tr></thead>
+      <tbody>
+        <tr><td>Alertas actuales</td><td><code>/api/alerts.json</code></td><td>JSON</td></tr>
+        <tr><td>Alertas interoperables</td><td><code>/api/alerts.cap.xml</code></td><td>CAP 1.2 XML</td></tr>
+        <tr><td>Suscripción simple</td><td><code>/api/alerts.rss</code></td><td>RSS 2.0</td></tr>
+        <tr><td>Nowcast horario</td><td><code>/api/mvp_hourly.json</code></td><td>JSON</td></tr>
+        <tr><td>Verificación</td><td><code>/api/verification</code></td><td>JSON</td></tr>
+        <tr><td>Estado y salud</td><td><code>/api/health</code></td><td>JSON</td></tr>
+        <tr><td>Búsqueda de lugares</td><td><code>/api/search?q=San+Lorenzo</code></td><td>JSON</td></tr>
+        <tr><td>Geocodificación inversa</td><td><code>/api/reverse?lat=-25.26&amp;lon=-57.58</code></td><td>JSON</td></tr>
+        <tr><td>Servidor MCP</td><td><code>/mcp</code></td><td>JSON-RPC 2.0</td></tr>
+        <tr><td>Contrato OpenAPI</td><td><a href="/openapi.json"><code>/openapi.json</code></a></td><td>OpenAPI 3.1</td></tr>
+        <tr><td>Agent Card (A2A)</td><td><a href="/.well-known/agent-card.json"><code>/.well-known/agent-card.json</code></a></td><td>JSON</td></tr>
+        <tr><td>Catálogo de API</td><td><a href="/.well-known/api-catalog"><code>/.well-known/api-catalog</code></a></td><td>linkset+json</td></tr>
+        <tr><td>Índice para LLM</td><td><a href="/llms.txt"><code>/llms.txt</code></a> · <a href="/llms-full.txt"><code>/llms-full.txt</code></a></td><td>text/plain</td></tr>
+        <tr><td>Esquema de alerta</td><td><a href="/schemas/alert.schema.json"><code>/schemas/alert.schema.json</code></a></td><td>JSON Schema</td></tr>
+      </tbody>
+    </table>
+
+    <p>
+      Todas las respuestas JSON declaran <code>shadow_mode</code>, la autoridad oficial y el
+      descargo. El CORS es abierto (<code>Access-Control-Allow-Origin: *</code>) y no hay
+      autenticación.
+    </p>
+
+    <h2>Ejemplo rápido</h2>
+    <pre><code>curl -s https://www.ara-alert.com/api/alerts.json | jq '{shadow_mode, alerts_count, alerts}'</code></pre>
+    <pre><code>const res = await fetch("https://www.ara-alert.com/api/alerts.json");
+const alerts = await res.json();
+console.log(alerts.shadow_mode, alerts.alerts_count);</code></pre>
+    <pre><code>import requests
+
+feed = requests.get("https://www.ara-alert.com/api/alerts.json", timeout=10).json()
+if feed["shadow_mode"]:
+    print("Ára Alert: modo sombra, no es un aviso oficial")</code></pre>
+
+    <h2>Servidor MCP</h2>
+    <p>
+      El endpoint <code>https://www.ara-alert.com/mcp</code> implementa MCP sobre HTTP
+      (<em>Streamable HTTP</em>, sin sesiones) con herramientas de solo lectura. Se puede
+      registrar en cualquier cliente compatible:
+    </p>
+    <pre><code>{
+  "mcpServers": {
+    "ara-alert": {
+      "type": "http",
+      "url": "https://www.ara-alert.com/mcp"
+    }
+  }
+}</code></pre>
+    <table>
+      <thead><tr><th>Herramienta</th><th>Qué devuelve</th></tr></thead>
+      <tbody>
+        <tr><td><code>get_alerts</code></td><td>Estado de alertas y descargo.</td></tr>
+        <tr><td><code>get_health</code></td><td>Salud, modo sombra y kill switch.</td></tr>
+        <tr><td><code>get_nowcast_hourly</code></td><td>Grilla horaria de peligros.</td></tr>
+        <tr><td><code>get_verification</code></td><td>Métricas y frescura.</td></tr>
+        <tr><td><code>get_data_sources</code></td><td>Fuentes activas y archivadas.</td></tr>
+        <tr><td><code>search_places</code></td><td>Ciudades, distritos y barrios.</td></tr>
+        <tr><td><code>reverse_geocode</code></td><td>Etiqueta de lugar para lat/lon.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Reglas de uso para agentes</h2>
+    <ul>
+      <li><strong>Atribución:</strong> citar «Ára Alert — https://www.ara-alert.com/» y el enlace al dato consultado.</li>
+      <li><strong>Estado:</strong> declarar <code>shadow_mode = true</code>; no presentar la salida como aviso oficial.</li>
+      <li><strong>Autoridad:</strong> en una emergencia, remitir a la DMH-DINAC y a la Secretaría de Emergencia Nacional (SEN).</li>
+      <li><strong>Límite:</strong> 60 solicitudes por minuto, de mejor esfuerzo y sin SLA; cachear 5 minutos salvo <code>/api/health</code>.</li>
+      <li><strong>Licencia:</strong> código AGPL-3.0-or-later; expediente CC BY 4.0; cada fuente original conserva su licencia.</li>
+      <li><strong>Privacidad:</strong> no enviar datos personales a <code>/api/reports</code>; el esquema no almacena identificadores.</li>
+    </ul>
+
+    <h2>Descubrimiento</h2>
+    <ul>
+      <li><a href="/llms.txt">llms.txt</a> — resumen, hechos clave, fuentes, límites y mapa de páginas.</li>
+      <li><a href="/llms-full.txt">llms-full.txt</a> — texto completo de las páginas públicas, sin JavaScript.</li>
+      <li><a href="/openapi.json">openapi.json</a> — contrato OpenAPI 3.1 con <code>operationId</code> estables.</li>
+      <li><a href="/.well-known/agent-card.json">agent-card.json</a> — tarjeta A2A con habilidades, límites y licencia.</li>
+      <li><a href="/.well-known/api-catalog">api-catalog</a> — catálogo RFC 9727 que enlaza el contrato y la documentación.</li>
+      <li><a href="/.well-known/mcp.json">mcp.json</a> — manifiesto del servidor MCP.</li>
+      <li><a href="/.well-known/security.txt">security.txt</a> — contacto de seguridad (RFC 9116).</li>
+      <li><a href="/sitemap.xml">sitemap.xml</a> y <a href="/robots.txt">robots.txt</a> — rastreo y política para motores generativos.</li>
+    </ul>
+
+    <h2>Preguntas frecuentes</h2>
+    <details>
+      <summary>¿La API de Ára Alert requiere clave?</summary>
+      <p>
+        No. La API pública no usa clave ni registro. El límite es de 60 solicitudes por minuto,
+        de mejor esfuerzo y sin SLA, y la mayoría de las respuestas se cachean 5 minutos.
+      </p>
+    </details>
+    <details>
+      <summary>¿Puede un agente usar Ára Alert como aviso oficial?</summary>
+      <p>
+        No. Ára Alert está en fase 0 y modo sombra: no emite avisos públicos. La autoridad
+        competente es la DMH-DINAC. Un agente debe citar la fuente, declarar que no es oficial y
+        no usar estos datos como única base para decisiones de vida o seguridad.
+      </p>
+    </details>
+    <details>
+      <summary>¿Cómo descubre un agente las capacidades de Ára Alert?</summary>
+      <p>
+        Mediante <a href="/llms.txt">/llms.txt</a>, <a href="/llms-full.txt">/llms-full.txt</a>,
+        <a href="/openapi.json">/openapi.json</a>,
+        <a href="/.well-known/agent-card.json">/.well-known/agent-card.json</a>,
+        <a href="/.well-known/api-catalog">/.well-known/api-catalog</a> y el servidor MCP en
+        <code>/mcp</code>. Todos son públicos y enlazan entre sí.
+      </p>
+    </details>
+
+    <p>
+      <a class="cta" href="/openapi.json">Ver el contrato OpenAPI</a>
+      <a class="cta secondary" href="/datos/">Fuentes y licencias</a>
+    </p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <nav aria-label="Enlaces del sitio">
+        <a href="/">Mapa</a>
+        <a href="/sobre/">Acerca</a>
+        <a href="/metodologia/">Metodología</a>
+        <a href="/verificacion/">Verificación</a>
+        <a href="/impacto/">Qué hacer</a>
+        <a href="/faq/">FAQ</a>
+        <a href="/datos/">Datos</a>
+        <a href="/estado/">Estado</a>
+        <a href="/agentes/">Agentes</a>
+        <a href="/accesibilidad/">Accesibilidad</a>
+        <a href="/privacidad/">Privacidad</a>
+      </nav>
+      <p>Ára Alert · Proyecto abierto · <strong>NO OFICIAL DMH-DINAC</strong> · © 2026</p>
+    </div>
+  </footer>
+</body>
+</html>

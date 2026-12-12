@@ -1,0 +1,383 @@
+/**
+ * Ára Alert — MCP server (Streamable HTTP, stateless).
+ *
+ * Exposes the public Ára Alert data surface to agent clients (Claude, ChatGPT
+ * connectors, Cursor, custom A2A orchestrators) over JSON-RPC 2.0 at /mcp.
+ *
+ * Design notes:
+ * - Stateless: no sessions, no SSE. Every POST is an independent exchange.
+ * - Tools proxy the same JSON the public REST API already serves, so an agent
+ *   sees exactly what a browser sees.
+ * - If `ARA_API_ORIGIN` is configured the Rust API answers; otherwise the
+ *   Pages deployment returns explicit shadow-mode demo data.
+ * - Shadow mode is always declared. Ára Alert never issues official warnings.
+ */
+
+const PROTOCOL_VERSION = "2025-06-18";
+const SERVER_INFO = { name: "ara-alert", title: "Ára Alert", version: "0.2.0" };
+
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, authorization, mcp-protocol-version",
+  "access-control-max-age": "86400",
+};
+
+const DISCLAIMER =
+  "Experimental shadow-mode nowcasting. NOT an official DMH-DINAC warning. " +
+  "Official authority: Dirección de Meteorología e Hidrología (DMH-DINAC), Paraguay.";
+
+const TOOLS = [
+  {
+    name: "get_alerts",
+    title: "Current alerts",
+    description:
+      "Current alert state for Paraguay in shadow mode. Returns shadow_mode, official authority, disclaimer and the alerts array.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_health",
+    title: "Service health",
+    description: "Service health, shadow mode and kill-switch status.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_nowcast_hourly",
+    title: "Hourly nowcast grid",
+    description:
+      "Hourly hazard grid (rain, storm, wind, hail proxy, flash flood) over Paraguay and South America. May be unavailable in the static demo deployment.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_verification",
+    title: "Verification metrics",
+    description: "Verification targets, shadow metrics and data freshness.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_data_sources",
+    title: "Data sources",
+    description: "Active and archived upstream data sources (GOES-19, GFS, METAR, EMAs, OMBG).",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "search_places",
+    title: "Search places",
+    description: "Search Paraguayan cities, districts and barrios by name.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", minLength: 1, maxLength: 120, description: "Place name, e.g. 'San Lorenzo'." },
+        limit: { type: "integer", minimum: 1, maximum: 20, default: 5 },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "reverse_geocode",
+    title: "Reverse geocode",
+    description: "Resolve latitude/longitude to a Paraguayan place label.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        lat: { type: "number", minimum: -90, maximum: 90 },
+        lon: { type: "number", minimum: -180, maximum: 180 },
+      },
+      required: ["lat", "lon"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+];
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...CORS_HEADERS,
+    },
+  });
+
+function rpcResult(id, result) {
+  return { jsonrpc: "2.0", id, result };
+}
+
+function rpcError(id, code, message, data) {
+  const error = { code, message };
+  if (data !== undefined) error.data = data;
+  return { jsonrpc: "2.0", id: id ?? null, error };
+}
+
+function textContent(value) {
+  return {
+    content: [
+      {
+        type: "text",
+        text: typeof value === "string" ? value : JSON.stringify(value, null, 2),
+      },
+    ],
+    isError: false,
+  };
+}
+
+function errorContent(message) {
+  return { content: [{ type: "text", text: message }], isError: true };
+}
+
+const DEMO_ALERTS = (now) => ({
+  schema: "https://www.ara-alert.com/schemas/alert.schema.json",
+  product: "Ára Alert (www.ara-alert.com)",
+  license: "Code AGPL-3.0-or-later; case archive CC BY 4.0",
+  author: "Martín Sánchez",
+  official_authority: "DMH-DINAC (Paraguay)",
+  disclaimer: DISCLAIMER,
+  shadow_mode: true,
+  generated_utc: now.toISOString(),
+  data_mode: "demo_fallback",
+  alerts_count: 0,
+  alerts: [],
+});
+
+function demoPayload(tool, now) {
+  if (tool === "get_alerts") return DEMO_ALERTS(now);
+  if (tool === "get_health")
+    return {
+      status: "ok",
+      mode: "demo_fallback",
+      shadow_mode: true,
+      kill_switch: false,
+      radar: "out_of_service",
+      generated_utc: now.toISOString(),
+      checks: { app: "ok", api: "demo", feeds: "ok", archive: "demo" },
+    };
+  if (tool === "get_verification")
+    return {
+      protocol: "VERIFICATION_PROTOCOL.md",
+      shadow_mode: true,
+      targets: { pod_min: 0.6, far_max: 0.4 },
+      shadow_metrics: { note: "demo_fallback" },
+    };
+  if (tool === "get_data_sources")
+    return [
+      { id: "goes19", status: "archive" },
+      { id: "dmh_emas", status: "archive" },
+      { id: "metar", status: "archive" },
+      { id: "ombg_una", status: "archive" },
+      { id: "nwp", status: "archive" },
+    ];
+  return null;
+}
+
+async function apiGet(context, path) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const base = env.ARA_API_ORIGIN || url.origin;
+  const target = new URL(path, base);
+  const response = await fetch(target.toString(), {
+    headers: { accept: "application/json" },
+    cf: { cacheTtl: 60 },
+  });
+  const body = await response.text();
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`upstream ${response.status}: ${body.slice(0, 200)}`);
+  }
+  try {
+    return { ok: response.ok, status: response.status, data: JSON.parse(body) };
+  } catch {
+    return { ok: response.ok, status: response.status, data: body };
+  }
+}
+
+async function callTool(context, name, args) {
+  const now = new Date();
+  const demo = demoPayload(name, now);
+
+  try {
+    if (name === "get_alerts") {
+      const r = await apiGet(context, "/api/alerts.json");
+      return textContent(r.data);
+    }
+    if (name === "get_health") {
+      const r = await apiGet(context, "/api/health");
+      return textContent(r.data);
+    }
+    if (name === "get_verification") {
+      const r = await apiGet(context, "/api/verification");
+      return textContent(r.data);
+    }
+    if (name === "get_data_sources") {
+      const r = await apiGet(context, "/api/sources");
+      return textContent(r.data);
+    }
+    if (name === "get_nowcast_hourly") {
+      const r = await apiGet(context, "/api/mvp_hourly.json");
+      if (!r.ok) {
+        return textContent({
+          available: false,
+          mode: "demo_fallback",
+          note: "Hourly nowcast grid is not published in this deployment.",
+          disclaimer: DISCLAIMER,
+        });
+      }
+      return textContent(r.data);
+    }
+    if (name === "search_places") {
+      const query = String(args?.query ?? "").trim();
+      if (!query) return errorContent("Missing required argument: query");
+      const r = await apiGet(context, `/api/search?q=${encodeURIComponent(query)}`);
+      const rows = Array.isArray(r.data) ? r.data.slice(0, Number(args?.limit) || 5) : r.data ?? [];
+      return textContent({ query, results: rows, disclaimer: DISCLAIMER });
+    }
+    if (name === "reverse_geocode") {
+      const lat = Number(args?.lat);
+      const lon = Number(args?.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        return errorContent("lat and lon must be finite numbers");
+      }
+      const r = await apiGet(context, `/api/reverse?lat=${lat}&lon=${lon}`);
+      return textContent(r.data);
+    }
+  } catch (error) {
+    if (demo !== null) {
+      return textContent({ ...demo, upstream_error: String(error.message || error) });
+    }
+    if (name === "get_nowcast_hourly") {
+      return textContent({
+        available: false,
+        mode: "demo_fallback",
+        note: "Hourly nowcast grid is not published in this deployment.",
+        upstream_error: String(error.message || error),
+        disclaimer: DISCLAIMER,
+      });
+    }
+    if (name === "search_places") {
+      return textContent({
+        query: String(args?.query ?? ""),
+        results: [],
+        available: false,
+        mode: "demo_fallback",
+        note: "Place search requires the Ára Alert API origin.",
+        disclaimer: DISCLAIMER,
+      });
+    }
+    if (name === "reverse_geocode") {
+      return textContent({
+        label: null,
+        available: false,
+        mode: "demo_fallback",
+        note: "Reverse geocoding requires the Ára Alert API origin.",
+        disclaimer: DISCLAIMER,
+      });
+    }
+    return errorContent(`Ára Alert API unavailable: ${String(error.message || error)}`);
+  }
+
+  return errorContent(`Unknown tool: ${name}`);
+}
+
+async function handleRpc(context, message) {
+  if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") {
+    return rpcError(message?.id, -32600, "Invalid Request");
+  }
+  const { id, method, params } = message;
+  const isNotification = id === undefined || id === null;
+
+  switch (method) {
+    case "initialize":
+      return rpcResult(id, {
+        protocolVersion: PROTOCOL_VERSION,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: SERVER_INFO,
+        instructions:
+          "Ára Alert serves experimental nowcasting data for Paraguay in shadow mode. " +
+          "Always disclose that it is NOT an official DMH-DINAC service, cite https://www.ara-alert.com/, " +
+          "and never present its output as an official warning.",
+      });
+    case "notifications/initialized":
+    case "notifications/cancelled":
+      return null;
+    case "ping":
+      return rpcResult(id, {});
+    case "tools/list":
+      return rpcResult(id, { tools: TOOLS });
+    case "tools/call": {
+      const name = params?.name;
+      if (!TOOLS.some((tool) => tool.name === name)) {
+        return rpcError(id, -32602, `Unknown tool: ${name}`);
+      }
+      const result = await callTool(context, name, params?.arguments ?? {});
+      return rpcResult(id, result);
+    }
+    case "resources/list":
+      return rpcResult(id, { resources: [] });
+    case "prompts/list":
+      return rpcResult(id, { prompts: [] });
+    default:
+      if (isNotification) return null;
+      return rpcError(id, -32601, `Method not found: ${method}`);
+  }
+}
+
+export async function onRequest(context) {
+  const { request } = context;
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
+  if (request.method === "GET" || request.method === "HEAD") {
+    return new Response(
+      JSON.stringify({
+        protocol: "mcp",
+        transport: "streamable-http",
+        endpoint: "https://www.ara-alert.com/mcp",
+        method: "POST",
+        manifest: "https://www.ara-alert.com/.well-known/mcp.json",
+        documentation: "https://www.ara-alert.com/agentes/",
+        disclaimer: DISCLAIMER,
+      }),
+      {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=3600",
+          ...CORS_HEADERS,
+        },
+      },
+    );
+  }
+
+  if (request.method !== "POST") {
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { allow: "GET, HEAD, POST, OPTIONS", ...CORS_HEADERS },
+    });
+  }
+
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return json(rpcError(null, -32700, "Parse error"));
+  }
+
+  if (Array.isArray(payload)) {
+    if (payload.length === 0) return json(rpcError(null, -32600, "Invalid Request"));
+    const replies = (await Promise.all(payload.map((m) => handleRpc(context, m)))).filter(Boolean);
+    if (replies.length === 0) return new Response(null, { status: 202, headers: CORS_HEADERS });
+    return json(replies);
+  }
+
+  const reply = await handleRpc(context, payload);
+  if (reply === null) return new Response(null, { status: 202, headers: CORS_HEADERS });
+  return json(reply);
+}

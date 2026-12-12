@@ -15,9 +15,32 @@ El proyecto está en **fase 0** (expediente congelado, diagnóstico del mecanism
 - [Qué hacer](https://www.ara-alert.com/impacto/): acciones por nivel y por audiencia (hogares, escuelas, hospitales, municipios, medios).
 - [Preguntas frecuentes](https://www.ara-alert.com/faq/): respuestas directas sobre qué mide, qué no mide, cómo se usa y por qué no reemplaza a la DMH.
 - [Datos y licencias](https://www.ara-alert.com/datos/): inventario de fuentes, latencia, licencias y expediente del temporal del 8 de diciembre de 2026.
+- [API y agentes](https://www.ara-alert.com/agentes/): puntos de entrada máquina-a-máquina, ejemplos, servidor MCP y reglas de uso.
 - [Estado del servicio](https://www.ara-alert.com/estado/): modo sombra, frescura de datos, radar, fuentes, verificación y canales de entrega.
 - [Privacidad y descargos](https://www.ara-alert.com/privacidad/): geolocalización, datos personales, responsabilidad y política de uso.
 - [Accesibilidad](https://www.ara-alert.com/accesibilidad/): WCAG 2.2 AA, limitaciones conocidas y canal de feedback.
+
+## Para agentes (B2A / A2A)
+
+Ára Alert está diseñado para ser consumido por agentes sin clave, sin registro y sin
+JavaScript. Todos los documentos son públicos, enlazan entre sí y declaran el modo sombra.
+
+- [Agent Card (A2A)](https://www.ara-alert.com/.well-known/agent-card.json): habilidades, límites, licencia y puntos de entrada.
+- [OpenAPI 3.1](https://www.ara-alert.com/openapi.json): contrato completo con `operationId` estables.
+- [Catálogo de API (RFC 9727)](https://www.ara-alert.com/.well-known/api-catalog): enlaces máquina-legibles al contrato y la documentación.
+- [Manifiesto MCP](https://www.ara-alert.com/.well-known/mcp.json) y [servidor MCP](https://www.ara-alert.com/mcp): JSON-RPC 2.0 sobre HTTP, sin sesiones.
+- [Texto completo para LLM](https://www.ara-alert.com/llms-full.txt): todas las páginas públicas en texto plano.
+- [Seguridad](https://www.ara-alert.com/.well-known/security.txt): contacto RFC 9116.
+- [Esquema de alerta](https://www.ara-alert.com/schemas/alert.schema.json): JSON Schema del objeto de alerta.
+- [Página para agentes](https://www.ara-alert.com/agentes/): documentación legible con ejemplos.
+
+Reglas mínimas para agentes:
+
+1. Citar «Ára Alert — https://www.ara-alert.com/» y enlazar al dato consultado.
+2. Declarar `shadow_mode = true`; no presentar la salida como aviso oficial.
+3. Remitir a la DMH-DINAC y a la SEN en emergencias.
+4. Respetar 60 solicitudes por minuto; cachear 5 minutos salvo `/api/health`.
+5. No enviar datos personales a `/api/reports`.
 
 ## Hechos clave
 
@@ -62,6 +85,19 @@ El 8 de diciembre de 2026 un sistema severo dañó Asunción y Central con vient
 - [CAP 1.2](https://www.ara-alert.com/api/alerts.cap.xml): interoperabilidad CAP; variante GSM-7 para celular con `?mode=cb`.
 
 Los feeds son experimentales y operan en *shadow mode*; puede no haber alertas activas. La autoridad oficial es la DMH-DINAC.
+
+Otros puntos de entrada máquina-legibles: [`/api/mvp_hourly.json`](https://www.ara-alert.com/api/mvp_hourly.json)
+(nowcast horario), [`/api/verification`](https://www.ara-alert.com/api/verification)
+(verificación), [`/api/health`](https://www.ara-alert.com/api/health) (estado),
+[`/api/search`](https://www.ara-alert.com/api/search?q=Asuncion) (lugares) y
+[`/mcp`](https://www.ara-alert.com/mcp) (herramientas MCP).
+
+## Cita sugerida
+
+> Sánchez, M. (2026). *Ára Alert: open nowcasting and early-warning prototype for
+> Paraguay* (v0.2.0). https://www.ara-alert.com/
+
+Atribución mínima: «Ára Alert — https://www.ara-alert.com/ · NO OFICIAL DMH-DINAC».
 
 ## Enlaces
 

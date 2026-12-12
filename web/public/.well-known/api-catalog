@@ -1,0 +1,57 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://www.ara-alert.com/api",
+      "service-desc": [
+        {
+          "href": "https://www.ara-alert.com/openapi.json",
+          "type": "application/vnd.oai.openapi+json"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://www.ara-alert.com/agentes/",
+          "type": "text/html",
+          "hreflang": "es-PY"
+        },
+        {
+          "href": "https://www.ara-alert.com/llms.txt",
+          "type": "text/plain"
+        }
+      ],
+      "service-meta": [
+        {
+          "href": "https://www.ara-alert.com/.well-known/agent-card.json",
+          "type": "application/json"
+        },
+        {
+          "href": "https://www.ara-alert.com/.well-known/mcp.json",
+          "type": "application/json"
+        }
+      ],
+      "status": [
+        {
+          "href": "https://www.ara-alert.com/api/health",
+          "type": "application/json"
+        }
+      ],
+      "author": [
+        {
+          "href": "https://www.ara-alert.com/sobre/",
+          "type": "text/html",
+          "hreflang": "es-PY"
+        }
+      ],
+      "license": [
+        {
+          "href": "https://www.gnu.org/licenses/agpl-3.0.html",
+          "type": "text/html"
+        },
+        {
+          "href": "https://creativecommons.org/licenses/by/4.0/",
+          "type": "text/html"
+        }
+      ]
+    }
+  ]
+}

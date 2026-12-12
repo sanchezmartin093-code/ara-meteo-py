@@ -52,6 +52,11 @@
   <meta name="apple-mobile-web-app-title" content="Ára Alert" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="alternate" type="application/json" href="/openapi.json" title="OpenAPI 3.1" />
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+  <link rel="alternate" type="application/json" href="/.well-known/agent-card.json" title="Agent Card" />
+  <link rel="alternate" type="application/rss+xml" href="/api/alerts.rss" title="Ára Alert — alertas RSS" />
+  <link rel="alternate" type="application/cap+xml" href="/api/alerts.cap.xml" title="Ára Alert — alertas CAP 1.2" />
 
   <!-- Performance hints -->
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
@@ -75,6 +80,27 @@
           "height": 512
         },
         "description": "Proyecto abierto de nowcasting y alerta temprana de tormentas severas, viento destructivo y lluvia torrencial en Paraguay. No es un servicio oficial de la DMH-DINAC.",
+        "areaServed": [
+          { "@type": "AdministrativeArea", "name": "Asunción" },
+          { "@type": "AdministrativeArea", "name": "Departamento Central" },
+          { "@type": "Country", "name": "Paraguay" }
+        ],
+        "knowsAbout": [
+          "nowcasting",
+          "tormentas convectivas severas",
+          "viento destructivo",
+          "baja de estela (wake low)",
+          "lluvia torrencial",
+          "granizo",
+          "CAP 1.2",
+          "meteorología de Paraguay"
+        ],
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "contactType": "technical support",
+          "email": "sanchez.martin093@gmail.com",
+          "availableLanguage": ["es", "en", "gn"]
+        },
         "sameAs": [
           "https://github.com/sanchezmartin093-code/ara-meteo-py"
         ],
@@ -118,6 +144,58 @@
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       },
       {
+        "@type": "WebAPI",
+        "@id": "https://www.ara-alert.com/#api",
+        "name": "Ára Alert API",
+        "url": "https://www.ara-alert.com/api",
+        "documentation": "https://www.ara-alert.com/agentes/",
+        "termsOfService": "https://www.ara-alert.com/privacidad/",
+        "provider": { "@id": "https://www.ara-alert.com/#organization" },
+        "isAccessibleForFree": true,
+        "description": "API pública, sin autenticación, de alertas JSON, CAP 1.2, RSS, nowcast horario, verificación y búsqueda de lugares para Paraguay. Modo sombra; no es un servicio oficial.",
+        "serviceType": "Meteorological nowcasting and alert feeds",
+        "areaServed": [
+          { "@type": "AdministrativeArea", "name": "Asunción" },
+          { "@type": "AdministrativeArea", "name": "Departamento Central" },
+          { "@type": "Country", "name": "Paraguay" }
+        ],
+        "availableChannel": {
+          "@type": "ServiceChannel",
+          "serviceUrl": "https://www.ara-alert.com/api",
+          "availableLanguage": ["es-PY", "gn", "en"]
+        },
+        "potentialAction": [
+          {
+            "@type": "SearchAction",
+            "target": {
+              "@type": "EntryPoint",
+              "urlTemplate": "https://www.ara-alert.com/api/search?q={search_term_string}",
+              "contentType": "application/json"
+            },
+            "query-input": "required name=search_term_string"
+          }
+        ]
+      },
+      {
+        "@type": "Service",
+        "@id": "https://www.ara-alert.com/#service",
+        "name": "Ára Alert — nowcasting y alerta temprana",
+        "serviceType": "Weather hazard nowcasting and alert feed",
+        "provider": { "@id": "https://www.ara-alert.com/#organization" },
+        "areaServed": [
+          { "@type": "AdministrativeArea", "name": "Asunción" },
+          { "@type": "AdministrativeArea", "name": "Departamento Central" },
+          { "@type": "Country", "name": "Paraguay" }
+        ],
+        "availableChannel": {
+          "@type": "ServiceChannel",
+          "serviceUrl": "https://www.ara-alert.com/",
+          "availableLanguage": ["es-PY", "gn", "en"]
+        },
+        "termsOfService": "https://www.ara-alert.com/privacidad/",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      },
+      {
         "@type": "Place",
         "@id": "https://www.ara-alert.com/#place",
         "name": "Asunción, Paraguay",
@@ -142,6 +220,26 @@
         "isAccessibleForFree": true,
         "license": "https://creativecommons.org/licenses/by/4.0/",
         "creator": { "@id": "https://www.ara-alert.com/#organization" },
+        "distribution": [
+          {
+            "@type": "DataDownload",
+            "name": "Alertas (JSON)",
+            "contentUrl": "https://www.ara-alert.com/api/alerts.json",
+            "encodingFormat": "application/json"
+          },
+          {
+            "@type": "DataDownload",
+            "name": "Alertas (CAP 1.2)",
+            "contentUrl": "https://www.ara-alert.com/api/alerts.cap.xml",
+            "encodingFormat": "application/cap+xml"
+          },
+          {
+            "@type": "DataDownload",
+            "name": "Alertas (RSS 2.0)",
+            "contentUrl": "https://www.ara-alert.com/api/alerts.rss",
+            "encodingFormat": "application/rss+xml"
+          }
+        ],
         "url": "https://github.com/sanchezmartin093-code/ara-meteo-py/tree/main/auditoria/fase0_linea_base/2026-12-08"
       }
     ]
@@ -173,6 +271,7 @@
         <li><a href="/impacto/" style="color:#f97316">Qué hacer según el nivel</a></li>
         <li><a href="/faq/" style="color:#f97316">Preguntas frecuentes</a></li>
         <li><a href="/datos/" style="color:#f97316">Fuentes de datos y licencias</a></li>
+        <li><a href="/agentes/" style="color:#f97316">API y agentes</a></li>
         <li><a href="/estado/" style="color:#f97316">Estado del servicio</a></li>
         <li><a href="/privacidad/" style="color:#f97316">Privacidad y descargos</a></li>
       </ul>

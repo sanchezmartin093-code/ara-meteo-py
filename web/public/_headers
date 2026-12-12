@@ -6,6 +6,10 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: geolocation=(self), camera=(), microphone=()
+  Link: </llms.txt>; rel="llms-txt"; type="text/plain", </.well-known/agent-card.json>; rel="agent-card"; type="application/json", </openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json"
+
+/
+  Link: </api/alerts.cap.xml>; rel="alternate"; type="application/cap+xml", </api/alerts.rss>; rel="alternate"; type="application/rss+xml"
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
@@ -18,3 +22,49 @@
 
 /*.ico
   Cache-Control: public, max-age=604800
+
+# Agent-facing JSON documents must be readable cross-origin.
+/.well-known/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600
+
+/.well-known/api-catalog
+  Content-Type: application/linkset+json; charset=utf-8
+
+/.well-known/security.txt
+  ! Cache-Control
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=86400
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600
+
+/llms-full.txt
+  Content-Type: text/plain; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600
+
+/openapi.json
+  Content-Type: application/vnd.oai.openapi+json; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=3600
+
+/schemas/*
+  Content-Type: application/json; charset=utf-8
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=86400
+
+# The Pages Function /api/* sets its own CORS headers; these are the fallback
+# for proxied Rust responses.
+/api/*
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS
+  Access-Control-Allow-Headers: content-type, authorization, mcp-protocol-version
+  Link: </openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json", </.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"
+
+/mcp
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, POST, OPTIONS
+  Access-Control-Allow-Headers: content-type, authorization, mcp-protocol-version

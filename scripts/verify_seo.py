@@ -25,12 +25,19 @@ DOMAIN = "https://www.ara-alert.com"
 INDEX = WEB / "index.html"
 
 # Pages that must exist in the static surface.
-PAGES = ["", "sobre", "metodologia", "verificacion", "impacto", "faq", "datos", "estado", "accesibilidad", "privacidad"]
+PAGES = ["", "sobre", "metodologia", "verificacion", "impacto", "faq", "datos", "estado", "agentes", "accesibilidad", "privacidad"]
 REQUIRED_PUBLIC = [
     "robots.txt",
     "sitemap.xml",
     "llms.txt",
+    "llms-full.txt",
+    "openapi.json",
     "manifest.webmanifest",
+    ".well-known/agent-card.json",
+    ".well-known/api-catalog",
+    ".well-known/security.txt",
+    ".well-known/mcp.json",
+    "schemas/alert.schema.json",
     "icon.svg",
     "icon-192.png",
     "icon-512.png",
@@ -40,6 +47,30 @@ REQUIRED_PUBLIC = [
     "site.css",
     "_redirects",
     "_headers",
+]
+
+# Machine-readable operations that agents depend on. path -> method.
+REQUIRED_OPERATIONS = {
+    "/api/health": "get",
+    "/api/alerts.json": "get",
+    "/api/alerts.cap.xml": "get",
+    "/api/alerts.rss": "get",
+    "/api/mvp_hourly.json": "get",
+    "/api/verification": "get",
+    "/api/search": "get",
+    "/api/reverse": "get",
+    "/api/sources": "get",
+}
+
+AI_CRAWLERS = [
+    "GPTBot",
+    "OAI-SearchBot",
+    "ChatGPT-User",
+    "PerplexityBot",
+    "ClaudeBot",
+    "Google-Extended",
+    "CCBot",
+    "Applebot-Extended",
 ]
 
 errors: list[str] = []
@@ -155,8 +186,153 @@ def audit_robots() -> None:
         fail("robots.txt: missing Sitemap directive")
     if re.search(r"Disallow:\s*/assets", text):
         fail("robots.txt: blocking /assets/ prevents rendering the SPA")
-    if "User-agent: GPTBot" not in text:
-        warn("robots.txt: no explicit generative-engine policy")
+    if re.search(r"Disallow:\s*/\.well-known", text):
+        fail("robots.txt: blocking /.well-known/ hides agent discovery documents")
+    for agent in AI_CRAWLERS:
+        if f"User-agent: {agent}" not in text:
+            fail(f"robots.txt: no explicit policy for {agent}")
+    for token in ("llms.txt", "openapi.json", "agent-card.json", "mcp.json"):
+        if token not in text:
+            warn(f"robots.txt: does not point to {token}")
+    if "Content-Signal:" not in text:
+        warn("robots.txt: no Content-Signal (AI usage) declaration")
+
+
+def audit_agent_surface() -> None:
+    """Validate the B2A/A2A discovery layer: agent card, OpenAPI, catalog, MCP."""
+    well_known = PUBLIC / ".well-known"
+
+    # A2A Agent Card
+    try:
+        card = json.loads((well_known / "agent-card.json").read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        fail(f"agent-card.json: cannot parse ({exc})")
+    else:
+        for key in ("name", "description", "url", "provider", "documentationUrl", "skills", "capabilities"):
+            if not card.get(key):
+                fail(f"agent-card.json: missing {key}")
+        if not isinstance(card.get("skills"), list) or not card.get("skills"):
+            fail("agent-card.json: skills must be a non-empty list")
+        else:
+            for skill in card["skills"]:
+                for key in ("id", "name", "description", "tags"):
+                    if not skill.get(key):
+                        fail(f"agent-card.json: skill missing {key}")
+        if "NO OFICIAL" not in json.dumps(card, ensure_ascii=False):
+            fail("agent-card.json: missing the NO OFICIAL DMH-DINAC disclaimer")
+        if card.get("authentication", {}).get("schemes"):
+            warn("agent-card.json: authentication schemes declared; public API is unauthenticated")
+        if not card.get("url", "").startswith(DOMAIN):
+            fail("agent-card.json: url must be on the canonical host")
+
+    # OpenAPI contract
+    try:
+        spec = json.loads((PUBLIC / "openapi.json").read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        fail(f"openapi.json: cannot parse ({exc})")
+    else:
+        if not str(spec.get("openapi", "")).startswith("3."):
+            fail("openapi.json: not an OpenAPI 3.x document")
+        if not spec.get("info", {}).get("title"):
+            fail("openapi.json: missing info.title")
+        if not spec.get("servers"):
+            fail("openapi.json: missing servers")
+        paths = spec.get("paths", {})
+        operation_ids: list[str] = []
+        for path, method in REQUIRED_OPERATIONS.items():
+            operation = paths.get(path, {}).get(method)
+            if not operation:
+                fail(f"openapi.json: missing {method.upper()} {path}")
+                continue
+            op_id = operation.get("operationId")
+            if not op_id:
+                fail(f"openapi.json: {method.upper()} {path} has no operationId")
+            else:
+                operation_ids.append(op_id)
+            if operation.get("security") != []:
+                fail(f"openapi.json: {method.upper()} {path} must declare security: []")
+        if len(operation_ids) != len(set(operation_ids)):
+            fail("openapi.json: duplicate operationId values")
+        if "x-ara-alert" not in spec:
+            warn("openapi.json: no x-ara-alert metadata block")
+
+    # RFC 9727 API catalog
+    try:
+        catalog = json.loads((well_known / "api-catalog").read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        fail(f"api-catalog: cannot parse ({exc})")
+    else:
+        linksets = catalog.get("linkset") or []
+        if not linksets:
+            fail("api-catalog: missing linkset")
+        else:
+            entry = linksets[0]
+            if entry.get("anchor") != f"{DOMAIN}/api":
+                fail("api-catalog: anchor must be https://www.ara-alert.com/api")
+            descs = entry.get("service-desc") or []
+            if not any(d.get("href") == f"{DOMAIN}/openapi.json" for d in descs):
+                fail("api-catalog: service-desc must link to /openapi.json")
+
+    # security.txt (RFC 9116)
+    security = (well_known / "security.txt").read_text(encoding="utf-8")
+    for field in ("Contact:", "Expires:", "Canonical:"):
+        if field not in security:
+            fail(f"security.txt: missing {field}")
+
+    # MCP manifest
+    try:
+        mcp = json.loads((well_known / "mcp.json").read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        fail(f"mcp.json: cannot parse ({exc})")
+    else:
+        transports = mcp.get("transports") or []
+        if not any(str(t.get("url", "")).endswith("/mcp") for t in transports):
+            fail("mcp.json: no transport pointing to /mcp")
+        if not mcp.get("tools"):
+            fail("mcp.json: missing tools list")
+        if "NO OFICIAL" not in json.dumps(mcp, ensure_ascii=False):
+            fail("mcp.json: missing the NO OFICIAL DMH-DINAC disclaimer")
+
+    # llms.txt must expose the agent surface.
+    llms = (PUBLIC / "llms.txt").read_text(encoding="utf-8")
+    for token in ("Para agentes", "llms-full.txt", "openapi.json", "agent-card.json", "/mcp", "shadow_mode"):
+        if token not in llms:
+            fail(f"llms.txt: missing agent discovery token {token}")
+
+    # llms-full.txt must cover every public page.
+    full_path = PUBLIC / "llms-full.txt"
+    if full_path.exists():
+        full = full_path.read_text(encoding="utf-8")
+        for page in PAGES:
+            url = f"{DOMAIN}/{page + '/' if page else ''}"
+            if url not in full:
+                fail(f"llms-full.txt: missing page {url}")
+        if "NO OFICIAL" not in full:
+            fail("llms-full.txt: missing the NO OFICIAL DMH-DINAC disclaimer")
+    else:
+        fail("llms-full.txt: missing (run make llms-full)")
+
+    # Agent-facing headers.
+    headers = (PUBLIC / "_headers").read_text(encoding="utf-8")
+    if "Access-Control-Allow-Origin: *" not in headers:
+        fail("_headers: agent documents need Access-Control-Allow-Origin: *")
+    if "/openapi.json" not in headers:
+        warn("_headers: no explicit caching/content type for /openapi.json")
+
+    # Schema copies served to agents must match the canonical repo schemas.
+    public_schema = PUBLIC / "schemas" / "alert.schema.json"
+    root_schema = ROOT / "schemas" / "alert.schema.json"
+    if public_schema.exists() and root_schema.exists():
+        if json.loads(public_schema.read_text(encoding="utf-8")) != json.loads(root_schema.read_text(encoding="utf-8")):
+            fail("schemas/alert.schema.json: public copy drifted from schemas/ (run make sync-schemas)")
+
+    # Version consistency between the web package and the agent documents.
+    package = json.loads((WEB / "package.json").read_text(encoding="utf-8"))
+    version = package.get("version")
+    if version:
+        for label, doc in (("agent-card.json", card if "card" in locals() else {}), ("mcp.json", mcp if "mcp" in locals() else {})):
+            if doc.get("version") and doc.get("version") != version:
+                warn(f"{label}: version {doc.get('version')} differs from web/package.json {version}")
 
 
 def audit_manifest() -> None:
@@ -241,6 +417,8 @@ def main() -> int:
         audit_headers()
     if (PUBLIC / "_redirects").exists():
         audit_redirects()
+    if (PUBLIC / "openapi.json").exists() and (PUBLIC / ".well-known").exists():
+        audit_agent_surface()
 
     audit_stale_domain()
     if args.dist:

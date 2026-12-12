@@ -1,0 +1,546 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Ára Alert API",
+    "version": "0.2.0",
+    "summary": "Experimental nowcasting, alerts, verification and place search for Paraguay.",
+    "description": "Public, unauthenticated JSON/CAP/RSS API for Ára Alert, an open nowcasting and early-warning prototype for Asunción, Departamento Central and Paraguay. The service is in phase 0 (shadow mode): it does not issue public warnings. It is NOT an official DMH-DINAC service. Official authority: Dirección de Meteorología e Hidrología (DMH-DINAC), Paraguay.",
+    "termsOfService": "https://www.ara-alert.com/privacidad/",
+    "contact": {
+      "name": "Ára Alert",
+      "url": "https://github.com/sanchezmartin093-code/ara-meteo-py/issues"
+    },
+    "license": {
+      "name": "AGPL-3.0-or-later (code); CC BY 4.0 (case archive)",
+      "identifier": "AGPL-3.0-or-later"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://www.ara-alert.com",
+      "description": "Production (Cloudflare Pages + Rust origin)"
+    }
+  ],
+  "externalDocs": {
+    "description": "Human documentation for agents and developers",
+    "url": "https://www.ara-alert.com/agentes/"
+  },
+  "tags": [
+    { "name": "health", "description": "Liveness and mode" },
+    { "name": "alerts", "description": "Alert feeds (JSON, CAP 1.2, RSS)" },
+    { "name": "nowcast", "description": "Hourly hazard grids" },
+    { "name": "observations", "description": "Satellite and surface observations" },
+    { "name": "verification", "description": "Reproducible verification metrics" },
+    { "name": "places", "description": "Place search and reverse geocoding" },
+    { "name": "archive", "description": "Immutable case archive" }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["health"],
+        "operationId": "getHealth",
+        "summary": "Service health",
+        "description": "Returns status, mode, shadow_mode, kill-switch state, radar status and per-component checks.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Health snapshot",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Health" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alerts.json": {
+      "get": {
+        "tags": ["alerts"],
+        "operationId": "getAlerts",
+        "summary": "Current alerts as JSON",
+        "description": "Current alert state in shadow mode. The payload declares the JSON Schema, licence, official authority and disclaimer.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "dept",
+            "in": "query",
+            "description": "Filter by department code, e.g. CEN (Central) or ASU (Asunción).",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert feed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AlertsFeed" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alerts.cap.xml": {
+      "get": {
+        "tags": ["alerts"],
+        "operationId": "getAlertsCap",
+        "summary": "CAP 1.2 alert feed",
+        "description": "OASIS Common Alerting Protocol 1.2 XML for civil defence, radio and emergency systems. Use mode=cb for the GSM-7 cell-broadcast variant.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "Use 'cb' for the GSM-7 cell-broadcast variant.",
+            "schema": { "type": "string", "enum": ["cb"] }
+          },
+          {
+            "name": "dept",
+            "in": "query",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CAP 1.2 document",
+            "content": {
+              "application/cap+xml": {
+                "schema": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alerts.rss": {
+      "get": {
+        "tags": ["alerts"],
+        "operationId": "getAlertsRss",
+        "summary": "RSS 2.0 alert feed",
+        "security": [],
+        "parameters": [
+          { "name": "dept", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "RSS 2.0 feed",
+            "content": {
+              "application/rss+xml": {
+                "schema": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/alerts/preview": {
+      "get": {
+        "tags": ["alerts"],
+        "operationId": "previewAlert",
+        "summary": "Preview a CAP message",
+        "description": "Builds a bilingual (Spanish/Guaraní) CAP preview from supplied probability thresholds. Shadow mode only.",
+        "security": [],
+        "parameters": [
+          { "name": "dept_name", "in": "query", "schema": { "type": "string" } },
+          { "name": "wind_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } },
+          { "name": "rain_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } },
+          { "name": "raudal_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } },
+          { "name": "eta_window", "in": "query", "schema": { "type": "string" } },
+          { "name": "local_hour", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 23 } },
+          { "name": "min_wind_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } },
+          { "name": "min_rain_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "CAP preview",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/api/alerts/subscribe": {
+      "post": {
+        "tags": ["alerts"],
+        "operationId": "subscribeShadowAlerts",
+        "summary": "Subscribe to shadow-mode alerts",
+        "description": "Registers a channel for shadow-mode notifications. Unavailable in the static demo deployment.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Subscription accepted"
+          },
+          "503": {
+            "description": "Demo deployment without an API origin"
+          }
+        }
+      }
+    },
+    "/api/mvp_hourly.json": {
+      "get": {
+        "tags": ["nowcast"],
+        "operationId": "getHourlyNowcast",
+        "summary": "Hourly hazard nowcast grid",
+        "description": "Hourly hazard grid (rain, storm, wind, hail proxy, flash flood) over Paraguay and South America. May be unavailable in the static demo deployment.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Nowcast grid",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          },
+          "503": {
+            "description": "Grid not published in this deployment"
+          }
+        }
+      }
+    },
+    "/api/sources": {
+      "get": {
+        "tags": ["observations"],
+        "operationId": "getDataSources",
+        "summary": "Upstream data sources",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Source status list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "string" },
+                      "status": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stations/live": {
+      "get": {
+        "tags": ["observations"],
+        "operationId": "getLiveStations",
+        "summary": "Live surface stations",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Station snapshot",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/api/goes/glm.json": {
+      "get": {
+        "tags": ["observations"],
+        "operationId": "getGlmLightning",
+        "summary": "GOES-19 GLM lightning",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Lightning flashes",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/api/goes/c13.png": {
+      "get": {
+        "tags": ["observations"],
+        "operationId": "getGoesC13Image",
+        "summary": "GOES-19 ABI C13 infrared image",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "PNG image",
+            "content": { "image/png": { "schema": { "type": "string", "contentEncoding": "binary" } } }
+          },
+          "404": { "description": "Image not available" }
+        }
+      }
+    },
+    "/api/verification": {
+      "get": {
+        "tags": ["verification"],
+        "operationId": "getVerification",
+        "summary": "Verification summary",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Verification targets and shadow metrics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "protocol": { "type": "string" },
+                    "shadow_mode": { "type": "boolean" },
+                    "targets": { "type": "object" },
+                    "shadow_metrics": { "type": "object" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/verification/report": {
+      "get": {
+        "tags": ["verification"],
+        "operationId": "getVerificationReport",
+        "summary": "Full verification report",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Report",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          },
+          "404": { "description": "No report published yet" }
+        }
+      }
+    },
+    "/api/search": {
+      "get": {
+        "tags": ["places"],
+        "operationId": "searchPlaces",
+        "summary": "Search Paraguayan places",
+        "security": [],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "City, district or barrio name.",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 120 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search hits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/PlaceHit" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reverse": {
+      "get": {
+        "tags": ["places"],
+        "operationId": "reverseGeocode",
+        "summary": "Reverse geocode",
+        "security": [],
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "number", "minimum": -90, "maximum": 90 }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "number", "minimum": -180, "maximum": 180 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Place label",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "label": { "type": "string" },
+                    "cached": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports": {
+      "get": {
+        "tags": ["archive"],
+        "operationId": "listFieldReports",
+        "summary": "List citizen field reports",
+        "security": [],
+        "parameters": [
+          { "name": "dept", "in": "query", "schema": { "type": "string" } },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["json", "csv", "geojson"] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reports",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "type": "object" } } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["archive"],
+        "operationId": "submitFieldReport",
+        "summary": "Submit a citizen field report",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": {
+          "200": { "description": "Stored report" },
+          "503": { "description": "Demo deployment without an API origin" }
+        }
+      }
+    },
+    "/api/archive": {
+      "get": {
+        "tags": ["archive"],
+        "operationId": "listArchive",
+        "summary": "Immutable case archive",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Archive entries",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "type": "object" } } } }
+          }
+        }
+      }
+    },
+    "/api/archive/verify": {
+      "get": {
+        "tags": ["archive"],
+        "operationId": "verifyArchive",
+        "summary": "Verify archive hashes",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Hash verification summary",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["ok", "degraded", "error"] },
+          "mode": { "type": "string" },
+          "shadow_mode": { "type": "boolean" },
+          "kill_switch": { "type": "boolean" },
+          "radar": { "type": "string" },
+          "generated_utc": { "type": "string", "format": "date-time" },
+          "checks": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      },
+      "Alert": {
+        "type": "object",
+        "description": "Alert object. Canonical schema: https://www.ara-alert.com/schemas/alert.schema.json",
+        "required": [
+          "alert_id",
+          "issued_at_utc",
+          "valid_from_utc",
+          "valid_to_utc",
+          "level",
+          "hazard",
+          "probability",
+          "area",
+          "triggers",
+          "sources",
+          "confidence",
+          "shadow",
+          "message"
+        ],
+        "properties": {
+          "alert_id": { "type": "string" },
+          "issued_at_utc": { "type": "string", "format": "date-time" },
+          "valid_from_utc": { "type": "string", "format": "date-time" },
+          "valid_to_utc": { "type": "string", "format": "date-time" },
+          "level": { "type": "string", "enum": ["informativo", "amarillo", "naranja", "rojo"] },
+          "hazard": { "type": "string", "enum": ["severe_wind", "torrential_rain", "compound"] },
+          "probability": { "type": "number", "minimum": 0, "maximum": 1 },
+          "area": { "type": "object" },
+          "triggers": { "type": "array", "minItems": 2, "items": { "type": "string" } },
+          "sources": { "type": "array", "minItems": 2, "items": { "type": "string" } },
+          "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
+          "shadow": { "type": "boolean" },
+          "impact_action": { "type": "string", "maxLength": 480 },
+          "why": { "type": "string", "maxLength": 480 },
+          "cap_url": { "type": ["string", "null"], "format": "uri" },
+          "message": {
+            "type": "object",
+            "required": ["es", "gn"],
+            "properties": {
+              "es": { "type": "string", "maxLength": 480 },
+              "gn": { "type": "string", "maxLength": 480 },
+              "en": { "type": "string", "maxLength": 480 }
+            }
+          }
+        }
+      },
+      "AlertsFeed": {
+        "type": "object",
+        "properties": {
+          "schema": { "type": "string", "format": "uri" },
+          "product": { "type": "string" },
+          "license": { "type": "string" },
+          "author": { "type": "string" },
+          "official_authority": { "type": "string" },
+          "disclaimer": { "type": "string" },
+          "shadow_mode": { "type": "boolean" },
+          "generated_utc": { "type": "string", "format": "date-time" },
+          "data_mode": { "type": "string" },
+          "alerts_count": { "type": "integer", "minimum": 0 },
+          "alerts": { "type": "array", "items": { "$ref": "#/components/schemas/Alert" } }
+        }
+      },
+      "PlaceHit": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "lat": { "type": "number" },
+          "lon": { "type": "number" },
+          "kind": { "type": "string" }
+        }
+      }
+    }
+  },
+  "security": [],
+  "x-ara-alert": {
+    "disclaimer": "NO OFICIAL DMH-DINAC",
+    "officialAuthority": "Dirección de Meteorología e Hidrología (DMH-DINAC), Paraguay",
+    "status": "phase_0_shadow_mode",
+    "publicWarnings": false,
+    "authentication": "none",
+    "cors": "*",
+    "rateLimit": "60 requests per minute, best effort, no SLA",
+    "cache": "Most responses: max-age=300",
+    "attribution": "Ára Alert — https://www.ara-alert.com/",
+    "agentCard": "https://www.ara-alert.com/.well-known/agent-card.json",
+    "mcp": "https://www.ara-alert.com/mcp",
+    "llmsTxt": "https://www.ara-alert.com/llms.txt"
+  }
+}

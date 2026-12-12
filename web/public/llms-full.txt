@@ -1,0 +1,475 @@
+# Ára Alert — full text for answer engines
+
+> Generated from the static pages of https://www.ara-alert.com/ by
+> scripts/build_llms_full.py. Do not edit by hand.
+
+Ára Alert es un proyecto abierto y experimental de nowcasting y alerta
+temprana de tormentas severas, viento destructivo y lluvia torrencial en
+Asunción, el Departamento Central y Paraguay. Está en fase 0 (shadow mode):
+no emite avisos públicos. **NO OFICIAL DMH-DINAC.** La autoridad competente
+es la Dirección de Meteorología e Hidrología (DMH-DINAC).
+
+Canonical: https://www.ara-alert.com/ · llms.txt: /llms.txt ·
+API: /openapi.json · Agentes: /agentes/
+
+## Inicio / mapa interactivo
+URL: https://www.ara-alert.com/
+
+### Ára Alert — alerta temprana de tormentas y viento en Paraguay
+Ára Alert es un proyecto abierto de nowcasting (predicción de muy corto plazo)
+de lluvia torrencial, viento destructivo, granizo y raudal para Asunción, el Departamento Central
+y el resto de Paraguay. Usa modelos globales abiertos (NOAA GFS 0.25°), el satélite GOES-19
+(infrarrojo ABI y rayos GLM) y estaciones de superficie.
+No es un servicio oficial. La Dirección de Meteorología e Hidrología (DMH-DINAC)
+es la autoridad competente en Paraguay. El proyecto está en fase 0 (expediente y protocolo) y
+opera en shadow mode: todavía no emite avisos públicos.
+La aplicación interactiva necesita JavaScript. Mientras tanto, podés leer:
+- [Qué es Ára Alert](https://www.ara-alert.com/sobre/)
+- [Metodología y límites del nowcasting](https://www.ara-alert.com/metodologia/)
+- [Verificación y reporte](https://www.ara-alert.com/verificacion/)
+- [Qué hacer según el nivel](https://www.ara-alert.com/impacto/)
+- [Preguntas frecuentes](https://www.ara-alert.com/faq/)
+- [Fuentes de datos y licencias](https://www.ara-alert.com/datos/)
+- [API y agentes](https://www.ara-alert.com/agentes/)
+- [Estado del servicio](https://www.ara-alert.com/estado/)
+- [Privacidad y descargos](https://www.ara-alert.com/privacidad/)
+
+## Qué es Ára Alert
+URL: https://www.ara-alert.com/sobre/
+
+### Qué es Ára Alert
+Ára Alert es un proyecto abierto de nowcasting —predicción meteorológica de muy
+corto plazo— centrado en tormentas severas, viento destructivo y lluvia torrencial en Paraguay.
+Su nombre viene del guaraní ára, «tiempo» o «clima».
+No es un servicio oficial. La Dirección de Meteorología e Hidrología
+(DMH-DINAC) es la autoridad competente en Paraguay. Ára Alert es una herramienta experimental de
+apoyo a la decisión y no reemplaza los avisos oficiales ni las instrucciones de la Secretaría de
+Emergencia Nacional (SEN).
+#### Qué hace
+El producto público es un mapa interactivo que muestra, para cada punto y cada hora, el nivel de
+riesgo asociado a cinco peligros: lluvia, tormenta eléctrica, viento, granizo y raudal. El horizonte
+es de 0 a 18 horas, con énfasis operativo en los primeros 60 minutos.
+##### Mapa por capas
+Animación horaria de lluvia, tormenta, viento, granizo y raudal sobre Paraguay y Sudamérica.
+##### Meteograma por punto
+QNH, ráfaga, CAPE y lluvia estimados en el punto que tocás en el mapa.
+##### Satélite y estaciones
+GOES-19 infrarrojo, rayos GLM y observaciones de superficie cuando están disponibles.
+#### Alcance
+| Dimensión | Definición
+| Geografía inicial | Asunción y Departamento Central; dominio ampliado a Sudamérica.
+| Peligros | Viento severo (baja de estela, downburst, línea de turbonada), lluvia torrencial, granizo (proxy) y raudal.
+| Horizonte | 0–18 h; énfasis en 0–60 min.
+| Idiomas | Español y guaraní (piloto); documentación técnica en inglés.
+| Costo | Gratuito para el usuario; infraestructura sobre niveles gratuitos.
+#### Estado del proyecto
+Ára Alert está en fase 0: expediente congelado del caso del 8 de diciembre de 2026,
+diagnóstico del mecanismo, plan de análisis estadístico (SAP) y protocolo de verificación. La
+aplicación web y el motor operativo están en desarrollo. Mientras shadow_mode siga
+activo, el sistema no emite avisos públicos.
+El caso de referencia es el temporal del 8 de diciembre de 2026, que dañó Asunción y Central con
+vientos estimados de 100–120 km/h. La estación del aeropuerto registró una ráfaga de 40 kt
+(74 km/h), un mínimo de QNH de 998 hPa y luego dejó de reportar durante 12 horas. El único radar
+meteorológico del país está fuera de servicio desde mayo de 2026.
+[Ver metodología y límites](https://www.ara-alert.com/metodologia/)[Abrir el mapa](https://www.ara-alert.com/)
+#### Gobernanza y transparencia
+- Autoridad: la DMH-DINAC. Ára Alert no emite avisos oficiales.
+- Dos disparadores: los niveles naranja y rojo requieren dos fuentes independientes.
+- Modo sombra: una temporada completa de verificación antes de cualquier aviso público.
+- Trazabilidad: cada número público se remonta al expediente y a los hashes del proyecto.
+- Código abierto: el código es AGPL-3.0-or-later y el expediente del caso es CC BY 4.0; los datos originales conservan sus licencias.
+#### Quién lo hace
+Ára Alert es un proyecto independiente de investigación e ingeniería, creado y mantenido
+por Martín Sánchez (Universidad Nacional de Asunción), sin fines de lucro y con presupuesto
+cero. No está afiliado a la DMH-DINAC ni a la SEN. El repositorio público documenta el
+modelo, el protocolo de verificación, los costos y las decisiones abiertas.
+Repositorio: [github.com/sanchezmartin093-code/ara-meteo-py](https://github.com/sanchezmartin093-code/ara-meteo-py)
+
+## Metodología
+URL: https://www.ara-alert.com/metodologia/
+
+### Metodología del nowcasting
+Ára Alert no inventa una predicción: combina observaciones, modelos numéricos abiertos y reglas
+explícitas para estimar el riesgo en la próxima hora y en las próximas 18 horas. Todo el proceso es
+auditable y reproducible.
+Estado: fase 0 y shadow mode. El sistema se evalúa contra la realidad sin
+emitir avisos públicos. La DMH-DINAC sigue siendo la autoridad.
+#### 1. Fuentes de datos
+| Fuente | Uso | Latencia típica
+| NOAA GFS 0.25° | Campo de fondo: lluvia, viento, CAPE, QNH, humedad. | 3–5 h por ciclo
+| GOES-19 ABI C13 | Temperatura de tope nuboso; seguimiento de sistemas. | 1–5 min
+| GOES-19 GLM | Rayos: densidad y tendencia. | 1–3 min
+| METAR / SPECI | Observación puntual de viento, presión y fenómeno. | 10–60 min
+| EMAs DMH | Estaciones automáticas de superficie. | 10 min
+| OMBG-UNA | Red de barómetros: caída de presión asociada a wake low. | 1 h (API pública)
+| SMN Argentina WRF 4 km | Apoyo de alta resolución en la frontera. | 2 ciclos/día
+El inventario completo, con licencias y exclusiones, está en [Datos y licencias](https://www.ara-alert.com/datos/).
+#### 2. Capas del modelo
+##### Lluvia
+Tasa horaria estimada y acumulados; umbrales por intensidad.
+##### Tormenta
+Rayos GLM, tope nuboso y CAPE como proxies de convección.
+##### Viento
+Ráfaga de GFS, gradiente de presión y detección de baja de estela.
+##### Granizo
+Proxy sin radar: combina CAPE, cizalladura y temperatura de tope.
+##### Raudal
+Lluvia intensa sobre puntos críticos y drenaje urbano deficiente.
+#### 3. Cómo se define un evento
+Un evento severo se declara cuando hay evidencia instrumental concurrente: ráfaga,
+caída de presión o reflectividad/rayos. Las ventanas se estratifican por mecanismo:
+sistemas organizados (MCS), baja de estela (wake low) y celdas aisladas.
+- Viento: ráfaga observada o estimada por encima del umbral calibrado.
+- Lluvia: tasa horaria o acumulado que supera el umbral local.
+- Presión: caída sostenida en al menos dos estaciones.
+- Rayos: salto de densidad y persistencia.
+Los umbrales no se escriben a mano en los textos públicos: salen del motor y del manifiesto del proyecto.
+#### 4. Verificación
+El protocolo usa tablas de contingencia y métricas estándar: probabilidad de detección (POD),
+tasa de falsas alarmas (FAR), critical success index (CSI) y Brier score. Las metas
+provisionales son POD ≥ 0.60 y FAR ≤ 0.40, con horizonte estratificado: 60 min para sistemas
+organizados, 45 min para wake low y 30 min para celdas aisladas.
+Cada aviso lleva nivel, peligro, ventana temporal, percentiles P50/P90, acción recomendada,
+disparadores, fuentes y confianza. Los avisos vencidos se cierran, nunca se borran.
+#### 5. Límites que hay que conocer
+Sin radar desde mayo de 2026. El granizo es un proxy experimental: no hay
+verificación directa de tamaño. La red de barómetros todavía no está desplegada y el modelo no está
+validado en una temporada completa.
+- El nowcasting de 0–60 min depende de observaciones; sin datos, la confianza cae.
+- La resolución de GFS (0.25°) no resuelve celdas convectivas individuales.
+- La disponibilidad es de mejor esfuerzo, sin SLA ni guardia 24/7.
+- Ningún resultado reemplaza un aviso oficial de la DMH-DINAC.
+#### 6. Reproducibilidad
+El pipeline congela las fuentes livianas, calcula tablas y métricas, y publica un manifiesto con
+hashes SHA-256. Cualquier número citado en el sitio o en el material público se puede rastrear al
+expediente del caso. La documentación completa (SAP, protocolo de verificación y gobernanza) está
+en el repositorio.
+[Ver protocolo y reporte](https://www.ara-alert.com/verificacion/)[Qué hacer](https://www.ara-alert.com/impacto/)[Datos y licencias](https://www.ara-alert.com/datos/)[Preguntas frecuentes](https://www.ara-alert.com/faq/)
+
+## Verificación
+URL: https://www.ara-alert.com/verificacion/
+
+El reporte interactivo requiere JavaScript. El JSON está disponible en
+[/data/verification_report.json](https://www.ara-alert.com/data/verification_report.json).
+
+## Qué hacer
+URL: https://www.ara-alert.com/impacto/
+
+### Qué hacer según el nivel
+Acciones concretas para hogares, escuelas, hospitales, municipios y medios. Está
+pensada para el piloto experimental de Ára Alert y para entender qué significaría
+cada nivel cuando el sistema deje el modo sombra.
+Hoy no se emiten avisos públicos. Ára Alert está en modo sombra y no
+reemplaza a la DMH-DINAC ni a la SEN. En una emergencia, seguí los avisos oficiales y
+llamá al 911. Esta guía no es una instrucción oficial.
+#### Niveles
+| Nivel | Qué significa | Acción mínima
+| Informativo | Condiciones favorables; sin impacto esperado a corto plazo. | Mirá el pronóstico oficial; revisá tu plan familiar.
+| Amarillo | Evento posible; impacto localizado. | Asegurá objetos, cargá el teléfono, identificá un lugar seguro.
+| Naranja | Evento probable; impacto significativo. | Guardá objetos, evitá viajes no esenciales, prepará documentos y agua.
+| Rojo | Evento severo inminente o en curso. | Refugiate en un lugar sólido; no salgas hasta el cierre del aviso.
+#### Por peligro
+##### Viento severo
+- Antes: asegurá techo, chapas, tanques y antenas; guardá macetas, sillas y herramientas; podá ramas secas; cargá el teléfono y una linterna.
+- Durante: entrá a un lugar sólido; alejate de ventanas, árboles, cables y estructuras livianas; no circules en moto ni en vehículos altos.
+- Después: no toques cables caídos; reportá daños; esperá el cierre del aviso antes de salir.
+##### Lluvia torrencial y raudal
+- Antes: limpiá desagües; no dejes basura en la calle; identificá rutas altas; prepará agua y alimentos.
+- Durante: no cruces calles anegadas ni pasos a nivel; evitá sótanos y zonas bajas; no manejes de noche.
+- Después: esperá que baje el agua; revisá daños estructurales; hervís el agua si hay dudas.
+##### Granizo
+- Guardá el auto bajo techo; protegé cultivos y techos livianos.
+- No salgas durante el granizo; el tamaño es un proxy experimental sin radar.
+- Reportá tamaño y daños para la verificación ciudadana.
+##### Rayos
+- Si escuchás el trueno, ya estás en riesgo: entrá a un lugar cerrado.
+- Evitá árboles aislados, campos abiertos, agua y objetos metálicos.
+- Esperá 30 minutos después del último trueno.
+#### Por audiencia
+##### Hogares
+- Plan familiar: punto de encuentro, documentos, agua, medicamentos, linterna y radio.
+- Nunca dejes a niños o personas mayores solas durante un rojo.
+- Si tu casa es liviana, identificá un refugio cercano antes del evento.
+##### Escuelas
+- Definí umbral de cierre y comunicación a familias con 60 minutos de anticipación.
+- Refugio identificado, lista de asistencia y protocolo de salida.
+- Simulacro al inicio de cada temporada; botiquín y radio.
+##### Hospitales y centros de salud
+- Verificá generador, oxígeno, agua y suministros para 72 horas.
+- Protegé ambulancias y rutas críticas; coordiná con SEN.
+- Priorizá pacientes vulnerables y diálisis; plan de traslado.
+##### Municipios y autoridades
+- Activar el comité de emergencia y el protocolo de SEN.
+- Preposicionar cuadrillas, motosierras, bombas y señalización.
+- Cortar rutas anegadas y coordinar con ANDE y bomberos.
+- Usar CAP 1.2 y un único mensaje oficial; evitar alertas paralelas.
+- Registrar impactos para la verificación post-evento (48 h).
+##### Medios y comunicadores
+- Citá el nivel, el área, la ventana y la fuente; no publiques porcentajes sin contexto.
+- Repetí la acción y el aviso de “NO OFICIAL DMH” hasta que haya MOU.
+- Corregí explícitamente; no borres avisos vencidos.
+#### Señales de peligro
+- Wake low: calma breve, caída rápida de presión y viento que regresa con fuerza.
+- Downburst: lluvia intensa, ráfaga repentina y daño en franjas.
+- Raudal: agua que sube rápido en calles, arroyos o pasos a nivel.
+- Granizo: sonido fuerte en techos y acumulación en patios.
+#### Qué no hacer
+- No cruces calles anegadas ni corras para “ganarle” al agua.
+- No te refugies bajo árboles, carteles o estructuras livianas.
+- No toques cables caídos ni postes.
+- No difundas capturas sin hora, lugar y fuente.
+- No trates esta guía como una orden oficial.
+#### Fuentes oficiales
+- [DMH-DINAC](https://www.meteorologia.gov.py/) — avisos y pronósticos oficiales.
+- [Secretaría de Emergencia Nacional (SEN)](https://www.sen.gov.py/) — emergencias y evacuación.
+- 911 — emergencias.
+[Cómo se calcula](https://www.ara-alert.com/metodologia/)
+[Verificación](https://www.ara-alert.com/verificacion/)
+[Abrir el mapa](https://www.ara-alert.com/)
+
+## Preguntas frecuentes
+URL: https://www.ara-alert.com/faq/
+
+### Preguntas frecuentes
+Respuestas directas sobre qué es Ára Alert, qué mide, qué no mide y cómo usarlo sin riesgo.
+Recordatorio: Ára Alert no es un servicio oficial. La DMH-DINAC es la autoridad.
+¿Ára Alert es un servicio oficial de alerta?
+No. Ára Alert es un proyecto experimental y no oficial. La Dirección de Meteorología e Hidrología (DMH-DINAC) es la autoridad competente en Paraguay. En una emergencia, seguí los avisos de la DMH-DINAC y las instrucciones de la Secretaría de Emergencia Nacional (SEN).
+¿Qué peligros cubre Ára Alert?
+Cubre lluvia torrencial, tormenta eléctrica, viento destructivo (baja de estela, downburst y línea de turbonada), granizo como proxy experimental y raudal o inundación repentina. El horizonte es de 0 a 18 horas, con énfasis en los primeros 60 minutos.
+¿Dónde funciona?
+El foco inicial es Asunción y el Departamento Central, Paraguay. El mapa también permite un dominio ampliado de Sudamérica. La expansión al Paraguay Oriental está prevista en fases posteriores.
+¿De dónde salen los datos?
+De fuentes abiertas: NOAA GFS 0.25°, satélite GOES-19 (ABI C13 y GLM), METAR/SPECI, estaciones automáticas de la DMH y la red de barómetros OMBG-UNA. Cada fuente conserva su licencia original; el inventario está en la [página de datos](https://www.ara-alert.com/datos/).
+¿Por qué el granizo es un proxy?
+Porque el único radar meteorológico del país está fuera de servicio desde mayo de 2026. Sin radar no se puede medir el tamaño del granizo, así que Ára Alert estima la probabilidad a partir de CAPE, cizalladura y temperatura de tope nuboso. Es experimental y no debe usarse para decisiones críticas.
+¿Qué significa el porcentaje del mapa?
+Es un índice de riesgo relativo de 0 a 100 % para la capa seleccionada en esa hora. No es una probabilidad calibrada de ocurrencia: sirve para comparar puntos y momentos, no para leer una probabilidad exacta.
+¿Ára Alert ya emite avisos públicos?
+No. El proyecto está en fase 0 y opera en shadow mode: registra y verifica sus estimaciones sin emitir avisos públicos. Antes de cualquier aviso se requiere una temporada completa de verificación y dos disparadores independientes para los niveles naranja y rojo.
+¿Cómo puedo leer el mapa?
+Elegí una capa en la barra lateral (lluvia, tormenta, viento, granizo o raudal), mové el control de tiempo para ver las próximas horas y tocá un punto del mapa para abrir el meteograma con QNH, ráfaga, CAPE y lluvia estimados.
+¿Ára Alert reemplaza a la DMH-DINAC?
+No. Ára Alert es una herramienta de apoyo a la decisión y una segunda opinión técnica. No sustituye los avisos oficiales, los protocolos de protección civil ni las instrucciones de las autoridades.
+¿El proyecto es de código abierto?
+Sí. El código está bajo licencia AGPL-3.0-or-later y el expediente del caso bajo CC BY 4.0, mientras que los datos originales conservan sus licencias de origen. El repositorio público documenta el modelo, el protocolo de verificación y las decisiones abiertas.
+[Qué hacer según el nivel](https://www.ara-alert.com/impacto/)[Leer la metodología](https://www.ara-alert.com/metodologia/)[Abrir el mapa](https://www.ara-alert.com/)
+
+## Datos y licencias
+URL: https://www.ara-alert.com/datos/
+
+### Datos y licencias
+Ára Alert se apoya en datos abiertos y en observaciones públicas. Esta página documenta qué usa,
+con qué latencia y bajo qué licencia, para que cualquier persona pueda auditar el producto.
+#### Inventario de fuentes
+| Fuente | Producto | Latencia | Licencia
+| [NOAA](https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast) | GFS 0.25° | 3–5 h por ciclo | Dominio público
+| [NOAA](https://www.goes-r.gov/) | GOES-19 ABI C13, GLM | 1–5 min | Dominio público
+| [ECMWF](https://www.ecmwf.int/en/forecasts/datasets/open-data) | IFS / AIFS abiertos | 7–10 h | CC BY 4.0
+| [DWD](https://www.dwd.de/EN/ourservices/nwp_forecast_data/nwp_forecast_data.html) | ICON | 3–6 h | CC BY 4.0
+| [SMN Argentina](https://www.smn.gob.ar/) | WRF 4 km | 2 ciclos/día | CC BY 2.5 AR
+| [DMH-DINAC](https://www.meteorologia.gov.py/) | EMAs, METAR/SPECI | 10–60 min | Datos públicos con atribución
+| [OMBG-UNA](https://ombg.pol.una.py) | Barómetros | 1 h | API pública; archivo rotativo
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | Mapa base | — | ODbL
+#### Expediente abierto del 8 de diciembre de 2026
+El caso de referencia está congelado y documentado: METAR/SPECI del aeropuerto, series de presión
+de la red OMBG, imágenes GOES-19 ABI y GLM, registro de prensa e impactos, y un manifiesto con
+hashes SHA-256. El objetivo es que cualquier resultado publicado sea reproducible.
+- Ventana temporal: 6–10 de diciembre de 2026.
+- Cobertura espacial: Asunción y Departamento Central, Paraguay.
+- Licencia del expediente: CC BY 4.0, salvo que una fuente indique otra cosa.
+- Datos crudos: inmutables; se versionan por hash, no se editan.
+[Ver el expediente en GitHub](https://github.com/sanchezmartin093-code/ara-meteo-py/tree/main/auditoria/fase0_linea_base/2026-12-08)
+#### Política de datos
+- Los datos crudos son inmutables y se verifican por hash.
+- Los archivos mayores a 50 MB nunca se versionan en Git.
+- No se almacenan credenciales, teléfonos ni datos personales en el repositorio.
+- Cada cifra pública es trazable al expediente y al manifiesto del proyecto.
+- Las fuentes originales conservan sus licencias; Ára Alert no las relicencia.
+#### Feeds de alertas
+El estado de alertas también está disponible en formatos machine-readable, en
+shadow mode (puede no haber alertas activas):
+- [JSON](https://www.ara-alert.com/api/alerts.json) — estado y lista de alertas.
+- [RSS 2.0](https://www.ara-alert.com/api/alerts.rss) — suscripción simple.
+- [CAP 1.2](https://www.ara-alert.com/api/alerts.cap.xml) — interoperabilidad; ?mode=cb para GSM-7.
+#### Atribución
+Si reutilizás datos o figuras de Ára Alert, citá el proyecto y respetá la licencia de cada fuente.
+Para el expediente del caso: Ára Alert (2026). Expediente del temporal del 8 de diciembre de
+2026. CC BY 4.0.
+[Cómo se usan estos datos](https://www.ara-alert.com/metodologia/)[API para agentes](https://www.ara-alert.com/agentes/)[Abrir el mapa](https://www.ara-alert.com/)
+
+## Estado del servicio
+URL: https://www.ara-alert.com/estado/
+
+El estado en vivo requiere JavaScript. La línea base estática indica modo demo,
+shadow mode activo y radar fuera de servicio.
+
+## API y agentes
+URL: https://www.ara-alert.com/agentes/
+
+### API y agentes
+Ára Alert publica su superficie de datos para que motores de respuesta y agentes
+autónomos la consulten sin JavaScript, sin clave y sin registro: alertas en JSON y
+CAP 1.2, RSS, verificación reproducible, búsqueda de lugares y un servidor MCP.
+NO OFICIAL DMH-DINAC. Ára Alert está en fase 0 y opera en
+shadow mode: no emite avisos públicos. La autoridad competente en Paraguay es la
+Dirección de Meteorología e Hidrología (DMH-DINAC). Los agentes deben citar la fuente y no
+presentar estos datos como un aviso oficial.
+#### Puntos de entrada
+| Recurso | URL | Formato
+| Alertas actuales | /api/alerts.json | JSON
+| Alertas interoperables | /api/alerts.cap.xml | CAP 1.2 XML
+| Suscripción simple | /api/alerts.rss | RSS 2.0
+| Nowcast horario | /api/mvp_hourly.json | JSON
+| Verificación | /api/verification | JSON
+| Estado y salud | /api/health | JSON
+| Búsqueda de lugares | /api/search?q=San+Lorenzo | JSON
+| Geocodificación inversa | /api/reverse?lat=-25.26&lon=-57.58 | JSON
+| Servidor MCP | /mcp | JSON-RPC 2.0
+| Contrato OpenAPI | [/openapi.json](https://www.ara-alert.com/openapi.json) | OpenAPI 3.1
+| Agent Card (A2A) | [/.well-known/agent-card.json](https://www.ara-alert.com/.well-known/agent-card.json) | JSON
+| Catálogo de API | [/.well-known/api-catalog](https://www.ara-alert.com/.well-known/api-catalog) | linkset+json
+| Índice para LLM | [/llms.txt](https://www.ara-alert.com/llms.txt) · [/llms-full.txt](https://www.ara-alert.com/llms-full.txt) | text/plain
+| Esquema de alerta | [/schemas/alert.schema.json](https://www.ara-alert.com/schemas/alert.schema.json) | JSON Schema
+Todas las respuestas JSON declaran shadow_mode, la autoridad oficial y el
+descargo. El CORS es abierto (Access-Control-Allow-Origin: *) y no hay
+autenticación.
+#### Ejemplo rápido
+curl -s https://www.ara-alert.com/api/alerts.json | jq '{shadow_mode, alerts_count, alerts}'
+const res = await fetch("https://www.ara-alert.com/api/alerts.json");
+const alerts = await res.json();
+console.log(alerts.shadow_mode, alerts.alerts_count);
+import requests
+feed = requests.get("https://www.ara-alert.com/api/alerts.json", timeout=10).json()
+if feed["shadow_mode"]:
+print("Ára Alert: modo sombra, no es un aviso oficial")
+#### Servidor MCP
+El endpoint https://www.ara-alert.com/mcp implementa MCP sobre HTTP
+(Streamable HTTP, sin sesiones) con herramientas de solo lectura. Se puede
+registrar en cualquier cliente compatible:
+{
+"mcpServers": {
+"ara-alert": {
+"type": "http",
+"url": "https://www.ara-alert.com/mcp"
+}
+}
+}
+| Herramienta | Qué devuelve
+| get_alerts | Estado de alertas y descargo.
+| get_health | Salud, modo sombra y kill switch.
+| get_nowcast_hourly | Grilla horaria de peligros.
+| get_verification | Métricas y frescura.
+| get_data_sources | Fuentes activas y archivadas.
+| search_places | Ciudades, distritos y barrios.
+| reverse_geocode | Etiqueta de lugar para lat/lon.
+#### Reglas de uso para agentes
+- Atribución: citar «Ára Alert — https://www.ara-alert.com/» y el enlace al dato consultado.
+- Estado: declarar shadow_mode = true; no presentar la salida como aviso oficial.
+- Autoridad: en una emergencia, remitir a la DMH-DINAC y a la Secretaría de Emergencia Nacional (SEN).
+- Límite: 60 solicitudes por minuto, de mejor esfuerzo y sin SLA; cachear 5 minutos salvo /api/health.
+- Licencia: código AGPL-3.0-or-later; expediente CC BY 4.0; cada fuente original conserva su licencia.
+- Privacidad: no enviar datos personales a /api/reports; el esquema no almacena identificadores.
+#### Descubrimiento
+- [llms.txt](https://www.ara-alert.com/llms.txt) — resumen, hechos clave, fuentes, límites y mapa de páginas.
+- [llms-full.txt](https://www.ara-alert.com/llms-full.txt) — texto completo de las páginas públicas, sin JavaScript.
+- [openapi.json](https://www.ara-alert.com/openapi.json) — contrato OpenAPI 3.1 con operationId estables.
+- [agent-card.json](https://www.ara-alert.com/.well-known/agent-card.json) — tarjeta A2A con habilidades, límites y licencia.
+- [api-catalog](https://www.ara-alert.com/.well-known/api-catalog) — catálogo RFC 9727 que enlaza el contrato y la documentación.
+- [mcp.json](https://www.ara-alert.com/.well-known/mcp.json) — manifiesto del servidor MCP.
+- [security.txt](https://www.ara-alert.com/.well-known/security.txt) — contacto de seguridad (RFC 9116).
+- [sitemap.xml](https://www.ara-alert.com/sitemap.xml) y [robots.txt](https://www.ara-alert.com/robots.txt) — rastreo y política para motores generativos.
+#### Preguntas frecuentes
+¿La API de Ára Alert requiere clave?
+No. La API pública no usa clave ni registro. El límite es de 60 solicitudes por minuto,
+de mejor esfuerzo y sin SLA, y la mayoría de las respuestas se cachean 5 minutos.
+¿Puede un agente usar Ára Alert como aviso oficial?
+No. Ára Alert está en fase 0 y modo sombra: no emite avisos públicos. La autoridad
+competente es la DMH-DINAC. Un agente debe citar la fuente, declarar que no es oficial y
+no usar estos datos como única base para decisiones de vida o seguridad.
+¿Cómo descubre un agente las capacidades de Ára Alert?
+Mediante [/llms.txt](https://www.ara-alert.com/llms.txt), [/llms-full.txt](https://www.ara-alert.com/llms-full.txt),
+[/openapi.json](https://www.ara-alert.com/openapi.json),
+[/.well-known/agent-card.json](https://www.ara-alert.com/.well-known/agent-card.json),
+[/.well-known/api-catalog](https://www.ara-alert.com/.well-known/api-catalog) y el servidor MCP en
+/mcp. Todos son públicos y enlazan entre sí.
+[Ver el contrato OpenAPI](https://www.ara-alert.com/openapi.json)
+[Fuentes y licencias](https://www.ara-alert.com/datos/)
+
+## Accesibilidad
+URL: https://www.ara-alert.com/accesibilidad/
+
+### Accesibilidad
+Ára Alert debe poder usarse en un teléfono de gama baja, con 3G, con lector de
+pantalla o con baja alfabetización. Una alerta que no se entiende no protege.
+Estado: objetivo WCAG 2.2 AA. Las páginas de contenido y el estado
+pasan auditorías automáticas, pero falta la auditoría manual con lectores de
+pantalla y pruebas con usuarios. El guaraní sigue en piloto.
+#### Qué ya está implementado
+- HTML semántico, un h1 por página, jerarquía de encabezados y enlace “Saltar al contenido”.
+- Contraste de color y paleta apta para daltonismo; los niveles no dependen solo del color.
+- Navegación por teclado y foco visible en enlaces y botones.
+- Etiquetas ARIA en los controles del mapa y textos alternativos.
+- Páginas de texto para estado, verificación, datos, impacto y preguntas frecuentes, sin depender del mapa.
+- PWA con caché de las páginas críticas y diseño liviano para 3G.
+- Idioma declarado (es-PY) y mensajes con hora local y unidades.
+#### Limitaciones conocidas
+- El mapa interactivo requiere JavaScript y WebGL. La información crítica está en las páginas de texto y en [/estado/](https://www.ara-alert.com/estado/).
+- Guaraní: piloto, pendiente de revisión nativa; no se publican alertas públicas en guaraní sin revisión.
+- Pruebas con usuarios: todavía no se hicieron con lectores de pantalla, baja visión o baja alfabetización.
+- Mapa base: las teselas dependen de OpenFreeMap/OpenStreetMap; sin conexión se usa la caché.
+- Videos/captions: no hay video en el sitio; si se agrega, se exigirá transcripción.
+#### Formatos alternativos
+- [Estado del servicio](https://www.ara-alert.com/estado/) en texto, con modo sombra y frescura de datos.
+- [Qué hacer según el nivel](https://www.ara-alert.com/impacto/), con acciones por audiencia.
+- [Metodología y límites](https://www.ara-alert.com/metodologia/) y [preguntas frecuentes](https://www.ara-alert.com/faq/).
+- En una emergencia: avisos oficiales de la DMH-DINAC, SEN y 911.
+#### Cómo reportar una barrera
+Abrí un issue en el repositorio o escribí al mantenedor indicado en
+[AUTHORS.md](https://github.com/sanchezmartin093-code/ara-meteo-py/blob/main/AUTHORS.md).
+Incluí la URL, el dispositivo, el navegador y el lector de pantalla. Respondemos en un
+plazo de 10 días hábiles y priorizamos barreras que impidan entender una alerta.
+#### Compromiso y revisión
+Revisión: 12 de diciembre de 2026. Se revisa antes de cada temporada y después de
+cualquier cambio de UI. La declaración completa, el checklist WCAG y el protocolo de
+pruebas están en [docs/ACCESSIBILITY.md](https://github.com/sanchezmartin093-code/ara-meteo-py/blob/main/docs/ACCESSIBILITY.md).
+[Estado del servicio](https://www.ara-alert.com/estado/)[Qué hacer](https://www.ara-alert.com/impacto/)[Abrir el mapa](https://www.ara-alert.com/)
+
+## Privacidad y descargos
+URL: https://www.ara-alert.com/privacidad/
+
+### Privacidad y descargos
+Última actualización: 11 de diciembre de 2026.
+#### Qué datos trata el sitio
+- Sin cuentas: no hay registro, inicio de sesión ni perfiles de usuario.
+- Geolocalización: solo se activa si tocás «Ubicar» y aceptás el permiso del navegador. La coordenada se usa para centrar el mapa y estimar el riesgo en tu punto; no se almacena en el repositorio ni se usa para publicidad.
+- Búsqueda: si buscás una ciudad o barrio, el texto puede enviarse al servicio de geocodificación para resolver el lugar. No se conserva un historial personal.
+- Almacenamiento local: el navegador puede guardar preferencias (por ejemplo, el departamento fijado) y archivos en caché para funcionar sin conexión.
+- Analítica: se usa analítica agregada sin cookies de seguimiento. No se venden datos ni se crean perfiles publicitarios.
+Datos personales. Ára Alert no pide nombre, teléfono ni correo en esta versión.
+Cuando existan suscripciones, los datos vivirán en la base de producción y nunca en el repositorio
+público. Los teléfonos de suscriptores no se versionan en Git.
+#### Servicios de terceros
+- OpenFreeMap / OpenStreetMap: proveen el mapa base; reciben la solicitud de teselas con tu dirección IP, como cualquier CDN.
+- NOAA y otras fuentes: los datos meteorológicos se descargan del lado del servidor, no desde tu navegador.
+- Cloudflare: CDN y protección del sitio; puede procesar registros técnicos de la solicitud.
+#### Descargos de responsabilidad
+NO OFICIAL DMH-DINAC. Ára Alert es un proyecto experimental de apoyo a la decisión.
+No es un servicio oficial de alerta, no garantiza disponibilidad ni exactitud y no sustituye los
+avisos de la Dirección de Meteorología e Hidrología (DMH-DINAC), de la Secretaría de Emergencia
+Nacional (SEN) ni de ninguna autoridad competente.
+El uso del sitio es bajo tu responsabilidad. No tomes decisiones de seguridad, evacuación o
+protección de bienes basándote únicamente en Ára Alert. En una emergencia, llamá a los servicios
+de emergencia y seguí las instrucciones oficiales.
+#### Licencias
+- Código: AGPL-3.0-or-later.
+- Expediente del caso: CC BY 4.0, salvo indicación contraria.
+- Datos originales: conservan la licencia de su fuente (ver [Datos y licencias](https://www.ara-alert.com/datos/)).
+#### Contacto
+Para correcciones, solicitudes de datos o reportes de privacidad, abrí un issue en el
+[repositorio del proyecto](https://github.com/sanchezmartin093-code/ara-meteo-py/issues).
+[Volver al mapa](https://www.ara-alert.com/)[Qué es Ára Alert](https://www.ara-alert.com/sobre/)
+
+## Contacto
+
+- Repositorio y reportes: https://github.com/sanchezmartin093-code/ara-meteo-py/issues

@@ -1,0 +1,182 @@
+{
+  "protocolVersion": "0.3.0",
+  "name": "Ára Alert",
+  "description": "Open, experimental nowcasting and early-warning data service for severe storms, damaging wind, hail and torrential rain in Asunción, Departamento Central and Paraguay. Shadow mode: it does not issue public warnings. Not an official DMH-DINAC service.",
+  "url": "https://www.ara-alert.com/mcp",
+  "preferredTransport": "HTTP+JSON",
+  "additionalInterfaces": [
+    {
+      "url": "https://www.ara-alert.com/mcp",
+      "transport": "HTTP+JSON"
+    },
+    {
+      "url": "https://www.ara-alert.com/api",
+      "transport": "HTTP+JSON"
+    }
+  ],
+  "provider": {
+    "organization": "Ára Alert",
+    "url": "https://www.ara-alert.com/"
+  },
+  "documentationUrl": "https://www.ara-alert.com/agentes/",
+  "version": "0.2.0",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false,
+    "extensions": []
+  },
+  "defaultInputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "application/cap+xml",
+    "application/rss+xml",
+    "text/plain"
+  ],
+  "authentication": {
+    "schemes": []
+  },
+  "skills": [
+    {
+      "id": "current-alerts",
+      "name": "Current alerts",
+      "description": "Current alert state for Paraguay in shadow mode: JSON, CAP 1.2 and RSS. The JSON payload declares the schema, licence, official authority and disclaimer.",
+      "tags": [
+        "weather",
+        "alerts",
+        "paraguay",
+        "cap",
+        "nowcasting"
+      ],
+      "examples": [
+        "Are there any active alerts for Asunción right now?",
+        "Give me the current CAP 1.2 feed for Paraguay.",
+        "Which hazards is Ára Alert monitoring today?"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json",
+        "application/cap+xml",
+        "application/rss+xml"
+      ]
+    },
+    {
+      "id": "hourly-nowcast",
+      "name": "Hourly nowcast grid",
+      "description": "Hourly hazard grid for the next hours (rain, storm, wind, hail proxy and flash flood) over Paraguay and South America, with operational emphasis on the first 60 minutes.",
+      "tags": [
+        "nowcasting",
+        "grid",
+        "rain",
+        "wind",
+        "hail"
+      ],
+      "examples": [
+        "What is the wind risk in Asunción for the next three hours?",
+        "Return the hourly nowcast grid for Paraguay."
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    },
+    {
+      "id": "verification",
+      "name": "Verification and status",
+      "description": "Reproducible verification metrics (POD, FAR, CSI, Brier, BSS), service health, data freshness and the list of active or archived sources.",
+      "tags": [
+        "verification",
+        "metrics",
+        "health",
+        "status",
+        "open-science"
+      ],
+      "examples": [
+        "What is the current POD and FAR of Ára Alert?",
+        "Is the GOES-19 feed fresh?",
+        "Which data sources are currently archived?"
+      ],
+      "inputModes": [
+        "application/json",
+        "text/plain"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    },
+    {
+      "id": "place-search",
+      "name": "Place search and reverse geocoding",
+      "description": "Search Paraguayan cities, districts and barrios by name, or resolve coordinates to a human-readable place label.",
+      "tags": [
+        "geocoding",
+        "search",
+        "paraguay",
+        "asuncion"
+      ],
+      "examples": [
+        "Find the coordinates of San Lorenzo, Paraguay.",
+        "Which barrio is at -25.28, -57.60?"
+      ],
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    }
+  ],
+  "supportsAuthenticatedExtendedCard": false,
+  "x-ara-alert": {
+    "disclaimer": "NO OFICIAL DMH-DINAC",
+    "officialAuthority": "Dirección de Meteorología e Hidrología (DMH-DINAC), Paraguay",
+    "status": "phase_0_shadow_mode",
+    "publicWarnings": false,
+    "messaging": {
+      "a2aMessageSend": false,
+      "note": "This card publishes discovery metadata for agent platforms. Conversational A2A message/send is not enabled; use the MCP endpoint or the REST API."
+    },
+    "authentication": "none",
+    "pricing": {
+      "model": "free",
+      "currency": "USD",
+      "amount": 0
+    },
+    "rateLimit": {
+      "requestsPerMinute": 60,
+      "burst": 20,
+      "enforcement": "best effort, no SLA"
+    },
+    "licence": {
+      "code": "AGPL-3.0-or-later",
+      "caseArchive": "CC BY 4.0",
+      "upstreamData": "keeps the licence of each original provider"
+    },
+    "attribution": "Ára Alert — https://www.ara-alert.com/",
+    "notFor": [
+      "official warnings or civil-protection decisions",
+      "life-safety decisions without confirmation from DMH-DINAC",
+      "claims that Ára Alert is an official service"
+    ],
+    "entryPoints": {
+      "human": "https://www.ara-alert.com/agentes/",
+      "llmsTxt": "https://www.ara-alert.com/llms.txt",
+      "llmsFullTxt": "https://www.ara-alert.com/llms-full.txt",
+      "openapi": "https://www.ara-alert.com/openapi.json",
+      "apiCatalog": "https://www.ara-alert.com/.well-known/api-catalog",
+      "mcpManifest": "https://www.ara-alert.com/.well-known/mcp.json",
+      "mcpEndpoint": "https://www.ara-alert.com/mcp",
+      "alertSchema": "https://www.ara-alert.com/schemas/alert.schema.json"
+    },
+    "citation": "Sánchez, M. (2026). Ára Alert: open nowcasting and early-warning prototype for Paraguay (v0.2.0). https://www.ara-alert.com/"
+  }
+}

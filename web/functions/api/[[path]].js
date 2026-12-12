@@ -7,16 +7,37 @@
  * CAP/RSS/JSON feeds remain machine-readable.
  */
 
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, HEAD, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, authorization, mcp-protocol-version",
+  "access-control-max-age": "86400",
+};
+
+const DISCOVERY_LINK =
+  '</openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json", ' +
+  '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"';
+
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "public, max-age=300",
+  link: DISCOVERY_LINK,
+  ...CORS_HEADERS,
 };
 
 const json = (data, status = 200, extra = {}) =>
   new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
 
 const text = (body, contentType, status = 200) =>
-  new Response(body, { status, headers: { "content-type": contentType, "cache-control": "public, max-age=300" } });
+  new Response(body, {
+    status,
+    headers: {
+      "content-type": contentType,
+      "cache-control": "public, max-age=300",
+      link: DISCOVERY_LINK,
+      ...CORS_HEADERS,
+    },
+  });
 
 const xmlEscape = (s) =>
   String(s)
@@ -185,6 +206,10 @@ export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
 
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
   // Proxy to the Rust API when configured (live GFS/GOES/CAP/RSS/JSON).
   if (env.ARA_API_ORIGIN) {
     const targetPath = url.pathname === "/api/health" ? "/health" : url.pathname;
@@ -194,7 +219,15 @@ export async function onRequest(context) {
     headers.delete("content-length");
     const init = { method: request.method, headers, redirect: "follow" };
     if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
-    return fetch(target.toString(), init);
+    const upstream = await fetch(target.toString(), init);
+    const responseHeaders = new Headers(upstream.headers);
+    for (const [key, value] of Object.entries(CORS_HEADERS)) responseHeaders.set(key, value);
+    if (!responseHeaders.has("link")) responseHeaders.set("link", DISCOVERY_LINK);
+    return new Response(upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: responseHeaders,
+    });
   }
 
   return demo(request, url, env);

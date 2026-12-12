@@ -1,13 +1,27 @@
 # Ára Alert — https://www.ara-alert.com/
 # Open nowcasting project for Paraguay. Not an official DMH-DINAC service.
 
+# Content usage preferences (Cloudflare Content Signals Policy)
+Content-Signal: search=yes, ai-train=yes, ai-input=yes
+
 User-agent: *
 Allow: /
 Disallow: /api/
-# Public alert feeds (when the API server is reachable)
+# Public alert feeds and agent discovery documents (when the API server is reachable)
 Allow: /api/alerts.rss
 Allow: /api/alerts.cap.xml
 Allow: /api/alerts.json
+Allow: /api/health
+Allow: /api/sources
+Allow: /api/verification
+Allow: /api/mvp_hourly.json
+Allow: /api/search
+Allow: /api/reverse
+Allow: /.well-known/
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /openapi.json
+Allow: /schemas/
 
 # Search engines
 User-agent: Googlebot
@@ -22,7 +36,8 @@ Allow: /
 User-agent: DuckDuckBot
 Allow: /
 
-# Generative / AI answer engines (GEO): allowed so answers can cite Ára Alert
+# Generative answer engines and agent crawlers (GEO / B2A): allowed so answers
+# can retrieve, cite and route to the canonical page.
 User-agent: GPTBot
 Allow: /
 
@@ -65,6 +80,22 @@ Allow: /
 User-agent: meta-externalagent
 Allow: /
 
-# Canonical host
+User-agent: cohere-ai
+Allow: /
+
+User-agent: Diffbot
+Allow: /
+
+User-agent: YouBot
+Allow: /
+
+User-agent: Timpibot
+Allow: /
+
+# Canonical host and discovery documents
 Host: https://www.ara-alert.com
 Sitemap: https://www.ara-alert.com/sitemap.xml
+# llms.txt: https://www.ara-alert.com/llms.txt
+# OpenAPI: https://www.ara-alert.com/openapi.json
+# Agent Card: https://www.ara-alert.com/.well-known/agent-card.json
+# MCP: https://www.ara-alert.com/.well-known/mcp.json

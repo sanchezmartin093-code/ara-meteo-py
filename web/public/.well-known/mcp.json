@@ -1,0 +1,74 @@
+{
+  "$schema": "https://modelcontextprotocol.io/schemas/server-card.json",
+  "name": "ara-alert",
+  "title": "Ára Alert",
+  "description": "MCP server for Ára Alert: experimental nowcasting, alerts, verification and place search for Asunción, Departamento Central and Paraguay. Shadow mode, no public warnings, not an official DMH-DINAC service.",
+  "version": "0.2.0",
+  "protocolVersion": "2025-06-18",
+  "serverInfo": {
+    "name": "ara-alert",
+    "title": "Ára Alert",
+    "version": "0.2.0"
+  },
+  "homepage": "https://www.ara-alert.com/agentes/",
+  "documentation": "https://www.ara-alert.com/agentes/",
+  "transports": [
+    {
+      "type": "streamable-http",
+      "url": "https://www.ara-alert.com/mcp"
+    }
+  ],
+  "mcpServers": {
+    "ara-alert": {
+      "type": "http",
+      "url": "https://www.ara-alert.com/mcp"
+    }
+  },
+  "capabilities": {
+    "tools": {
+      "listChanged": false
+    }
+  },
+  "authentication": {
+    "type": "none"
+  },
+  "tools": [
+    {
+      "name": "get_alerts",
+      "description": "Current alert state for Paraguay in shadow mode (JSON)."
+    },
+    {
+      "name": "get_health",
+      "description": "Service health, shadow mode and kill-switch status."
+    },
+    {
+      "name": "get_nowcast_hourly",
+      "description": "Hourly hazard nowcast grid over Paraguay and South America."
+    },
+    {
+      "name": "get_verification",
+      "description": "Verification metrics and data freshness."
+    },
+    {
+      "name": "get_data_sources",
+      "description": "Active and archived upstream data sources."
+    },
+    {
+      "name": "search_places",
+      "description": "Search Paraguayan cities, districts and barrios by name."
+    },
+    {
+      "name": "reverse_geocode",
+      "description": "Resolve latitude/longitude to a Paraguayan place label."
+    }
+  ],
+  "x-ara-alert": {
+    "disclaimer": "NO OFICIAL DMH-DINAC",
+    "officialAuthority": "DMH-DINAC (Paraguay)",
+    "status": "phase_0_shadow_mode",
+    "pricing": "free",
+    "rateLimit": "60 requests per minute, best effort, no SLA",
+    "licence": "Code AGPL-3.0-or-later; case archive CC BY 4.0",
+    "attribution": "Ára Alert — https://www.ara-alert.com/"
+  }
+}
