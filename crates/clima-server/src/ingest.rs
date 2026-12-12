@@ -29,13 +29,45 @@ pub struct LiveNwpDataset {
 pub type SharedNwp = Arc<RwLock<Option<LiveNwpDataset>>>;
 
 /// Compact GOES-19 numeric grid written by `scripts/fetch_goes_products.R`.
+///
+/// The numeric grid can carry `null` cells (DQF-masked or missing pixels) and
+/// `cooling_k_per_min` is a scalar `null` instead of an array when no previous
+/// frame was accepted (docs/GOES_PRODUCTS.md §5.4). The tolerant deserializer
+/// turns anything that is not an array into an empty vector, which downstream
+/// samplers treat as "no data".
 #[derive(Debug, Clone, Deserialize)]
 pub struct GoesNumeric {
+    /// Reference scan time, kept for the published numeric-grid contract.
+    #[allow(dead_code)]
     pub frame_utc: String,
     pub bbox: [f64; 4],
     pub nx: usize,
     pub ny: usize,
+    #[serde(default, deserialize_with = "opt_f32_array")]
     pub bt_c13_c: Vec<Option<f32>>,
+    #[serde(default, deserialize_with = "opt_f32_array")]
+    pub btd_c08_c13_k: Vec<Option<f32>>,
+    #[serde(default, deserialize_with = "opt_f32_array")]
+    pub btd_c13_c15_k: Vec<Option<f32>>,
+    #[serde(default, deserialize_with = "opt_f32_array")]
+    pub cooling_k_per_min: Vec<Option<f32>>,
+}
+
+/// Deserialize a JSON array into `Vec<Option<f32>>`; `null` entries become
+/// `None`, numbers are cast to `f32`, and a non-array payload (including the
+/// scalar `null` used for a missing cooling raster) yields an empty vector.
+fn opt_f32_array<'de, D>(deserializer: D) -> Result<Vec<Option<f32>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(match value {
+        serde_json::Value::Array(items) => items
+            .into_iter()
+            .map(|v| v.as_f64().map(|f| f as f32).filter(|f| f.is_finite()))
+            .collect(),
+        _ => Vec::new(),
+    })
 }
 
 pub type SharedGoesNumeric = Arc<RwLock<Option<GoesNumeric>>>;
@@ -43,6 +75,75 @@ pub type SharedGoesNumeric = Arc<RwLock<Option<GoesNumeric>>>;
 pub fn initial_goes_numeric() -> SharedGoesNumeric {
     Arc::new(RwLock::new(None))
 }
+
+/// Observed cold-cloud motion from `scripts/nowcast_optical_flow.R`
+/// (`ara-alert/nowcast-optical-flow/v0`). One rigid vector for the whole
+/// domain; it is an observation to blend with the NWP/Corfidi steering, not a
+/// forecast by itself (docs/NOWCAST_MOTION.md §2.3).
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct GoesMotion {
+    #[serde(default)]
+    pub schema: String,
+    /// Parsed for the schema contract; freshness is enforced from the file
+    /// modification time in `refresh_optical_flow`.
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub generated_utc: String,
+    #[serde(default)]
+    pub motion: GoesMotionVector,
+    /// Source frames of the optical-flow pair; kept for traceability even
+    /// though the ETA blend only needs the vector.
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub source_frames: GoesMotionFrames,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct GoesMotionVector {
+    #[serde(default)]
+    pub u_kmh: f64,
+    #[serde(default)]
+    pub v_kmh: f64,
+    /// Published speed; the vector components are authoritative here.
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub speed_kmh: f64,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct GoesMotionFrames {
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub cur_utc: Option<String>,
+}
+
+impl GoesMotion {
+    pub const SCHEMA_PREFIX: &'static str = "ara-alert/nowcast-optical-flow";
+
+    /// Accept only the documented schema with a finite, non-calm vector.
+    /// A missing or calm observation returns `None` so the caller falls back
+    /// to NWP instead of treating "no motion" as a measurement.
+    pub fn vector_kmh(&self) -> Option<(f64, f64)> {
+        if !self.schema.starts_with(Self::SCHEMA_PREFIX) {
+            return None;
+        }
+        let (u, v) = (self.motion.u_kmh, self.motion.v_kmh);
+        if u.is_finite() && v.is_finite() && u.hypot(v) > 1e-9 {
+            Some((u, v))
+        } else {
+            None
+        }
+    }
+}
+
+pub type SharedGoesMotion = Arc<RwLock<Option<GoesMotion>>>;
+
+pub fn initial_goes_motion() -> SharedGoesMotion {
+    Arc::new(RwLock::new(None))
+}
+
+/// Maximum age (seconds) of the optical-flow JSON accepted as a live vector.
+const MOTION_MAX_AGE_SEC: u64 = 3_600;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SourceStatus {
@@ -548,7 +649,7 @@ pub async fn refresh_goes_products(
     }
 }
 
-pub async fn refresh_optical_flow(store: &ArchiveStore) {
+pub async fn refresh_optical_flow(store: &ArchiveStore, goes_motion: &SharedGoesMotion) {
     let goes_dir = store.root.join("goes");
     let out = goes_dir.join("goes19_motion_latest.json");
     let needs = match std::fs::metadata(&out).and_then(|m| m.modified()) {
@@ -570,6 +671,26 @@ pub async fn refresh_optical_flow(store: &ArchiveStore) {
             .output()
             .await;
     }
+
+    // Load only a fresh, schema-valid, finite vector. A stale or malformed
+    // file clears the shared slot so the ETA vectors fall back to NWP rather
+    // than steering with an old measurement (SAP missing-data rule).
+    let fresh = std::fs::metadata(&out)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
+        .map(|d| d.as_secs() <= MOTION_MAX_AGE_SEC)
+        .unwrap_or(false);
+    let parsed = if fresh {
+        tokio::fs::read(&out)
+            .await
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<GoesMotion>(&bytes).ok())
+            .filter(|m| m.vector_kmh().is_some())
+    } else {
+        None
+    };
+    *goes_motion.write().await = parsed;
 }
 
 pub fn spawn_ingest_scheduler(
@@ -579,13 +700,14 @@ pub fn spawn_ingest_scheduler(
     history: SharedPressureHistory,
     nwp_data: SharedNwp,
     goes_numeric: SharedGoesNumeric,
+    goes_motion: SharedGoesMotion,
 ) {
     tokio::spawn(async move {
         refresh_nwp_gfs(&store, &sources, &nwp_data).await;
         refresh_nwp_gefs(&store, &sources, &nwp_data).await;
         refresh_goes_live(&store).await;
         refresh_goes_products(&store, &sources, &goes_numeric).await;
-        refresh_optical_flow(&store).await;
+        refresh_optical_flow(&store, &goes_motion).await;
         run_ingest_cycle(&store, &sources, &live_stations, &history).await;
         check_border_radars(&sources).await;
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
@@ -598,7 +720,7 @@ pub fn spawn_ingest_scheduler(
             refresh_goes_live(&store).await;
             if ticks.is_multiple_of(3) {
                 refresh_goes_products(&store, &sources, &goes_numeric).await;
-                refresh_optical_flow(&store).await;
+                refresh_optical_flow(&store, &goes_motion).await;
             }
             if ticks.is_multiple_of(18) {
                 refresh_nwp_gfs(&store, &sources, &nwp_data).await;
@@ -606,4 +728,61 @@ pub fn spawn_ingest_scheduler(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_goes_numeric_tolerates_null_and_scalar_fields() {
+        let json = r#"{
+            "frame_utc": "2026-12-12T02:40:20Z",
+            "bbox": [-63.5, -28.5, -53.5, -19.0],
+            "nx": 2, "ny": 1,
+            "bt_c13_c": [-40.5, null],
+            "btd_c08_c13_k": [5.5, null],
+            "btd_c13_c15_k": null,
+            "cooling_k_per_min": null
+        }"#;
+        let g: GoesNumeric = serde_json::from_str(json).unwrap();
+        assert_eq!(g.bt_c13_c, vec![Some(-40.5), None]);
+        assert_eq!(g.btd_c08_c13_k, vec![Some(5.5), None]);
+        assert!(g.btd_c13_c15_k.is_empty(), "scalar null is not an array");
+        assert!(g.cooling_k_per_min.is_empty(), "scalar null cooling");
+    }
+
+    #[test]
+    fn test_goes_motion_requires_schema_and_finite_vector() {
+        let ok = r#"{
+            "schema": "ara-alert/nowcast-optical-flow/v0",
+            "generated_utc": "2026-12-12T02:53:32Z",
+            "motion": {"u_kmh": 20.676, "v_kmh": -17.041,
+                       "speed_kmh": 26.793},
+            "source_frames": {"cur_utc": "2026-12-12T02:40:20Z"}
+        }"#;
+        let m: GoesMotion = serde_json::from_str(ok).unwrap();
+        assert_eq!(m.vector_kmh(), Some((20.676, -17.041)));
+        assert_eq!(
+            m.source_frames.cur_utc.as_deref(),
+            Some("2026-12-12T02:40:20Z")
+        );
+
+        let wrong_schema = GoesMotion {
+            schema: "other/v0".into(),
+            motion: GoesMotionVector {
+                u_kmh: 10.0,
+                v_kmh: 10.0,
+                speed_kmh: 14.1,
+            },
+            ..Default::default()
+        };
+        assert_eq!(wrong_schema.vector_kmh(), None);
+
+        let calm = GoesMotion {
+            schema: "ara-alert/nowcast-optical-flow/v0".into(),
+            ..Default::default()
+        };
+        assert_eq!(calm.vector_kmh(), None, "calm is not an observation");
+    }
 }

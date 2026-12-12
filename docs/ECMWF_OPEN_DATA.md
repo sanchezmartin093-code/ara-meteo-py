@@ -1,14 +1,16 @@
 # ECMWF Open Data: availability, licence and integration status
 
-**Status:** availability probe plus a minimal `--fetch` diagnostic artifact. ECMWF IFS and
-AIFS are **not** connected to `clima-server` yet and no field from them feeds an alert.
-This document records what was actually verified, not what the final ingestion is expected
-to do.
+**Status:** availability probe plus a multi-lead `--fetch` diagnostic artifact with a basic
+rolling snapshot archive (0.25° IFS only). ECMWF IFS and AIFS are **not** connected to
+`clima-server` yet and no field from them feeds an alert. This document records what was
+actually verified, not what the final ingestion is expected to do.
 
-Last probe: **2026-12-12T02:16Z** with `scripts/fetch_nwp_ecmwf_open.R --probe`.
-Report written to a temporary directory (`/tmp/ara_ecmwf_final/ecmwf_open_probe.json`).
-Last `--fetch` test: **2026-12-12T02:48Z**, cycle 2026-12-11 18 UTC, seven fields decoded
-into `/tmp/ecmwf_fetch_test/ecmwf_open_latest.json` (see section 6).
+Last probe: **2026-12-12T03:02Z** with `scripts/fetch_nwp_ecmwf_open.R --probe`.
+Report written to a temporary directory (`/tmp/ecmwf_probe_check.json`).
+Last `--fetch` test: **2026-12-12T03:00Z**, cycle 2026-12-11 18 UTC, leads 0 h and 3 h,
+seven fields decoded per lead into `/tmp/ecmwf_multi/ecmwf_open_latest.json` and two
+immutable snapshots plus `ecmwf_open_manifest.jsonl` under `/tmp/ecmwf_multi_archive/`
+(see section 6).
 
 ## 1. What was verified
 
@@ -127,8 +129,8 @@ Rscript scripts/fetch_nwp_ecmwf_open.R --probe
 # Network probe to a temporary report.
 Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
 
-# Minimal field fetch for Paraguay (section 6).
-Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --out /tmp/ecmwf_fetch_test
+# Multi-lead field fetch for Paraguay (section 6).
+Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3 --out /tmp/ecmwf_multi
 ```
 
 It sends HTTP HEAD requests for the step-0 `.index` of each candidate cycle for both
@@ -147,28 +149,69 @@ error. A missing GRIB decoder therefore does not break `make audit` or CI.
 The report is written to `datos/outputs/ecmwf_open/ecmwf_open_probe.json` by default. It
 is a probe artifact, not a forecast product, and must not be consumed by the alert engine.
 
-## 6. Minimal fetch mode (`--fetch`)
+## 6. Fetch mode (`--fetch`): multiple leads and a basic archive
 
 `Rscript scripts/fetch_nwp_ecmwf_open.R --fetch` writes
 `datos/archive/nwp/ecmwf_open_latest.json` by default. `--out` overrides it: a path
 ending in `.json` is used verbatim, anything else (including
-`--out /tmp/ecmwf_fetch_test`) is treated as a directory and the default file name is
+`--out /tmp/ecmwf_multi`) is treated as a directory and the default file name is
 appended. The artifact is internal and diagnostic; it is not a forecast product.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--leads` | `0,3,6` | comma-separated lead hours, sorted and de-duplicated, accepted range 0–360 |
+| `--archive-dir` | `datos/archive/nwp/ecmwf_open/` | directory for immutable per-cycle/lead snapshots |
+| `--out` | `datos/archive/nwp/ecmwf_open_latest.json` | latest-lead artifact (file, or directory that gets the default name) |
+
+Only the **0.25° IFS deterministic tier** is fetched. AIFS is not used by this mode and
+the 0.1° tier is not touched.
 
 What the mode does:
 
 1. Sends HTTP HEAD requests for the step-0 `.index` of the four IFS 0.25 runs of the last
    24 h (00/06/12/18 UTC), newest first, and keeps the first one that returns HTTP 200.
-2. Parses `_offset` / `_length` from the index and downloads **only** the GRIB message of
+2. For each requested lead, downloads that lead's **own** per-step index
+   (`...-<lead>h-oper-fc.index`). A missing lead (HTTP 404, e.g. a step outside the
+   published horizon) is recorded as `lead_missing` with every field's status set to
+   `lead_missing`; the other leads continue and the process still exits 0.
+3. Parses `_offset` / `_length` from that index and downloads **only** the GRIB message of
    each required field with `Range: bytes=<offset>-<offset + length - 1>`. The full step
    file (61–95 MB) is never downloaded.
-3. Decodes with terra/GDAL (rotating a 0..360 grid when present), crops a padded 1° window
+4. Decodes with terra/GDAL (rotating a 0..360 grid when present), crops a padded 1° window
    around `[-63.5, -28.5, -53.5, -19.0]` and resamples bilinearly to the national
    165 × 165 grid from `config.yml`. Each field is stored as 27,225 values in
    **row-major north-to-south order**: the first 165 numbers are the northern row, west to
    east, and the last 165 are the southern row.
-4. Converts units explicitly and records `unit_reported`, `unit_assumed`, `conversion`
+5. Converts units explicitly and records `unit_reported`, `unit_assumed`, `conversion`
    and the final `unit`. Missing cells stay `null`; they are never zero-filled.
+6. Writes one immutable snapshot per lead that produced at least one field under
+   `--archive-dir`, computes its SHA-256 and appends one line per snapshot to
+   `ecmwf_open_manifest.jsonl` in the same directory.
+7. Writes the latest artifact for the **highest lead that produced at least one field**
+   (if nothing decoded, the highest requested lead is used so the report still explains
+   what was attempted).
+
+### 6.1 Snapshot naming and manifest
+
+Snapshot file: `ecmwf_open_<yyyymmddTHHMMZ>_<NNNh>.json`, for example
+`ecmwf_open_20261211T1800Z_003h.json`. Each snapshot repeats the per-lead contract
+(`cycle_utc`, `step_hours`, `fields`, `available_fields`, `missing_fields`, `index_url`,
+`terra`, `limitations`, `status`) so it can be audited without the latest artifact.
+
+`ecmwf_open_manifest.jsonl` is append-only and records:
+
+```text
+timestamp_utc, source, cycle_utc, lead_hours, rel_path, bytes,
+sha256, status (created | exists_unchanged), available_fields, missing_fields
+```
+
+An existing snapshot is **never overwritten**. A second run in the same cycle recomputes
+the hash, reports `unchanged`/`exists_unchanged` and does not add a duplicate manifest
+line. If no hasher is available, `sha256` is `null`; a fake hash is never written.
+
+This archive is a **rolling local cache**, not a long-term archive: ECMWF only keeps about
+4 days (~12 runs), there is no pruning or retention policy yet, and `datos/archive/` is
+gitignored. It does not replace the auditable archive required by the project.
 
 Field set and units:
 
@@ -187,16 +230,29 @@ unit is reported as `unit: null` with `conversion: none_unit_unverified` rather 
 multiplied by 1000. Two magnitude heuristics are explicitly labelled in `conversion`
 (`2t` above a median of 150 is treated as K, `msl` above 20,000 as Pa).
 
-Top-level JSON contract:
+Top-level JSON contract (latest artifact):
 
 ```text
 source, license, attribution, script, mode, model, step_hours,
+leads_requested, leads_available,
 generated_utc, fetched_utc, cycle_utc,
 bbox (W,S,E,N), bbox_order, nx, ny, n_cells, row_order,
-fields, available_fields, missing_fields,
+fields, available_fields, missing_fields, lead_results,
+archive (dir, manifest, snapshots_written, snapshots_reused),
 network (reachable, head_attempts, candidates),
 terra (version, GDAL version, GRIB driver, ecCodes CLI),
 limitations, errors, status, index_url, index
+```
+
+`leads_available` lists the requested leads that produced at least one field; `step_hours`,
+`fields`, `available_fields`, `missing_fields`, `index_url` and `index` describe the
+highest available lead (the “latest” artifact). `lead_results` is a per-lead summary keyed
+by label (`0h`, `3h`, …):
+
+```text
+lead_hours, step_hours, status, index_url, index,
+available_fields, missing_fields, field_status, errors,
+snapshot (rel_path, bytes, sha256, status) or null
 ```
 
 Per-field object (`fields.<param>`):
@@ -208,33 +264,43 @@ bytes, offset, length, step, error
 ```
 
 `status` is one of `ok`, `missing_in_index` (parameter not advertised, written as `null`),
-`download_failed`, `decode_failed`, `not_attempted` (no network/cycle/index) or
-`no_grib_decoder`. A missing field never aborts the other six.
+`lead_missing` (the per-step index for that lead was unavailable, so the whole lead is
+`null`), `download_failed`, `decode_failed`, `not_attempted` (no network/cycle/index) or
+`no_grib_decoder`. A missing field or lead never aborts the other fields/leads.
 
-The script exits **0** whenever the JSON could be written, including no network, no cycle,
-no GDAL GRIB driver and per-field failures, so `make audit` is never broken by ECMWF.
-Exit code 2 is a bad command line and 1 an unexpected internal error.
+The script exits **0** whenever the latest JSON could be written, including no network, no
+cycle, no GDAL GRIB driver, missing leads and per-field failures, so `make audit` is never
+broken by ECMWF. Exit code 2 is a bad command line and 1 an unexpected internal error.
 
-Verified on 2026-12-12T02:48Z against the 2026-12-11 18 UTC cycle: all seven fields decoded
-(27,225 values each). `2t` 20.8–38.1 °C (mean 28.39), `msl` 1001.7–1012.0 hPa,
-`mucape` up to 4,875 J/kg, `10u`/`10v` in m/s. `10fg` and `tp` are constant zero at step 0
-(224-byte constant GRIB messages); GDAL reported no unit for the constant `tp` message, so
-that field is written with `unit: null` and `conversion: none_unit_unverified`. The north
-row is warmer than the south row (32.7 °C vs 27.6 °C), which is consistent with the
-row-major north-to-south contract.
+Verified on 2026-12-12T03:00Z against the 2026-12-11 18 UTC cycle with leads 0 h and 3 h:
+seven fields decoded at both leads (27,225 values each), two immutable snapshots and two
+manifest lines. At step 0 `10fg` and `tp` were constant zero (224-byte constant GRIB
+messages); GDAL reported no unit for the constant `tp` message, so that field is written
+with `unit: null` and `conversion: none_unit_unverified`. At lead 3 h, `10fg` ranged
+2.2–20.5 m/s and `tp` reached 0.02 in the reported (still unverified) unit, so gusts and
+precipitation only become non-zero once a later lead is fetched. GDAL reported `-` as the
+unit for the accumulated `tp` message at both leads, so those numbers are kept unscaled
+and remain `unit: null`. The two snapshot hashes were re-verified with an independent
+SHA-256 check; a second run reported both snapshots as `unchanged`, kept the same hashes
+and did not add manifest lines.
 
 Known limitations of this mode:
 
-- Only **step 0** of **one cycle** is fetched. There is no lead time, no multi-step and no
-  historical archive; the endpoint itself only keeps a rolling window of about 12 runs.
-- `10fg` and `tp` are zero at step 0 by construction, so they are placeholders until a
-  lead-time fetch exists. `tp` at step 0 covers a zero-length accumulation window.
+- Only the **0.25° IFS deterministic tier** is used: no AIFS, no 0.1° tier, no ensemble
+  and no pressure-level fields. The per-lead loop covers one cycle and the requested
+  leads only.
+- `10fg` and `tp` can be zero at step 0 by construction (no gust signal; zero-length
+  accumulation window). They must not be read as “no wind/no rain”. At later leads `tp` is
+  a non-zero accumulation, but GDAL reports its unit as `-`, so it stays
+  `unit: null` / `none_unit_unverified` until an ecCodes reference check is done.
+- The local snapshots are a rolling cache, not a long-term archive; ECMWF itself keeps
+  only about 12 runs and the project has no retention policy for these files yet.
 - Resampling to 165 × 165 is bilinear in EPSG:4326; no orographic correction or local-grid
   validation was done.
 - No bias, skill or station comparison was performed. The values are not approved for any
   alert threshold.
 - The artifact is **not connected to `clima-server`**, to the web app or to the alert
-  engine. It has no `MANIFEST.json` entry and no SHA-256 registration yet.
+  engine. Snapshot SHA-256 hashes are local; they are not registered in `MANIFEST.json`.
 
 ## 7. Why it is not connected to `clima-server` yet
 
@@ -251,12 +317,12 @@ Known limitations of this mode:
 4. **No bias or skill assessment.** No comparison against DMH stations, METAR, GOES or
    GFS/GEFS has been done. The values decoded by GDAL (including the reported °C unit for
    `2t`) need a reference check with ecCodes before being trusted.
-5. **Archive policy.** The endpoint is a rolling archive of roughly 12 runs. The project
-   requires an auditable archive with SHA-256 and a retention rule. That recorder does
-   not exist for ECMWF yet.
-6. **Data contract and provenance.** There is no schema, hash manifest or `MANIFEST.json`
-   entry for ECMWF fields, and the probe/fetch JSON is intentionally outside the data
-   contract.
+5. **Archive policy.** The endpoint is a rolling archive of roughly 12 runs. The `--fetch`
+   mode now writes immutable per-cycle/lead snapshots with SHA-256 into a JSONL manifest,
+   but there is still no retention rule, disk quota, pruning or production recorder.
+6. **Data contract and provenance.** There is no schema or `MANIFEST.json` entry for ECMWF
+   fields; the local snapshot manifest is not the project's audit manifest, and the
+   probe/fetch JSON is intentionally outside the data contract.
 7. **Shadow mode.** The product is still in shadow mode. Adding a new NWP source before
    the SAP freeze and the G2 gate would change the evidence base without a protocol.
 8. **Operational dependencies.** No monitoring, retry budget, disk quota, fallback or
@@ -269,8 +335,8 @@ Known limitations of this mode:
 - [ ] Select the minimum field set: `10u`, `10v`, `10fg`, `msl`, `tp`, `mucape` (IFS),
       plus the pressure levels needed by the diagnostics. Document every code and unit.
 - [ ] Fetch fields by byte range from the index, not whole steps; store the index and the
-      byte ranges used for each run. (The minimal `--fetch` does this for step 0 only and
-      records offsets in the JSON, but stores no index copy or manifest.)
+      byte ranges used for each run. (`--fetch` does this per lead and records offsets in
+      each snapshot, but it still does not store a copy of the index file.)
 - [ ] Convert GRIB to a versioned gridded artifact (COG/Parquet/ONNX-friendly table) and
       add it to `datos/processed/` with a SHA-256 manifest.
 - [ ] Add temporal and spatial alignment to the alert grid, including lead-time handling
@@ -290,14 +356,18 @@ Known limitations of this mode:
 Rscript -e 'invisible(parse("scripts/fetch_nwp_ecmwf_open.R"))'
 Rscript scripts/fetch_nwp_ecmwf_open.R --selftest
 Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
-Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --out /tmp/ecmwf_fetch_test
-python3 -c "import json;d=json.load(open('/tmp/ecmwf_fetch_test/ecmwf_open_latest.json'));print(d['status'],len(d['fields']['2t']['values']))"
+Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3 --out /tmp/ecmwf_multi \
+  --archive-dir /tmp/ecmwf_multi_archive
+python3 -c "import json;d=json.load(open('/tmp/ecmwf_multi/ecmwf_open_latest.json'));print(d['status'],d['leads_available'],d['step_hours'],len(d['fields']['2t']['values']))"
+cat /tmp/ecmwf_multi_archive/ecmwf_open_manifest.jsonl
 ```
 
-`--selftest` performs no network access and does not need `terra`. `--probe` and
-`--fetch` need outbound HTTPS to `data.ecmwf.int` and, to decode GRIB, `terra` with the
-GDAL GRIB driver. The expected output of the last command is `fetch_ok 27225`; a machine
-without the decoder prints `no_grib_decoder 0` instead and still exits 0.
+`--selftest` performs no network access and does not need `terra`; it also exercises lead
+parsing, step-aware field selection, SHA-256 and snapshot immutability on a temporary
+directory. `--probe` and `--fetch` need outbound HTTPS to `data.ecmwf.int` and, to decode
+GRIB, `terra` with the GDAL GRIB driver. The expected output of the Python command is
+`fetch_ok [0, 3] 3 27225`; a machine without the decoder prints `no_grib_decoder [] 3 0`
+instead and still exits 0.
 
 ## 10. Change log
 
@@ -307,3 +377,10 @@ without the decoder prints `no_grib_decoder 0` instead and still exits 0.
   `10fg`, `mucape`, `tp`) fetched by byte range, converted explicitly, resampled to
   165 × 165 and written to `ecmwf_open_latest.json`; contract and limitations documented.
   Still not connected to `clima-server`.
+- 2026-12-12: `--fetch` extended to multiple leads (`--leads`, default `0,3,6`) and a basic
+  archive (`--archive-dir`). Each lead uses its own per-step index; immutable snapshots
+  and an append-only `ecmwf_open_manifest.jsonl` with SHA-256 were added. Missing leads
+  and fields are recorded as `lead_missing`/`missing_in_index` and do not abort the run.
+  Latest artifact now carries the highest available lead plus `leads_available` and
+  `lead_results`. Still 0.25° IFS only, still not bias-validated and still not connected
+  to `clima-server`.

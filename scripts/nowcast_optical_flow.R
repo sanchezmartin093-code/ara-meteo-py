@@ -63,7 +63,7 @@ DEFAULT_MAX_SHIFT <- 24L
 DEFAULT_TRIM <- 0L
 DEFAULT_MIN_FINITE_FRAC <- 0.05
 DEFAULT_MIN_COLD_FRAC <- 0.01
-FRAME_PATTERN <- "^goes19_c13_bt_apparent_([0-9]{12,14})\\.tif$"
+FRAME_PATTERN <- "^goes19_c13_bt_apparent_([0-9]{12}|[0-9]{14})\\.tif$"
 
 CTX <- new.env(parent = emptyenv())
 CTX$warnings <- character(0)
@@ -131,7 +131,7 @@ direction_to_uv <- function(u, v) {
 # ---------------------------------------------------------------------------
 
 # Newest-first list of apparent C13 archives, with a parsed timestamp.
-list_apparent_frames <- function(dir, max_candidates = 12L) {
+list_apparent_frames <- function(dir, max_candidates = 50L) {
   files <- list.files(dir, pattern = FRAME_PATTERN, full.names = TRUE)
   if (!length(files)) {
     return(data.frame(path = character(0), time_num = numeric(0),
@@ -307,6 +307,12 @@ weight_field <- function(m, threshold = DEFAULT_THRESHOLD_C,
     stop("Field has no positive weight; the frames have no usable contrast",
          call. = FALSE)
   }
+  if (stats::sd(as.numeric(w)) < 1e-9) {
+    stop(
+      "Field has no spatial contrast (uniform values); cannot estimate motion",
+      call. = FALSE
+    )
+  }
   list(
     w = w,
     field = field,
@@ -378,6 +384,10 @@ fft_correlation <- function(prev_w, cur_w, max_shift = DEFAULT_MAX_SHIFT) {
       if (v > second) second <- v
     }
   }
+
+  # Guard against numerical overshoot; for non-negative fields the population
+  # correlation cannot exceed one.
+  best <- min(1, max(0, best))
 
   edge <- abs(sr) >= max_shift || abs(sc) >= max_shift
 
@@ -900,6 +910,13 @@ run_selftest <- function() {
   check("missing pixels are counted in the field metadata",
         f_prev$n_valid == nr * nc - 1L)
 
+  # A spatially uniform field has no motion information and must be rejected
+  # instead of returning a meaningless perfect score.
+  flat <- matrix(-50, nrow = 20L, ncol = 20L)
+  bad_flat <- try(weight_field(flat), silent = TRUE)
+  check("a spatially uniform field is rejected",
+        inherits(bad_flat, "try-error"))
+
   # Unit conversion: one 0.05 deg cell per hour at the equator.
   frame <- list(
     nrow = 10L, ncol = 10L,
@@ -961,6 +978,10 @@ run_selftest <- function() {
         grepl("024020", pair$cur) && grepl("022020", pair$prev))
   check("automatic pairing derives dt_min from filenames",
         nearly(as.numeric(difftime(pair$cur_time, pair$prev_time, units = "mins")), 20))
+  check("legacy 12-digit archive stamps are parsed",
+        !is.na(as.numeric(parse_frame_time(
+          "goes19_c13_bt_apparent_202612120220.tif"
+        ))))
 
   cat(sprintf("selftest: %d checks passed\n", checks))
   invisible(TRUE)

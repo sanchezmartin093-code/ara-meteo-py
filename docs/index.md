@@ -47,6 +47,8 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 - [Auditoría científica 2026-12-11](SCIENTIFIC_AUDIT_2026-12-11.html)
 - [Movimiento de nowcast: Corfidi y blending](NOWCAST_MOTION.html)
 - [Flujo óptico GOES para nowcasting](NOWCAST_OPTICAL_FLOW.html)
+- [Calibración de umbrales](CALIBRATION.html)
+- [Monitoreo externo](MONITORING.html)
 - [ECMWF Open Data: sonda y estado](ECMWF_OPEN_DATA.html)
 - [Productos GOES-19 cuantitativos](GOES_PRODUCTS.html)
 - [Expediente congelado](CASE_FREEZE_2026-12-08.html)

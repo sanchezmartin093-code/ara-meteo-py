@@ -16,24 +16,29 @@
 #      bbox, limitations and errors.
 #
 # What this script does with `--fetch` (minimal operational mode):
-#   1. Picks the newest published IFS 0.25 deg cycle (step 0) in the last
-#      24 h, as in `--probe`.
-#   2. For a small fixed field set (`2t`, `10u`, `10v`, `msl`, `10fg`,
-#      `mucape`, `tp`) downloads ONLY the GRIB message of that field with an
-#      HTTP byte-range request driven by the index `_offset`/`_length`.
+#   1. Picks the newest published IFS 0.25 deg cycle in the last 24 h, as in
+#      `--probe`.
+#   2. For every requested lead (`--leads`, default 0,3,6) and for a small
+#      fixed field set (`2t`, `10u`, `10v`, `msl`, `10fg`, `mucape`, `tp`)
+#      downloads ONLY the GRIB message of that field with an HTTP byte-range
+#      request driven by the per-step index `_offset`/`_length`.
 #   3. Decodes with terra/GDAL, crops `[-63.5, -28.5, -53.5, -19.0]`,
 #      resamples bilinearly to the 165 x 165 national grid and writes the
 #      arrays in row-major north-to-south order.
 #   4. Converts units explicitly and records both `unit_reported` and
 #      `unit_assumed`; it never silently invents a unit.
-#   5. Writes `datos/archive/nwp/ecmwf_open_latest.json` and exits 0 even when
-#      there is no GRIB decoder, no cycle or one field fails: the JSON becomes
-#      a diagnostic artifact so `make audit` is never broken.
+#   5. Writes an immutable per-cycle/lead snapshot under `--archive-dir`
+#      (default `datos/archive/nwp/ecmwf_open/`), records its SHA-256 in
+#      `ecmwf_open_manifest.jsonl` and never overwrites an existing snapshot.
+#   6. Writes `datos/archive/nwp/ecmwf_open_latest.json` for the highest lead
+#      that produced at least one field, and exits 0 even when there is no
+#      GRIB decoder, no cycle or one lead/field fails: the JSON becomes a
+#      diagnostic artifact so `make audit` is never broken.
 #
 # What this script deliberately does not do:
-#   * No multi-step, multi-level ingestion and no lead-time handling.
-#   * Only step 0 of one cycle; no historical archive and no bias or skill
-#     validation against stations.
+#   * No multi-level ingestion, no AIFS and no 0.1 degree tier.
+#   * The archive is only a local rolling snapshot cache, not a long-term
+#     archive, and no bias or skill validation against stations is performed.
 #   * The fetched JSON is not consumed by `clima-server` or the alert engine.
 #
 # Usage:
@@ -41,7 +46,8 @@
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --probe
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch
-#   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --out /tmp/ecmwf_fetch_test
+#   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3 --out /tmp/ecmwf_multi
+#   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --archive-dir /tmp/ecmwf_archive
 #
 # Exit codes:
 #   0  probe/fetch finished (including "no GRIB support" and "no cycle found")
@@ -57,14 +63,17 @@ suppressPackageStartupMessages({
 DEFAULT_ROOT <- "https://data.ecmwf.int/forecasts"
 DEFAULT_OUT <- "datos/outputs/ecmwf_open/ecmwf_open_probe.json"
 
-# Minimal operational mode (`--fetch`): one step, one cycle, one fixed field set.
+# Minimal operational mode (`--fetch`): one cycle, multiple leads, fixed field set.
 DEFAULT_FETCH_OUT <- "datos/archive/nwp/ecmwf_open_latest.json"
+DEFAULT_FETCH_LEADS <- c(0L, 3L, 6L)
+DEFAULT_ARCHIVE_DIR <- "datos/archive/nwp/ecmwf_open"
+DEFAULT_ARCHIVE_MANIFEST <- "ecmwf_open_manifest.jsonl"
 DEFAULT_FETCH_BBOX <- c(-63.5, -28.5, -53.5, -19.0)  # W, S, E, N (config.yml)
 TARGET_NX <- 165L
 TARGET_NY <- 165L
 FETCH_MODEL <- "ifs_0p25"
 FETCH_FIELDS <- c("2t", "10u", "10v", "msl", "10fg", "mucape", "tp")
-FETCH_SOURCE <- "ECMWF IFS 0.25 deg Open Data (oper/fc, step 0)"
+FETCH_SOURCE <- "ECMWF IFS 0.25 deg Open Data (oper/fc)"
 FETCH_LICENSE <- "CC BY 4.0"
 FETCH_ATTRIBUTION <- "Contains modified ECMWF IFS data (CC BY 4.0)."
 
@@ -494,15 +503,25 @@ flatten_row_major <- function(m) {
 
 # --- Fetch: grid and index helpers ----------------------------------------
 
-# Picks the first usable index record for `param` at `levtype`. Returns NULL
-# when the parameter is not advertised, so the caller records `null` and moves
-# on instead of failing the whole run.
-select_field_record <- function(records, param, levtype = "sfc") {
+# Picks the first usable index record for `param` at `levtype`. When `step` is
+# given, records that declare a different step are dropped (a per-step index
+# should only hold one step, but the filter keeps a combined index honest).
+# Returns NULL when the parameter is not advertised, so the caller records
+# `null` and moves on instead of failing the whole run.
+select_field_record <- function(records, param, levtype = "sfc", step = NULL) {
   hits <- Filter(function(r) {
     identical(as.character(r$param), param) &&
       identical(as.character(r$levtype), levtype)
   }, records)
   if (!length(hits)) return(NULL)
+  if (!is.null(step)) {
+    steps <- vapply(hits, function(r) {
+      s <- r[["step"]]
+      if (is.null(s) || !length(s) || is.na(s[1])) NA_character_ else as.character(s[1])
+    }, character(1))
+    same <- !is.na(steps) & steps == as.character(step)
+    if (any(same)) hits <- hits[same]
+  }
   len <- vapply(hits, function(r) as.numeric(r[["_length"]] %||% NA_real_), 0)
   off <- vapply(hits, function(r) as.numeric(r[["_offset"]] %||% NA_real_), 0)
   usable <- which(!is.na(len) & len > 200 & len < 5e6 & !is.na(off))
@@ -591,21 +610,146 @@ empty_field <- function(param, status, error = NA_character_) {
   )
 }
 
+# --- Fetch: leads and archive helpers -------------------------------------
+
+# `--leads` accepts "0,3,6" (comma separated). Values must be unique
+# non-negative integers in hours; the result is sorted so the highest lead is
+# deterministic.
+parse_leads <- function(x) {
+  if (is.null(x) || !length(x)) return(DEFAULT_FETCH_LEADS)
+  if (is.numeric(x)) {
+    vals <- as.integer(x)
+  } else {
+    parts <- trimws(unlist(strsplit(paste(x, collapse = ","), ",", fixed = TRUE)))
+    parts <- parts[nzchar(parts)]
+    if (!length(parts)) stop("--leads must list at least one lead in hours")
+    bad <- parts[!grepl("^[0-9]+$", parts)]
+    if (length(bad)) {
+      stop("--leads expects comma-separated integers; invalid: ",
+           paste(bad, collapse = ","))
+    }
+    vals <- as.integer(parts)
+  }
+  vals <- sort(unique(vals))
+  if (!length(vals) || anyNA(vals) || any(vals < 0) || any(vals > 360)) {
+    stop("--leads must be unique integers between 0 and 360 hours")
+  }
+  vals
+}
+
+lead_label <- function(lead) sprintf("%dh", as.integer(lead))
+
+# Deterministic, immutable file name: one snapshot per cycle and lead.
+snapshot_name <- function(cycle, lead) {
+  sprintf(
+    "ecmwf_open_%s_%03dh.json",
+    format(as.POSIXct(cycle, tz = "UTC"), "%Y%m%dT%H%MZ", tz = "UTC"),
+    as.integer(lead)
+  )
+}
+
+# SHA-256 of a file. `digest` is preferred; the command-line tools are a
+# fallback. Returns NA (never a fake hash) when no hasher is available.
+sha256_file <- function(path) {
+  if (requireNamespace("digest", quietly = TRUE)) {
+    h <- tryCatch(
+      digest::digest(file = path, algo = "sha256", serialize = FALSE),
+      error = function(e) NA_character_
+    )
+    if (!is.na(h) && nzchar(h)) return(h)
+  }
+  tool <- Sys.which("sha256sum")
+  tool_args <- shQuote(path)
+  if (!nzchar(tool)) {
+    tool <- Sys.which("shasum")
+    tool_args <- c("-a", "256", shQuote(path))
+  }
+  if (!nzchar(tool)) return(NA_character_)
+  out <- suppressWarnings(system2(tool, tool_args, stdout = TRUE, stderr = FALSE))
+  if (!length(out) || is.na(out[1])) return(NA_character_)
+  h <- strsplit(trimws(out[1]), "[[:space:]]+")[[1]][1]
+  if (grepl("^[0-9a-f]{64}$", h)) h else NA_character_
+}
+
+read_manifest <- function(path) {
+  if (!file.exists(path)) return(list())
+  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  lines <- trimws(lines)
+  lines <- lines[nzchar(lines)]
+  records <- lapply(lines, function(line) {
+    tryCatch(fromJSON(line, simplifyVector = TRUE), error = function(e) NULL)
+  })
+  Filter(function(x) is.list(x) && !is.null(x$rel_path), records)
+}
+
+append_manifest <- function(path, entry) {
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  line <- toJSON(entry, auto_unbox = TRUE, null = "null", na = "null")
+  write(line, file = path, append = TRUE, sep = "\n")
+}
+
+# Writes one immutable snapshot. An existing file is never overwritten; its
+# hash is recomputed and the manifest entry is appended only once per
+# (rel_path, sha256) pair.
+archive_lead_snapshot <- function(archive_dir, cycle, lead, payload, manifest_path) {
+  dir.create(archive_dir, recursive = TRUE, showWarnings = FALSE)
+  name <- snapshot_name(cycle, lead)
+  path <- file.path(archive_dir, name)
+  existed <- file.exists(path)
+  if (!existed) write_report(payload, path, pretty = FALSE, digits = 6)
+  if (!file.exists(path)) {
+    return(list(file = path, rel_path = name, bytes = NA_real_,
+                sha256 = NA_character_, status = "write_failed",
+                manifest = manifest_path))
+  }
+  hash <- sha256_file(path)
+  bytes <- as.numeric(file.info(path)$size)
+  entries <- read_manifest(manifest_path)
+  already <- any(vapply(entries, function(e) {
+    identical(as.character(e$rel_path), name) &&
+      identical(as.character(e$sha256), hash)
+  }, logical(1)))
+  status <- if (existed) "exists_unchanged" else "created"
+  if (!already && !is.na(hash)) {
+    append_manifest(manifest_path, list(
+      timestamp_utc = utc_stamp(),
+      source = "ecmwf_open",
+      cycle_utc = utc_stamp(cycle),
+      lead_hours = as.integer(lead),
+      rel_path = name,
+      bytes = bytes,
+      sha256 = hash,
+      status = status,
+      available_fields = I(as.character(payload$available_fields)),
+      missing_fields = I(as.character(payload$missing_fields))
+    ))
+  }
+  list(file = path, rel_path = name, bytes = bytes, sha256 = hash,
+       status = if (already && existed) "unchanged" else status,
+       manifest = manifest_path)
+}
+
 # --- Fetch: main routine ---------------------------------------------------
 
 run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
-                      nx = TARGET_NX, ny = TARGET_NY, timeout = 30) {
+                      nx = TARGET_NX, ny = TARGET_NY, timeout = 30,
+                      leads = DEFAULT_FETCH_LEADS,
+                      archive_dir = DEFAULT_ARCHIVE_DIR) {
   started <- Sys.time()
+  leads <- sort(unique(as.integer(leads)))
+  manifest_path <- file.path(archive_dir, DEFAULT_ARCHIVE_MANIFEST)
   errors <- character(0)
   digits_by_field <- c("2t" = 1, "10u" = 1, "10v" = 1, "msl" = 1,
                        "10fg" = 1, "mucape" = 0, "tp" = 2)
   limitations <- c(
-    "minimal mode: step 0 of one cycle only; no lead time, no multi-step, no history",
+    sprintf("multi-lead mode: leads %s; each lead has its own per-step index and byte-range field reads",
+            paste(leads, collapse = ",")),
     "only the 0.25 degree IFS deterministic tier is fetched; AIFS is not used",
     "each field is one GRIB message fetched with an HTTP byte-range request; full step files are never downloaded",
-    "tp at step 0 is an accumulation over a zero-length window, so it carries no rainfall signal",
+    "tp and 10fg can be zero at step 0 (zero-length accumulation window / no gust signal) and only become meaningful at later leads",
     "no bias, skill or station validation was performed; values are not approved for alerts",
-    "the artifact is internal and is not connected to clima-server or the alert engine"
+    "the artifact is internal and is not connected to clima-server or the alert engine",
+    "ECMWF Open Data is a rolling archive (~4 days); the local snapshots are immutable per cycle/lead but are not a long-term archive"
   )
 
   candidates <- cycle_candidates(started)
@@ -636,7 +780,9 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
     script = "scripts/fetch_nwp_ecmwf_open.R",
     mode = "fetch",
     model = MODELS[[FETCH_MODEL]]$label,
-    step_hours = 0L,
+    step_hours = as.integer(tail(leads, 1)),
+    leads_requested = as.integer(leads),
+    leads_available = integer(0),
     generated_utc = utc_stamp(started),
     fetched_utc = utc_stamp(Sys.time()),
     cycle_utc = NA_character_,
@@ -650,6 +796,13 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
                              FETCH_FIELDS),
     available_fields = character(0),
     missing_fields = FETCH_FIELDS,
+    lead_results = list(),
+    archive = list(
+      dir = archive_dir,
+      manifest = manifest_path,
+      snapshots_written = 0L,
+      snapshots_reused = 0L
+    ),
     network = list(
       reachable = network_reachable,
       head_attempts = length(statuses),
@@ -665,31 +818,42 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
   finish <- function() {
     report$errors <- errors
     report$missing_fields <- setdiff(FETCH_FIELDS, report$available_fields)
+    # Keep these as JSON arrays even when they hold a single value.
+    report$leads_requested <- I(as.integer(report$leads_requested))
+    report$leads_available <- I(as.integer(report$leads_available))
+    report$available_fields <- I(as.character(report$available_fields))
+    report$missing_fields <- I(as.character(report$missing_fields))
+    report$limitations <- limitations
     report
   }
 
-  skip_all <- function(status, note) {
-    stats::setNames(
+  empty_fields <- function(status, note, step = NA_character_) {
+    out <- stats::setNames(
       lapply(FETCH_FIELDS, function(p) empty_field(p, status, note)),
       FETCH_FIELDS
     )
+    if (!is.na(step)) {
+      for (p in FETCH_FIELDS) out[[p]]$step <- as.character(step)
+    }
+    out
   }
 
   if (!network_reachable) {
     report$status <- "network_unavailable"
-    report$fields <- skip_all("not_attempted", "network unreachable")
-    limitations <- c(limitations, "network unreachable; no ECMWF cycle could be checked")
-    report$limitations <- limitations
+    report$fields <- empty_fields("not_attempted", "network unreachable",
+                                  tail(leads, 1))
+    limitations <- c(limitations,
+                     "network unreachable; no ECMWF cycle could be checked")
     return(finish())
   }
   if (is.null(chosen)) {
     report$status <- "no_cycle_found"
-    report$fields <- skip_all("not_attempted",
-                               "no IFS 0.25 cycle found in the lookback window")
+    report$fields <- empty_fields("not_attempted",
+                                  "no IFS 0.25 cycle found in the lookback window",
+                                  tail(leads, 1))
     limitations <- c(limitations,
       sprintf("no IFS 0.25 cycle found in the last %d h (404 on every candidate)",
               LOOKBACK_HOURS))
-    report$limitations <- limitations
     return(finish())
   }
 
@@ -700,115 +864,227 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
     report$status <- "no_grib_decoder"
     limitations <- c(limitations,
       "terra/GDAL GRIB driver unavailable: byte-range download and decoding were skipped")
-    report$limitations <- limitations
-    report$fields <- stats::setNames(
-      lapply(FETCH_FIELDS, function(p) empty_field(p, "no_grib_decoder",
-                                                   "GDAL GRIB driver not available")),
-      FETCH_FIELDS)
+    report$fields <- empty_fields("no_grib_decoder",
+                                  "GDAL GRIB driver not available",
+                                  tail(leads, 1))
     return(finish())
   }
 
-  index_file <- tempfile(pattern = "ecmwf_fetch_", fileext = ".index")
-  got <- http_get(chosen$index_url, index_file, timeout = 60, retries = 2,
-                  max_bytes = 2e6)
-  if (!got$ok) {
-    report$status <- "index_unavailable"
-    report$fields <- skip_all("not_attempted",
-                               "index manifest could not be downloaded")
-    errors <- c(errors, paste0("index download failed: ", got$error))
-    limitations <- c(limitations, "index manifest unavailable; no field was fetched")
-    report$limitations <- limitations
-    return(finish())
-  }
-  records <- read_index(index_file)
-  unlink(index_file)
-  if (!length(records)) {
-    report$status <- "index_empty"
-    report$fields <- skip_all("not_attempted",
-                               "index contained no parseable records")
-    errors <- c(errors, "index downloaded but contained no parseable records")
-    report$limitations <- limitations
-    return(finish())
-  }
-  report$index <- list(bytes = got$bytes, n_fields = length(records))
+  lead_runs <- list()
 
-  grib_url <- opendata_url(root, chosen$cycle, MODELS[[FETCH_MODEL]]$model,
-                           ext = "grib2")
-
-  for (p in FETCH_FIELDS) {
-    rec <- select_field_record(records, p)
-    if (is.null(rec) || is.na(rec$offset) || is.na(rec$length)) {
-      report$fields[[p]] <- empty_field(
-        p, "missing_in_index",
-        "parameter not advertised (or without offset/length) for levtype sfc in this cycle"
-      )
-      limitations <- c(limitations, sprintf("%s not advertised by this cycle; written as null", p))
-      next
-    }
-
-    dest <- tempfile(pattern = paste0("ecmwf_", gsub("[^a-z0-9]", "", p), "_"),
-                     fileext = ".grib2")
-    range <- sprintf("%.0f-%.0f", rec$offset, rec$offset + rec$length - 1)
-    downloaded <- http_get(grib_url, dest, timeout = 120, retries = 2,
-                           range = range, max_bytes = rec$length + 65536)
-    if (!downloaded$ok) {
-      unlink(dest)
-      report$fields[[p]] <- empty_field(
-        p, "download_failed",
-        paste0("byte-range download failed: ", downloaded$error)
-      )
-      errors <- c(errors, paste0(p, ": ", downloaded$error))
-      next
-    }
-
-    decoded <- decode_field_grid(dest, bbox, nx, ny)
-    unlink(dest)
-    if (!isTRUE(decoded$ok)) {
-      report$fields[[p]] <- empty_field(p, "decode_failed", decoded$error)
-      errors <- c(errors, paste0(p, ": ", decoded$error))
-      next
-    }
-    if (length(decoded$values) != (nx * ny)) {
-      report$fields[[p]] <- empty_field(
-        p, "decode_failed",
-        sprintf("unexpected grid size: %d values, expected %d", length(decoded$values), nx * ny)
-      )
-      errors <- c(errors, paste0(p, ": unexpected grid size"))
-      next
-    }
-
-    conv <- convert_units(p, decoded$values, decoded$unit_reported)
-    vals <- round(conv$values, digits_by_field[[p]])
-    finite <- vals[is.finite(vals)]
-    report$fields[[p]] <- list(
-      field = p,
-      status = "ok",
-      unit = conv$unit,
-      unit_reported = conv$unit_reported,
-      unit_assumed = conv$unit_assumed,
-      conversion = conv$conversion,
-      values = vals,
-      n = length(vals),
-      min = if (length(finite)) min(finite) else NA_real_,
-      max = if (length(finite)) max(finite) else NA_real_,
-      mean = if (length(finite)) round(mean(finite), 3) else NA_real_,
-      bytes = downloaded$bytes,
-      offset = rec$offset,
-      length = rec$length,
-      step = rec$step,
-      error = NA_character_
+  for (lead in leads) {
+    label <- lead_label(lead)
+    idx_url <- opendata_url(root, chosen$cycle, MODELS[[FETCH_MODEL]]$model,
+                            ext = "index", step = lead)
+    run <- list(
+      lead_hours = as.integer(lead),
+      step_hours = as.integer(lead),
+      cycle_utc = report$cycle_utc,
+      index_url = idx_url,
+      index = NULL,
+      fields = stats::setNames(
+        lapply(FETCH_FIELDS, function(p) empty_field(p, "pending")),
+        FETCH_FIELDS
+      ),
+      available_fields = character(0),
+      missing_fields = FETCH_FIELDS,
+      snapshot = NULL,
+      errors = character(0),
+      status = "pending"
     )
-    report$available_fields <- c(report$available_fields, p)
+
+    index_file <- tempfile(pattern = paste0("ecmwf_", label, "_"),
+                           fileext = ".index")
+    got <- http_get(idx_url, index_file, timeout = 60, retries = 2,
+                    max_bytes = 2e6)
+    if (!got$ok) {
+      unlink(index_file)
+      note <- sprintf("step %dh index unavailable (HTTP %s)",
+                      lead, if (is.na(got$status)) "none" else as.character(got$status))
+      run$fields <- empty_fields("lead_missing", note, lead)
+      run$status <- "lead_missing"
+      run$errors <- note
+      errors <- c(errors, paste0("lead ", label, ": ", got$error))
+      lead_runs[[label]] <- run
+      next
+    }
+    records <- read_index(index_file)
+    unlink(index_file)
+    if (!length(records)) {
+      run$fields <- empty_fields("lead_missing",
+                                 "index contained no parseable records", lead)
+      run$status <- "index_empty"
+      run$errors <- "index downloaded but contained no parseable records"
+      errors <- c(errors, paste0("lead ", label, ": index contained no parseable records"))
+      lead_runs[[label]] <- run
+      next
+    }
+    run$index <- list(bytes = got$bytes, n_fields = length(records))
+    grib_url <- opendata_url(root, chosen$cycle, MODELS[[FETCH_MODEL]]$model,
+                             ext = "grib2", step = lead)
+
+    for (p in FETCH_FIELDS) {
+      rec <- select_field_record(records, p, step = lead)
+      if (is.null(rec) || is.na(rec$offset) || is.na(rec$length)) {
+        f <- empty_field(
+          p, "missing_in_index",
+          "parameter not advertised (or without offset/length) for levtype sfc at this lead"
+        )
+        f$step <- as.character(lead)
+        run$fields[[p]] <- f
+        limitations <- c(limitations, sprintf(
+          "%s not advertised at lead %s; written as null", p, label))
+        next
+      }
+
+      dest <- tempfile(pattern = paste0("ecmwf_", gsub("[^a-z0-9]", "", p), "_"),
+                       fileext = ".grib2")
+      range <- sprintf("%.0f-%.0f", rec$offset, rec$offset + rec$length - 1)
+      downloaded <- http_get(grib_url, dest, timeout = 120, retries = 2,
+                             range = range, max_bytes = rec$length + 65536)
+      if (!downloaded$ok) {
+        unlink(dest)
+        f <- empty_field(p, "download_failed",
+                         paste0("byte-range download failed: ", downloaded$error))
+        f$step <- as.character(lead)
+        run$fields[[p]] <- f
+        run$errors <- c(run$errors, paste0(p, ": ", downloaded$error))
+        errors <- c(errors, paste0(label, " ", p, ": ", downloaded$error))
+        next
+      }
+
+      decoded <- decode_field_grid(dest, bbox, nx, ny)
+      unlink(dest)
+      if (!isTRUE(decoded$ok)) {
+        f <- empty_field(p, "decode_failed", decoded$error)
+        f$step <- as.character(lead)
+        run$fields[[p]] <- f
+        run$errors <- c(run$errors, paste0(p, ": ", decoded$error))
+        errors <- c(errors, paste0(label, " ", p, ": ", decoded$error))
+        next
+      }
+      if (length(decoded$values) != (nx * ny)) {
+        msg <- sprintf("unexpected grid size: %d values, expected %d",
+                       length(decoded$values), nx * ny)
+        f <- empty_field(p, "decode_failed", msg)
+        f$step <- as.character(lead)
+        run$fields[[p]] <- f
+        run$errors <- c(run$errors, paste0(p, ": ", msg))
+        errors <- c(errors, paste0(label, " ", p, ": ", msg))
+        next
+      }
+
+      conv <- convert_units(p, decoded$values, decoded$unit_reported)
+      vals <- round(conv$values, digits_by_field[[p]])
+      finite <- vals[is.finite(vals)]
+      run$fields[[p]] <- list(
+        field = p,
+        status = "ok",
+        unit = conv$unit,
+        unit_reported = conv$unit_reported,
+        unit_assumed = conv$unit_assumed,
+        conversion = conv$conversion,
+        values = vals,
+        n = length(vals),
+        min = if (length(finite)) min(finite) else NA_real_,
+        max = if (length(finite)) max(finite) else NA_real_,
+        mean = if (length(finite)) round(mean(finite), 3) else NA_real_,
+        bytes = downloaded$bytes,
+        offset = rec$offset,
+        length = rec$length,
+        step = as.character(lead),
+        error = NA_character_
+      )
+      run$available_fields <- c(run$available_fields, p)
+    }
+
+    run$missing_fields <- setdiff(FETCH_FIELDS, run$available_fields)
+    run$status <- if (!length(run$available_fields)) {
+      "fetch_failed"
+    } else if (length(run$available_fields) < length(FETCH_FIELDS)) {
+      "fetch_partial"
+    } else {
+      "fetch_ok"
+    }
+
+    if (length(run$available_fields)) {
+      snapshot_payload <- list(
+        source = FETCH_SOURCE,
+        license = FETCH_LICENSE,
+        attribution = FETCH_ATTRIBUTION,
+        script = "scripts/fetch_nwp_ecmwf_open.R",
+        mode = "fetch_snapshot",
+        model = MODELS[[FETCH_MODEL]]$label,
+        cycle_utc = run$cycle_utc,
+        step_hours = as.integer(lead),
+        generated_utc = utc_stamp(started),
+        fetched_utc = utc_stamp(Sys.time()),
+        bbox = unname(bbox),
+        bbox_order = "W,S,E,N",
+        nx = as.integer(nx),
+        ny = as.integer(ny),
+        n_cells = as.integer(nx) * as.integer(ny),
+        row_order = "north_to_south_row_major",
+        fields = run$fields,
+        available_fields = I(as.character(run$available_fields)),
+        missing_fields = I(as.character(run$missing_fields)),
+        index_url = run$index_url,
+        index = run$index,
+        leads_requested = I(as.integer(leads)),
+        terra = report$terra,
+        limitations = limitations,
+        errors = run$errors,
+        status = run$status
+      )
+      run$snapshot <- archive_lead_snapshot(
+        archive_dir, chosen$cycle, lead, snapshot_payload, manifest_path
+      )
+      if (identical(run$snapshot$status, "created")) {
+        report$archive$snapshots_written <- report$archive$snapshots_written + 1L
+      } else {
+        report$archive$snapshots_reused <- report$archive$snapshots_reused + 1L
+      }
+    }
+
+    lead_runs[[label]] <- run
   }
 
-  report$status <- if (!length(report$available_fields)) {
-    "fetch_failed"
-  } else if (length(report$available_fields) < length(FETCH_FIELDS)) {
-    "fetch_partial"
-  } else {
-    "fetch_ok"
-  }
-  report$limitations <- limitations
+  available_leads <- leads[vapply(leads, function(l) {
+    length(lead_runs[[lead_label(l)]]$available_fields) > 0
+  }, logical(1))]
+  report$leads_available <- as.integer(available_leads)
+
+  # The "latest" artifact carries the highest lead that produced at least one
+  # field; if nothing was decoded it carries the highest requested lead so the
+  # diagnostic still explains what was attempted.
+  latest_lead <- if (length(available_leads)) max(available_leads) else max(leads)
+  latest <- lead_runs[[lead_label(latest_lead)]]
+  report$step_hours <- as.integer(latest_lead)
+  report$fields <- latest$fields
+  report$available_fields <- latest$available_fields
+  report$missing_fields <- latest$missing_fields
+  report$index_url <- latest$index_url
+  report$index <- latest$index
+  report$status <- if (!length(available_leads)) "fetch_failed" else latest$status
+
+  report$lead_results <- lapply(lead_runs, function(r) {
+    list(
+      lead_hours = r$lead_hours,
+      step_hours = r$step_hours,
+      status = r$status,
+      index_url = r$index_url,
+      index = r$index,
+      available_fields = I(as.character(r$available_fields)),
+      missing_fields = I(as.character(r$missing_fields)),
+      field_status = stats::setNames(
+        lapply(FETCH_FIELDS, function(p) r$fields[[p]]$status), FETCH_FIELDS
+      ),
+      errors = r$errors,
+      snapshot = if (is.null(r$snapshot)) NULL else
+        r$snapshot[c("rel_path", "bytes", "sha256", "status")]
+    )
+  })
+
   finish()
 }
 
@@ -1182,6 +1458,69 @@ selftest <- function() {
   stopifnot(identical(FETCH_FIELDS,
                       c("2t", "10u", "10v", "msl", "10fg", "mucape", "tp")))
 
+  # --- Multi-lead and archive tests (pure; no network) ---------------------
+
+  # --leads parsing: sorted, de-duplicated, validated.
+  stopifnot(identical(parse_leads("0,3,6"), c(0L, 3L, 6L)))
+  stopifnot(identical(parse_leads("6,0,3,3"), c(0L, 3L, 6L)))
+  stopifnot(identical(parse_leads(NULL), DEFAULT_FETCH_LEADS))
+  stopifnot(identical(parse_leads(c(12, 0)), c(0L, 12L)))
+  stopifnot(inherits(try(parse_leads("0,x"), silent = TRUE), "try-error"))
+  stopifnot(inherits(try(parse_leads("-1"), silent = TRUE), "try-error"))
+  stopifnot(inherits(try(parse_leads(""), silent = TRUE), "try-error"))
+  stopifnot(inherits(try(parse_leads("400"), silent = TRUE), "try-error"))
+
+  # Snapshot names are deterministic per cycle/lead and never contain colons.
+  stopifnot(identical(snapshot_name(cy, 3L),
+                      "ecmwf_open_20261211T1800Z_003h.json"))
+  stopifnot(identical(snapshot_name(cy, 0L),
+                      "ecmwf_open_20261211T1800Z_000h.json"))
+
+  # Step-aware field selection: the same parameter at two steps must resolve
+  # to the record that belongs to the requested lead.
+  multi_lines <- c(
+    '{"date":"20261211","time":"1800","stream":"oper","levtype":"sfc","step":"0","param":"tp","_offset":100,"_length":300000}',
+    '{"date":"20261211","time":"1800","stream":"oper","levtype":"sfc","step":"3","param":"tp","_offset":900,"_length":300000}'
+  )
+  mfidx <- tempfile(fileext = ".index")
+  writeLines(multi_lines, mfidx)
+  mrecs <- read_index(mfidx)
+  stopifnot(identical(select_field_record(mrecs, "tp", step = 0)$offset, 100))
+  stopifnot(identical(select_field_record(mrecs, "tp", step = 3)$offset, 900))
+  unlink(mfidx)
+
+  # SHA-256 of a known payload.
+  hash_file <- tempfile()
+  writeBin(charToRaw("abc"), hash_file)
+  h_abc <- sha256_file(hash_file)
+  unlink(hash_file)
+  if (!is.na(h_abc)) {
+    stopifnot(identical(
+      h_abc,
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    ))
+  }
+
+  # Archive snapshots are immutable and the manifest is appended only once.
+  adir <- tempfile("ecmwf_archive_")
+  aman <- file.path(adir, DEFAULT_ARCHIVE_MANIFEST)
+  apayload <- list(
+    available_fields = c("2t"), missing_fields = character(0),
+    fields = list(), cycle_utc = utc_stamp(cy), step_hours = 3L
+  )
+  s1 <- archive_lead_snapshot(adir, cy, 3L, apayload, aman)
+  s2 <- archive_lead_snapshot(adir, cy, 3L, apayload, aman)
+  stopifnot(file.exists(s1$file), identical(s1$file, s2$file))
+  stopifnot(!is.na(s1$sha256), identical(s1$sha256, s2$sha256))
+  stopifnot(identical(s1$status, "created"), identical(s2$status, "unchanged"))
+  aman_lines <- readLines(aman, warn = FALSE)
+  stopifnot(length(aman_lines) == 1L)
+  aentry <- fromJSON(aman_lines[1])
+  stopifnot(identical(aentry$rel_path, s1$rel_path),
+            identical(as.integer(aentry$lead_hours), 3L),
+            nchar(aentry$sha256) == 64L)
+  unlink(adir, recursive = TRUE)
+
   report <- list(
     selftest = TRUE,
     generated_utc = utc_stamp(cy),
@@ -1204,12 +1543,17 @@ args <- commandArgs(trailingOnly = TRUE)
 usage <- function() {
   cat(
     "Usage: Rscript scripts/fetch_nwp_ecmwf_open.R",
-    " [--probe | --fetch | --selftest] [--out FILE|DIR]\n",
-    "  --probe     check cycles/fields over the network (default output in datos/outputs)\n",
-    "  --fetch     byte-range fetch of the minimal IFS 0.25 field set for Paraguay\n",
-    "  --selftest  offline checks of URL building, index parsing, units and JSON writing\n",
-    "  --out FILE  output path; for --fetch a directory (or a path without .json)\n",
-    "              appends ", basename(DEFAULT_FETCH_OUT), "\n",
+    " [--probe | --fetch | --selftest] [--out FILE|DIR]",
+    " [--leads HOURS] [--archive-dir DIR]\n",
+    "  --probe        check cycles/fields over the network (default output in datos/outputs)\n",
+    "  --fetch        byte-range fetch of the minimal IFS 0.25 field set for Paraguay\n",
+    "  --selftest     offline checks of URLs, index parsing, leads, units and JSON writing\n",
+    "  --out FILE     output path; for --fetch a directory (or a path without .json)\n",
+    "                 appends ", basename(DEFAULT_FETCH_OUT), "\n",
+    "  --leads LIST   comma-separated lead hours for --fetch (default ",
+    paste(DEFAULT_FETCH_LEADS, collapse = ","), ")\n",
+    "  --archive-dir  immutable per-cycle/lead snapshot directory (default ",
+    DEFAULT_ARCHIVE_DIR, ")\n",
     "  defaults: --probe ", DEFAULT_OUT, "\n",
     "            --fetch ", DEFAULT_FETCH_OUT, "\n",
     sep = ""
@@ -1264,7 +1608,22 @@ print_probe <- function(report, path) {
 
 print_fetch <- function(report, path) {
   cat("ECMWF Open Data fetch:", report$generated_utc, "\n")
-  cat("  status:", report$status, "| cycle:", report$cycle_utc %||% "none", "\n")
+  cat("  status:", report$status, "| cycle:", report$cycle_utc %||% "none",
+      "| latest lead:", sprintf("%dh", report$step_hours), "\n")
+  cat(sprintf("  leads requested: %s | available: %s\n",
+              paste(report$leads_requested, collapse = ","),
+              if (length(report$leads_available)) {
+                paste(report$leads_available, collapse = ",")
+              } else "none"))
+  if (length(report$lead_results)) {
+    for (label in names(report$lead_results)) {
+      r <- report$lead_results[[label]]
+      snap <- if (is.null(r$snapshot)) "not_written" else r$snapshot$status
+      cat(sprintf("  lead %-4s %-13s | %d/%d fields | snapshot %s\n",
+                  label, r$status,
+                  length(r$available_fields), length(FETCH_FIELDS), snap))
+    }
+  }
   cat(sprintf("  grid: %d x %d = %d cells | %s\n",
               report$nx, report$ny, report$n_cells, report$row_order))
   for (p in names(report$fields)) {
@@ -1286,22 +1645,48 @@ print_fetch <- function(report, path) {
     cat("  limitations:\n")
     for (msg in report$limitations) cat("    -", msg, "\n")
   }
+  arch <- report$archive
+  if (!is.null(arch)) {
+    cat(sprintf("  archive: %s | snapshots created %d, reused %d\n",
+                arch$dir %||% "none",
+                as.integer(arch$snapshots_written %||% 0L),
+                as.integer(arch$snapshots_reused %||% 0L)))
+    cat("           manifest:", arch$manifest %||% "none", "\n")
+  }
   cat("  output:", path, "\n")
 }
 
 main <- function() {
-  out <- NULL
-  out_idx <- match("--out", args)
-  if (!is.na(out_idx)) {
-    if (out_idx == length(args) || startsWith(args[[out_idx + 1]], "--")) {
+  get_opt <- function(flag) {
+    i <- match(flag, args)
+    if (is.na(i)) return(NULL)
+    if (i == length(args) || startsWith(args[[i + 1]], "--")) {
       usage()
       quit(status = 2L)
     }
-    out <- args[[out_idx + 1]]
+    args[[i + 1]]
   }
+
+  out <- get_opt("--out")
+  leads_raw <- get_opt("--leads")
+  archive_dir <- get_opt("--archive-dir")
+
+  leads <- DEFAULT_FETCH_LEADS
+  if (!is.null(leads_raw)) {
+    leads <- tryCatch(parse_leads(leads_raw), error = function(e) {
+      message("ERROR: ", conditionMessage(e))
+      usage()
+      quit(status = 2L)
+    })
+  }
+  if (is.null(archive_dir)) archive_dir <- DEFAULT_ARCHIVE_DIR
+
   modes <- intersect(c("--probe", "--fetch", "--selftest"), args)
-  allowed <- c("--probe", "--fetch", "--selftest", "--out",
-               if (!is.null(out)) out)
+  allowed <- c("--probe", "--fetch", "--selftest", "--out", "--leads",
+               "--archive-dir",
+               if (!is.null(out)) out,
+               if (!is.null(leads_raw)) leads_raw,
+               if (!is.null(archive_dir)) archive_dir)
   unknown <- setdiff(args, allowed)
   if (length(unknown) || length(modes) != 1L) {
     usage()
@@ -1324,7 +1709,8 @@ main <- function() {
   }
 
   target <- resolve_fetch_out(out)
-  report <- run_fetch(root, target, DEFAULT_FETCH_BBOX, TARGET_NX, TARGET_NY)
+  report <- run_fetch(root, target, DEFAULT_FETCH_BBOX, TARGET_NX, TARGET_NY,
+                      leads = leads, archive_dir = archive_dir)
   path <- write_report(report, target, pretty = FALSE)
   print_fetch(report, path)
   invisible(NULL)

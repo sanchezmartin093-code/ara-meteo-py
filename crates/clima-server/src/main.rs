@@ -24,9 +24,9 @@ use clima_core::{
     StationPressureObs, PARAGUAY_GRID_NX, PARAGUAY_GRID_NY,
 };
 use ingest::{
-    initial_goes_numeric, initial_live_stations, initial_sources, run_ingest_cycle,
-    spawn_ingest_scheduler, GoesNumeric, SharedGoesNumeric, SharedLiveStations, SharedNwp,
-    SharedPressureHistory, SharedSources,
+    initial_goes_motion, initial_goes_numeric, initial_live_stations, initial_sources,
+    run_ingest_cycle, spawn_ingest_scheduler, GoesMotion, GoesNumeric, SharedGoesMotion,
+    SharedGoesNumeric, SharedLiveStations, SharedNwp, SharedPressureHistory, SharedSources,
 };
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -101,6 +101,8 @@ struct EtaVector {
     lon1: f64,
     lat1: f64,
     eta_label: String,
+    /// Motion provenance: `demo`, `nwp`, `obs` or `blend`.
+    motion_source: String,
 }
 
 #[derive(Serialize, Clone)]
@@ -219,6 +221,7 @@ fn build_mvp_payload() -> MvpPayload {
             lon1: -57.950,
             lat1: -26.450,
             eta_label: "+45m → Ñeembucú".into(),
+            motion_source: "demo".into(),
         },
         EtaVector {
             id: "eta-sgas-cor".into(),
@@ -228,6 +231,7 @@ fn build_mvp_payload() -> MvpPayload {
             lon1: -56.900,
             lat1: -24.750,
             eta_label: "+35m → Cordillera".into(),
+            motion_source: "demo".into(),
         },
     ];
 
@@ -337,6 +341,7 @@ struct AppState {
     history: SharedPressureHistory,
     nwp_data: SharedNwp,
     goes_numeric: SharedGoesNumeric,
+    goes_motion: SharedGoesMotion,
     reports: Arc<tokio::sync::RwLock<Vec<CitizenReport>>>,
     reverse_cache: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
     alert_tracker: Arc<tokio::sync::RwLock<notifier::AlertStateTracker>>,
@@ -446,14 +451,21 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
         // 1. Live ETA vectors from active storm stations. The displacement is
         //    derived from the GFS Corfidi vector at the station (+1 h frame,
         //    then +0 h) and only falls back to the observed-wind proxy when no
-        //    NWP motion is available. Stations with calm or missing motion are
-        //    omitted instead of receiving an invented vector.
+        //    NWP motion is available. At the +60 min lead it is blended with
+        //    the GOES optical-flow observation (w_obs = 0.5, NOWCAST_MOTION.md
+        //    §2.3); without a fresh optical vector the NWP motion is used
+        //    unchanged. Stations with calm or missing motion are omitted
+        //    instead of receiving an invented vector.
         let mut dyn_vecs = Vec::new();
+        let motion_guard = state.goes_motion.read().await;
+        let obs_motion = motion_guard.as_ref().and_then(GoesMotion::vector_kmh);
+        let w_obs = obs_weight(ETA_LEAD_MIN);
         for st in live.stations.iter().filter(|s| s.severity == "storm") {
             if dyn_vecs.len() >= 5 {
                 break;
             }
-            let Some((u_kmh, v_kmh)) = station_eta_motion(&out.py_frames, &out.meta.py_grid, st)
+            let nwp_motion = station_eta_motion(&out.py_frames, &out.meta.py_grid, st);
+            let Some(((u_kmh, v_kmh), motion_source)) = blend_motion(nwp_motion, obs_motion, w_obs)
             else {
                 continue;
             };
@@ -473,11 +485,12 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
             dyn_vecs.push(EtaVector {
                 id: format!("eta-{}", st.id),
                 origin_label: format!(
-                    "{} · {} · vector {:.0}°→{:.0}°",
+                    "{} · {} · vector {:.0}°→{:.0}° · {}",
                     st.id,
                     st.wx.as_deref().unwrap_or("Tormenta"),
                     dir_from_deg,
-                    dir_to_deg
+                    dir_to_deg,
+                    motion_source
                 ),
                 lon0: st.lon,
                 lat0: st.lat,
@@ -489,8 +502,10 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
                     speed_kmh,
                     cardinal(dir_to_deg)
                 ),
+                motion_source: motion_source.into(),
             });
         }
+        drop(motion_guard);
         if !dyn_vecs.is_empty() {
             out.eta_vectors = dyn_vecs;
         }
@@ -627,9 +642,11 @@ fn int_at(v: &Option<Vec<i32>>, i: usize) -> Option<i32> {
     v.as_ref().and_then(|a| a.get(i)).copied()
 }
 
-fn goes_bt_at(goes: Option<&GoesNumeric>, lon: f64, lat: f64) -> Option<f32> {
-    let g = goes?;
-    if g.nx == 0 || g.ny == 0 || g.bt_c13_c.len() != g.nx * g.ny {
+/// Nearest-cell index of `(lon, lat)` on the GOES numeric grid, row-major
+/// north -> south (docs/GOES_PRODUCTS.md §5.4). `None` outside the bbox or on
+/// a degenerate grid.
+fn goes_grid_index(g: &GoesNumeric, lon: f64, lat: f64) -> Option<usize> {
+    if g.nx == 0 || g.ny == 0 || !lon.is_finite() || !lat.is_finite() {
         return None;
     }
     let [w, s, e, n] = g.bbox;
@@ -640,12 +657,23 @@ fn goes_bt_at(goes: Option<&GoesNumeric>, lon: f64, lat: f64) -> Option<f32> {
     let dlat = (n - s) / (g.ny - 1).max(1) as f64;
     let ix = (((lon - w) / dlon).round() as isize).clamp(0, g.nx as isize - 1) as usize;
     let iy = (((n - lat) / dlat).round() as isize).clamp(0, g.ny as isize - 1) as usize;
-    let v = g.bt_c13_c.get(iy * g.nx + ix).copied().flatten()?;
-    if v.is_finite() {
-        Some(v + 273.15)
-    } else {
-        None
+    Some(iy * g.nx + ix)
+}
+
+/// Sample one flat GOES numeric array at `(lon, lat)`. Length mismatches with
+/// the declared grid, `null` cells and non-finite values are all "no data".
+fn goes_field_at(g: &GoesNumeric, field: &[Option<f32>], lon: f64, lat: f64) -> Option<f32> {
+    if field.len() != g.nx * g.ny {
+        return None;
     }
+    let i = goes_grid_index(g, lon, lat)?;
+    field.get(i).copied().flatten().filter(|v| v.is_finite())
+}
+
+/// GOES-19 C13 brightness temperature in kelvin (the file stores degrees C).
+fn goes_bt_at(goes: Option<&GoesNumeric>, lon: f64, lat: f64) -> Option<f32> {
+    let g = goes?;
+    goes_field_at(g, &g.bt_c13_c, lon, lat).map(|v| v + 273.15)
 }
 
 fn recompute_live_hazards(
@@ -713,6 +741,19 @@ fn recompute_live_hazards(
                 ens_gust_70kmh: gust,
                 goes_bt_k: goes_bt_at(goes, lon, lat),
                 glm_flashes: None,
+                // GOES BTD/cooling sampled on the same nearest-cell grid as the
+                // BT. Missing cells fall back to the neutral 0.0 documented in
+                // `CellInputs`; the cooling grid is on the apparent frame, so
+                // this is an evidence sample, not a colocated retrieval.
+                btd_c08_c13_k: goes
+                    .and_then(|g| goes_field_at(g, &g.btd_c08_c13_k, lon, lat))
+                    .unwrap_or(0.0),
+                btd_c13_c15_k: goes
+                    .and_then(|g| goes_field_at(g, &g.btd_c13_c15_k, lon, lat))
+                    .unwrap_or(0.0),
+                cooling_k_per_min: goes
+                    .and_then(|g| goes_field_at(g, &g.cooling_k_per_min, lon, lat))
+                    .unwrap_or(0.0),
             });
             frame.storm[i] = (haz.storm_prob * 100.0).round() as u8;
             frame.hail_proxy[i] = (haz.hail_proxy * 100.0).round() as u8;
@@ -800,6 +841,63 @@ fn station_eta_motion(
     }
     let (u, v) = station_motion_kmh(st);
     usable_motion(u, v)
+}
+
+/// Observed-motion weight for a lead time, following the pre-registered
+/// piecewise-linear curve in `docs/NOWCAST_MOTION.md` §2.3: 1.0 at +0 min,
+/// 0.5 at +60 min, 0.0 at +180 min. Clamped outside that window. The curve is
+/// a design choice, not a calibrated result.
+fn obs_weight(lead_min: f64) -> f64 {
+    if !lead_min.is_finite() {
+        return 0.0;
+    }
+    if lead_min <= 0.0 {
+        1.0
+    } else if lead_min >= 180.0 {
+        0.0
+    } else if lead_min <= 60.0 {
+        1.0 - 0.5 * (lead_min / 60.0)
+    } else {
+        0.5 * (1.0 - (lead_min - 60.0) / 120.0)
+    }
+}
+
+/// Blend an NWP/Corfidi steering vector with the GOES optical-flow observation.
+///
+/// `V = (1 - w) * V_nwp + w * V_obs`, computed in vector space so the two
+/// components can oppose. Returns the vector plus its provenance label
+/// (`"nwp"`, `"obs"` or `"blend"`). When there is no finite/non-calm
+/// observation the NWP vector is returned unchanged; when there is no NWP
+/// vector only a positively weighted observation is used.
+fn blend_motion(
+    nwp: Option<(f64, f64)>,
+    obs: Option<(f64, f64)>,
+    w_obs: f64,
+) -> Option<((f64, f64), &'static str)> {
+    let w = if w_obs.is_finite() {
+        w_obs.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let nwp = nwp.and_then(|(u, v)| usable_motion(u, v));
+    let obs = obs.and_then(|(u, v)| usable_motion(u, v));
+
+    match (nwp, obs) {
+        (Some((nu, nv)), Some((ou, ov))) if w > 0.0 => {
+            let u = (1.0 - w) * nu + w * ou;
+            let v = (1.0 - w) * nv + w * ov;
+            // Two opposing vectors can cancel to calm; keep the NWP steering
+            // rather than emitting a zero-length ETA.
+            if let Some(motion) = usable_motion(u, v) {
+                Some((motion, if w >= 1.0 { "obs" } else { "blend" }))
+            } else {
+                Some(((nu, nv), "nwp"))
+            }
+        }
+        (Some(motion), _) => Some((motion, "nwp")),
+        (None, Some(motion)) if w > 0.0 => Some((motion, "obs")),
+        _ => None,
+    }
 }
 
 /// Destination `(lon, lat)` after `lead_min` minutes of uniform motion.
@@ -2456,6 +2554,7 @@ async fn main() {
     let history = Arc::new(tokio::sync::RwLock::new(PressureHistory::default()));
     let nwp_data: SharedNwp = Arc::new(tokio::sync::RwLock::new(None));
     let goes_numeric = initial_goes_numeric();
+    let goes_motion = initial_goes_motion();
 
     // Persist initial model snapshot to archive
     if let Ok(bytes) = serde_json::to_vec(&*payload) {
@@ -2474,6 +2573,7 @@ async fn main() {
         history.clone(),
         nwp_data.clone(),
         goes_numeric.clone(),
+        goes_motion.clone(),
     );
 
     let subs_store = subscribers::SubscriberStore::new();
@@ -2486,6 +2586,7 @@ async fn main() {
         history,
         nwp_data,
         goes_numeric,
+        goes_motion,
         reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
         reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         alert_tracker: Arc::new(tokio::sync::RwLock::new(
@@ -2705,6 +2806,108 @@ mod tests {
         let (u, v) = station_eta_motion(&empty, &grid, &st).unwrap();
         assert!(u.abs() < 1e-9);
         assert!((v + 20.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_obs_weight_curve_matches_documented_weights() {
+        assert!((obs_weight(0.0) - 1.0).abs() < 1e-9);
+        assert!((obs_weight(30.0) - 0.75).abs() < 1e-9);
+        assert!((obs_weight(60.0) - 0.5).abs() < 1e-9);
+        assert!((obs_weight(120.0) - 0.25).abs() < 1e-9);
+        assert_eq!(obs_weight(180.0), 0.0);
+        assert_eq!(obs_weight(240.0), 0.0);
+        assert_eq!(obs_weight(-5.0), 1.0);
+        assert_eq!(obs_weight(f64::NAN), 0.0);
+    }
+
+    #[test]
+    fn test_blend_motion_uses_half_observation_at_sixty_minutes() {
+        let w = obs_weight(ETA_LEAD_MIN);
+        assert!((w - 0.5).abs() < 1e-9);
+        let ((u, v), source) = blend_motion(Some((10.0, 4.0)), Some((20.0, -2.0)), w).unwrap();
+        assert!((u - 15.0).abs() < 1e-9, "u = 0.5*10 + 0.5*20");
+        assert!((v - 1.0).abs() < 1e-9, "v = 0.5*4 + 0.5*(-2)");
+        assert_eq!(source, "blend");
+    }
+
+    #[test]
+    fn test_blend_motion_falls_back_to_nwp_without_valid_observation() {
+        let nwp = Some((10.0, 4.0));
+        assert_eq!(blend_motion(nwp, None, 0.5), Some(((10.0, 4.0), "nwp")));
+        assert_eq!(
+            blend_motion(nwp, Some((f64::NAN, 2.0)), 0.5),
+            Some(((10.0, 4.0), "nwp"))
+        );
+        assert_eq!(
+            blend_motion(nwp, Some((0.0, 0.0)), 0.5),
+            Some(((10.0, 4.0), "nwp")),
+            "calm observation is not blended"
+        );
+        assert_eq!(
+            blend_motion(nwp, Some((30.0, 30.0)), 0.0),
+            Some(((10.0, 4.0), "nwp")),
+            "zero observation weight keeps NWP"
+        );
+        assert_eq!(
+            blend_motion(None, Some((20.0, -2.0)), 0.5),
+            Some(((20.0, -2.0), "obs"))
+        );
+        assert_eq!(blend_motion(None, None, 0.5), None);
+
+        let ((u, v), source) = blend_motion(nwp, Some((20.0, -2.0)), 1.0).unwrap();
+        assert!((u - 20.0).abs() < 1e-9 && (v + 2.0).abs() < 1e-9);
+        assert_eq!(source, "obs");
+    }
+
+    #[test]
+    fn test_goes_numeric_btd_and_cooling_are_sampled_on_the_same_grid() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 3,
+            ny: 3,
+        };
+        let n = grid.nx * grid.ny;
+        let goes = GoesNumeric {
+            frame_utc: "2026-12-12T02:40:20Z".into(),
+            bbox: grid.bbox,
+            nx: grid.nx,
+            ny: grid.ny,
+            bt_c13_c: vec![Some(-45.0); n],
+            btd_c08_c13_k: vec![Some(6.0); n],
+            btd_c13_c15_k: vec![Some(2.0); n],
+            cooling_k_per_min: vec![Some(-2.0); n],
+        };
+        let mut frames = BTreeMap::new();
+        let mut frame = compute_hourly_frame(&grid, 0);
+        frame.cape_jkg = Some(vec![2000; n]);
+        frame.cin_jkg = Some(vec![0; n]);
+        frame.shear_0_6km_ms = Some(vec![20.0; n]);
+        frame.freezing_level_m = Some(vec![3800.0; n]);
+        frame.lapse_700_500_c_km = Some(vec![7.0; n]);
+        frames.insert("0".to_string(), frame);
+
+        let mut without = frames.clone();
+        recompute_live_hazards(&mut without, &grid, None);
+        recompute_live_hazards(&mut frames, &grid, Some(&goes));
+        assert!(
+            frames["0"].storm[4] > without["0"].storm[4],
+            "BTD and cooling must raise the storm hazard"
+        );
+        // The BT grid is in degrees C and the sampler must convert to kelvin.
+        assert!((goes_bt_at(Some(&goes), -58.5, -24.0).unwrap() - 228.15).abs() < 1e-4);
+        assert_eq!(
+            goes_field_at(&goes, &goes.cooling_k_per_min, -58.5, -24.0),
+            Some(-2.0)
+        );
+        // A scalar-null cooling array is parsed as empty and samples as no data.
+        let no_cooling = GoesNumeric {
+            cooling_k_per_min: Vec::new(),
+            ..goes
+        };
+        assert_eq!(
+            goes_field_at(&no_cooling, &no_cooling.cooling_k_per_min, -58.5, -24.0),
+            None
+        );
     }
 
     #[test]

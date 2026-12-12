@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.ara-alert.com/schemas/nowcast_optical_flow.schema.json",
+  "title": "Ára Alert GOES optical-flow motion",
+  "type": "object",
+  "required": [
+    "schema",
+    "phase",
+    "status",
+    "generated_utc",
+    "method",
+    "displacement",
+    "motion",
+    "source_frames",
+    "grid"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "schema": { "const": "ara-alert/nowcast-optical-flow/v0" },
+    "phase": { "type": "string" },
+    "status": { "type": "string" },
+    "generated_utc": { "type": "string" },
+    "method": { "type": "string" },
+    "score": { "type": ["number", "null"] },
+    "peak_margin": { "type": ["number", "null"] },
+    "confidence": { "type": "string" },
+    "n_pixels": { "type": "integer", "minimum": 0 },
+    "n_total": { "type": "integer", "minimum": 0 },
+    "source_frames": {
+      "type": "object",
+      "required": ["prev", "cur", "prev_utc", "cur_utc"],
+      "properties": {
+        "prev": { "type": ["string", "null"] },
+        "cur": { "type": ["string", "null"] },
+        "prev_utc": { "type": ["string", "null"] },
+        "cur_utc": { "type": ["string", "null"] }
+      }
+    },
+    "grid": {
+      "type": "object",
+      "required": ["nrow", "ncol", "xmin", "xmax", "ymin", "ymax"],
+      "properties": {
+        "nrow": { "type": "integer", "minimum": 1 },
+        "ncol": { "type": "integer", "minimum": 1 },
+        "xmin": { "type": "number" },
+        "xmax": { "type": "number" },
+        "ymin": { "type": "number" },
+        "ymax": { "type": "number" }
+      }
+    },
+    "displacement": {
+      "type": "object",
+      "required": ["dx_cells", "dy_cells", "dx_km", "dy_km", "dt_min"],
+      "properties": {
+        "dx_cells": { "type": "number" },
+        "dy_cells": { "type": "number" },
+        "dx_cells_int": { "type": "integer" },
+        "dy_cells_int": { "type": "integer" },
+        "dx_km": { "type": "number" },
+        "dy_km": { "type": "number" },
+        "dt_min": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "motion": {
+      "type": "object",
+      "required": ["u_kmh", "v_kmh", "speed_kmh"],
+      "properties": {
+        "u_kmh": { "type": "number" },
+        "v_kmh": { "type": "number" },
+        "speed_kmh": { "type": "number", "minimum": 0 },
+        "dir_from_deg": { "type": ["number", "null"] },
+        "dir_to_deg": { "type": ["number", "null"] },
+        "convention": { "type": "string" }
+      }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  }
+}

@@ -7,12 +7,12 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch calibrate-test monitor-test archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch calibrate-test monitor-test archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -50,6 +50,21 @@ goes-test:
 ecmwf-test:
 	Rscript scripts/fetch_nwp_ecmwf_open.R --selftest
 
+ecmwf-fetch:
+	Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3,6 --out datos/archive/nwp/ecmwf_open_latest.json
+
+calibrate-test:
+	Rscript scripts/calibrate_thresholds.R --selftest
+
+calibrate-mock:
+	Rscript scripts/calibrate_thresholds.R --input tests/datos_mock/forecasts_mock.csv --out datos/outputs/calibration_report.json
+
+monitor-test:
+	python3 scripts/monitor_sources.py --selftest
+
+monitor:
+	python3 scripts/monitor_sources.py --base-url $(BASE_URL)
+
 manifest:
 	python3 scripts/build_manifest.py
 
@@ -74,6 +89,7 @@ sync-schemas:
 	cp schemas/CAP-v1.2.xsd web/public/schemas/CAP-v1.2.xsd
 	cp schemas/goes_products.schema.json web/public/schemas/goes_products.schema.json
 	cp schemas/nowcast_motion.schema.json web/public/schemas/nowcast_motion.schema.json
+	cp schemas/nowcast_optical_flow.schema.json web/public/schemas/nowcast_optical_flow.schema.json
 
 indexnow:
 	python3 scripts/indexnow.py
@@ -108,7 +124,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test
+audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test calibrate-test monitor-test
 	@echo "audit: ok"
 
 clean:

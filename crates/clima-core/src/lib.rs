@@ -87,6 +87,26 @@ pub struct CellInputs {
     pub goes_bt_k: Option<f32>,
     /// Optional GLM flash density (flashes / 10 min / cell)
     pub glm_flashes: Option<f32>,
+    /// GOES-19 BTD(C08 - C13) in kelvin (water vapour minus IR window).
+    /// Missing data is encoded as `0.0`; negative values never penalise.
+    pub btd_c08_c13_k: f32,
+    /// GOES-19 BTD(C13 - C15) in kelvin (split-window difference). Retained
+    /// for split-window microphysics; not weighted in the v0 rule engine so
+    /// BT/CAPE evidence is not double counted.
+    pub btd_c13_c15_k: f32,
+    /// GOES-19 cloud-top cooling rate dBT/dt in K min^-1. Negative values mean
+    /// the cloud top is cooling; missing data is encoded as `0.0`.
+    pub cooling_k_per_min: f32,
+}
+
+/// Replace a non-finite diagnostic with its neutral value so a corrupt
+/// satellite grid cannot poison the hazard probability with `NaN`.
+fn finite_or(value: f32, neutral: f32) -> f32 {
+    if value.is_finite() {
+        value
+    } else {
+        neutral
+    }
 }
 
 /// Compute hourly hazard probabilities and experimental proxies (no radar).
@@ -107,13 +127,38 @@ pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
         storm_prob = (0.5 * storm_prob + 0.3 * cold_top + 0.2 * glm_boost).clamp(0.0, 1.0);
     }
 
+    // GOES-19 satellite evidence (documented in docs/GOES_PRODUCTS.md):
+    //   * BTD(C08 - C13) >= 10 K means dry mid-level air over a cold IR top,
+    //     an overshooting-top / severe-updraft signature. Only positive values
+    //     count; the common negative BTD is treated as no evidence.
+    //   * A cloud top cooling faster than 5 K/min is a rapid-intensification
+    //     signature; only negative cooling rates (cooling) count.
+    // Both terms are bounded [0, 1] and missing data is 0.0, so a cell without
+    // satellite data keeps its base probability exactly.
+    let btd_wv_ir = (finite_or(x.btd_c08_c13_k, 0.0) / 10.0).clamp(0.0, 1.0);
+    let cooling_term = ((-finite_or(x.cooling_k_per_min, 0.0)) / 5.0).clamp(0.0, 1.0);
+    // Renormalise the existing evidence: the base weights (0.55 CAPE, 0.25
+    // shear, 0.20 ensemble rain, plus the optional GOES/GLM branch above) are
+    // scaled by (1 - w_sat) and the satellite terms fill the remaining
+    // probability mass. This adds small weights (0.10 BTD + 0.10 cooling),
+    // never duplicates CAPE, and is strictly non-decreasing in both terms.
+    let w_sat = (0.10 * btd_wv_ir + 0.10 * cooling_term).clamp(0.0, 0.20);
+    let storm_prob = (storm_prob * (1.0 - w_sat) + w_sat).clamp(0.0, 1.0);
+
     // Experimental hail proxy (NOT radar-confirmed): MUCAPE * 0-6 km shear *
     // 700-500 hPa lapse rate * favorable WBZ/freezing level.
     let fzl_factor = ((4800.0 - x.freezing_level_m) / 1800.0).clamp(0.1, 1.0);
     let lapse_term = ((x.lapse_700_500_c_km - 4.0) / 5.0).clamp(0.0, 1.0);
-    let hail_proxy =
-        (cape_term * shear_term * (0.5 + 0.5 * lapse_term) * fzl_factor * storm_prob * 1.1)
-            .clamp(0.0, 1.0);
+    // Rapid cloud-top cooling also nudges the hail proxy up (small boost,
+    // never above 1). Zero cooling leaves the proxy unchanged.
+    let hail_proxy = (cape_term
+        * shear_term
+        * (0.5 + 0.5 * lapse_term)
+        * fzl_factor
+        * storm_prob
+        * 1.1
+        * (1.0 + 0.10 * cooling_term))
+        .clamp(0.0, 1.0);
 
     // Urban flash flood ("raudal") risk: heavy rain prob * antecedent saturation * urban basin weight
     let sat_factor =
@@ -594,6 +639,11 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
                 } else {
                     None
                 },
+                // The synthetic demo generator does not carry GOES BTD or
+                // cooling grids; neutral values keep the demo unchanged.
+                btd_c08_c13_k: 0.0,
+                btd_c13_c15_k: 0.0,
+                cooling_k_per_min: 0.0,
             });
 
             rain.push((haz.rain_prob * 100.0).round() as u8);
@@ -923,6 +973,9 @@ mod tests {
             ens_gust_70kmh: 0.55,
             goes_bt_k: Some(205.0),
             glm_flashes: Some(12.0),
+            btd_c08_c13_k: 0.0,
+            btd_c13_c15_k: 0.0,
+            cooling_k_per_min: 0.0,
         });
         assert!(h.storm_prob > 0.8);
         assert!(h.hail_proxy > 0.4);
@@ -944,6 +997,9 @@ mod tests {
             ens_gust_70kmh: 0.4,
             goes_bt_k: None,
             glm_flashes: None,
+            btd_c08_c13_k: 0.0,
+            btd_c13_c15_k: 0.0,
+            cooling_k_per_min: 0.0,
         };
         let uncapped = compute_hazard_cell(base);
         let capped = compute_hazard_cell(CellInputs {
@@ -951,6 +1007,109 @@ mod tests {
             ..base
         });
         assert!(capped.storm_prob < uncapped.storm_prob - 0.1);
+    }
+
+    fn hazard_base() -> CellInputs {
+        CellInputs {
+            ens_rain_1mm: 0.6,
+            ens_rain_15mm: 0.3,
+            mucape_j_kg: 1800.0,
+            cin_j_kg: 0.0,
+            shear_0_6km_ms: 15.0,
+            freezing_level_m: 4000.0,
+            lapse_700_500_c_km: 6.0,
+            antecedent_rain_24h_mm: 10.0,
+            urban_basin_weight: 0.4,
+            ens_gust_70kmh: 0.3,
+            goes_bt_k: None,
+            glm_flashes: None,
+            btd_c08_c13_k: 0.0,
+            btd_c13_c15_k: 0.0,
+            cooling_k_per_min: 0.0,
+        }
+    }
+
+    #[test]
+    fn test_missing_goes_btd_and_cooling_leave_base_hazard_unchanged() {
+        // With no satellite diagnostics the storm probability must be exactly
+        // the pre-existing base combination of CAPE, shear and ensemble rain.
+        let h = compute_hazard_cell(hazard_base());
+        let cape_term = (1800.0_f32 / 2500.0).clamp(0.0, 1.0);
+        let shear_term = (15.0_f32 / 20.0).clamp(0.0, 1.0);
+        let expected = (0.55 * cape_term + 0.25 * shear_term + 0.20 * 0.6).clamp(0.0, 1.0);
+        assert!((h.storm_prob - expected).abs() < 1e-6);
+
+        // A negative BTD (the common moist/clear case) and a warming cloud top
+        // are also neutral: they do not penalise the base probability.
+        let btd_neg = compute_hazard_cell(CellInputs {
+            btd_c08_c13_k: -12.0,
+            ..hazard_base()
+        });
+        assert!((btd_neg.storm_prob - h.storm_prob).abs() < 1e-6);
+        let warming = compute_hazard_cell(CellInputs {
+            cooling_k_per_min: 2.5,
+            ..hazard_base()
+        });
+        assert!((warming.storm_prob - h.storm_prob).abs() < 1e-6);
+        assert!((warming.hail_proxy - h.hail_proxy).abs() < 1e-6);
+
+        // The unused split-window BTD must not change the result either.
+        let c13_c15 = compute_hazard_cell(CellInputs {
+            btd_c13_c15_k: 3.0,
+            ..hazard_base()
+        });
+        assert!((c13_c15.storm_prob - h.storm_prob).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_goes_btd_and_cooling_raise_storm_monotonically() {
+        let base = compute_hazard_cell(hazard_base());
+
+        let btd_lo = compute_hazard_cell(CellInputs {
+            btd_c08_c13_k: 2.0,
+            ..hazard_base()
+        });
+        let btd_mid = compute_hazard_cell(CellInputs {
+            btd_c08_c13_k: 5.0,
+            ..hazard_base()
+        });
+        let btd_hi = compute_hazard_cell(CellInputs {
+            btd_c08_c13_k: 12.0,
+            ..hazard_base()
+        });
+        assert!(btd_lo.storm_prob > base.storm_prob);
+        assert!(btd_mid.storm_prob > btd_lo.storm_prob);
+        assert!(btd_hi.storm_prob > btd_mid.storm_prob);
+        assert!(btd_hi.storm_prob <= 1.0);
+
+        let cool_lo = compute_hazard_cell(CellInputs {
+            cooling_k_per_min: -1.0,
+            ..hazard_base()
+        });
+        let cool_mid = compute_hazard_cell(CellInputs {
+            cooling_k_per_min: -2.5,
+            ..hazard_base()
+        });
+        let cool_hi = compute_hazard_cell(CellInputs {
+            cooling_k_per_min: -6.0,
+            ..hazard_base()
+        });
+        assert!(cool_lo.storm_prob > base.storm_prob);
+        assert!(cool_mid.storm_prob > cool_lo.storm_prob);
+        assert!(cool_hi.storm_prob > cool_mid.storm_prob);
+        assert!(cool_hi.storm_prob <= 1.0);
+
+        // Rapid cooling also boosts the experimental hail proxy, never above 1.
+        assert!(cool_hi.hail_proxy > base.hail_proxy);
+        assert!(cool_hi.hail_proxy <= 1.0);
+
+        // A NaN from a corrupt grid is treated as missing, not as evidence.
+        let nan = compute_hazard_cell(CellInputs {
+            btd_c08_c13_k: f32::NAN,
+            cooling_k_per_min: f32::NAN,
+            ..hazard_base()
+        });
+        assert!((nan.storm_prob - base.storm_prob).abs() < 1e-6);
     }
 
     #[test]
