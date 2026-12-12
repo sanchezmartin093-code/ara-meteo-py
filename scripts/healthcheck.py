@@ -83,11 +83,24 @@ def main() -> int:
     check("home_nosniff", hget(headers, "x-content-type-options") == "nosniff", hget(headers, "x-content-type-options"))
     check("home_referrer", bool(hget(headers, "referrer-policy")), hget(headers, "referrer-policy"))
 
-    # Status page.
-    status, _, body = fetch(base + "/estado/", args.timeout)
-    check("estado_status", status == 200, f"HTTP {status}")
-    estado_html = body.decode("utf-8", "replace")
-    check("estado_content", "Estado del servicio" in estado_html, "title present" if "Estado del servicio" in estado_html else "missing title")
+    # Status, verification and impact pages.
+    for path, needle, name in [
+        ("/estado/", "Estado del servicio", "estado"),
+        ("/verificacion/", "Verificación", "verificacion"),
+        ("/impacto/", "Qué hacer", "impacto"),
+    ]:
+        status, _, body = fetch(base + path, args.timeout)
+        page_html = body.decode("utf-8", "replace")
+        check(f"{name}_status", status == 200, f"HTTP {status}")
+        check(f"{name}_content", needle in page_html, "content present" if needle in page_html else "missing content")
+
+    status, headers, body = fetch(base + "/api/verification/report", args.timeout)
+    try:
+        report = json.loads(body)
+    except json.JSONDecodeError:
+        report = {}
+    check("verification_report", status == 200 and "json" in hget(headers, "content-type"), f"HTTP {status}")
+    check("verification_mock_flag", isinstance(report.get("mock"), bool), str(report.get("mock")))
 
     # SEO files.
     status, headers, body = fetch(base + "/robots.txt", args.timeout)

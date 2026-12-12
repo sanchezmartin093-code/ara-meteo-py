@@ -156,6 +156,8 @@ main <- function() {
   threshold <- as.numeric(arg_value("--threshold", "0.5"))
   B <- as.integer(arg_value("--boot", "1000"))
   out <- arg_value("--out", "datos/outputs/verification_report.json")
+  mock <- has_flag("--mock")
+  generated <- arg_value("--generated-utc", format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
 
   df <- read.csv(input, stringsAsFactors = FALSE)
   required <- c("event_id", "regime", "lead_window", "forecast_prob", "observed")
@@ -168,11 +170,13 @@ main <- function() {
   if (threshold < 0 || threshold > 1) stop("threshold must be in [0, 1]")
 
   report <- list(
-    generated_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+    generated_utc = generated,
     input = input,
     threshold = threshold,
     bootstrap = B,
     model_version = if ("model_version" %in% names(df)) unique(df$model_version) else NA,
+    mock = mock,
+    note = if (mock) "Synthetic data for harness testing; not a verification result." else NULL,
     n_rows = nrow(df),
     n_events = length(unique(df$event_id)),
     overall = metrics_block(df, threshold, B),

@@ -59,7 +59,8 @@ has never been tested is not a kill switch.
 | Radar (when available) | 10 min | disable radar-dependent products |
 
 Any source older than its declared latency is `stale` and **cannot trigger**. The status
-page must show it.
+page must show it. Run `make data-check --strict` before a season and after any ingest
+change; it checks schema, duplicates, status, gaps, freshness and file integrity.
 
 ## 5. Incident severity
 
@@ -98,7 +99,9 @@ page must show it.
 
 ## 9. Verification and reviews
 
-- **Weekly** during the shadow season: data gaps, false alarms, misses, latency.
+- **Daily:** `make data-check` (archive schema, duplicates, status, gaps, freshness, files).
+- **Weekly** during the shadow season: data gaps, false alarms, misses, latency; run
+  `make verify` on the accumulated forecast/observation pairs.
 - **Post-event** within 48 h: what was said, what happened, what would change the decision.
 - **Monthly:** delivery success, uptime, stale-source minutes, incident count.
 - **Annually:** public verification report, including negative results.
