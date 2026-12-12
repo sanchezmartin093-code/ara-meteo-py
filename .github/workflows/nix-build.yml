@@ -9,6 +9,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
+      - 'scripts/push_worker.mjs'
       - 'web/**'
       - '.github/workflows/nix-build.yml'
   pull_request:
@@ -18,7 +19,12 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'crates/**'
+      - 'scripts/push_worker.mjs'
       - 'web/**'
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   nix-build:
@@ -30,5 +36,12 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@main
 
       # .#container depends on both .#clima-server (runs Cargo tests) and .#web
-      - name: Build pure Nix OCI container (Rust + Svelte 5)
+      - name: Build pure Nix OCI container (Rust + Svelte 5 + Push Worker)
         run: nix build .#container
+
+      - name: Push OCI container to GitHub Container Registry (GHCR)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker load < result
+          docker push ghcr.io/sanchezmartin093-code/ara-alert:latest

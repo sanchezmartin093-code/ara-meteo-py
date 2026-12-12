@@ -58,7 +58,7 @@
 
             meta = with pkgs.lib; {
               description = "Ára Alert Rust nowcasting & hourly hazard server";
-              license = licenses.mit;
+              license = licenses.agpl3Plus;
               mainProgram = "clima-server";
             };
           };
@@ -79,13 +79,26 @@
             '';
           };
 
-          # Pure Nix OCI image bundling Rust binary + Svelte 5 dist (no Docker daemon / Dockerfile)
+          pushWorker = pkgs.stdenvNoCC.mkDerivation {
+            pname = "ara-push-worker";
+            version = "0.1.0";
+            src = ./scripts;
+            installPhase = ''
+              mkdir -p $out/share/ara-alert
+              cp push_worker.mjs $out/share/ara-alert/push_worker.mjs
+            '';
+          };
+
+          # Pure Nix OCI image bundling Rust binary + Svelte 5 dist + Node 22 push worker
           ociContainer = pkgs.dockerTools.buildLayeredImage {
             name = "ghcr.io/sanchezmartin093-code/ara-alert";
             tag = "latest";
             contents = [
               climaServer
               webBundle
+              pushWorker
+              pkgs.nodejs_22
+              pkgs.curl
               pkgs.cacert
               pkgs.tzdata
             ];
@@ -98,7 +111,9 @@
                 "PORT=8766"
                 "TZ=UTC"
                 "LC_ALL=C.UTF-8"
+                "SHADOW_MODE=true"
                 "ARA_WEB_DIR=${webBundle}"
+                "ARA_PUSH_WORKER=${pushWorker}/share/ara-alert/push_worker.mjs"
                 "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
               ];
               WorkingDir = "/app";
