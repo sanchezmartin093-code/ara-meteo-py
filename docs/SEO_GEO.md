@@ -33,6 +33,7 @@ understand and cite.
 | `web/public/_redirects` | Forces `ara-alert.com/*` → `www.ara-alert.com/*` (Cloudflare Pages) |
 | `web/public/_headers` | Security headers and long-lived caching for hashed assets (Cloudflare Pages) |
 | `web/public/favicon.ico` | Legacy favicon fallback (48×48) |
+| `web/public/<indexnow-key>.txt` | IndexNow key file for Bing/Yandex submission |
 | `web/functions/api/[[path]].js` | Pages Function: proxies `/api/*` to `ARA_API_ORIGIN` or serves demo CAP/RSS/JSON feeds |
 | `web/public/og-image.png` | 1200×630 social card |
 | `web/public/icon*.png`, `icon.svg`, `apple-touch-icon.png` | Favicon and PWA icons |
@@ -53,6 +54,13 @@ understand and cite.
 
 The UI stays on local demo data because the Pages build uses `VITE_STATIC_MODE=true`.
 To use live data in the UI, set `ARA_API_ORIGIN` and build with `VITE_STATIC_MODE=false`.
+
+## IndexNow
+
+`make indexnow` submits every URL in `web/public/sitemap.xml` to
+[IndexNow](https://www.indexnow.org/) (Bing, Yandex, Seznam and partners). The key file
+lives in `web/public/<key>.txt` and is served at `https://www.ara-alert.com/<key>.txt`.
+Run it after a deployment; `--dry-run` prints the URLs without submitting.
 
 ## Why static pages
 
