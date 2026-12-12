@@ -7,12 +7,12 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test monitor-test archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test monitor-test archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test monitor-test archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test monitor-test archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -115,6 +115,10 @@ notify-test:
 		-H "Authorization: Bearer $(ARA_ADMIN_TOKEN)" \
 		-H "Content-Type: application/json" -d '{}'
 	@echo
+
+telegram-setup:
+	@test -n "$(TELEGRAM_BOT_TOKEN)" || (echo "Usage: export TELEGRAM_BOT_TOKEN=...; make telegram-setup [BASE=https://www.ara-alert.com]"; exit 1)
+	bash scripts/telegram_setup.sh "$(or $(BASE),https://www.ara-alert.com)"
 
 verify:
 	Rscript scripts/verify_forecasts.R --selftest

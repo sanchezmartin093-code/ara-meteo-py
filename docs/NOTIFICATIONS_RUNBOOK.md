@@ -167,10 +167,21 @@ Inline buttons on alert messages: **✅ Confirmo aquí** (`rep:<DEPT>:<hazard>`)
 **🌤 Todo tranquilo** (`ok:<DEPT>`). Both feed the citizen-report store; they are not
 subscription commands.
 
-Implementation note (2026-12): the webhook route and inline callbacks exist, but the five
-command handlers are **not** implemented yet. Until they are, Telegram replies to text
-commands with `{"ok": true, "recorded": false}` and no preferences are stored. Do not
-announce the bot publicly before `/start` and `/stop` are live.
+Implementation note (2026-12): the webhook route, `secret_token` check, the five commands and
+inline callbacks are implemented. `/start` creates the subscriber record, `/stop` deactivates
+it, and replies go only to the requesting chat. Test on a staging bot before announcing it.
+
+Automated setup (idempotent):
+
+```bash
+read -s "TELEGRAM_BOT_TOKEN?Pegá el token y Enter: "; export TELEGRAM_BOT_TOKEN
+make telegram-setup BASE=https://www.ara-alert.com
+# or: bash scripts/telegram_setup.sh https://www.ara-alert.com
+```
+
+The script runs `getMe`, `setWebhook` (with a generated `secret_token` if unset),
+`setMyCommands` and `getWebhookInfo`, without printing the token. After sending `/start` to
+the bot, `bash scripts/telegram_setup.sh --updates` prints your numeric `chat_id`.
 
 ---
 
