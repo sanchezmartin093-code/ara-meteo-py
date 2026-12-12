@@ -41,4 +41,4 @@ make audit       # tests + verificación de hashes
 - `docs/` — SAP, verificación, producto, gobernanza, fuentes.
 - `docs/es/` — protocolo operativo y resumen ejecutivo.
 - `scripts/` — congelamiento, parsing, análisis, manifiesto.
-- `web/` — placeholder; la app no está construida.
+- `web/` — PWA Svelte 5 + MapLibre GL (build con `npm run build`; `web/dist` no se versiona).

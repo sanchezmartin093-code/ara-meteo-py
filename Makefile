@@ -6,12 +6,12 @@ CASE := auditoria/fase0_linea_base/2026-12-08
 THRESHOLD ?= 0.5
 BOOT ?= 1000
 
-.PHONY: all check-env freeze analyze manifest hashes test seo indexnow healthcheck verify verify-demo verify-publish data-check audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo indexnow healthcheck verify verify-demo verify-publish data-check audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes test seo indexnow healthcheck verify verify-demo verify-publish data-check audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo indexnow healthcheck verify verify-demo verify-publish data-check audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -31,8 +31,10 @@ analyze:
 manifest:
 	python3 scripts/build_manifest.py
 
-hashes: manifest
+hashes:
 	shasum -a 256 -c auditoria/HASHES.sha256
+
+rehash: manifest hashes
 
 test:
 	python3 -m unittest discover -s tests -v

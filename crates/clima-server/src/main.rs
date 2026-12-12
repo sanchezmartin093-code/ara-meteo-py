@@ -41,6 +41,7 @@ const FORECAST_HOURS: [u32; 8] = [0, 1, 2, 3, 6, 12, 18, 24];
 
 #[derive(Serialize)]
 struct HealthStatus {
+    status: &'static str,
     service: &'static str,
     runtime: &'static str,
     shadow_mode: bool,
@@ -363,6 +364,37 @@ async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
         archive_bytes: stats.bytes,
         archive_last_utc: stats.last_utc,
     })
+}
+
+async fn get_verification_report() -> axum::response::Response {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(path) = std::env::var("ARA_VERIFICATION_REPORT") {
+        candidates.push(PathBuf::from(path));
+    }
+    if let Ok(dir) = std::env::var("ARA_WEB_DIR") {
+        candidates.push(PathBuf::from(dir).join("data/verification_report.json"));
+    }
+    candidates.push(PathBuf::from("web/public/data/verification_report.json"));
+    candidates.push(PathBuf::from("web/dist/data/verification_report.json"));
+    candidates.push(PathBuf::from("datos/outputs/verification_report.json"));
+
+    for path in candidates {
+        if let Ok(bytes) = tokio::fs::read(&path).await {
+            return (
+                StatusCode::OK,
+                [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+                bytes,
+            )
+                .into_response();
+        }
+    }
+
+    (
+        StatusCode::NOT_FOUND,
+        [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+        br#"{"status":"pending","note":"No verification report published yet."}"#.to_vec(),
+    )
+        .into_response()
 }
 
 async fn build_live_mvp(state: &AppState) -> MvpPayload {
@@ -1337,6 +1369,7 @@ async fn main() {
 
     let app = Router::new()
         .route("/health", get(health))
+        .route("/api/health", get(health))
         .route("/api/mvp_hourly.json", get(get_mvp))
         .route("/api/sources", get(get_sources))
         .route("/api/archive", get(get_archive))
@@ -1355,6 +1388,7 @@ async fn main() {
         .route("/api/telegram/webhook", post(telegram_webhook))
         .route("/api/reports", get(list_reports).post(submit_report))
         .route("/api/verification", get(get_verification))
+        .route("/api/verification/report", get(get_verification_report))
         .route("/api/reverse", get(reverse_geocode))
         .route("/api/search", get(search_place))
         .route("/api/goes/c13.png", get(get_goes_c13_png))

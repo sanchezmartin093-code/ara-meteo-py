@@ -131,7 +131,21 @@ def main() -> None:
         },
     }
 
-    (CASE / "MANIFEST.json").write_text(
+    manifest_path = CASE / "MANIFEST.json"
+    if manifest_path.exists():
+        try:
+            previous = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            previous = {}
+        unchanged = all(
+            manifest[key] == previous.get(key)
+            for key in manifest
+            if key != "generated_utc"
+        )
+        if unchanged and previous.get("generated_utc"):
+            manifest["generated_utc"] = previous["generated_utc"]
+
+    manifest_path.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 

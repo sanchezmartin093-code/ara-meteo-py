@@ -31,6 +31,8 @@
     "sources": {"type": "array", "minItems": 2, "items": {"type": "string"}},
     "confidence": {"enum": ["low", "medium", "high"]},
     "shadow": {"type": "boolean"},
+    "impact_action": {"type": "string", "maxLength": 480},
+    "why": {"type": "string", "maxLength": 480},
     "cap_url": {"type": ["string", "null"], "format": "uri"},
     "message": {
       "type": "object",
