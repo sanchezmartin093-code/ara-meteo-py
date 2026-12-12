@@ -180,6 +180,87 @@
         }
       }
     },
+    "/api/alerts/unsubscribe": {
+      "post": {
+        "tags": ["alerts"],
+        "operationId": "unsubscribePush",
+        "summary": "Remove a Web Push subscription",
+        "description": "Idempotent removal of a browser push subscription by endpoint. No personal data is stored.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["endpoint"],
+                "properties": { "endpoint": { "type": "string", "format": "uri" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Removal processed (removed true/false)" }
+        }
+      }
+    },
+    "/api/alerts/resubscribe": {
+      "post": {
+        "tags": ["alerts"],
+        "operationId": "resubscribePush",
+        "summary": "Rotate a Web Push subscription",
+        "description": "Used by the service worker on pushsubscriptionchange: keeps the previous department and preferences, replaces endpoint and keys.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": {
+          "200": { "description": "Subscription rotated" },
+          "400": { "description": "Invalid subscription" },
+          "404": { "description": "Old endpoint not found" }
+        }
+      }
+    },
+    "/api/alerts/test": {
+      "post": {
+        "tags": ["alerts"],
+        "operationId": "testAlertDelivery",
+        "summary": "Send a private test alert",
+        "description": "Operator-only. Sends a synthetic alert to the shadow chat and, optionally, one push endpoint. Disabled when ARA_ADMIN_TOKEN is unset.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "push_endpoint": { "type": "string", "format": "uri" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Test dispatch summary" },
+          "401": { "description": "Missing or invalid admin token" },
+          "503": { "description": "Admin token not configured" }
+        }
+      }
+    },
+    "/api/notifications/dispatch": {
+      "post": {
+        "tags": ["alerts"],
+        "operationId": "dispatchNotifications",
+        "summary": "Run the alert dispatcher once",
+        "description": "Operator-only. Evaluates current hazards and sends notifications that pass hysteresis and subscriber filters.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Dispatch summary" },
+          "401": { "description": "Missing or invalid admin token" },
+          "503": { "description": "Admin token not configured" }
+        }
+      }
+    },
     "/api/mvp_hourly.json": {
       "get": {
         "tags": ["nowcast"],
@@ -443,6 +524,13 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "ARA_ADMIN_TOKEN, required only by operator endpoints."
+      }
+    },
     "schemas": {
       "Health": {
         "type": "object",

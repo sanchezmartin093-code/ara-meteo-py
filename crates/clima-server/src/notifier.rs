@@ -2,9 +2,17 @@
 //! and anti-fatigue state machine with 20-minute hysteresis).
 
 use crate::feeds::{xml_escape, PublicAlert};
+use crate::subscribers::{DeliveryPrefs, PushSubscriber};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::process::Command;
+
+/// Maximum Telegram message length (API limit is 4096). Keep a small margin.
+const TELEGRAM_TEXT_LIMIT: usize = 4000;
+
+/// Upper bound of Web Push deliveries per alert dispatch (MVP back-pressure).
+const PUSH_BATCH_CAP: usize = 32;
 
 fn level_rank(level: &str) -> u8 {
     match level {
@@ -14,6 +22,72 @@ fn level_rank(level: &str) -> u8 {
         "informativo" => 1,
         _ => 0,
     }
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Asunción local hour for a UTC epoch (fixed UTC-3, no DST since 2024).
+pub fn local_hour_asuncion(utc_sec: u64) -> u8 {
+    (((utc_sec / 3_600) % 24) as u8 + 21) % 24
+}
+
+/// Quiet window check; `start == end` disables the window. Handles midnight wrap.
+pub fn in_quiet_hours(start_h: u8, end_h: u8, local_hour: u8) -> bool {
+    if start_h == end_h {
+        return false;
+    }
+    if start_h < end_h {
+        local_hour >= start_h && local_hour < end_h
+    } else {
+        local_hour >= start_h || local_hour < end_h
+    }
+}
+
+/// Decide whether a subscriber accepts this alert right now.
+///
+/// Rules: alert rank must reach `min_level`; a non-empty hazard list must
+/// contain the alert hazard; quiet hours (America/Asunción, fixed UTC-3)
+/// suppress `amarillo`/`naranja` but never `rojo` (life safety).
+pub fn should_deliver<P: DeliveryPrefs + ?Sized>(
+    sub: &P,
+    level: &str,
+    hazard: &str,
+    utc_sec: u64,
+) -> bool {
+    let rank = level_rank(level);
+    if rank == 0 {
+        return false;
+    }
+    if rank < level_rank(sub.min_level()) {
+        return false;
+    }
+    let hazards = sub.hazards();
+    if !hazards.is_empty()
+        && !hazards
+            .iter()
+            .any(|h| h.eq_ignore_ascii_case(hazard.trim()))
+    {
+        return false;
+    }
+    if rank >= 4 {
+        return true;
+    }
+    let (start, end) = sub.quiet_hours();
+    !in_quiet_hours(start, end, local_hour_asuncion(utc_sec))
+}
+
+fn truncate_chars(input: &str, max: usize) -> String {
+    if input.chars().count() <= max {
+        return input.to_string();
+    }
+    let mut out: String = input.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -98,6 +172,9 @@ pub struct ChannelsStatus {
     pub telegram_configured: bool,
     pub web_push_vapid_configured: bool,
     pub web_push_subscribers_session: usize,
+    pub push_total: usize,
+    pub telegram_total: usize,
+    pub last_dispatch_utc: Option<String>,
     pub tracked_departments: BTreeMap<String, DeptAlertState>,
 }
 
@@ -115,6 +192,7 @@ pub fn build_telegram_payload(alert: &PublicAlert, chat_id: &str) -> serde_json:
         xml_escape(&alert.impact_action),
         xml_escape(&alert.why),
     );
+    let text = truncate_chars(&text, TELEGRAM_TEXT_LIMIT);
     let cb_confirm = format!("rep:{}:{}", alert.area.dept_id, alert.hazard);
     let cb_clear = format!("ok:{}", alert.area.dept_id);
     let map_url = format!("https://www.ara-alert.com/?dept={}", alert.area.dept_id);
@@ -157,31 +235,121 @@ pub fn parse_telegram_callback(data: &str) -> Option<(String, String, String)> {
     None
 }
 
-pub async fn dispatch_telegram_if_configured(alert: &PublicAlert) -> bool {
-    if crate::runtime::kill_switch_active() {
-        return false;
-    }
-    let Ok(token) = std::env::var("TELEGRAM_BOT_TOKEN") else {
-        return false;
+/// Parsed bot command. Departments are already validated (unknown => `None`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TelegramCommand {
+    Start(Option<String>),
+    Zone(Option<String>),
+    Silence(u8, u8),
+    Stop,
+    Status,
+    Help,
+}
+
+fn parse_dept_arg(raw: Option<&str>) -> Option<String> {
+    let raw = raw?.trim();
+    let stripped = raw
+        .strip_prefix("dept_")
+        .or_else(|| raw.strip_prefix("dept:"))
+        .unwrap_or(raw);
+    crate::subscribers::normalize_dept(stripped)
+}
+
+/// Minimal Telegram command parser (`/cmd@BotName args` supported).
+pub fn parse_telegram_command(text: &str) -> TelegramCommand {
+    let mut parts = text.split_whitespace();
+    let Some(head) = parts.next() else {
+        return TelegramCommand::Help;
     };
-    if token.trim().is_empty() {
-        return false;
+    let cmd = head.split('@').next().unwrap_or(head).to_ascii_lowercase();
+    match cmd.as_str() {
+        "/start" => TelegramCommand::Start(parse_dept_arg(parts.next())),
+        "/zona" | "/departamento" | "/dept" => TelegramCommand::Zone(parse_dept_arg(parts.next())),
+        "/silencio" | "/quiet" => {
+            let start = parts.next().and_then(|s| s.parse::<u8>().ok());
+            let end = parts.next().and_then(|s| s.parse::<u8>().ok());
+            match (start, end) {
+                (Some(a), Some(b)) if a < 24 && b < 24 => TelegramCommand::Silence(a, b),
+                _ => TelegramCommand::Help,
+            }
+        }
+        "/stop" | "/baja" => TelegramCommand::Stop,
+        "/estado" | "/status" => TelegramCommand::Status,
+        _ => TelegramCommand::Help,
     }
-    let shadow_mode = crate::runtime::shadow_mode();
-    let chat_id = if shadow_mode {
-        std::env::var("TELEGRAM_SHADOW_CHAT_ID").ok()
+}
+
+/// Inline keyboard with every canonical Paraguayan department.
+pub fn departments_reply_markup() -> serde_json::Value {
+    let buttons: Vec<serde_json::Value> = crate::subscribers::DEPT_LABELS
+        .iter()
+        .map(|(id, label)| {
+            serde_json::json!({
+                "text": label,
+                "callback_data": format!("dept:{id}")
+            })
+        })
+        .collect();
+    let rows: Vec<Vec<serde_json::Value>> = buttons.chunks(3).map(|c| c.to_vec()).collect();
+    serde_json::json!({ "inline_keyboard": rows })
+}
+
+fn telegram_token() -> Option<String> {
+    std::env::var("TELEGRAM_BOT_TOKEN")
+        .ok()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+}
+
+fn split_channels(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Telegram broadcast targets. In shadow mode only `TELEGRAM_SHADOW_CHAT_ID`.
+/// Outside shadow mode: `TELEGRAM_CHANNELS` (comma-separated) + legacy
+/// `TELEGRAM_CHAT_ID`, falling back to the shadow chat when nothing is set.
+pub fn configured_telegram_chats() -> Vec<String> {
+    let shadow_chat = std::env::var("TELEGRAM_SHADOW_CHAT_ID")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let mut chats: Vec<String> = Vec::new();
+    if crate::runtime::shadow_mode() {
+        chats.extend(shadow_chat);
     } else {
-        std::env::var("TELEGRAM_CHAT_ID")
-            .ok()
-            .or_else(|| std::env::var("TELEGRAM_SHADOW_CHAT_ID").ok())
-    };
-    let Some(chat_id) = chat_id.filter(|s| !s.trim().is_empty()) else {
+        if let Ok(raw) = std::env::var("TELEGRAM_CHANNELS") {
+            chats.extend(split_channels(&raw));
+        }
+        if let Ok(legacy) = std::env::var("TELEGRAM_CHAT_ID") {
+            chats.extend(split_channels(&legacy));
+        }
+        if chats.is_empty() {
+            chats.extend(shadow_chat);
+        }
+    }
+
+    let mut seen = HashSet::new();
+    chats.retain(|chat| seen.insert(chat.clone()));
+    chats
+}
+
+fn push_shadow_allowed() -> bool {
+    std::env::var("ARA_PUSH_SHADOW")
+        .ok()
+        .map(|v| crate::runtime::parse_bool(&v))
+        .unwrap_or(false)
+}
+
+async fn post_telegram_method(method: &str, body: &serde_json::Value) -> bool {
+    let Some(token) = telegram_token() else {
         return false;
     };
-
-    let url = format!("https://api.telegram.org/bot{}/sendMessage", token.trim());
-    let body = build_telegram_payload(alert, chat_id.trim()).to_string();
-
+    let url = format!("https://api.telegram.org/bot{token}/{method}");
+    let payload = body.to_string();
     let res = Command::new("curl")
         .args([
             "-fsS",
@@ -190,15 +358,135 @@ pub async fn dispatch_telegram_if_configured(alert: &PublicAlert) -> bool {
             "-H",
             "Content-Type: application/json",
             "-d",
-            &body,
+            &payload,
             &url,
         ])
         .output()
         .await;
-
     matches!(res, Ok(o) if o.status.success())
 }
 
+async fn send_alert_message(alert: &PublicAlert, chat_id: &str) -> bool {
+    let body = build_telegram_payload(alert, chat_id);
+    post_telegram_method("sendMessage", &body).await
+}
+
+/// Send an alert to a single chat. Honours the kill switch.
+pub async fn dispatch_telegram_to(alert: &PublicAlert, chat_id: &str) -> bool {
+    if crate::runtime::kill_switch_active() {
+        return false;
+    }
+    if chat_id.trim().is_empty() {
+        return false;
+    }
+    send_alert_message(alert, chat_id.trim()).await
+}
+
+/// Broadcast an alert to all configured chats. Returns the number sent.
+#[allow(dead_code)] // kept for external callers / future scheduler variants
+pub async fn dispatch_telegram_if_configured(alert: &PublicAlert) -> usize {
+    if crate::runtime::kill_switch_active() {
+        return 0;
+    }
+    let mut sent = 0;
+    for chat in configured_telegram_chats() {
+        if dispatch_telegram_to(alert, &chat).await {
+            sent += 1;
+        }
+    }
+    sent
+}
+
+/// Send plain text (optionally with an inline keyboard) to a chat.
+pub async fn send_telegram_text(
+    chat_id: &str,
+    text: &str,
+    reply_markup: Option<serde_json::Value>,
+) -> bool {
+    let mut body = serde_json::json!({
+        "chat_id": chat_id,
+        "text": truncate_chars(text, TELEGRAM_TEXT_LIMIT),
+        "disable_web_page_preview": true,
+    });
+    if let Some(markup) = reply_markup {
+        body["reply_markup"] = markup;
+    }
+    post_telegram_method("sendMessage", &body).await
+}
+
+/// Acknowledge a callback query (stops the client spinner).
+pub async fn answer_telegram_callback(callback_id: &str, text: &str) -> bool {
+    let body = serde_json::json!({ "callback_query_id": callback_id, "text": text });
+    post_telegram_method("answerCallbackQuery", &body).await
+}
+
+fn build_push_payload(alert: &PublicAlert) -> serde_json::Value {
+    serde_json::json!({
+        "title": format!("Ára Alert · {} ({})", alert.area.dept_name, alert.level.to_ascii_uppercase()),
+        "body": format!("{} {}", alert.message.es, alert.impact_action),
+        "tag": format!("ara-{}-{}", alert.area.dept_id, alert.hazard),
+        "url": format!("/?dept={}", alert.area.dept_id),
+        "renotify": alert.level == "rojo" || alert.level == "naranja",
+    })
+}
+
+fn push_worker_path() -> String {
+    std::env::var("ARA_PUSH_WORKER").unwrap_or_else(|_| "scripts/push_worker.mjs".into())
+}
+
+fn vapid_configured() -> bool {
+    let pub_key = std::env::var("VAPID_PUBLIC_KEY").unwrap_or_default();
+    let priv_key = std::env::var("VAPID_PRIVATE_KEY").unwrap_or_default();
+    !pub_key.trim().is_empty() && !priv_key.trim().is_empty()
+}
+
+/// Run `scripts/push_worker.mjs` for one subscription.
+/// Returns `(sent, gone)` where `gone` marks an expired endpoint.
+async fn send_web_push(
+    worker_path: &str,
+    payload: &serde_json::Value,
+    sub: &WebPushSubscription,
+) -> (bool, bool) {
+    let stdin_json = serde_json::json!({
+        "subscription": sub,
+        "payload": payload,
+    })
+    .to_string();
+
+    let mut child = match Command::new("node")
+        .arg(worker_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(_) => return (false, false),
+    };
+
+    if let Some(mut stdin) = child.stdin.take() {
+        use tokio::io::AsyncWriteExt;
+        let _ = stdin.write_all(stdin_json.as_bytes()).await;
+    }
+
+    let mut sent = false;
+    let mut gone = false;
+    if let Ok(out) = child.wait_with_output().await {
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+            if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
+                sent = true;
+            }
+            if v.get("gone").and_then(|x| x.as_bool()) == Some(true) {
+                gone = true;
+            }
+        }
+    }
+    (sent, gone)
+}
+
+/// Legacy dispatcher: sends to an in-memory list, pruning expired endpoints.
+/// Web Push is disabled in shadow mode unless `ARA_PUSH_SHADOW=1`.
+#[allow(dead_code)] // legacy in-memory path, persisted dispatch uses `dispatch_web_push_filtered`
 pub async fn dispatch_web_push_if_configured(
     alert: &PublicAlert,
     subs: &mut Vec<WebPushSubscription>,
@@ -206,61 +494,31 @@ pub async fn dispatch_web_push_if_configured(
     if crate::runtime::kill_switch_active() {
         return 0;
     }
-    let pub_key = std::env::var("VAPID_PUBLIC_KEY").unwrap_or_default();
-    let priv_key = std::env::var("VAPID_PRIVATE_KEY").unwrap_or_default();
-    if pub_key.trim().is_empty() || priv_key.trim().is_empty() || subs.is_empty() {
+    if crate::runtime::shadow_mode() && !push_shadow_allowed() {
         return 0;
     }
-    let worker_path =
-        std::env::var("ARA_PUSH_WORKER").unwrap_or_else(|_| "scripts/push_worker.mjs".into());
-
-    let push_payload = serde_json::json!({
-        "title": format!("Ára Alert · {} ({})", alert.area.dept_name, alert.level.to_ascii_uppercase()),
-        "body": format!("{} {}", alert.message.es, alert.impact_action),
-        "tag": format!("ara-{}-{}", alert.area.dept_id, alert.hazard),
-        "url": format!("/?dept={}", alert.area.dept_id),
-        "renotify": alert.level == "rojo" || alert.level == "naranja",
-    });
+    if !vapid_configured() || subs.is_empty() {
+        return 0;
+    }
+    let worker_path = push_worker_path();
+    let push_payload = build_push_payload(alert);
 
     let mut sent = 0usize;
     let mut keep = Vec::with_capacity(subs.len());
-
-    for sub in subs.drain(..) {
-        let stdin_json = serde_json::json!({
-            "subscription": sub,
-            "payload": push_payload,
-        })
-        .to_string();
-
-        let mut child = match Command::new("node")
-            .arg(&worker_path)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-        {
-            Ok(c) => c,
-            Err(_) => {
-                keep.push(sub);
-                continue;
-            }
-        };
-
-        if let Some(mut stdin) = child.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            let _ = stdin.write_all(stdin_json.as_bytes()).await;
+    let mut targets: Vec<WebPushSubscription> = Vec::new();
+    for (index, sub) in std::mem::take(subs).into_iter().enumerate() {
+        if index < PUSH_BATCH_CAP {
+            targets.push(sub);
+        } else {
+            // Deferred to the next dispatch to bound process spawning.
+            keep.push(sub);
         }
+    }
 
-        let mut gone = false;
-        if let Ok(out) = child.wait_with_output().await {
-            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
-                if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
-                    sent += 1;
-                }
-                if v.get("gone").and_then(|x| x.as_bool()) == Some(true) {
-                    gone = true;
-                }
-            }
+    for sub in targets.drain(..) {
+        let (ok, gone) = send_web_push(&worker_path, &push_payload, &sub).await;
+        if ok {
+            sent += 1;
         }
         if !gone {
             keep.push(sub);
@@ -271,10 +529,81 @@ pub async fn dispatch_web_push_if_configured(
     sent
 }
 
+/// Dispatch to persisted subscribers that accept this alert right now.
+/// Returns `(sent_count, gone_endpoints)` so the caller can prune the store.
+pub async fn dispatch_web_push_filtered(
+    alert: &PublicAlert,
+    subs: &[PushSubscriber],
+) -> (usize, Vec<String>) {
+    if crate::runtime::kill_switch_active() {
+        return (0, Vec::new());
+    }
+    if crate::runtime::shadow_mode() && !push_shadow_allowed() {
+        return (0, Vec::new());
+    }
+    if !vapid_configured() || subs.is_empty() {
+        return (0, Vec::new());
+    }
+
+    let worker_path = push_worker_path();
+    let push_payload = build_push_payload(alert);
+    let now = now_secs();
+    let mut seen = HashSet::new();
+    let targets: Vec<&PushSubscriber> = subs
+        .iter()
+        .filter(|sub| sub.dept_id.eq_ignore_ascii_case(&alert.area.dept_id))
+        .filter(|sub| should_deliver(*sub, &alert.level, &alert.hazard, now))
+        .filter(|sub| seen.insert(sub.endpoint.clone()))
+        .take(PUSH_BATCH_CAP)
+        .collect();
+
+    let mut sent = 0usize;
+    let mut gone = Vec::new();
+    for sub in targets {
+        let (ok, is_gone) = send_web_push(&worker_path, &push_payload, &sub.as_web_push()).await;
+        if ok {
+            sent += 1;
+        }
+        if is_gone {
+            gone.push(sub.endpoint.clone());
+        }
+    }
+    (sent, gone)
+}
+
+/// Explicit admin test delivery. Bypasses channel lists and shadow routing on
+/// purpose: it only ever targets the chat/endpoint the operator names.
+pub async fn dispatch_test_alert(
+    alert: &PublicAlert,
+    telegram_chat: Option<&str>,
+    push_sub: Option<&PushSubscriber>,
+) -> (usize, usize) {
+    let mut telegram_sent = 0;
+    if let Some(chat) = telegram_chat.map(str::trim).filter(|c| !c.is_empty()) {
+        if send_alert_message(alert, chat).await {
+            telegram_sent = 1;
+        }
+    }
+
+    let mut push_sent = 0;
+    if let Some(sub) = push_sub {
+        if vapid_configured() {
+            let push_payload = build_push_payload(alert);
+            let (ok, _gone) =
+                send_web_push(&push_worker_path(), &push_payload, &sub.as_web_push()).await;
+            if ok {
+                push_sent = 1;
+            }
+        }
+    }
+    (telegram_sent, push_sent)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::feeds::{AlertArea, AlertMessage};
+    use crate::subscribers::TelegramSubscriber;
 
     fn sample_alert(level: &str) -> PublicAlert {
         PublicAlert {
@@ -306,6 +635,15 @@ mod tests {
         }
     }
 
+    fn subscriber(min_level: &str, hazards: Vec<String>, quiet: (u8, u8)) -> TelegramSubscriber {
+        let mut sub = TelegramSubscriber::defaults(1, "CEN".into(), 0);
+        sub.min_level = min_level.into();
+        sub.hazards = hazards;
+        sub.quiet_start_h = quiet.0;
+        sub.quiet_end_h = quiet.1;
+        sub
+    }
+
     #[test]
     fn tracker_deduplicates_and_escalates() {
         let mut t = AlertStateTracker::default();
@@ -324,5 +662,139 @@ mod tests {
         let parsed = parse_telegram_callback("rep:CEN:severe_wind").unwrap();
         assert_eq!(parsed.0, "CEN");
         assert_eq!(parsed.1, "viento_fuerte");
+    }
+
+    #[test]
+    fn telegram_payload_is_truncated_below_api_limit() {
+        let mut a = sample_alert("rojo");
+        a.message.es = "x".repeat(10_000);
+        let p = build_telegram_payload(&a, "1");
+        let text = p["text"].as_str().unwrap();
+        assert!(text.chars().count() <= TELEGRAM_TEXT_LIMIT);
+        assert!(text.chars().count() < 4096);
+    }
+
+    #[test]
+    fn quiet_hours_cross_midnight() {
+        assert!(in_quiet_hours(23, 6, 23));
+        assert!(in_quiet_hours(23, 6, 0));
+        assert!(in_quiet_hours(23, 6, 5));
+        assert!(!in_quiet_hours(23, 6, 6));
+        assert!(!in_quiet_hours(23, 6, 12));
+        assert!(in_quiet_hours(13, 15, 14));
+        assert!(!in_quiet_hours(13, 15, 15));
+        assert!(
+            !in_quiet_hours(8, 8, 8),
+            "empty window disables quiet hours"
+        );
+    }
+
+    #[test]
+    fn asuncion_local_hour_offset() {
+        assert_eq!(local_hour_asuncion(2 * 3600), 23);
+        assert_eq!(local_hour_asuncion(9 * 3600), 6);
+        assert_eq!(local_hour_asuncion(15 * 3600), 12);
+        assert_eq!(local_hour_asuncion(3 * 3600 + 1800), 0);
+    }
+
+    #[test]
+    fn level_rank_is_ordered() {
+        assert!(level_rank("rojo") > level_rank("naranja"));
+        assert!(level_rank("naranja") > level_rank("amarillo"));
+        assert!(level_rank("amarillo") > level_rank("informativo"));
+        assert_eq!(level_rank("desconocido"), 0);
+    }
+
+    #[test]
+    fn should_deliver_respects_level_hazard_and_quiet() {
+        let noon_utc = 15 * 3600; // 12:00 Asunción
+        let night_utc = 2 * 3600; // 23:00 Asunción
+
+        let amarillo = subscriber("amarillo", vec!["severe_wind".into()], (23, 6));
+        assert!(should_deliver(
+            &amarillo,
+            "amarillo",
+            "severe_wind",
+            noon_utc
+        ));
+        assert!(!should_deliver(
+            &amarillo,
+            "informativo",
+            "severe_wind",
+            noon_utc
+        ));
+        assert!(!should_deliver(&amarillo, "amarillo", "hail", noon_utc));
+
+        let naranja = subscriber("naranja", vec!["severe_wind".into()], (23, 6));
+        assert!(!should_deliver(
+            &naranja,
+            "amarillo",
+            "severe_wind",
+            noon_utc
+        ));
+        assert!(should_deliver(&naranja, "naranja", "severe_wind", noon_utc));
+
+        let all_hazards = subscriber("amarillo", vec![], (23, 6));
+        assert!(should_deliver(&all_hazards, "amarillo", "hail", noon_utc));
+
+        assert!(!should_deliver(
+            &amarillo,
+            "amarillo",
+            "severe_wind",
+            night_utc
+        ));
+        assert!(!should_deliver(
+            &naranja,
+            "naranja",
+            "severe_wind",
+            night_utc
+        ));
+        assert!(should_deliver(&naranja, "rojo", "severe_wind", night_utc));
+    }
+
+    #[test]
+    fn command_parser_handles_arguments() {
+        assert_eq!(
+            parse_telegram_command("/start dept_CEN"),
+            TelegramCommand::Start(Some("CEN".into()))
+        );
+        assert_eq!(
+            parse_telegram_command("/start@AraAlertBot apy"),
+            TelegramCommand::Start(Some("APY".into()))
+        );
+        assert_eq!(
+            parse_telegram_command("/start"),
+            TelegramCommand::Start(None)
+        );
+        assert_eq!(
+            parse_telegram_command("/zona ITA"),
+            TelegramCommand::Zone(Some("ITA".into()))
+        );
+        assert_eq!(
+            parse_telegram_command("/zona XYZ"),
+            TelegramCommand::Zone(None)
+        );
+        assert_eq!(
+            parse_telegram_command("/silencio 22 7"),
+            TelegramCommand::Silence(22, 7)
+        );
+        assert_eq!(
+            parse_telegram_command("/silencio 99 7"),
+            TelegramCommand::Help
+        );
+        assert_eq!(parse_telegram_command("/stop"), TelegramCommand::Stop);
+        assert_eq!(parse_telegram_command("/estado"), TelegramCommand::Status);
+        assert_eq!(parse_telegram_command("hola"), TelegramCommand::Help);
+    }
+
+    #[test]
+    fn department_keyboard_uses_canonical_ids() {
+        let kb = departments_reply_markup();
+        let rows = kb["inline_keyboard"].as_array().unwrap();
+        let flat: Vec<&serde_json::Value> =
+            rows.iter().flat_map(|r| r.as_array().unwrap()).collect();
+        assert_eq!(flat.len(), 18);
+        assert!(flat.iter().any(|b| b["callback_data"] == "dept:APY"));
+        assert!(flat.iter().any(|b| b["callback_data"] == "dept:APA"));
     }
 }

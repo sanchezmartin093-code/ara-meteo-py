@@ -122,18 +122,20 @@ verification protocol.
   (C08−C13, C13−C15), 10-min cooling rate, parallax-corrected BT and explicit
   FED/MFA/TOE availability. GLM LCFA provides event/group/flash records, not the
   gridded FED/MFA/TOE products; the script records `null` rather than inventing
-  them. Offline selftest: 16 checks. The server now serves
-  `GET /api/goes/products.json` and feeds the wake-low detector's cold-cloud flag
-  from `cloud_fractions.bt_lt_m60` (threshold 0.5); numeric grid ingestion remains
-  Phase 2.
+  them. Offline selftest: 24 checks. The server serves `GET /api/goes/products.json`,
+  `GET /api/goes/numeric.json`, feeds the wake-low cold-cloud flag and now uses the
+  numeric BT grid in `compute_hazard_cell`; BTD/cooling grid ingestion remains Phase 2.
 - `scripts/nowcast_motion.R`: Corfidi downshear vector, displacement-to-motion
   conversion and lead-time blending (1.0/0.5/0.0 at +0/+60/+180 min), with a
-  versioned JSON contract. GFS now emits 300 hPa/Corfidi fields and the server
-  samples the station Corfidi vector for `+1 h`; optical flow and public ETA
-  replacement remain.
-- `scripts/fetch_nwp_ecmwf_open.R`: ECMWF Open Data availability probe. It found
-  the 2026-12-11 18 UTC IFS/AIFS cycles, parsed 194/126 index fields and decoded
-  one `2t` field by HTTP byte range; it is a probe, not an operational feed.
+  versioned JSON contract. GFS emits 300 hPa/Corfidi fields and the server samples
+  the station Corfidi vector for `+1 h`; public ETA vectors use that motion, not the
+  fixed NE offset.
+- `scripts/nowcast_optical_flow.R`: FFT cross-correlation of consecutive GOES C13
+  apparent grids, producing a global observation-derived motion vector at
+  `/api/goes/motion.json`. It is not yet blended into the ETA/alert path.
+- `scripts/fetch_nwp_ecmwf_open.R`: ECMWF Open Data probe plus a minimal `--fetch`
+  mode that downloads seven IFS fields by HTTP byte range and writes a 165×165
+  artifact at `/api/nwp/ecmwf.json`; it is not connected to the alert engine.
 
 ### Verification
 
@@ -147,15 +149,20 @@ verification protocol.
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` | 20 server tests + 10 core tests pass |
+| `cargo test --workspace` | 39 server tests + 10 core tests pass |
 | `Rscript scripts/verify_forecasts.R --selftest` | OK |
 | `Rscript scripts/fetch_nwp_gfs.R /tmp/...` | 8 frames, ~30 MB, physical + Corfidi fields present |
 | `make nwp-test` | GFS Corfidi/physics selftest OK |
 | `GEFS_MEMBERS=31 GEFS_HOURS=0,3,6,12,18,24 Rscript scripts/fetch_nwp_gefs.R` | 186 member-hours, per-hour probabilities in [0,1] |
 | Server smoke test (`/api/mvp_hourly.json`) | HTTP 200, mode `live_gfs_gefs`, `py_grid` 165×165, gzip ~1.6 MB |
 | `GET /api/goes/products.json` | HTTP 200, status `ok`, cold-cloud fraction 0.045 |
+| `make verify-spatial` | FSS 20/40/60 km and CRPS on spatial/ensemble fixture |
+| `GET /api/goes/numeric.json` | HTTP 200, 165×165 numeric grid, 27,225 cells |
 | `make motion-test` | Corfidi/blending selftest OK |
-| `make goes-test` | GOES products selftest: 16 checks |
+| `make goes-test` | GOES products selftest: 24 checks |
+| `make optical-test` | GOES optical-flow selftest: 21 checks |
+| `GET /api/goes/motion.json` | HTTP 200, FFT global vector, score 0.957 |
+| `GET /api/nwp/ecmwf.json` | HTTP 200, IFS step-0 165×165 artifact |
 | `make ecmwf-test` | ECMWF Open Data selftest OK |
 | `make audit` | OK (unit tests, hashes, SEO/GEO gate, verification selftest) |
 | Crossref DOI check | 30/30 resolve, title/journal/year match |
@@ -170,19 +177,16 @@ model assumption, and the `pwat_estimated` flag records it in the JSON.
 ## 4. Remaining work (Phase 2–3)
 
 1. Quantitative GOES-19 ABI C08/C13/C15 + GLM FED/MFA/TOE ingestion into the
-   numeric grid. The ingestion script and BTD/cooling/parallax diagnostics are
-   ready (`scripts/fetch_goes_products.R`); the JSON endpoint and the wake-low
-   cold-cloud flag are wired, while numeric grid ingestion remains.
-2. Optical-flow / Corfidi motion and scale-dependent blending. The Corfidi and
-   lead-time blending reference module is ready (`scripts/nowcast_motion.R`,
-   `docs/NOWCAST_MOTION.md`), GFS now ingests 300 hPa and the server uses the
-   station Corfidi vector for `+1 h`; optical flow, 850–300 validation and public
-   ETA replacement remain.
-3. FSS/CRPS on a real multi-season archive; the harness is ready but has no
-   verification data yet.
-4. ECMWF IFS/AIFS Open Data: the availability/decode probe is ready
-   (`scripts/fetch_nwp_ecmwf_open.R`, IFS/AIFS 18 UTC verified, one `2t` field
-   decoded by byte range); operational GRIB ingestion and Rust wiring remain.
+   numeric grid. BT C13 is now consumed by `compute_hazard_cell` through
+   `/api/goes/numeric.json`; BTD, cooling and gridded FED/MFA remain.
+2. Optical-flow / Corfidi motion and scale-dependent blending. The Corfidi module
+   and an FFT optical-flow vector exist; the observation vector is not yet blended
+   into the ETA/alert path, and 850–300 validation remains.
+3. FSS/CRPS on a real multi-season archive; the harness and spatial fixture are
+   ready but there is no verification archive yet.
+4. ECMWF IFS/AIFS Open Data: probe and step-0 byte-range fetch exist
+   (`/api/nwp/ecmwf.json`); lead time, multi-step, history, bias validation and
+   Rust/alert wiring remain.
 5. GPU/academic Phase 3: LightningCast/ThunderCast adaptation, CorrDiff/StormCast
    downscaling, generative data assimilation.
 

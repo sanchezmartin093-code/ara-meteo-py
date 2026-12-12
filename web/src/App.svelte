@@ -34,7 +34,7 @@
   let mvpData = $state(null);
   let sources = $state([]);
   let liveSnapshot = $state(null);
-  let domain = $state("focus_py");
+  let domain = $state("macro_sa");
   let layer = $state("rain");
   let hourIdx = $state(0);
   let isPlaying = $state(false);

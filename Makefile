@@ -7,12 +7,12 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck verify verify-demo verify-publish data-check nwp nwp-test gefs motion-test goes-test ecmwf-test archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck verify verify-demo verify-publish data-check nwp nwp-test gefs motion-test goes-test ecmwf-test archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -40,6 +40,9 @@ gefs:
 
 motion-test:
 	Rscript scripts/nowcast_motion.R --selftest
+
+optical-test:
+	Rscript scripts/nowcast_optical_flow.R --selftest
 
 goes-test:
 	Rscript scripts/fetch_goes_products.R --selftest
@@ -78,9 +81,19 @@ indexnow:
 healthcheck:
 	python3 scripts/healthcheck.py
 
+notify-test:
+	@test -n "$(ARA_ADMIN_TOKEN)" || (echo "Usage: ARA_ADMIN_TOKEN=... make notify-test [BASE=http://localhost:8766]"; exit 1)
+	curl -sS -X POST "$(or $(BASE),http://localhost:8766)/api/alerts/test" \
+		-H "Authorization: Bearer $(ARA_ADMIN_TOKEN)" \
+		-H "Content-Type: application/json" -d '{}'
+	@echo
+
 verify:
 	Rscript scripts/verify_forecasts.R --selftest
 	Rscript scripts/verify_forecasts.R --input tests/datos_mock/forecasts_mock.csv --threshold 0.5 --boot 200 --out datos/outputs/verification_report.json
+
+verify-spatial:
+	Rscript scripts/verify_forecasts.R --input tests/datos_mock/forecasts_spatial_mock.csv --threshold 0.5 --boot 50 --out datos/outputs/verification_spatial_report.json
 
 verify-demo:
 	Rscript scripts/verify_forecasts.R --input tests/datos_mock/forecasts_mock.csv --threshold 0.5 --boot 200 --mock --generated-utc 2026-12-12T00:00:00Z --out web/public/data/verification_report.json
@@ -95,7 +108,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify nwp-test motion-test goes-test ecmwf-test
+audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test
 	@echo "audit: ok"
 
 clean:

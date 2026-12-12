@@ -41,6 +41,13 @@
   ],
   "shortcuts": [
     {
+      "name": "Activar avisos",
+      "short_name": "Avisos",
+      "description": "Configurar alertas por departamento, Web Push y Telegram",
+      "url": "/?avisos=1",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
       "name": "Qué es Ára Alert",
       "short_name": "Acerca",
       "url": "/sobre/",

@@ -7,12 +7,13 @@ mod feeds;
 mod ingest;
 mod notifier;
 mod runtime;
+mod subscribers;
 mod surface;
 
 use archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
 use axum::{
     extract::Query,
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{get, post},
     Json, Router,
@@ -23,12 +24,14 @@ use clima_core::{
     StationPressureObs, PARAGUAY_GRID_NX, PARAGUAY_GRID_NY,
 };
 use ingest::{
-    initial_live_stations, initial_sources, run_ingest_cycle, spawn_ingest_scheduler,
-    SharedLiveStations, SharedNwp, SharedPressureHistory, SharedSources,
+    initial_goes_numeric, initial_live_stations, initial_sources, run_ingest_cycle,
+    spawn_ingest_scheduler, GoesNumeric, SharedGoesNumeric, SharedLiveStations, SharedNwp,
+    SharedPressureHistory, SharedSources,
 };
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -333,10 +336,13 @@ struct AppState {
     live_stations: SharedLiveStations,
     history: SharedPressureHistory,
     nwp_data: SharedNwp,
+    goes_numeric: SharedGoesNumeric,
     reports: Arc<tokio::sync::RwLock<Vec<CitizenReport>>>,
     reverse_cache: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
     alert_tracker: Arc<tokio::sync::RwLock<notifier::AlertStateTracker>>,
     push_subs: Arc<tokio::sync::RwLock<Vec<notifier::WebPushSubscription>>>,
+    subs: subscribers::SubscriberStore,
+    last_dispatch_sec: Arc<tokio::sync::RwLock<Option<u64>>>,
 }
 
 async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
@@ -430,31 +436,59 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
     // Recompute the hazard fields from the physical NWP arrays with the same
     // `compute_hazard_cell` used by the core engine. This closes the previous
     // gap where the live path only used GFS linear indices.
-    recompute_live_hazards(&mut out.frames, &out.meta.grid);
-    recompute_live_hazards(&mut out.py_frames, &out.meta.py_grid);
+    let goes_guard = state.goes_numeric.read().await;
+    recompute_live_hazards(&mut out.frames, &out.meta.grid, goes_guard.as_ref());
+    recompute_live_hazards(&mut out.py_frames, &out.meta.py_grid, goes_guard.as_ref());
+    drop(goes_guard);
 
     let live = state.live_stations.read().await;
     if live.n_stations > 0 {
-        // 1. Live ETA vectors from active storm stations
+        // 1. Live ETA vectors from active storm stations. The displacement is
+        //    derived from the GFS Corfidi vector at the station (+1 h frame,
+        //    then +0 h) and only falls back to the observed-wind proxy when no
+        //    NWP motion is available. Stations with calm or missing motion are
+        //    omitted instead of receiving an invented vector.
         let mut dyn_vecs = Vec::new();
-        for st in live
-            .stations
-            .iter()
-            .filter(|s| s.severity == "storm")
-            .take(5)
-        {
+        for st in live.stations.iter().filter(|s| s.severity == "storm") {
+            if dyn_vecs.len() >= 5 {
+                break;
+            }
+            let Some((u_kmh, v_kmh)) = station_eta_motion(&out.py_frames, &out.meta.py_grid, st)
+            else {
+                continue;
+            };
+            let Some((lon1, lat1)) = project_motion(
+                st.lon,
+                st.lat,
+                u_kmh,
+                v_kmh,
+                ETA_LEAD_MIN,
+                ETA_MAX_DISPLACEMENT_DEG,
+            ) else {
+                continue;
+            };
+            let speed_kmh = u_kmh.hypot(v_kmh);
+            let dir_to_deg = bearing_to_deg(u_kmh, v_kmh);
+            let dir_from_deg = (dir_to_deg + 180.0) % 360.0;
             dyn_vecs.push(EtaVector {
                 id: format!("eta-{}", st.id),
                 origin_label: format!(
-                    "{} ({}) → NE",
+                    "{} · {} · vector {:.0}°→{:.0}°",
                     st.id,
-                    st.wx.as_deref().unwrap_or("Tormenta")
+                    st.wx.as_deref().unwrap_or("Tormenta"),
+                    dir_from_deg,
+                    dir_to_deg
                 ),
                 lon0: st.lon,
                 lat0: st.lat,
-                lon1: st.lon + 0.55,
-                lat1: st.lat + 0.45,
-                eta_label: format!("{} · +45m NE", st.id),
+                lon1,
+                lat1,
+                eta_label: format!(
+                    "+{:.0}m · {:.0} km/h → {}",
+                    ETA_LEAD_MIN,
+                    speed_kmh,
+                    cardinal(dir_to_deg)
+                ),
             });
         }
         if !dyn_vecs.is_empty() {
@@ -495,10 +529,50 @@ fn current_epoch_secs() -> u64 {
         .unwrap_or(0)
 }
 
+fn etag_for(body: &str) -> String {
+    let digest = Sha256::digest(body.as_bytes());
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("\"{hex}\"")
+}
+
+/// Conditional GET for public feeds: stable ETag + short cache, 304 on match.
+fn feed_response(
+    headers: &HeaderMap,
+    body: String,
+    content_type: &'static str,
+) -> axum::response::Response {
+    use axum::body::Body;
+    let etag = etag_for(&body);
+    let not_modified = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.split(',').any(|candidate| candidate.trim() == etag))
+        .unwrap_or(false);
+    let builder = axum::http::Response::builder()
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::ETAG, etag)
+        .header(
+            header::CACHE_CONTROL,
+            "public, max-age=60, stale-while-revalidate=120",
+        );
+    if not_modified {
+        builder
+            .status(StatusCode::NOT_MODIFIED)
+            .body(Body::empty())
+            .unwrap_or_else(|_| StatusCode::NOT_MODIFIED.into_response())
+    } else {
+        builder
+            .status(StatusCode::OK)
+            .body(Body::from(body))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+    }
+}
+
 async fn get_alerts_json(
     state: axum::extract::State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<AlertsFeedQuery>,
-) -> Json<feeds::AlertsFeedJson> {
+) -> axum::response::Response {
     let mvp = build_live_mvp(&state).await;
     let feed = feeds::build_alerts_json(
         &mvp.meta.py_grid,
@@ -508,13 +582,15 @@ async fn get_alerts_json(
         current_epoch_secs(),
         q.dept.as_deref(),
     );
-    Json(feed)
+    let body = serde_json::to_string(&feed).unwrap_or_else(|_| "{}".into());
+    feed_response(&headers, body, "application/json; charset=utf-8")
 }
 
 async fn get_alerts_cap_xml(
     state: axum::extract::State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<AlertsFeedQuery>,
-) -> impl IntoResponse {
+) -> axum::response::Response {
     let mvp = build_live_mvp(&state).await;
     let xml = feeds::build_alerts_cap_xml(
         &mvp.meta.py_grid,
@@ -524,17 +600,14 @@ async fn get_alerts_cap_xml(
         q.dept.as_deref(),
         q.mode.as_deref() == Some("cb"),
     );
-    (
-        StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/cap+xml; charset=utf-8")],
-        xml,
-    )
+    feed_response(&headers, xml, "application/cap+xml; charset=utf-8")
 }
 
 async fn get_alerts_rss(
     state: axum::extract::State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<AlertsFeedQuery>,
-) -> impl IntoResponse {
+) -> axum::response::Response {
     let mvp = build_live_mvp(&state).await;
     let rss = feeds::build_alerts_rss(
         &mvp.meta.py_grid,
@@ -543,11 +616,7 @@ async fn get_alerts_rss(
         current_epoch_secs(),
         q.dept.as_deref(),
     );
-    (
-        StatusCode::OK,
-        [(header::CONTENT_TYPE, "application/rss+xml; charset=utf-8")],
-        rss,
-    )
+    feed_response(&headers, rss, "application/rss+xml; charset=utf-8")
 }
 
 fn value_at(v: &Option<Vec<f32>>, i: usize) -> Option<f32> {
@@ -558,7 +627,32 @@ fn int_at(v: &Option<Vec<i32>>, i: usize) -> Option<i32> {
     v.as_ref().and_then(|a| a.get(i)).copied()
 }
 
-fn recompute_live_hazards(frames: &mut BTreeMap<String, HourlyFrame>, grid: &GridSpec) {
+fn goes_bt_at(goes: Option<&GoesNumeric>, lon: f64, lat: f64) -> Option<f32> {
+    let g = goes?;
+    if g.nx == 0 || g.ny == 0 || g.bt_c13_c.len() != g.nx * g.ny {
+        return None;
+    }
+    let [w, s, e, n] = g.bbox;
+    if lon < w || lon > e || lat < s || lat > n {
+        return None;
+    }
+    let dlon = (e - w) / (g.nx - 1).max(1) as f64;
+    let dlat = (n - s) / (g.ny - 1).max(1) as f64;
+    let ix = (((lon - w) / dlon).round() as isize).clamp(0, g.nx as isize - 1) as usize;
+    let iy = (((n - lat) / dlat).round() as isize).clamp(0, g.ny as isize - 1) as usize;
+    let v = g.bt_c13_c.get(iy * g.nx + ix).copied().flatten()?;
+    if v.is_finite() {
+        Some(v + 273.15)
+    } else {
+        None
+    }
+}
+
+fn recompute_live_hazards(
+    frames: &mut BTreeMap<String, HourlyFrame>,
+    grid: &GridSpec,
+    goes: Option<&GoesNumeric>,
+) {
     let [w, s, e, n] = grid.bbox;
     let nx = grid.nx;
     let ny = grid.ny;
@@ -617,7 +711,7 @@ fn recompute_live_hazards(frames: &mut BTreeMap<String, HourlyFrame>, grid: &Gri
                 antecedent_rain_24h_mm: 0.0,
                 urban_basin_weight: urban_basin_weight(lon, lat) as f32,
                 ens_gust_70kmh: gust,
-                goes_bt_k: None,
+                goes_bt_k: goes_bt_at(goes, lon, lat),
                 glm_flashes: None,
             });
             frame.storm[i] = (haz.storm_prob * 100.0).round() as u8;
@@ -634,6 +728,14 @@ fn recompute_live_hazards(frames: &mut BTreeMap<String, HourlyFrame>, grid: &Gri
         }
     }
 }
+
+/// Lead time (minutes) of the public ETA vectors.
+const ETA_LEAD_MIN: f64 = 60.0;
+/// Upper bound on an ETA displacement (degrees) so a bad vector cannot send a
+/// marker across the map.
+const ETA_MAX_DISPLACEMENT_DEG: f64 = 1.2;
+/// Speeds below this threshold (km/h) are treated as calm: no vector is drawn.
+const ETA_MIN_MOTION_KMH: f64 = 0.1;
 
 fn station_motion_kmh(st: &surface::LiveStation) -> (f64, f64) {
     // Meteorological direction is "from"; convert to a motion vector.
@@ -665,6 +767,91 @@ fn corfidi_at(frame: &HourlyFrame, grid: &GridSpec, lon: f64, lat: f64) -> Optio
     } else {
         None
     }
+}
+
+/// Filter a motion vector so only a finite, non-calm (km/h) vector survives.
+fn usable_motion(u_kmh: f64, v_kmh: f64) -> Option<(f64, f64)> {
+    if u_kmh.is_finite() && v_kmh.is_finite() && u_kmh.hypot(v_kmh) >= ETA_MIN_MOTION_KMH {
+        Some((u_kmh, v_kmh))
+    } else {
+        None
+    }
+}
+
+/// Motion vector (km/h, east/north) for a storm station at the ETA lead time.
+///
+/// Prefers the GFS Corfidi field sampled at the station in the +1 h frame,
+/// then the +0 h frame, and only then the observed-wind proxy. Returns `None`
+/// when every source is missing, non-finite or calm, so the caller can omit the
+/// station instead of drawing a default vector.
+fn station_eta_motion(
+    frames: &BTreeMap<String, HourlyFrame>,
+    grid: &GridSpec,
+    st: &surface::LiveStation,
+) -> Option<(f64, f64)> {
+    for h_key in ["1", "0"] {
+        if let Some((u, v)) = frames
+            .get(h_key)
+            .and_then(|frame| corfidi_at(frame, grid, st.lon, st.lat))
+            .and_then(|(u, v)| usable_motion(u, v))
+        {
+            return Some((u, v));
+        }
+    }
+    let (u, v) = station_motion_kmh(st);
+    usable_motion(u, v)
+}
+
+/// Destination `(lon, lat)` after `lead_min` minutes of uniform motion.
+///
+/// Uses the local equirectangular constants shared with the assimilation code
+/// (`111.32 * cos(lat)` km per degree of longitude, `110.57` km per degree of
+/// latitude) with `cos(lat)` clamped to 0.2. The total displacement is capped
+/// at `max_deg` degrees while preserving the bearing.
+fn project_motion(
+    lon0: f64,
+    lat0: f64,
+    u_kmh: f64,
+    v_kmh: f64,
+    lead_min: f64,
+    max_deg: f64,
+) -> Option<(f64, f64)> {
+    if !lon0.is_finite() || !lat0.is_finite() || !(-90.0..=90.0).contains(&lat0) {
+        return None;
+    }
+    if lead_min <= 0.0 {
+        return None;
+    }
+    let (u_kmh, v_kmh) = usable_motion(u_kmh, v_kmh)?;
+    let hours = lead_min / 60.0;
+    let mut dlon = u_kmh * hours / (111.32 * lat0.to_radians().cos().max(0.2));
+    let mut dlat = v_kmh * hours / 110.57;
+    let displacement = dlon.hypot(dlat);
+    if max_deg > 0.0 && displacement > max_deg {
+        let scale = max_deg / displacement;
+        dlon *= scale;
+        dlat *= scale;
+    }
+    let lon1 = lon0 + dlon;
+    let lat1 = (lat0 + dlat).clamp(-90.0, 90.0);
+    if lon1.is_finite() && lat1.is_finite() {
+        Some((lon1, lat1))
+    } else {
+        None
+    }
+}
+
+/// Bearing (degrees clockwise from north) the motion vector points toward.
+fn bearing_to_deg(u_kmh: f64, v_kmh: f64) -> f64 {
+    let deg = u_kmh.atan2(v_kmh).to_degrees();
+    (deg + 360.0) % 360.0
+}
+
+/// Approximate 8-point compass label for a bearing in degrees.
+fn cardinal(dir_to_deg: f64) -> &'static str {
+    const NAMES: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    let idx = ((dir_to_deg / 45.0).round() as i64).rem_euclid(8);
+    NAMES[idx as usize]
 }
 
 fn assimilate_grid(
@@ -836,21 +1023,49 @@ async fn subscribe_shadow(
     state: axum::extract::State<AppState>,
     Json(req): Json<ShadowSubscribeReq>,
 ) -> Json<ShadowSubscribeRes> {
-    let mut push_registered = false;
-    if let Some(ref sub) = req.push_subscription {
-        let mut guard = state.push_subs.write().await;
-        if !guard.iter().any(|s| s.endpoint == sub.endpoint) {
-            guard.push(sub.clone());
-        }
-        push_registered = true;
-    }
-
-    let bytes = serde_json::to_vec(&req).unwrap_or_default();
     let now_sec = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let fname = format!("sub_{}_{}.json", req.dept_id, compact_utc_stamp(now_sec));
+    let dept_id = subscribers::normalize_dept(&req.dept_id).unwrap_or_else(|| "CEN".into());
+
+    let mut push_registered = false;
+    if let Some(ref sub) = req.push_subscription {
+        // Reject junk endpoints early: Web Push services are always HTTPS and bounded in size.
+        let valid_endpoint = sub.endpoint.starts_with("https://") && sub.endpoint.len() <= 2048;
+        if valid_endpoint && !sub.keys.p256dh.trim().is_empty() && !sub.keys.auth.trim().is_empty()
+        {
+            // Map optional threshold sliders onto hazard filters; zero keeps all.
+            let mut hazards = Vec::new();
+            if req.min_wind_pct > 0 {
+                hazards.push("severe_wind".to_string());
+            }
+            if req.min_rain_pct > 0 || req.min_raudal_pct > 0 {
+                hazards.push("torrential_rain".to_string());
+            }
+            let subscriber = subscribers::PushSubscriber {
+                endpoint: sub.endpoint.clone(),
+                keys: sub.keys.clone(),
+                dept_id: dept_id.clone(),
+                min_level: "amarillo".into(),
+                hazards,
+                lang: "es".into(),
+                quiet_start_h: req.quiet_start_h.min(23),
+                quiet_end_h: req.quiet_end_h.min(23),
+                created_at_sec: now_sec,
+            };
+            state.subs.upsert_push(subscriber);
+
+            let mut guard = state.push_subs.write().await;
+            if !guard.iter().any(|s| s.endpoint == sub.endpoint) {
+                guard.push(sub.clone());
+            }
+            push_registered = true;
+        }
+    }
+
+    let bytes = serde_json::to_vec(&req).unwrap_or_default();
+    let fname = format!("sub_{}_{}.json", dept_id, compact_utc_stamp(now_sec));
     let ok = state
         .store
         .write_snapshot(
@@ -867,6 +1082,93 @@ async fn subscribe_shadow(
         shadow_mode: true,
         note: "Preferencias guardadas sin GPS exacto (Ley 7593/2025). Sin envíos públicos mientras shadow_mode = true.",
     })
+}
+
+#[derive(Deserialize)]
+struct UnsubscribePushReq {
+    endpoint: String,
+}
+
+/// Remove one Web Push subscription. Idempotent: a missing endpoint is not an error.
+async fn unsubscribe_push(
+    state: axum::extract::State<AppState>,
+    Json(req): Json<UnsubscribePushReq>,
+) -> Json<serde_json::Value> {
+    let endpoint = req.endpoint.trim();
+    if endpoint.is_empty() {
+        return Json(
+            serde_json::json!({ "ok": false, "removed": false, "error": "endpoint required" }),
+        );
+    }
+    let removed = state.subs.remove_push(endpoint);
+    let mut guard = state.push_subs.write().await;
+    guard.retain(|s| s.endpoint != endpoint);
+    Json(serde_json::json!({ "ok": true, "removed": removed }))
+}
+
+#[derive(Deserialize)]
+struct ResubscribePushReq {
+    old_endpoint: String,
+    subscription: notifier::WebPushSubscription,
+}
+
+/// Browser-driven resubscription (`pushsubscriptionchange`): keep the user's
+/// preferences, replace the endpoint and keys.
+async fn resubscribe_push(
+    state: axum::extract::State<AppState>,
+    Json(req): Json<ResubscribePushReq>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let old_endpoint = req.old_endpoint.trim();
+    let new_endpoint = req.subscription.endpoint.trim().to_string();
+    if new_endpoint.is_empty()
+        || !new_endpoint.starts_with("https://")
+        || new_endpoint.len() > 2048
+        || req.subscription.keys.p256dh.trim().is_empty()
+        || req.subscription.keys.auth.trim().is_empty()
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "ok": false, "error": "invalid subscription" })),
+        );
+    }
+    let previous = state
+        .subs
+        .push_subscribers()
+        .into_iter()
+        .find(|s| s.endpoint == old_endpoint);
+    let Some(prev) = previous else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "ok": false, "error": "old_endpoint not found" })),
+        );
+    };
+    let now_sec = current_epoch_secs();
+    let updated = subscribers::PushSubscriber {
+        endpoint: new_endpoint.clone(),
+        keys: req.subscription.keys.clone(),
+        dept_id: prev.dept_id,
+        min_level: prev.min_level,
+        hazards: prev.hazards,
+        lang: prev.lang,
+        quiet_start_h: prev.quiet_start_h,
+        quiet_end_h: prev.quiet_end_h,
+        created_at_sec: if prev.created_at_sec == 0 {
+            now_sec
+        } else {
+            prev.created_at_sec
+        },
+    };
+    let saved = state.subs.upsert_push(updated.clone());
+    if old_endpoint != new_endpoint {
+        state.subs.remove_push(old_endpoint);
+    }
+    let mut guard = state.push_subs.write().await;
+    guard.retain(|s| s.endpoint != old_endpoint && s.endpoint != new_endpoint);
+    guard.push(updated.as_web_push());
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "ok": saved, "resubscribed": saved })),
+    )
 }
 
 async fn get_vapid_key() -> Json<notifier::VapidPublicRes> {
@@ -892,7 +1194,9 @@ async fn get_notifications_status(
         .ok()
         .is_some_and(|k| !k.trim().is_empty());
     let subs_count = state.push_subs.read().await.len();
+    let counts = state.subs.counts();
     let tracker = state.alert_tracker.read().await.by_dept.clone();
+    let last_dispatch_utc = state.last_dispatch_sec.read().await.map(format_epoch_utc);
 
     Json(notifier::ChannelsStatus {
         shadow_mode,
@@ -900,6 +1204,9 @@ async fn get_notifications_status(
         telegram_configured: tg_ok,
         web_push_vapid_configured: vapid_ok,
         web_push_subscribers_session: subs_count,
+        push_total: counts.push_total,
+        telegram_total: counts.telegram_total,
+        last_dispatch_utc,
         tracked_departments: tracker,
     })
 }
@@ -910,10 +1217,12 @@ struct DispatchSummary {
     dispatched_after_hysteresis: usize,
     telegram_sent: usize,
     web_push_sent: usize,
+    skipped: usize,
 }
 
-async fn dispatch_notifications(state: axum::extract::State<AppState>) -> Json<DispatchSummary> {
-    let mvp = build_live_mvp(&state).await;
+/// Single dispatch path shared by the HTTP trigger and the background scheduler.
+async fn run_dispatch(state: &AppState) -> DispatchSummary {
+    let mvp = build_live_mvp(state).await;
     let now_sec = current_epoch_secs();
     let alerts = feeds::evaluate_public_alerts(
         &mvp.meta.py_grid,
@@ -922,26 +1231,202 @@ async fn dispatch_notifications(state: axum::extract::State<AppState>) -> Json<D
         now_sec,
         None,
     );
-    let mut dispatched = 0usize;
+    let to_dispatch: Vec<&feeds::PublicAlert> = {
+        let mut tracker = state.alert_tracker.write().await;
+        alerts
+            .iter()
+            .filter(|alert| tracker.should_notify(&alert.area.dept_id, &alert.level, now_sec))
+            .collect()
+    };
+    let dispatched = to_dispatch.len();
     let mut tg_sent = 0usize;
     let mut push_sent = 0usize;
-    let mut tracker = state.alert_tracker.write().await;
-    let mut subs = state.push_subs.write().await;
-    for a in &alerts {
-        if tracker.should_notify(&a.area.dept_id, &a.level, now_sec) {
-            dispatched += 1;
-            if notifier::dispatch_telegram_if_configured(a).await {
+    let mut skipped = 0usize;
+
+    for alert in to_dispatch {
+        // Broadcast chats (TELEGRAM_CHANNELS / legacy chat, shadow chat in shadow mode).
+        let mut sent_chats: std::collections::HashSet<String> = Default::default();
+        for chat in notifier::configured_telegram_chats() {
+            if sent_chats.insert(chat.clone()) && notifier::dispatch_telegram_to(alert, &chat).await
+            {
                 tg_sent += 1;
             }
-            push_sent += notifier::dispatch_web_push_if_configured(a, &mut subs).await;
+        }
+
+        // Per-subscriber Telegram deliveries, deduplicated against broadcasts.
+        // In shadow mode these are public recipients: only the shadow chat is used.
+        if runtime::shadow_mode() {
+            skipped += state
+                .subs
+                .telegram_subscribers()
+                .iter()
+                .filter(|sub| sub.active)
+                .count();
+        } else {
+            let (telegram_subs, tg_skipped) = state.subs.matching_telegram(
+                &alert.area.dept_id,
+                &alert.level,
+                &alert.hazard,
+                now_sec,
+            );
+            skipped += tg_skipped;
+            for sub in telegram_subs {
+                let chat = sub.chat_id.to_string();
+                if sent_chats.insert(chat.clone())
+                    && notifier::dispatch_telegram_to(alert, &chat).await
+                {
+                    tg_sent += 1;
+                }
+            }
+        }
+
+        // Persisted Web Push subscribers, filtered by prefs and pruned if gone.
+        let (push_targets, push_skipped) =
+            state
+                .subs
+                .matching_push(&alert.area.dept_id, &alert.level, &alert.hazard, now_sec);
+        skipped += push_skipped;
+        let (sent, gone) = notifier::dispatch_web_push_filtered(alert, &push_targets).await;
+        push_sent += sent;
+        if !gone.is_empty() {
+            for endpoint in &gone {
+                state.subs.remove_push(endpoint);
+            }
+            let mut session_subs = state.push_subs.write().await;
+            session_subs.retain(|s| !gone.iter().any(|endpoint| endpoint == &s.endpoint));
         }
     }
-    Json(DispatchSummary {
+    let mut last = state.last_dispatch_sec.write().await;
+    *last = Some(now_sec);
+
+    DispatchSummary {
         evaluated_alerts: alerts.len(),
         dispatched_after_hysteresis: dispatched,
         telegram_sent: tg_sent,
         web_push_sent: push_sent,
-    })
+        skipped,
+    }
+}
+
+fn admin_guard(headers: &HeaderMap) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    let expected = match std::env::var("ARA_ADMIN_TOKEN") {
+        Ok(token) if !token.trim().is_empty() => token.trim().to_string(),
+        _ => {
+            return Err((
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({
+                    "ok": false,
+                    "error": "ARA_ADMIN_TOKEN not configured; endpoint disabled",
+                })),
+            ));
+        }
+    };
+    let supplied = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+        .unwrap_or("");
+    if supplied != expected {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "ok": false, "error": "unauthorized" })),
+        ));
+    }
+    Ok(())
+}
+
+async fn dispatch_notifications(
+    state: axum::extract::State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<DispatchSummary>, (StatusCode, Json<serde_json::Value>)> {
+    admin_guard(&headers)?;
+    Ok(Json(run_dispatch(&state).await))
+}
+
+/// Synthetic alert for the authenticated admin test endpoint. Never public.
+fn synthetic_test_alert() -> feeds::PublicAlert {
+    let now_sec = current_epoch_secs();
+    let issued = format_epoch_utc(now_sec);
+    feeds::PublicAlert {
+        alert_id: format!("ara-test-{}", compact_utc_stamp(now_sec)),
+        issued_at_utc: issued.clone(),
+        valid_from_utc: issued,
+        valid_to_utc: format_epoch_utc(now_sec + 3600),
+        level: "amarillo".into(),
+        hazard: "severe_wind".into(),
+        probability: 0.85,
+        area: feeds::AlertArea {
+            dept_id: "CEN".into(),
+            dept_name: "Central".into(),
+            lon: -57.5,
+            lat: -25.45,
+        },
+        triggers: vec!["admin_test".into()],
+        sources: vec!["clima-server:test".into()],
+        confidence: "test".into(),
+        impact_action: "Prueba privada del canal de avisos.".into(),
+        why: "Solicitud autenticada del operador.".into(),
+        shadow: true,
+        cap_url: "https://www.ara-alert.com/api/alerts.cap.xml".into(),
+        message: feeds::AlertMessage {
+            es: "Prueba privada de Ára Alert. No es una alerta real.".into(),
+            gn: "Prueba privada.".into(),
+            en: "Private Ára Alert test. Not a real alert.".into(),
+        },
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct TestAlertReq {
+    #[serde(default)]
+    push_endpoint: Option<String>,
+}
+
+async fn post_test_alert(
+    state: axum::extract::State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<TestAlertReq>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    if let Err((status, body)) = admin_guard(&headers) {
+        return (status, body);
+    }
+
+    // Explicit opt-in target only: the shadow chat and, optionally, one endpoint.
+    let shadow_chat = std::env::var("TELEGRAM_SHADOW_CHAT_ID")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let requested_endpoint = req
+        .push_endpoint
+        .as_deref()
+        .map(str::trim)
+        .filter(|e| !e.is_empty());
+    let push_sub = requested_endpoint.and_then(|endpoint| {
+        state
+            .subs
+            .push_subscribers()
+            .into_iter()
+            .find(|s| s.endpoint == endpoint)
+    });
+    let push_endpoint_found = push_sub.is_some();
+
+    let alert = synthetic_test_alert();
+    let (telegram_sent, web_push_sent) =
+        notifier::dispatch_test_alert(&alert, shadow_chat.as_deref(), push_sub.as_ref()).await;
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "ok": true,
+            "telegram_sent": telegram_sent,
+            "web_push_sent": web_push_sent,
+            "telegram_target_configured": shadow_chat.is_some(),
+            "push_endpoint_requested": requested_endpoint.is_some(),
+            "push_endpoint_found": push_endpoint_found,
+            "shadow_mode": runtime::shadow_mode(),
+        })),
+    )
 }
 
 #[derive(Deserialize, Serialize)]
@@ -1100,48 +1585,349 @@ async fn contribute_station(
 
 #[derive(Deserialize)]
 struct TelegramUpdate {
+    #[serde(default)]
+    message: Option<TelegramMessage>,
+    #[serde(default)]
     callback_query: Option<TelegramCallbackQuery>,
 }
 
 #[derive(Deserialize)]
+struct TelegramChat {
+    id: i64,
+}
+
+#[derive(Deserialize)]
+struct TelegramUser {
+    #[serde(default)]
+    language_code: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TelegramMessage {
+    chat: TelegramChat,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    from: Option<TelegramUser>,
+}
+
+#[derive(Deserialize)]
 struct TelegramCallbackQuery {
+    id: String,
+    #[serde(default)]
     data: Option<String>,
+    #[serde(default)]
+    message: Option<TelegramMessage>,
+}
+
+fn webhook_secret_ok(headers: &HeaderMap) -> bool {
+    let Ok(expected) = std::env::var("TELEGRAM_WEBHOOK_SECRET") else {
+        return true;
+    };
+    let expected = expected.trim();
+    if expected.is_empty() {
+        return true;
+    }
+    headers
+        .get("x-telegram-bot-api-secret-token")
+        .and_then(|v| v.to_str().ok())
+        .map(|value| value.trim() == expected)
+        .unwrap_or(false)
+}
+
+fn normalize_lang(raw: Option<&str>) -> String {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("es") => "es".into(),
+        Some("en") => "en".into(),
+        Some("gn") => "gn".into(),
+        _ => "es".into(),
+    }
+}
+
+fn help_text() -> String {
+    "🤖 Ára Alert (NO OFICIAL DMH)\n\n\
+     /start [dept_CEN] — activar avisos y elegir zona\n\
+     /zona CEN — cambiar departamento\n\
+     /silencio 23 6 — horas sin avisos (excepto rojo)\n\
+     /estado — ver tu suscripción\n\
+     /stop — pausar avisos"
+        .to_string()
+}
+
+async fn handle_telegram_callback(
+    state: &AppState,
+    cb: TelegramCallbackQuery,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let chat_id = cb.message.as_ref().map(|m| m.chat.id);
+
+    if let Some(data) = cb.data.as_deref() {
+        if let Some(raw_dept) = data.strip_prefix("dept:") {
+            let Some(chat_id) = chat_id else {
+                let _ =
+                    notifier::answer_telegram_callback(&cb.id, "No pude identificar el chat").await;
+                return (
+                    StatusCode::OK,
+                    Json(serde_json::json!({ "ok": true, "recorded": false })),
+                );
+            };
+            let Some(dept) = subscribers::normalize_dept(raw_dept) else {
+                let _ = notifier::answer_telegram_callback(&cb.id, "Departamento inválido").await;
+                return (
+                    StatusCode::OK,
+                    Json(serde_json::json!({ "ok": true, "recorded": false })),
+                );
+            };
+            let now_sec = current_epoch_secs();
+            let mut sub = state.subs.telegram_subscriber(chat_id).unwrap_or_else(|| {
+                subscribers::TelegramSubscriber::defaults(chat_id, dept.clone(), now_sec)
+            });
+            sub.dept_id = dept.clone();
+            sub.active = true;
+            let saved = state.subs.upsert_telegram(sub);
+            let label = subscribers::dept_label(&dept);
+            let _ =
+                notifier::answer_telegram_callback(&cb.id, &format!("Zona actualizada: {label}"))
+                    .await;
+            let _ = notifier::send_telegram_text(
+                &chat_id.to_string(),
+                &format!(
+                    "✅ Ahora seguís {label} ({dept}).\nNivel mínimo: amarillo · viento y lluvia intensa.\nAjustá tus horas sin avisos con /silencio 23 6.",
+                ),
+                None,
+            )
+            .await;
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "ok": true,
+                    "recorded": false,
+                    "dept_id": dept,
+                    "saved": saved,
+                })),
+            );
+        }
+
+        if let Some((dept_id, hazard, note)) = notifier::parse_telegram_callback(data) {
+            let now_sec = current_epoch_secs();
+            let rep = CitizenReport {
+                id: format!("tg-{}", compact_utc_stamp(now_sec)),
+                timestamp_utc: format_epoch_utc(now_sec),
+                dept_id,
+                locality: "Telegram Bot".into(),
+                hazard,
+                severity: "moderado".into(),
+                note,
+                approx_lat: None,
+                approx_lon: None,
+                verified_status: "telegram_field_confirm".into(),
+            };
+            if let Ok(bytes) = serde_json::to_vec(&rep) {
+                let fname = format!("rep_tg_{}_{}.json", rep.dept_id, compact_utc_stamp(now_sec));
+                let _ = state
+                    .store
+                    .write_snapshot("reports", &fname, "telegram_cb", &bytes, "ok");
+            }
+            state.reports.write().await.insert(0, rep);
+            let _ = notifier::answer_telegram_callback(&cb.id, "Reporte registrado").await;
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "recorded": true })),
+            );
+        }
+    }
+
+    let _ = notifier::answer_telegram_callback(&cb.id, "Acción no reconocida").await;
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "ok": true, "recorded": false })),
+    )
+}
+
+async fn handle_telegram_message(
+    state: &AppState,
+    msg: TelegramMessage,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let chat_id = msg.chat.id;
+    let chat = chat_id.to_string();
+    let lang = normalize_lang(msg.from.as_ref().and_then(|f| f.language_code.as_deref()));
+    let text = msg.text.unwrap_or_default();
+    let now_sec = current_epoch_secs();
+
+    match notifier::parse_telegram_command(&text) {
+        notifier::TelegramCommand::Start(dept) => {
+            let dept = dept.unwrap_or_else(|| "CEN".into());
+            let mut sub = state.subs.telegram_subscriber(chat_id).unwrap_or_else(|| {
+                subscribers::TelegramSubscriber::defaults(chat_id, dept.clone(), now_sec)
+            });
+            sub.dept_id = dept.clone();
+            sub.active = true;
+            sub.lang = lang.clone();
+            state.subs.upsert_telegram(sub);
+            let label = subscribers::dept_label(&dept);
+            notifier::send_telegram_text(
+                &chat,
+                &format!(
+                    "👋 Bienvenido a Ára Alert (experimental, NO OFICIAL DMH).\n\nZona actual: {label} ({dept}).\nRecibirás alertas desde nivel amarillo para viento fuerte y lluvia torrencial.\nHoras silenciosas por defecto: 23:00–06:00 (rojo siempre suena).\n\nElegí otro departamento si hace falta:",
+                ),
+                Some(notifier::departments_reply_markup()),
+            )
+            .await;
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "ok": true,
+                    "recorded": false,
+                    "dept_id": dept,
+                    "active": true,
+                })),
+            )
+        }
+        notifier::TelegramCommand::Zone(Some(dept)) => {
+            let mut sub = state.subs.telegram_subscriber(chat_id).unwrap_or_else(|| {
+                subscribers::TelegramSubscriber::defaults(chat_id, dept.clone(), now_sec)
+            });
+            sub.dept_id = dept.clone();
+            sub.active = true;
+            let saved = state.subs.upsert_telegram(sub);
+            let label = subscribers::dept_label(&dept);
+            notifier::send_telegram_text(
+                &chat,
+                &format!("✅ Zona actualizada a {label} ({dept})."),
+                None,
+            )
+            .await;
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "ok": true,
+                    "recorded": false,
+                    "dept_id": dept,
+                    "saved": saved,
+                })),
+            )
+        }
+        notifier::TelegramCommand::Zone(None) => {
+            notifier::send_telegram_text(
+                &chat,
+                "Elegí un departamento de la lista (o enviá /zona CEN):",
+                Some(notifier::departments_reply_markup()),
+            )
+            .await;
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "recorded": false })),
+            )
+        }
+        notifier::TelegramCommand::Silence(start_h, end_h) => {
+            let mut sub = state.subs.telegram_subscriber(chat_id).unwrap_or_else(|| {
+                subscribers::TelegramSubscriber::defaults(chat_id, "CEN".into(), now_sec)
+            });
+            sub.quiet_start_h = start_h;
+            sub.quiet_end_h = end_h;
+            sub.lang = lang.clone();
+            state.subs.upsert_telegram(sub);
+            notifier::send_telegram_text(
+                &chat,
+                &format!(
+                    "🌙 Horas silenciosas: {start_h:02}:00–{end_h:02}:00 (hora de Asunción).\nLas alertas rojas se envían igual."
+                ),
+                None,
+            )
+            .await;
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "ok": true,
+                    "recorded": false,
+                    "quiet_start_h": start_h,
+                    "quiet_end_h": end_h,
+                })),
+            )
+        }
+        notifier::TelegramCommand::Stop => {
+            let changed = state.subs.deactivate_telegram(chat_id);
+            notifier::send_telegram_text(
+                &chat,
+                "🔕 Avisos pausados. Podés reactivarlos en cualquier momento con /start.",
+                None,
+            )
+            .await;
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({"ok": true, "recorded": false, "deactivated": changed})),
+            )
+        }
+        notifier::TelegramCommand::Status => {
+            let counts = state.subs.counts();
+            let sub = state.subs.telegram_subscriber(chat_id);
+            let dept = sub
+                .as_ref()
+                .map(|s| s.dept_id.clone())
+                .unwrap_or_else(|| "—".into());
+            let active = sub.as_ref().map(|s| s.active).unwrap_or(false);
+            let level = if dept == "—" {
+                None
+            } else {
+                let tracker = state.alert_tracker.read().await;
+                tracker.by_dept.get(&dept).map(|state| state.level.clone())
+            };
+            let text = format!(
+                "📊 Estado Ára Alert\n\nModo sombra: {}\nZona: {} ({})\nSuscripción: {}\nNivel actual: {}\nPush guardados: {}\nTelegram: {} ({} activos)\n\n{}",
+                if runtime::shadow_mode() { "sí" } else { "no" },
+                subscribers::dept_label(&dept),
+                dept,
+                if active { "activa" } else { "pausada" },
+                level.unwrap_or_else(|| "sin alerta activa".into()),
+                counts.push_total,
+                counts.telegram_total,
+                counts.telegram_active,
+                "Experimental · NO OFICIAL DMH · www.ara-alert.com",
+            );
+            notifier::send_telegram_text(&chat, &text, None).await;
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "ok": true,
+                    "recorded": false,
+                    "shadow_mode": runtime::shadow_mode(),
+                    "dept_id": dept,
+                    "active": active,
+                    "push_total": counts.push_total,
+                    "telegram_total": counts.telegram_total,
+                })),
+            )
+        }
+        notifier::TelegramCommand::Help => {
+            notifier::send_telegram_text(&chat, &help_text(), None).await;
+            (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "recorded": false })),
+            )
+        }
+    }
 }
 
 async fn telegram_webhook(
     state: axum::extract::State<AppState>,
+    headers: HeaderMap,
     Json(upd): Json<TelegramUpdate>,
-) -> Json<serde_json::Value> {
-    if let Some(cb) = upd.callback_query {
-        if let Some(data) = cb.data {
-            if let Some((dept_id, hazard, note)) = notifier::parse_telegram_callback(&data) {
-                let now_sec = current_epoch_secs();
-                let rep = CitizenReport {
-                    id: format!("tg-{}", compact_utc_stamp(now_sec)),
-                    timestamp_utc: format_epoch_utc(now_sec),
-                    dept_id,
-                    locality: "Telegram Bot".into(),
-                    hazard,
-                    severity: "moderado".into(),
-                    note,
-                    approx_lat: None,
-                    approx_lon: None,
-                    verified_status: "telegram_field_confirm".into(),
-                };
-                if let Ok(bytes) = serde_json::to_vec(&rep) {
-                    let fname =
-                        format!("rep_tg_{}_{}.json", rep.dept_id, compact_utc_stamp(now_sec));
-                    let _ =
-                        state
-                            .store
-                            .write_snapshot("reports", &fname, "telegram_cb", &bytes, "ok");
-                }
-                state.reports.write().await.insert(0, rep);
-                return Json(serde_json::json!({ "ok": true, "recorded": true }));
-            }
-        }
+) -> (StatusCode, Json<serde_json::Value>) {
+    if !webhook_secret_ok(&headers) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "ok": false, "error": "unauthorized" })),
+        );
     }
-    Json(serde_json::json!({ "ok": true, "recorded": false }))
+    if let Some(cb) = upd.callback_query {
+        return handle_telegram_callback(&state, cb).await;
+    }
+    if let Some(msg) = upd.message {
+        return handle_telegram_message(&state, msg).await;
+    }
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "ok": true, "recorded": false })),
+    )
 }
 
 fn sanitize_hazard(raw: &str) -> String {
@@ -1519,6 +2305,68 @@ async fn get_goes_products_json(state: axum::extract::State<AppState>) -> impl I
     }
 }
 
+async fn get_goes_motion_json(state: axum::extract::State<AppState>) -> impl IntoResponse {
+    let path = state
+        .store
+        .root
+        .join("goes")
+        .join("goes19_motion_latest.json");
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+            br#"{"status":"pending","note":"No optical-flow motion artifact yet."}"#.to_vec(),
+        )
+            .into_response(),
+    }
+}
+
+async fn get_ecmwf_numeric_json(state: axum::extract::State<AppState>) -> impl IntoResponse {
+    let path = state.store.root.join("nwp").join("ecmwf_open_latest.json");
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+            br#"{"status":"pending","note":"No ECMWF Open Data artifact yet."}"#.to_vec(),
+        )
+            .into_response(),
+    }
+}
+
+async fn get_goes_numeric_json(state: axum::extract::State<AppState>) -> impl IntoResponse {
+    let path = state
+        .store
+        .root
+        .join("goes")
+        .join("goes19_numeric_latest.json");
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+            br#"{"status":"pending","note":"No quantitative GOES numeric grid yet."}"#.to_vec(),
+        )
+            .into_response(),
+    }
+}
+
 async fn get_verification(state: axum::extract::State<AppState>) -> Json<VerificationSummary> {
     let mvp = build_live_mvp(&state).await;
     let now_sec = current_epoch_secs();
@@ -1607,6 +2455,7 @@ async fn main() {
     let live_stations = initial_live_stations();
     let history = Arc::new(tokio::sync::RwLock::new(PressureHistory::default()));
     let nwp_data: SharedNwp = Arc::new(tokio::sync::RwLock::new(None));
+    let goes_numeric = initial_goes_numeric();
 
     // Persist initial model snapshot to archive
     if let Ok(bytes) = serde_json::to_vec(&*payload) {
@@ -1624,7 +2473,10 @@ async fn main() {
         live_stations.clone(),
         history.clone(),
         nwp_data.clone(),
+        goes_numeric.clone(),
     );
+
+    let subs_store = subscribers::SubscriberStore::new();
 
     let state = AppState {
         payload,
@@ -1633,12 +2485,21 @@ async fn main() {
         live_stations,
         history,
         nwp_data,
+        goes_numeric,
         reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
         reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         alert_tracker: Arc::new(tokio::sync::RwLock::new(
             notifier::AlertStateTracker::default(),
         )),
-        push_subs: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+        push_subs: Arc::new(tokio::sync::RwLock::new(
+            subs_store
+                .push_subscribers()
+                .iter()
+                .map(|s| s.as_web_push())
+                .collect(),
+        )),
+        subs: subs_store,
+        last_dispatch_sec: Arc::new(tokio::sync::RwLock::new(None)),
     };
 
     let auto_state = state.clone();
@@ -1647,23 +2508,7 @@ async fn main() {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
         loop {
             interval.tick().await;
-            let mvp = build_live_mvp(&auto_state).await;
-            let now_sec = current_epoch_secs();
-            let alerts = feeds::evaluate_public_alerts(
-                &mvp.meta.py_grid,
-                &mvp.py_frames,
-                &mvp.meta.data_mode,
-                now_sec,
-                None,
-            );
-            let mut tracker = auto_state.alert_tracker.write().await;
-            let mut subs = auto_state.push_subs.write().await;
-            for a in &alerts {
-                if tracker.should_notify(&a.area.dept_id, &a.level, now_sec) {
-                    let _ = notifier::dispatch_telegram_if_configured(a).await;
-                    let _ = notifier::dispatch_web_push_if_configured(a, &mut subs).await;
-                }
-            }
+            let _ = run_dispatch(&auto_state).await;
         }
     });
 
@@ -1685,9 +2530,12 @@ async fn main() {
         .route("/api/alerts.cap.xml", get(get_alerts_cap_xml))
         .route("/api/alerts.rss", get(get_alerts_rss))
         .route("/api/alerts/subscribe", post(subscribe_shadow))
+        .route("/api/alerts/unsubscribe", post(unsubscribe_push))
+        .route("/api/alerts/resubscribe", post(resubscribe_push))
         .route("/api/push/vapid-key", get(get_vapid_key))
         .route("/api/notifications/status", get(get_notifications_status))
         .route("/api/notifications/dispatch", post(dispatch_notifications))
+        .route("/api/alerts/test", post(post_test_alert))
         .route("/api/telegram/webhook", post(telegram_webhook))
         .route("/api/reports", get(list_reports).post(submit_report))
         .route("/api/verification", get(get_verification))
@@ -1697,6 +2545,9 @@ async fn main() {
         .route("/api/goes/c13.png", get(get_goes_c13_png))
         .route("/api/goes/glm.json", get(get_goes_glm_json))
         .route("/api/goes/products.json", get(get_goes_products_json))
+        .route("/api/goes/numeric.json", get(get_goes_numeric_json))
+        .route("/api/goes/motion.json", get(get_goes_motion_json))
+        .route("/api/nwp/ecmwf.json", get(get_ecmwf_numeric_json))
         .with_state(state)
         .fallback_service(ServeDir::new(&static_dir))
         .layer(CompressionLayer::new())
@@ -1791,6 +2642,82 @@ mod tests {
     }
 
     #[test]
+    fn test_project_motion_northward_and_southward() {
+        // One hour at 110.57 km/h along the meridian is one degree of latitude.
+        let (lon_n, lat_n) = project_motion(-58.0, -25.0, 0.0, 110.57, 60.0, 10.0).unwrap();
+        assert!((lon_n + 58.0).abs() < 1e-9);
+        assert!(
+            (lat_n + 24.0).abs() < 1e-9,
+            "northward wind must move north"
+        );
+
+        let (lon_s, lat_s) = project_motion(-58.0, -25.0, 0.0, -110.57, 60.0, 10.0).unwrap();
+        assert!((lon_s + 58.0).abs() < 1e-9);
+        assert!(
+            (lat_s + 26.0).abs() < 1e-9,
+            "southward wind must move south"
+        );
+    }
+
+    #[test]
+    fn test_project_motion_caps_displacement_and_rejects_calm() {
+        let (lon1, lat1) = project_motion(
+            -58.0,
+            -25.0,
+            500.0,
+            500.0,
+            ETA_LEAD_MIN,
+            ETA_MAX_DISPLACEMENT_DEG,
+        )
+        .unwrap();
+        let displacement = (lon1 + 58.0).hypot(lat1 + 25.0);
+        assert!(
+            displacement <= ETA_MAX_DISPLACEMENT_DEG + 1e-9,
+            "displacement must be capped, got {displacement}"
+        );
+        assert!(displacement > ETA_MAX_DISPLACEMENT_DEG - 1e-6);
+
+        assert!(project_motion(-58.0, -25.0, 0.0, 0.0, 60.0, 1.2).is_none());
+        assert!(project_motion(-58.0, -25.0, 10.0, 10.0, 0.0, 1.2).is_none());
+    }
+
+    #[test]
+    fn test_station_eta_motion_prefers_corfidi_then_wind() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 3,
+            ny: 3,
+        };
+        let n = grid.nx * grid.ny;
+        let mut frames = BTreeMap::new();
+        let mut frame = compute_hourly_frame(&grid, 0);
+        frame.corfidi_u = Some(vec![10.0; n]);
+        frame.corfidi_v = Some(vec![5.0; n]);
+        frames.insert("0".to_string(), frame);
+
+        let st = live_station("storm", -58.5, -24.0);
+        let (u, v) = station_eta_motion(&frames, &grid, &st).unwrap();
+        assert!((u - 36.0).abs() < 1e-9);
+        assert!((v - 18.0).abs() < 1e-9);
+
+        // With no NWP frames the observed north wind (from 0°) moves south.
+        let empty = BTreeMap::new();
+        let (u, v) = station_eta_motion(&empty, &grid, &st).unwrap();
+        assert!(u.abs() < 1e-9);
+        assert!((v + 20.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_bearing_and_cardinal() {
+        assert!((bearing_to_deg(0.0, 1.0) - 0.0).abs() < 1e-9);
+        assert_eq!(cardinal(bearing_to_deg(0.0, 1.0)), "N");
+        assert!((bearing_to_deg(1.0, 0.0) - 90.0).abs() < 1e-9);
+        assert_eq!(cardinal(bearing_to_deg(1.0, 0.0)), "E");
+        assert_eq!(cardinal(359.0), "N");
+        assert_eq!(cardinal(225.0), "SW");
+    }
+
+    #[test]
     fn test_recompute_live_hazards_uses_physical_fields() {
         let grid = GridSpec {
             bbox: [-63.5, -28.5, -53.5, -19.0],
@@ -1809,10 +2736,44 @@ mod tests {
         frame.ens_rain_15mm = Some(vec![0.60; n]);
         frame.ens_gust_70kmh = Some(vec![0.55; n]);
         frames.insert("0".to_string(), frame);
-        recompute_live_hazards(&mut frames, &grid);
+        recompute_live_hazards(&mut frames, &grid, None);
         let f = &frames["0"];
         assert!(f.storm.iter().all(|&v| v > 80));
         assert!(f.hail_proxy.iter().all(|&v| v > 40));
         assert!(f.wind_gust.iter().all(|&v| v > 50));
+    }
+
+    #[test]
+    fn test_etag_is_stable_and_quoted() {
+        let a = etag_for("same body");
+        let b = etag_for("same body");
+        let c = etag_for("other body");
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert!(a.starts_with('"') && a.ends_with('"'));
+    }
+
+    #[test]
+    fn test_feed_response_returns_304_on_if_none_match() {
+        let body = "{\"ok\":true}".to_string();
+        let etag = etag_for(&body);
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::IF_NONE_MATCH,
+            axum::http::HeaderValue::from_str(&etag).unwrap(),
+        );
+        let response = feed_response(&headers, body, "application/json");
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+    }
+
+    #[test]
+    fn test_feed_response_returns_200_without_match() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::IF_NONE_MATCH,
+            axum::http::HeaderValue::from_static("\"stale\""),
+        );
+        let response = feed_response(&headers, "{}".into(), "application/json");
+        assert_eq!(response.status(), StatusCode::OK);
     }
 }

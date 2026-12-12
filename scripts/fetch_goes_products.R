@@ -17,6 +17,14 @@
 #     * GLM-L2-LCFA flash locations for the last ~2 minutes and an explicit
 #       availability record for the gridded GLM products FED, MFA and TOE.
 #
+# Outputs
+#   * goes19_products_latest.json -- human-readable summary (statistics, paths,
+#     band/GLM diagnostics), schema schemas/goes_products.schema.json.
+#   * goes19_numeric_latest.json -- compact flat numeric grid (5 arrays of
+#     nx*ny entries, row-major north->south, west->east) for machine
+#     consumption by the Rust server. Arrays are NOT duplicated in the
+#     summary; the summary keeps statistics only.
+#
 # Data contract and caveats
 #   * This script writes only to --out-dir (default datos/archive/goes) and
 #     --products-dir (default datos/outputs/goes_products). It never writes to
@@ -77,6 +85,11 @@ DEFAULT_MAX_HOURS <- 4L
 DEFAULT_GLM_FILES <- 6L
 DEFAULT_MAX_COOLING_MINUTES <- 30
 PARALLAX_RADIUS_DEG <- 0.15  # ~15 km search radius when re-gridding shifted pixels
+
+# Compact numeric grid for the Rust server. The arrays live in their own file so
+# the summary JSON stays small and schema-compatible; nothing is duplicated.
+NUMERIC_SCHEMA_VERSION <- "1.0.0"
+NUMERIC_FILENAME <- "goes19_numeric_latest.json"
 
 CTX <- new.env(parent = emptyenv())
 CTX$warnings <- character(0)
@@ -1100,6 +1113,91 @@ write_products_csv <- function(path, template, bt_c, btd1, btd2, cooling) {
 }
 
 # ---------------------------------------------------------------------------
+# Compact numeric grid (machine consumption)
+# ---------------------------------------------------------------------------
+
+# Flatten a raster to a row-major vector (north -> south, then west -> east)
+# rounded for the compact JSON. terra stores cells row by row starting at the
+# north edge, which is exactly the required order, so no transpose is needed.
+flat_values <- function(r, digits) {
+  if (is.null(r)) return(NULL)
+  v <- values_vec(r)
+  if (is.null(v) || !length(v)) return(NULL)
+  v <- round(v, digits)
+  v[!is.na(v) & v == 0] <- 0  # normalise -0 so the JSON stays stable
+  v
+}
+
+numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
+                            cooling_info) {
+  bt_v <- flat_values(bt_c, 2)
+  cooling_status <- if (!is.null(cooling_info$status)) cooling_info$status else "band_missing"
+  list(
+    product = "goes19_numeric_grid",
+    schema_version = NUMERIC_SCHEMA_VERSION,
+    generated_utc = fmt_utc(Sys.time()),
+    status = status,
+    frame_utc = fmt_utc(frame_time),
+    bbox = unname(PY_BBOX[c("xmin", "ymin", "xmax", "ymax")]),
+    nx = PY_NCOL,
+    ny = PY_NROW,
+    n_cells = PY_NROW * PY_NCOL,
+    crs = "EPSG:4326",
+    order = "row-major: rows north to south, columns west to east",
+    rounding = list(
+      bt_c13_c = 2L, btd_c08_c13_k = 2L, btd_c13_c15_k = 2L,
+      cooling_k_per_min = 3L
+    ),
+    units = list(
+      bt_c13_c = "degC", btd_c08_c13_k = "K", btd_c13_c15_k = "K",
+      cooling_k_per_min = "K min-1"
+    ),
+    null_representation = "JSON null marks an invalid, DQF-masked or missing cell",
+    valid_definition = "1 when bt_c13_c is finite on the corrected grid, 0 otherwise",
+    cooling_status = cooling_status,
+    cooling_grid = if (!is.null(cooling_info$grid)) cooling_info$grid else NULL,
+    previous_frame_utc = if (!is.null(cooling_info$previous_frame_utc)) {
+      cooling_info$previous_frame_utc
+    } else {
+      NULL
+    },
+    bt_c13_c = bt_v,
+    btd_c08_c13_k = flat_values(btd1, 2),
+    btd_c13_c15_k = flat_values(btd2, 2),
+    cooling_k_per_min = flat_values(cooling, 3),
+    valid = if (is.null(bt_v)) NULL else as.integer(is.finite(bt_v)),
+    fed = NULL,
+    mfa = NULL,
+    toe = NULL,
+    lightning_note = paste(
+      "GLM-L2-LCFA carries event/group/flash records only; no gridded FED, MFA",
+      "or TOE exists in this feed, so those fields are always null."
+    )
+  )
+}
+
+# Written atomically: the server may poll this file while R is still running.
+write_numeric_grid <- function(out_dir, payload) {
+  path <- file.path(out_dir, NUMERIC_FILENAME)
+  tmp <- paste0(path, ".tmp")
+  ok <- tryCatch({
+    jsonlite::write_json(
+      payload, tmp, auto_unbox = TRUE, pretty = FALSE,
+      na = "null", null = "null", digits = NA
+    )
+    file.rename(tmp, path)
+  }, error = function(e) {
+    unlink(tmp)
+    add_warning(sprintf(
+      "numeric grid JSON could not be written: %s", conditionMessage(e)
+    ))
+    FALSE
+  })
+  if (!isTRUE(ok)) return(NULL)
+  path
+}
+
+# ---------------------------------------------------------------------------
 # Main ingestion
 # ---------------------------------------------------------------------------
 
@@ -1146,7 +1244,19 @@ main <- function(cli) {
       payload, json_path, auto_unbox = TRUE, pretty = TRUE,
       na = "null", null = "null", digits = NA
     )
+    # Keep the numeric contract fresh even when nothing usable was ingested:
+    # arrays are null and status is "unavailable".
+    num_path <- write_numeric_grid(out_dir, numeric_payload(
+      status = "unavailable", frame_time = NULL,
+      bt_c = NULL, btd1 = NULL, btd2 = NULL, cooling = NULL,
+      cooling_info = list(
+        status = "band_missing", grid = NULL, previous_frame_utc = NULL
+      )
+    ))
     log_msg("No usable ABI frame. Diagnostic JSON: %s", rel_path(json_path))
+    if (!is.null(num_path)) {
+      log_msg("Numeric grid JSON: %s", rel_path(num_path))
+    }
     return(2L)
   }
 
@@ -1488,6 +1598,15 @@ main <- function(cli) {
     na = "null", null = "null", digits = NA
   )
 
+  # Compact flat numeric grid in a sibling file. Arrays are not repeated in the
+  # summary, so the two files stay consistent by construction (same run, same
+  # rasters).
+  num_path <- write_numeric_grid(out_dir, numeric_payload(
+    status = status, frame_time = frame_time,
+    bt_c = bt13_corr, btd1 = btd1_corr, btd2 = btd2_corr,
+    cooling = cooling, cooling_info = cooling_info
+  ))
+
   if (!cli$quiet) {
     bt <- stats_corrected$bt_c13_c
     b1 <- stats_corrected$btd_c08_c13_k
@@ -1502,6 +1621,7 @@ main <- function(cli) {
       status
     )
     log_msg("JSON: %s", rel_path(json_path))
+    if (!is.null(num_path)) log_msg("Numeric grid JSON: %s", rel_path(num_path))
   }
 
   if (status == "unavailable") 2L else 0L
@@ -1621,6 +1741,50 @@ run_selftest <- function() {
   shifted <- shift_to_grid(tmpl, xy[, 1] - 0.05, xy[, 2] + 0.05, val, radius_deg = 0.2)
   check("shift_to_grid produces a populated raster",
         !is.null(shifted) && sum(is.finite(values_vec(shifted))) > 300)
+
+  # Compact numeric grid: flat 165 x 165 arrays, row-major, null for missing.
+  ord <- terra::rast(
+    nrows = 2, ncols = 3,
+    ext = terra::ext(PY_BBOX["xmin"], PY_BBOX["xmax"], PY_BBOX["ymin"], PY_BBOX["ymax"]),
+    crs = "EPSG:4326"
+  )
+  terra::values(ord) <- c(1, 2, 3, 4, 5, 6)
+  check("flat_values is row-major north to south",
+        identical(as.numeric(flat_values(ord, 2)), c(1, 2, 3, 4, 5, 6)))
+
+  full <- terra::rast(
+    nrows = PY_NROW, ncols = PY_NCOL,
+    ext = terra::ext(PY_BBOX["xmin"], PY_BBOX["xmax"], PY_BBOX["ymin"], PY_BBOX["ymax"]),
+    crs = "EPSG:4326"
+  )
+  terra::values(full) <- ifelse(
+    seq_len(terra::ncell(full)) %% 10L == 0L, NA_real_, -50
+  )
+  check("flat_values returns one value per cell",
+        length(flat_values(full, 2)) == PY_NROW * PY_NCOL)
+
+  np <- numeric_payload(
+    "ok", as.POSIXct("2026-12-12 02:00:20", tz = "UTC"),
+    full, full, full, NULL,
+    list(status = "no_previous_frame", grid = "apparent_fixed_grid",
+         previous_frame_utc = NULL)
+  )
+  check("numeric_payload arrays have nx*ny entries",
+        length(np$bt_c13_c) == PY_NROW * PY_NCOL &&
+          length(np$btd_c08_c13_k) == PY_NROW * PY_NCOL &&
+          length(np$btd_c13_c15_k) == PY_NROW * PY_NCOL &&
+          length(np$valid) == PY_NROW * PY_NCOL)
+  check("numeric_payload cooling is null without a previous frame",
+        is.null(np$cooling_k_per_min) &&
+          identical(np$cooling_status, "no_previous_frame"))
+  check("numeric_payload valid is a 0/1 mask matching the BT array",
+        all(np$valid %in% c(0L, 1L)) &&
+          sum(np$valid) == sum(is.finite(np$bt_c13_c)))
+  check("numeric_payload keeps FED/MFA/TOE null",
+        is.null(np$fed) && is.null(np$mfa) && is.null(np$toe))
+  js <- jsonlite::toJSON(np, auto_unbox = TRUE, na = "null", null = "null", digits = NA)
+  check("numeric_payload serialises with nulls instead of NA/NaN",
+        !grepl("NaN|Inf|NA", js) && grepl('"valid":\\[', js))
 
   # Previous-frame discovery accepts both the new 14-digit (seconds) and the
   # legacy 12-digit (minutes) archive names.

@@ -2,8 +2,9 @@
 
 **Status:** ingestion/research helper. The JSON summary is served at
 `GET /api/goes/products.json` and the wake-low detector consumes its areal
-cold-cloud fraction; the **numeric grid is not yet ingested** by the hazard engine.
-`shadow_mode` remains `true`; nothing here can raise an alert.
+cold-cloud fraction; a compact **numeric grid** is now written for the Rust
+server (`goes19_numeric_latest.json`, §5.4) but the hazard engine does not
+consume it yet. `shadow_mode` remains `true`; nothing here can raise an alert.
 **Code:** [`scripts/fetch_goes_products.R`](../scripts/fetch_goes_products.R)
 **Schema:** [`schemas/goes_products.schema.json`](../schemas/goes_products.schema.json)
 **Last reviewed:** 2026-12-11
@@ -21,9 +22,10 @@ the cloud-top diagnostics that the nowcasting work needs:
 5. flash counts from the last GLM-L2-LCFA records, plus an explicit availability record
    for the gridded GLM products that this feed does **not** contain.
 
-The output is one JSON summary, an archived C13 GeoTIFF per processed frame, and optional
-diagnostic PNG/CSV files. NOAA data are public domain. Ára Alert is **NO OFICIAL DMH** and
-this is not an official DMH/DINAC product.
+The output is one JSON summary, one flat numeric-grid JSON, an archived C13 GeoTIFF per
+processed frame, and optional diagnostic PNG/CSV files. No numeric array is repeated
+between the summary and the grid file. NOAA data are public domain. Ára Alert is
+**NO OFICIAL DMH** and this is not an official DMH/DINAC product.
 
 The script writes its products only to the two output directories it is given. Downloads
 go to `--cache-dir` when supplied, otherwise to a temporary directory. It never writes to
@@ -237,7 +239,7 @@ Top-level fields:
 | `grid` | object | `nrow`, `ncol`, `crs`, `resolution_deg`, `resolution_km_approx` |
 | `source` | object | bucket, ABI/GLM product names, licence |
 | `bands` | object | `C08`, `C13`, `C15`; each `wavelength_um` plus `ok`, `missing`, `download_failed` or `read_failed` |
-| `paths` | object | `json`, `archive_grid`, `csv`, `png` (relative or null) |
+| `paths` | object | `json`, `archive_grid`, `csv`, `png` (relative or null); the numeric grid is a fixed sibling file, see §5.4 |
 | `stats` | object | corrected BT, both BTDs, cooling rate |
 | `stats_apparent` | object | same BT/BTD statistics without parallax |
 | `cloud_fractions` | object | `bt_lt_m35`, `bt_lt_m52`, `bt_lt_m60`, `bt_lt_m70` |
@@ -254,6 +256,11 @@ or read failure carries the key, scan time and wavelength so the failure can be 
 When no usable ABI frame exists, the script still writes a minimal JSON with `status:
 "unavailable"`, `frame_utc: null`, the bbox and the warnings. That keeps monitoring
 simple: the file always exists after a run.
+
+The summary never carries the numeric arrays. `schemas/goes_products.schema.json` sets
+`additionalProperties: false` on `paths`, so the grid is published as a **fixed-name
+sibling file** of the summary (§5.4) rather than a new `paths` key. Consumers derive the
+path from `--out-dir`; it is not negotiated through the summary.
 
 **Server consumption.** `clima-server` serves the file verbatim at
 `GET /api/goes/products.json` and reads `cloud_fractions.bt_lt_m60 >= 0.5` as the
@@ -291,6 +298,94 @@ BT C13, BTD C08−C13, and dBT/dt (or BTD C13−C15 when no cooling raster exist
 Default `<products-dir>` is `datos/outputs/goes_products`. **If `--out-dir` is given
 without `--products-dir`, the CSV/PNG go to `<out-dir>/products`**, not to the repository
 default. `--no-csv` and `--no-figure` suppress them independently.
+
+### 5.4 Compact numeric grid
+
+`<out-dir>/goes19_numeric_latest.json` (default
+`datos/archive/goes/goes19_numeric_latest.json`) is the machine-readable counterpart of the
+summary. It lives in the **archive directory next to the summary**, not in
+`<products-dir>`, and is overwritten on every run. It is written compactly
+(`pretty = FALSE`), atomically (temporary `.tmp` then rename), and is **not** duplicated in
+any other file.
+
+Layout: `nx = 165`, `ny = 165`, `n_cells = 27,225`. Each array is flat and **row-major**:
+rows run **north → south**, columns **west → east**, so element `0` is the north-west cell.
+Index a pixel with `i = row * nx + col`; its centre is
+`lon = xmin + (col + 0.5) * (xmax − xmin) / nx` and
+`lat = ymax − (row + 0.5) * (ymax − ymin) / ny`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `product` | string | constant `goes19_numeric_grid` |
+| `schema_version` | string | `1.0.0` for this grid contract |
+| `generated_utc` | ISO 8601 UTC | wall-clock time of the run |
+| `status` | enum | `ok`, `partial`, `unavailable` — same value as the summary |
+| `frame_utc` | ISO 8601 UTC or null | reference scan time |
+| `bbox` | 4 numbers | `[xmin, ymin, xmax, ymax]`, identical to the summary |
+| `nx`, `ny`, `n_cells` | integers | `165`, `165`, `27225` |
+| `crs` | string | `EPSG:4326` |
+| `order` | string | `row-major: rows north to south, columns west to east` |
+| `rounding` | object | decimals applied per array (2, 2, 2, 3) |
+| `units` | object | `degC`, `K`, `K`, `K min-1` |
+| `null_representation` | string | JSON `null` = invalid, DQF-masked or missing cell |
+| `valid_definition` | string | `1` where `bt_c13_c` is finite, else `0` |
+| `cooling_status` | enum | mirrors `cooling.status` of the summary |
+| `cooling_grid` | string or null | `apparent_fixed_grid` when a C13 grid exists; `null` when there is none |
+| `previous_frame_utc` | ISO 8601 UTC or null | scan of the differenced frame |
+| `bt_c13_c` | 27,225 numbers or null | C13 BT, parallax-corrected, °C |
+| `btd_c08_c13_k` | 27,225 numbers or null | C08 − C13, K |
+| `btd_c13_c15_k` | 27,225 numbers or null | C13 − C15, K |
+| `cooling_k_per_min` | 27,225 numbers or null | dBT/dt, K min⁻¹, apparent grid |
+| `valid` | 27,225 integers or null | `1`/`0` mask derived from `bt_c13_c` |
+| `fed`, `mfa`, `toe` | null | always null; LCFA has no gridded fields (§4) |
+| `lightning_note` | string | restates why the three lightning fields are null |
+
+`bt_c13_c`, `btd_c08_c13_k` and `btd_c13_c15_k` are the **parallax-corrected** grids, so
+they match `stats`, `cloud_fractions` and the diagnostic CSV cell by cell.
+`cooling_k_per_min` is computed on the stable apparent grid (§3.3) and is a **scalar
+`null`** — not an array of nulls — when no previous frame was accepted; `cooling_status`
+then reports `no_previous_frame`, `stale_previous_frame`, `previous_grid_unreadable` or
+`band_missing`. When `status` is `unavailable` (no usable C13 frame) every array is a
+scalar `null` and `frame_utc` is `null`, but the file is still refreshed so its timestamp
+reflects the last attempt.
+
+Rounding: 2 decimals for BT and both BTDs, 3 for the cooling rate. `-0` is normalised to
+`0`. A typical file is **~0.5–0.7 MB** (0.6 MB with a full cooling array).
+
+Minimal example — **arrays shortened to three elements for readability; a real file always
+holds exactly 27,225 entries per array**:
+
+```json
+{
+  "product": "goes19_numeric_grid",
+  "schema_version": "1.0.0",
+  "generated_utc": "2026-12-12T02:31:04Z",
+  "status": "ok",
+  "frame_utc": "2026-12-12T02:30:20Z",
+  "bbox": [-63.5, -28.5, -53.5, -19.0],
+  "nx": 165, "ny": 165, "n_cells": 27225,
+  "crs": "EPSG:4326",
+  "order": "row-major: rows north to south, columns west to east",
+  "rounding": {"bt_c13_c": 2, "btd_c08_c13_k": 2, "btd_c13_c15_k": 2, "cooling_k_per_min": 3},
+  "units": {"bt_c13_c": "degC", "btd_c08_c13_k": "K", "btd_c13_c15_k": "K", "cooling_k_per_min": "K min-1"},
+  "null_representation": "JSON null marks an invalid, DQF-masked or missing cell",
+  "valid_definition": "1 when bt_c13_c is finite on the corrected grid, 0 otherwise",
+  "cooling_status": "ok",
+  "cooling_grid": "apparent_fixed_grid",
+  "previous_frame_utc": "2026-12-12T02:25:20Z",
+  "bt_c13_c": [12.97, 12.31, null],
+  "btd_c08_c13_k": [-4.12, -3.98, null],
+  "btd_c13_c15_k": [1.87, 1.92, null],
+  "cooling_k_per_min": [0.0, 0.0, null],
+  "valid": [1, 1, 0],
+  "fed": null, "mfa": null, "toe": null,
+  "lightning_note": "GLM-L2-LCFA carries event/group/flash records only; no gridded FED, MFA or TOE exists in this feed, so those fields are always null."
+}
+```
+
+In Rust, `serde_json::Value` or `Vec<Option<f64>>` both read the arrays as written; no
+transpose is required. A pixel is usable only when `valid[i] == 1`; `null` in a numeric
+array and `valid[i] == 0` always coincide.
 
 ## 6. Command line
 
@@ -344,8 +439,11 @@ is written before the exit code is chosen.
 `--selftest` exercises S3 XML parsing, NetCDF header parsing, scan-time decoding, the
 geostationary geometry, the parallax no-op at zero height, the north-west displacement of
 a 12 km top, the statistics block, `fraction_below`, the cooling formula, frame selection
-across bands, parallax re-gridding and second-resolution archive-name discovery. It makes
-no network request and writes no file.
+across bands, parallax re-gridding and second-resolution archive-name discovery. It also
+checks the compact numeric contract: row-major north→south flattening, 165 × 165 array
+lengths, the `0`/`1` `valid` mask, `null` cooling without a previous frame, FED/MFA/TOE
+remaining `null`, and that the payload serialises without `NA`/`NaN`. It makes no network
+request and writes no file.
 
 ## 8. Limitations and integration status
 
@@ -353,10 +451,17 @@ no network request and writes no file.
   ingestion and no CAP message uses the file. `clima-server` does serve it read-only at
   `/api/goes/products.json` and uses its areal cold-cloud fraction as a gate in the live
   wake-low diagnostic, but that diagnostic is not passed to `evaluate_alert_rules`, does
-  not set alert levels and the numeric grid is not ingested by the hazard engine. The
-  `goes-test` target (also part of `make audit`) only runs `--selftest`.
-- **Latest-state only.** The JSON is overwritten. The GeoTIFF archive is the only
+  not set alert levels. The numeric grid (§5.4) is published but **not yet read** by the
+  hazard engine — no Rust code parses `goes19_numeric_latest.json` today. The `goes-test`
+  target (also part of `make audit`) only runs `--selftest`.
+- **Latest-state only.** Both JSON files are overwritten. The GeoTIFF archive is the only
   per-frame history, and it stores derived BT, not raw radiances.
+- **The numeric grid mixes two grids on purpose.** BT and both BTDs are
+  parallax-corrected; `cooling_k_per_min` is differenced on the apparent fixed grid (§3.3),
+  so a cell's cooling value is not colocated with its BT value. Consumers must not treat
+  them as the same pixel footprint.
+- **The numeric grid has no timestamps per cell.** It describes one scan. A consumer that
+  needs a time series must pair successive files, and the file is a latest-state snapshot.
 - **Parallax height is assumed, not retrieved.** The three height classes are a rough
   operational approximation.
 - **GLM is point data.** FED, MFA and TOE are unavailable by design in LCFA; consumers

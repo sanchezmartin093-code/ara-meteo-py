@@ -6,6 +6,36 @@
 
 ---
 
+## Implementation status (2026-12)
+
+This table reflects the code in `crates/clima-server` at the time of writing, not the target
+design described below. Anything not listed as *exists* is a gap, even if an endpoint or
+environment variable is already reserved.
+
+| Channel | What exists | What is missing | Gate to enable |
+|---|---|---|---|
+| **CAP / RSS / JSON pull** | `GET /api/alerts.json`, `/api/alerts.cap.xml`, `/api/alerts.rss` served from `evaluate_public_alerts`; kill switch empties the feeds; CAP 1.2 validated by tests | Contour `<polygon>` geometry (feeds still use point/circle); no external CAP consumer or institutional subscriber; no signed feed | Two independent triggers verified for naranja/rojo, shadow season with POD/FAR/lead-time report (G2), CAP XSD check in CI |
+| **Telegram channels (broadcast)** | `notifier::build_telegram_payload` (HTML, inline confirm/clear buttons); `dispatch_telegram_if_configured` fans out to `TELEGRAM_CHANNELS` (comma-separated) plus legacy `TELEGRAM_CHAT_ID`, with deduplication and 4 000-char truncation | No per-chat rate limit, retry/backoff or 429 handling; no per-channel state | Bot created and added as admin to every channel, numeric chat ids in `TELEGRAM_CHANNELS`, private shadow chat test green, `ARA_ADMIN_TOKEN` set |
+| **Telegram bot webhook** (`/start`, `/zona`, `/silencio`, `/stop`, `/estado`) | `POST /api/telegram/webhook` validates `X-Telegram-Bot-Api-Secret-Token`, handles messages and callbacks, persists subscribers, sends the department keyboard, updates zone/quiet hours, deactivates on `/stop`, and keeps inline `rep:`/`ok:` callbacks as citizen reports | No staging-bot end-to-end test; no `/umbral`; no delivery receipts | Commands tested on a staging bot, `TELEGRAM_WEBHOOK_SECRET` verified on every update, `/stop` deactivates the subscriber record |
+| **Web Push (VAPID / RFC 8030)** | `GET /api/push/vapid-key`; browser subscription in `AlertsModal.svelte`; `scripts/push_worker.mjs` (aes128gcm + ES256, zero dependencies); persistent subscriptions; `404`/`410` pruning; `ARA_PUSH_SHADOW` dry-run and a hard `shadow_mode` guard | No retry/backoff, TTL/urgency policy or delivery receipts; no installed-iOS test yet | VAPID keys in server env, Chrome and installed-iOS PWA tests, `ARA_PUSH_SHADOW=1` exercised before any public subscription campaign |
+| **Persistent subscriber store** | `subscribers.rs` is wired into `main.rs`: atomic `0600` JSON at `ARA_SUBSCRIBERS_PATH`, loaded on boot, saved on subscribe/unsubscribe/resubscribe, filtered by department/level/hazard/quiet hours | No retention job, backup/restore drill or SQLite migration | Store wired at `datos/private/subscribers.json` (gitignored), restart preserves subscriptions, backup/restore drill |
+| **Admin / test endpoints** | `POST /api/notifications/dispatch` and `POST /api/alerts/test` require `Authorization: Bearer $ARA_ADMIN_TOKEN`; return 503 when the token is unset and 401 on mismatch | No audit log of admin calls; no IP allow-list | Token set in server env, reverse proxy restricted, first shadow test recorded |
+| **Email** | Nothing | Provider, templates, double opt-in, bounce/suppression handling, budget | Provider chosen within the $0 APC/budget policy and consent flow reviewed |
+| **SMS / WhatsApp / cell broadcast** | Nothing | Everything: CBE/CBC agreement, provider, cost model, templates | Written MOU with SEN/DMH/CONATEL; no direct tower access is possible without a CBE |
+
+**Safety invariants for this status:**
+
+- `shadow_mode=true` (the default, `SHADOW_MODE` unset) means **no public sends**. Telegram
+  falls back to `TELEGRAM_SHADOW_CHAT_ID`; public chat ids are only used when shadow mode is
+  explicitly disabled. The kill switch (`ARA_KILL_SWITCH=1`) stops all dispatchers.
+- The notification test/dispatch endpoints require `Authorization: Bearer $ARA_ADMIN_TOKEN`
+  and return 401/503 otherwise; keep them behind the reverse proxy in addition to the token.
+- Push fan-out checks both the kill switch and `shadow_mode`: in shadow mode it returns zero
+  sends unless `ARA_PUSH_SHADOW=1` is set, which allows sends only to test subscriptions you
+  control. Never enable it with real public subscribers.
+
+---
+
 ## 1. Unified CAP-First Alert Architecture
 
 A single **Alert Engine** inside `clima-server` evaluates gridded hazards (`py_frames`), surface pressure tendencies (`detect_wake_low`), and GOES-19 ABI/GLM triggers, applying **hysteresis (20 min)**, **quiet hours**, and **per-day caps** before emitting a canonical **CAP 1.2** object. All delivery channels consume this exact same source of truth.

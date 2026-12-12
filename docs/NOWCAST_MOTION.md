@@ -1,9 +1,10 @@
 # Nowcast motion: Corfidi vectors and lead-time blending
 
 **Status:** Phase 2 research helper, **partially integrated**. The server now reads
-the GFS Corfidi fields at each station for the `+1 h` assimilation; the R module
-remains the reference for blending/optical-flow and is not on the alert path.
-`shadow_mode` remains `true`; nothing in this document changes alerting.
+the GFS Corfidi fields at each station for the `+1 h` assimilation and for the public
+ETA vectors; the R module remains the reference for blending/optical-flow and is not
+on the alert path. `shadow_mode` remains `true`; nothing in this document changes
+alerting.
 **Code:** [`scripts/nowcast_motion.R`](../scripts/nowcast_motion.R)
 **Last reviewed:** 2026-12-11
 
@@ -239,9 +240,9 @@ for a single record.
 `v_mean_850_300`, `u_mean_850_500`, `v_mean_850_500`, `corfidi_u`, `corfidi_v`,
 `corfidi_speed_kmh` and `corfidi_dir_to_deg` per frame (empty arrays when 300 hPa
 is unavailable). `clima-server` samples the Corfidi vector at each station and
-uses it for the `+1 h` assimilation when present, falling back to the
-observed-wind proxy otherwise. The fixed north-east `EtaVector` offsets are still
-present for the public ETA labels and must be replaced before Phase 2 alerting.
+uses it for the `+1 h` assimilation and the public ETA vectors, falling back to
+the observed-wind proxy otherwise. The fixed north-east ETA offsets in the demo
+case remain as historical case labels only.
 
 Recommended remaining order:
 

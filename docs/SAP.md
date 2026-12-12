@@ -77,8 +77,9 @@ double-penalising displacement.
 - WRF-SMN 4 km: 10 m wind, precipitation, hourly evolution. **No reflectivity, no
   gusts, no pressure levels** — these are not available in the open dataset.
 - Motion: GFS Corfidi downshear vector (850–300 hPa simple mean; 300 hPa requested
-  explicitly) sampled at each station for `+1 h`; the fixed NE offset remains only
-  for the public ETA labels until the optical-flow/observation vector is wired.
+  explicitly) sampled at each station for `+1 h` and public ETA labels. A GOES C13
+  FFT optical-flow vector is available at `/api/goes/motion.json`; blending it with
+  Corfidi/NWP is still Phase 2.
 - GOES-19: cold-cloud shield area, cloud-top cooling rate, overshooting tops,
   BTD (C08−C13, C13−C15) and GLM FED/MFA/TOE when the quantitative ingestion is
   enabled. Cloud-top positions are corrected for parallax (~10–15 km at 14–16 km

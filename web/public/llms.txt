@@ -50,6 +50,7 @@ Reglas mínimas para agentes:
 - Peligros: viento severo (baja de estela o *wake low*, *downburst*, línea de turbonada), lluvia torrencial, granizo (proxy) y raudal/inundación repentina.
 - Horizonte: 0–18 h; énfasis operativo en 0–60 min.
 - Idiomas: español y guaraní (piloto); documentación técnica en inglés.
+- Canales: web/PWA, bot y canales de Telegram y Web Push; SMS, WhatsApp y cell broadcast solo con socios institucionales.
 - Estado: fase 0, *shadow mode*; sin avisos públicos.
 - Zona horaria: America/Asunción (UTC−3, sin horario de verano desde 2024).
 - Costo para el usuario: gratuito; presupuesto del proyecto basado en niveles gratuitos.

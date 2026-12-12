@@ -1,11 +1,14 @@
 # ECMWF Open Data: availability, licence and integration status
 
-**Status:** availability probe only. ECMWF IFS and AIFS are **not** connected to
-`clima-server` yet and no field from them feeds an alert. This document records what was
-actually verified, not what the final ingestion is expected to do.
+**Status:** availability probe plus a minimal `--fetch` diagnostic artifact. ECMWF IFS and
+AIFS are **not** connected to `clima-server` yet and no field from them feeds an alert.
+This document records what was actually verified, not what the final ingestion is expected
+to do.
 
 Last probe: **2026-12-12T02:16Z** with `scripts/fetch_nwp_ecmwf_open.R --probe`.
 Report written to a temporary directory (`/tmp/ara_ecmwf_final/ecmwf_open_probe.json`).
+Last `--fetch` test: **2026-12-12T02:48Z**, cycle 2026-12-11 18 UTC, seven fields decoded
+into `/tmp/ecmwf_fetch_test/ecmwf_open_latest.json` (see section 6).
 
 ## 1. What was verified
 
@@ -110,12 +113,12 @@ Conditions that matter for the product:
 - There is no SLA. The endpoint can be delayed, throttled or changed. A production
   ingestion needs a fallback (GFS/GEFS or DWD ICON) and a health check.
 
-## 5. What the probe script does
+## 5. What the probe mode does
 
 `scripts/fetch_nwp_ecmwf_open.R`:
 
 ```bash
-# Offline checks: URL building, cycle selection, index parsing, JSON writing.
+# Offline checks: URL building, cycle selection, index parsing, units, JSON writing.
 Rscript scripts/fetch_nwp_ecmwf_open.R --selftest
 
 # Network probe, default report path.
@@ -123,6 +126,9 @@ Rscript scripts/fetch_nwp_ecmwf_open.R --probe
 
 # Network probe to a temporary report.
 Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
+
+# Minimal field fetch for Paraguay (section 6).
+Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --out /tmp/ecmwf_fetch_test
 ```
 
 It sends HTTP HEAD requests for the step-0 `.index` of each candidate cycle for both
@@ -141,10 +147,100 @@ error. A missing GRIB decoder therefore does not break `make audit` or CI.
 The report is written to `datos/outputs/ecmwf_open/ecmwf_open_probe.json` by default. It
 is a probe artifact, not a forecast product, and must not be consumed by the alert engine.
 
-## 6. Why it is not connected to `clima-server` yet
+## 6. Minimal fetch mode (`--fetch`)
+
+`Rscript scripts/fetch_nwp_ecmwf_open.R --fetch` writes
+`datos/archive/nwp/ecmwf_open_latest.json` by default. `--out` overrides it: a path
+ending in `.json` is used verbatim, anything else (including
+`--out /tmp/ecmwf_fetch_test`) is treated as a directory and the default file name is
+appended. The artifact is internal and diagnostic; it is not a forecast product.
+
+What the mode does:
+
+1. Sends HTTP HEAD requests for the step-0 `.index` of the four IFS 0.25 runs of the last
+   24 h (00/06/12/18 UTC), newest first, and keeps the first one that returns HTTP 200.
+2. Parses `_offset` / `_length` from the index and downloads **only** the GRIB message of
+   each required field with `Range: bytes=<offset>-<offset + length - 1>`. The full step
+   file (61–95 MB) is never downloaded.
+3. Decodes with terra/GDAL (rotating a 0..360 grid when present), crops a padded 1° window
+   around `[-63.5, -28.5, -53.5, -19.0]` and resamples bilinearly to the national
+   165 × 165 grid from `config.yml`. Each field is stored as 27,225 values in
+   **row-major north-to-south order**: the first 165 numbers are the northern row, west to
+   east, and the last 165 are the southern row.
+4. Converts units explicitly and records `unit_reported`, `unit_assumed`, `conversion`
+   and the final `unit`. Missing cells stay `null`; they are never zero-filled.
+
+Field set and units:
+
+| Parameter | Meaning | Target unit | Conversion applied |
+|---|---|---|---|
+| `2t` | 2 m temperature | °C | K → °C when reported in K; °C left as is |
+| `10u`, `10v` | 10 m wind components | m/s | km/h → m/s if reported in km/h |
+| `10fg` | 10 m wind gust | m/s | same rule as wind |
+| `msl` | mean sea level pressure | hPa | Pa → hPa when reported in Pa |
+| `mucape` | most-unstable CAPE | J/kg | as reported |
+| `tp` | total precipitation | mm | m → mm when reported in m; kg m⁻² is numerically mm |
+
+If a unit cannot be verified, it is **not** invented. The numbers are kept and the field
+carries `unit`, `unit_reported` and `unit_assumed` as documented; an unrecognised `tp`
+unit is reported as `unit: null` with `conversion: none_unit_unverified` rather than being
+multiplied by 1000. Two magnitude heuristics are explicitly labelled in `conversion`
+(`2t` above a median of 150 is treated as K, `msl` above 20,000 as Pa).
+
+Top-level JSON contract:
+
+```text
+source, license, attribution, script, mode, model, step_hours,
+generated_utc, fetched_utc, cycle_utc,
+bbox (W,S,E,N), bbox_order, nx, ny, n_cells, row_order,
+fields, available_fields, missing_fields,
+network (reachable, head_attempts, candidates),
+terra (version, GDAL version, GRIB driver, ecCodes CLI),
+limitations, errors, status, index_url, index
+```
+
+Per-field object (`fields.<param>`):
+
+```text
+field, status, unit, unit_reported, unit_assumed, conversion,
+values (27,225 numbers or []), n, min, max, mean,
+bytes, offset, length, step, error
+```
+
+`status` is one of `ok`, `missing_in_index` (parameter not advertised, written as `null`),
+`download_failed`, `decode_failed`, `not_attempted` (no network/cycle/index) or
+`no_grib_decoder`. A missing field never aborts the other six.
+
+The script exits **0** whenever the JSON could be written, including no network, no cycle,
+no GDAL GRIB driver and per-field failures, so `make audit` is never broken by ECMWF.
+Exit code 2 is a bad command line and 1 an unexpected internal error.
+
+Verified on 2026-12-12T02:48Z against the 2026-12-11 18 UTC cycle: all seven fields decoded
+(27,225 values each). `2t` 20.8–38.1 °C (mean 28.39), `msl` 1001.7–1012.0 hPa,
+`mucape` up to 4,875 J/kg, `10u`/`10v` in m/s. `10fg` and `tp` are constant zero at step 0
+(224-byte constant GRIB messages); GDAL reported no unit for the constant `tp` message, so
+that field is written with `unit: null` and `conversion: none_unit_unverified`. The north
+row is warmer than the south row (32.7 °C vs 27.6 °C), which is consistent with the
+row-major north-to-south contract.
+
+Known limitations of this mode:
+
+- Only **step 0** of **one cycle** is fetched. There is no lead time, no multi-step and no
+  historical archive; the endpoint itself only keeps a rolling window of about 12 runs.
+- `10fg` and `tp` are zero at step 0 by construction, so they are placeholders until a
+  lead-time fetch exists. `tp` at step 0 covers a zero-length accumulation window.
+- Resampling to 165 × 165 is bilinear in EPSG:4326; no orographic correction or local-grid
+  validation was done.
+- No bias, skill or station comparison was performed. The values are not approved for any
+  alert threshold.
+- The artifact is **not connected to `clima-server`**, to the web app or to the alert
+  engine. It has no `MANIFEST.json` entry and no SHA-256 registration yet.
+
+## 7. Why it is not connected to `clima-server` yet
 
 1. **No GRIB ingestion in the Rust service.** `clima-server` consumes gridded JSON/CSV,
-   not GRIB2. Decoding, unit handling and regridding currently live only in the R probe.
+   not GRIB2. Decoding, unit handling and regridding currently live only in the R
+   probe/fetch script.
 2. **Volume and cadence.** One step is 61–95 MB and a 00/12 UTC run has 0–144 h every 3 h
    plus 150–360 h every 6 h. Downloading whole steps for both models is tens of GB per
    day. A production design must fetch selected fields by byte range, cache them, and
@@ -159,20 +255,22 @@ is a probe artifact, not a forecast product, and must not be consumed by the ale
    requires an auditable archive with SHA-256 and a retention rule. That recorder does
    not exist for ECMWF yet.
 6. **Data contract and provenance.** There is no schema, hash manifest or `MANIFEST.json`
-   entry for ECMWF fields, and the probe JSON is intentionally outside the data contract.
+   entry for ECMWF fields, and the probe/fetch JSON is intentionally outside the data
+   contract.
 7. **Shadow mode.** The product is still in shadow mode. Adding a new NWP source before
    the SAP freeze and the G2 gate would change the evidence base without a protocol.
 8. **Operational dependencies.** No monitoring, retry budget, disk quota, fallback or
    on-call runbook exists for this source. The probe's curl retries are not a substitute.
 
-## 7. Phase 2 integration checklist
+## 8. Phase 2 integration checklist
 
 - [ ] Pin an ecCodes version in the runtime image and validate `2t` against ecCodes and
       GDAL; record the unit conversion explicitly.
 - [ ] Select the minimum field set: `10u`, `10v`, `10fg`, `msl`, `tp`, `mucape` (IFS),
       plus the pressure levels needed by the diagnostics. Document every code and unit.
 - [ ] Fetch fields by byte range from the index, not whole steps; store the index and the
-      byte ranges used for each run.
+      byte ranges used for each run. (The minimal `--fetch` does this for step 0 only and
+      records offsets in the JSON, but stores no index copy or manifest.)
 - [ ] Convert GRIB to a versioned gridded artifact (COG/Parquet/ONNX-friendly table) and
       add it to `datos/processed/` with a SHA-256 manifest.
 - [ ] Add temporal and spatial alignment to the alert grid, including lead-time handling
@@ -186,18 +284,26 @@ is a probe artifact, not a forecast product, and must not be consumed by the ale
 - [ ] Add the source to `DATA_SOURCES_LICENSES.md` status once the above is complete, and
       keep the CC BY 4.0 attribution in every output.
 
-## 8. Reproduce
+## 9. Reproduce
 
 ```bash
 Rscript -e 'invisible(parse("scripts/fetch_nwp_ecmwf_open.R"))'
 Rscript scripts/fetch_nwp_ecmwf_open.R --selftest
 Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
+Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --out /tmp/ecmwf_fetch_test
+python3 -c "import json;d=json.load(open('/tmp/ecmwf_fetch_test/ecmwf_open_latest.json'));print(d['status'],len(d['fields']['2t']['values']))"
 ```
 
-`--selftest` performs no network access. `--probe` needs outbound HTTPS to
-`data.ecmwf.int` and, for the decode test, `terra` with the GDAL GRIB driver.
+`--selftest` performs no network access and does not need `terra`. `--probe` and
+`--fetch` need outbound HTTPS to `data.ecmwf.int` and, to decode GRIB, `terra` with the
+GDAL GRIB driver. The expected output of the last command is `fetch_ok 27225`; a machine
+without the decoder prints `no_grib_decoder 0` instead and still exits 0.
 
-## 9. Change log
+## 10. Change log
 
 - 2026-12-12: first probe. IFS and AIFS 18 UTC cycles found; one `2t` field decoded with
   terra/GDAL; no integration. Document created.
+- 2026-12-12: minimal `--fetch` mode added. Seven IFS fields (`2t`, `10u`, `10v`, `msl`,
+  `10fg`, `mucape`, `tp`) fetched by byte range, converted explicitly, resampled to
+  165 × 165 and written to `ecmwf_open_latest.json`; contract and limitations documented.
+  Still not connected to `clima-server`.

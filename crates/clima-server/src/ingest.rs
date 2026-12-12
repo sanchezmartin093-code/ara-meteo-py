@@ -28,6 +28,22 @@ pub struct LiveNwpDataset {
 
 pub type SharedNwp = Arc<RwLock<Option<LiveNwpDataset>>>;
 
+/// Compact GOES-19 numeric grid written by `scripts/fetch_goes_products.R`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct GoesNumeric {
+    pub frame_utc: String,
+    pub bbox: [f64; 4],
+    pub nx: usize,
+    pub ny: usize,
+    pub bt_c13_c: Vec<Option<f32>>,
+}
+
+pub type SharedGoesNumeric = Arc<RwLock<Option<GoesNumeric>>>;
+
+pub fn initial_goes_numeric() -> SharedGoesNumeric {
+    Arc::new(RwLock::new(None))
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct SourceStatus {
     pub id: String,
@@ -472,7 +488,11 @@ pub async fn refresh_goes_live(store: &ArchiveStore) {
     }
 }
 
-pub async fn refresh_goes_products(store: &ArchiveStore, sources: &SharedSources) {
+pub async fn refresh_goes_products(
+    store: &ArchiveStore,
+    sources: &SharedSources,
+    goes_numeric: &SharedGoesNumeric,
+) {
     let goes_dir = store.root.join("goes");
     let products_dir = goes_dir.join("products");
     let json_path = goes_dir.join("goes19_products_latest.json");
@@ -494,6 +514,13 @@ pub async fn refresh_goes_products(store: &ArchiveStore, sources: &SharedSources
             ])
             .output()
             .await;
+    }
+
+    let numeric_path = goes_dir.join("goes19_numeric_latest.json");
+    if let Ok(bytes) = tokio::fs::read(&numeric_path).await {
+        if let Ok(parsed) = serde_json::from_slice::<GoesNumeric>(&bytes) {
+            *goes_numeric.write().await = Some(parsed);
+        }
     }
 
     let mut guard = sources.write().await;
@@ -521,18 +548,44 @@ pub async fn refresh_goes_products(store: &ArchiveStore, sources: &SharedSources
     }
 }
 
+pub async fn refresh_optical_flow(store: &ArchiveStore) {
+    let goes_dir = store.root.join("goes");
+    let out = goes_dir.join("goes19_motion_latest.json");
+    let needs = match std::fs::metadata(&out).and_then(|m| m.modified()) {
+        Ok(mod_t) => SystemTime::now()
+            .duration_since(mod_t)
+            .map(|d| d.as_secs() > 1_200)
+            .unwrap_or(true),
+        Err(_) => true,
+    };
+    if needs && Path::new("scripts/nowcast_optical_flow.R").exists() {
+        let _ = Command::new("Rscript")
+            .args([
+                "scripts/nowcast_optical_flow.R",
+                "--dir",
+                &goes_dir.to_string_lossy(),
+                "--out",
+                &out.to_string_lossy(),
+            ])
+            .output()
+            .await;
+    }
+}
+
 pub fn spawn_ingest_scheduler(
     store: ArchiveStore,
     sources: SharedSources,
     live_stations: SharedLiveStations,
     history: SharedPressureHistory,
     nwp_data: SharedNwp,
+    goes_numeric: SharedGoesNumeric,
 ) {
     tokio::spawn(async move {
         refresh_nwp_gfs(&store, &sources, &nwp_data).await;
         refresh_nwp_gefs(&store, &sources, &nwp_data).await;
         refresh_goes_live(&store).await;
-        refresh_goes_products(&store, &sources).await;
+        refresh_goes_products(&store, &sources, &goes_numeric).await;
+        refresh_optical_flow(&store).await;
         run_ingest_cycle(&store, &sources, &live_stations, &history).await;
         check_border_radars(&sources).await;
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
@@ -544,7 +597,8 @@ pub fn spawn_ingest_scheduler(
             check_border_radars(&sources).await;
             refresh_goes_live(&store).await;
             if ticks.is_multiple_of(3) {
-                refresh_goes_products(&store, &sources).await;
+                refresh_goes_products(&store, &sources, &goes_numeric).await;
+                refresh_optical_flow(&store).await;
             }
             if ticks.is_multiple_of(18) {
                 refresh_nwp_gfs(&store, &sources, &nwp_data).await;

@@ -40,10 +40,13 @@ alerts:
   stratified_targets_min: {organised: 60, wake_low: 45, isolated: 30}
 
 channels:
-  web:  {enabled: true,  status: "not_built"}
-  push: {enabled: false, status: "planned"}
-  email: {enabled: false, status: "planned"}
-  sms:  {enabled: false, status: "planned", provider: null}
+  # "enabled" means the code path is wired; public sending still requires
+  # shadow_mode: false plus the gates in docs/NOTIFICATIONS_RUNBOOK.md.
+  web:      {enabled: true,  status: "live_shadow"}          # public site live, alerts gated by shadow_mode
+  push:     {enabled: true,  status: "implemented_shadow"}   # requires VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY
+  telegram: {enabled: true,  status: "implemented_shadow"}   # bot + channel dispatcher; shadow chat only
+  email:    {enabled: false, status: "planned"}
+  sms:      {enabled: false, status: "planned", provider: null}
   whatsapp: {enabled: false, status: "later"}
 
 sources:
@@ -98,3 +101,5 @@ ops:
   on_call: "none (best-effort, fail silent)"
   kill_switch: true
   audit_log: true
+  subscribers_store: "datos/private/subscribers.json"   # gitignored, mode 0600
+  privacy_note: "Subscribers live under datos/private (gitignored). No names, emails or phone numbers in Git."

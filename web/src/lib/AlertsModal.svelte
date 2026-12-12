@@ -1,4 +1,5 @@
 <script>
+  import { onMount } from "svelte";
   import { PY_DEPARTMENTS } from "./departments.js";
   import { formatAsuncionHour, sampleGridValue } from "./geo.js";
   import { STATIC_MODE } from "./mode.js";
@@ -25,6 +26,59 @@
   let quietEnd = $state(loadPref("ara_alert_qend", 6));
   let saveMsg = $state("");
   let pushStatus = $state("");
+  let pushEndpoint = $state(null);
+  let pushDenied = $state(false);
+  let iosNeedsInstall = $state(false);
+  let autoOpen = $state(false);
+
+  const isOpen = $derived(open || autoOpen);
+  const telegramChannelUrl = "https://t.me/ara_alert";
+  const telegramBotUrl = $derived(`https://t.me/ara_alert_bot?start=dept_${deptId}`);
+
+  function detectIosNeedsInstall() {
+    if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+    const ua = navigator.userAgent || "";
+    const isIos =
+      /iPad|iPhone|iPod/.test(ua) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isSafari = /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+    const standalone =
+      navigator.standalone === true ||
+      (typeof window.matchMedia === "function" &&
+        window.matchMedia("(display-mode: standalone)").matches);
+    return isIos && isSafari && !standalone;
+  }
+
+  async function refreshPushState() {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      pushEndpoint = sub ? sub.endpoint : null;
+    } catch {
+      pushEndpoint = null;
+    }
+  }
+
+  function closeAlerts() {
+    autoOpen = false;
+    onClose();
+  }
+
+  onMount(() => {
+    iosNeedsInstall = detectIosNeedsInstall();
+    pushDenied =
+      typeof Notification !== "undefined" && Notification.permission === "denied";
+    try {
+      // PWA shortcut / direct link: /?avisos=1 opens this panel.
+      if (new URLSearchParams(window.location.search).get("avisos") === "1") {
+        autoOpen = true;
+      }
+    } catch {
+      /* ignore malformed URL */
+    }
+    void refreshPushState();
+  });
 
   function urlBase64ToUint8Array(base64String) {
     const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -44,9 +98,11 @@
     }
     const perm = await Notification.requestPermission();
     if (perm !== "granted") {
-      pushStatus = "Permiso de notificaciones denegado.";
+      pushDenied = true;
+      pushStatus = "Permiso de notificaciones denegado. Podés recibir avisos por Telegram.";
       return;
     }
+    pushDenied = false;
     pushStatus = "Registrando dispositivo...";
     try {
       const vapidRes = await fetch("/api/push/vapid-key");
@@ -80,10 +136,50 @@
         pushStatus = data.push_registered
           ? "Dispositivo suscrito a Web Push (VAPID)."
           : "Permiso concedido · Preferencias guardadas (servidor en modo shadow sin VAPID_PUBLIC_KEY).";
+        await refreshPushState();
         return;
       }
     } catch { /* fallback */ }
     pushStatus = "Notificaciones locales habilitadas (modo offline/shadow).";
+    await refreshPushState();
+  }
+
+  async function disableDevicePush() {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+      pushStatus = "Este navegador no soporta Web Push.";
+      return;
+    }
+    pushStatus = "Desactivando...";
+    let endpoint = pushEndpoint;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      if (!sub) {
+        pushEndpoint = null;
+        pushStatus = "No hay notificaciones activas en este dispositivo.";
+        return;
+      }
+      endpoint = sub.endpoint;
+      const removed = await sub.unsubscribe();
+      if (!removed) {
+        pushStatus = "No se pudo desactivar las notificaciones en este navegador.";
+        return;
+      }
+      pushEndpoint = null;
+      pushStatus = "Notificaciones desactivadas en este dispositivo.";
+    } catch {
+      pushStatus = "No se pudo desactivar las notificaciones en este navegador.";
+      return;
+    }
+    // Server-side cleanup is best-effort: a 404 (endpoint not implemented yet)
+    // must not block the local unsubscribe.
+    try {
+      await fetch("/api/alerts/unsubscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint }),
+      });
+    } catch { /* local unsubscribe already succeeded */ }
   }
 
   const dept = $derived(PY_DEPARTMENTS.find((d) => d.id === deptId) || PY_DEPARTMENTS[1]);
@@ -219,7 +315,7 @@
   }
 </script>
 
-{#if open}
+{#if isOpen}
   <div class="bulletin-backdrop" role="dialog" aria-modal="true" aria-label="Configurar alertas anti-fatiga">
     <div class="bulletin-modal">
       <header class="bm-head">
@@ -229,7 +325,7 @@
             Privacidad Ley 7593/2025: solo se guarda tu departamento, nunca tu GPS exacto.
           </p>
         </div>
-        <button class="sheet-close" onclick={onClose} aria-label="Cerrar alertas">✕</button>
+        <button class="sheet-close" onclick={closeAlerts} aria-label="Cerrar alertas">✕</button>
       </header>
 
       <div class="al-form">
@@ -320,13 +416,68 @@
         <button class="bm-tab" type="button" onclick={enableDevicePush}>
           🔔 Activar notificaciones en este dispositivo
         </button>
+        {#if pushEndpoint}
+          <button class="bm-tab" type="button" onclick={disableDevicePush}>
+            🔕 Desactivar notificaciones en este dispositivo
+          </button>
+        {/if}
         {#if saveMsg}
           <span class="al-saved">{saveMsg}</span>
         {/if}
         {#if pushStatus}
-          <span class="al-saved">{pushStatus}</span>
+          <span class="al-saved" aria-live="polite">{pushStatus}</span>
         {/if}
       </div>
+
+      {#if iosNeedsInstall}
+        <div
+          role="note"
+          style="background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.45);border-radius:10px;padding:8px 10px;font-size:11.5px;color:#e0f2fe;"
+        >
+          📱 En iPhone/iPad, Web Push necesita iOS 16.4 o superior y la app instalada.
+          Tocá <strong>Compartir → Agregar a inicio</strong>, abrí Ára Alert desde el ícono
+          y volvé a activar las notificaciones. Mientras tanto, usá Telegram.
+        </div>
+      {/if}
+
+      <section
+        aria-label="Avisos por Telegram"
+        style="background:rgba(15,23,42,0.75);border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;"
+      >
+        <strong style="font-size:12px;">✈️ Otro canal: Telegram</strong>
+        <p class="bm-sub" style="margin:0;">
+          {#if pushDenied}
+            Bloqueaste las notificaciones del navegador. El bot avisa por chat sin pedir permisos.
+          {:else if pushEndpoint}
+            Web Push ya está activo en este dispositivo. Podés sumar Telegram como respaldo.
+          {:else}
+            Sin instalar nada ni dar permisos al navegador: el bot te escribe por chat.
+          {/if}
+        </p>
+        <a
+          class="bm-tab"
+          style="justify-content:center;text-decoration:none;"
+          href={telegramBotUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Recibí avisos por Telegram para ${dept.name} (abre Telegram)`}
+        >
+          ✈️ Recibí avisos por Telegram
+        </a>
+        <a
+          class="bm-tab"
+          style="justify-content:center;text-decoration:none;"
+          href={telegramChannelUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Canal público de Telegram (abre Telegram)"
+        >
+          📣 Canal público de Telegram
+        </a>
+        <small class="bm-sub">
+          El bot abre con tu departamento: {dept.name}. No pedimos tu número ni tu ubicación exacta.
+        </small>
+      </section>
 
       <p class="bm-sub" style="margin-top: 0.6rem;">
         Feeds abiertos:

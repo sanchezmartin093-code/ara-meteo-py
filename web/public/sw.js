@@ -1,4 +1,4 @@
-const CACHE_NAME = "ara-alert-v6";
+const CACHE_NAME = "ara-alert-v7";
 const CORE_ASSETS = [
   "/manifest.webmanifest",
   "/data/mvp_hourly.json",
@@ -64,6 +64,19 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+// Optional notification action buttons (max 2, per the Notification API).
+function normalizeActions(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((a) => a && a.action)
+    .slice(0, 2)
+    .map((a) => ({
+      action: String(a.action),
+      title: String(a.title || a.label || a.action),
+      ...(a.url ? { url: String(a.url) } : {}),
+    }));
+}
+
 // Web Push handler (RFC 8030 / VAPID) with deduplication tag
 self.addEventListener("push", (event) => {
   let data = {
@@ -71,7 +84,9 @@ self.addEventListener("push", (event) => {
     body: "Revisá el estado del tiempo para tu zona (Experimental · NO OFICIAL DMH).",
     tag: "ara-alert-general",
     url: "/",
+    level: "amarillo",
     renotify: false,
+    actions: [],
   };
   if (event.data) {
     try {
@@ -81,21 +96,40 @@ self.addEventListener("push", (event) => {
       data.body = event.data.text() || data.body;
     }
   }
-  event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
-      tag: data.tag,
-      renotify: Boolean(data.renotify),
-      data: { url: data.url || "/" },
-    })
-  );
+
+  const level = String(data.level || "").toLowerCase();
+  const isRed = level === "rojo";
+  const actions = normalizeActions(data.actions);
+  const rawTimestamp = Number(data.timestamp);
+  const timestamp = Number.isFinite(rawTimestamp) && rawTimestamp > 0 ? rawTimestamp : Date.now();
+
+  const options = {
+    body: data.body,
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    tag: data.tag || "ara-alert-general",
+    renotify: isRed || Boolean(data.renotify),
+    silent: false,
+    requireInteraction: isRed,
+    timestamp,
+    data: {
+      url: data.url || "/",
+      level,
+      actions,
+    },
+  };
+  if (actions.length) options.actions = actions;
+
+  event.waitUntil(self.registration.showNotification(data.title, options));
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || "/";
+  const meta = event.notification.data || {};
+  const actions = Array.isArray(meta.actions) ? meta.actions : [];
+  const chosen = event.action ? actions.find((a) => a && a.action === event.action) : null;
+  const targetUrl = (chosen && chosen.url) || meta.url || "/";
+
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
@@ -106,5 +140,37 @@ self.addEventListener("notificationclick", (event) => {
       }
       return self.clients.openWindow(targetUrl);
     })
+  );
+});
+
+// The browser rotated or expired the push subscription (Chrome/Firefox).
+// Re-subscribe with the same VAPID key and let the server swap the endpoint.
+// Best-effort: failures are ignored until the server endpoint ships.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const oldSubscription = event.oldSubscription;
+        const oldOptions = oldSubscription && oldSubscription.options;
+        if (!oldOptions || !oldOptions.applicationServerKey) return;
+
+        const subscription = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: oldOptions.applicationServerKey,
+        });
+        if (!subscription) return;
+
+        await fetch("/api/alerts/resubscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            old_endpoint: oldSubscription.endpoint,
+            subscription: subscription.toJSON(),
+          }),
+        });
+      } catch {
+        /* ignore silently: the user can re-enable notifications from the app */
+      }
+    })()
   );
 });
