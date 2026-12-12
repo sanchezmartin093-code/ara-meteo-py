@@ -6,7 +6,7 @@
 ## 1. Objetivo
 
 Emitir, de forma automática y trazable, avisos de viento destructivo y lluvia torrencial
-para Asunción y Central, con una ventana temporal explícita y el nivel de confianza.
+para **todo el Paraguay** (17 departamentos y Asunción), con una ventana temporal explícita y el nivel de confianza.
 
 ## 2. Roles
 

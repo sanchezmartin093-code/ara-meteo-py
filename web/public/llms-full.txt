@@ -5,7 +5,7 @@
 
 Ára Alert es un proyecto abierto y experimental de nowcasting y alerta
 temprana de tormentas severas, viento destructivo y lluvia torrencial en
-Asunción, el Departamento Central y Paraguay. Está en fase 0 (shadow mode):
+todo el Paraguay (17 departamentos y Asunción). Está en fase 0 (shadow mode):
 no emite avisos públicos. **NO OFICIAL DMH-DINAC.** La autoridad competente
 es la Dirección de Meteorología e Hidrología (DMH-DINAC).
 
@@ -17,8 +17,8 @@ URL: https://www.ara-alert.com/
 
 ### Ára Alert — alerta temprana de tormentas y viento en Paraguay
 Ára Alert es un proyecto abierto de nowcasting (predicción de muy corto plazo)
-de lluvia torrencial, viento destructivo, granizo y raudal para Asunción, el Departamento Central
-y el resto de Paraguay. Usa modelos globales abiertos (NOAA GFS 0.25°), el satélite GOES-19
+de lluvia torrencial, viento destructivo, granizo y raudal para todo el Paraguay
+(17 departamentos y Asunción). Usa modelos globales abiertos (NOAA GFS 0.25°), el satélite GOES-19
 (infrarrojo ABI y rayos GLM) y estaciones de superficie.
 No es un servicio oficial. La Dirección de Meteorología e Hidrología (DMH-DINAC)
 es la autoridad competente en Paraguay. El proyecto está en fase 0 (expediente y protocolo) y

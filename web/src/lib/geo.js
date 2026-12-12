@@ -51,7 +51,7 @@ export const LAYER_META = {
   },
 };
 
-const PY_THREAT_BBOX = [-63.5, -28.0, -53.5, -19.0]; // Paraguay + ~180 km sentinel belt
+const PY_THREAT_BBOX = [-63.5, -28.5, -53.5, -19.0]; // Paraguay national grid + sentinel belt
 
 const RAMP = [
   [0,   29,  78, 216,   0],

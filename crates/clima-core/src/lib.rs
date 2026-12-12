@@ -32,12 +32,17 @@ impl BBox {
         north: 13.0,
     };
 
-    pub const PARAGUAY_FOCUS: Self = Self {
+    /// National Paraguay grid with a small buffer: all 17 departments plus
+    /// Asunción. The current operational `py_grid` uses this bbox at 110×110.
+    pub const PARAGUAY_NATIONAL: Self = Self {
         west: -63.5,
-        south: -30.5,
-        east: -52.5,
-        north: -19.5,
+        south: -28.5,
+        east: -53.5,
+        north: -19.0,
     };
+
+    /// Backwards-compatible alias for the national coverage box.
+    pub const PARAGUAY_FOCUS: Self = Self::PARAGUAY_NATIONAL;
 }
 
 /// Hourly hazard probabilities / experimental proxies [0.0 .. 1.0].

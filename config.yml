@@ -12,8 +12,9 @@ project:
   budget_usd_month: 0            # free tiers only; best-effort, no SLA
 
 scope:
-  focus: ["Asunción", "Departamento Central"]
-  bbox: [-63.5, -30.5, -52.5, -19.5]   # W, S, E, N
+  focus: ["Paraguay (17 departamentos + Asunción)"]
+  bbox: [-63.5, -28.5, -53.5, -19.0]   # W, S, E, N — cobertura nacional con buffer
+  grid: {nx: 110, ny: 110}
   initial_hazards: ["severe_wind", "torrential_rain"]
 
 alerts:

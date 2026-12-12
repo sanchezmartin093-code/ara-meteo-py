@@ -3,7 +3,7 @@
 ## Qué es
 
 Ára Alert (`www.ara-alert.com`) es un prototipo de aviso temprano de viento destructivo y
-lluvia torrencial para Asunción y Central. Combina modelos globales abiertos, satélite
+lluvia torrencial para **todo el Paraguay** (17 departamentos y Asunción). Combina modelos globales abiertos, satélite
 GOES-19, radar regional (cuando esté disponible) y una red de barómetros de superficie.
 No es un servicio oficial: la DMH-DINAC sigue siendo la autoridad.
 
@@ -54,9 +54,9 @@ No es un servicio oficial: la DMH-DINAC sigue siendo la autoridad.
 La región ya tiene servicios meteorológicos con mandato legal y avisos oficiales de
 6–48 h. Paraguay suma la DMH-DINAC (avisos numerados, boletines especiales) y la SEN
 (SAT-SEN: app, SMS y dispositivos SAT/SATITO). Lo que no existe es una capa local,
-sub-horaria, probabilística y verificable para las tormentas de Asunción y Central.
-Ára Alert ocupa ese hueco: no reemplaza a la DMH ni a la SEN, y no cubre calor,
-sequía ni inundación fluvial. La comparación completa —país por país, con niveles,
+sub-horaria, probabilística y verificable para las tormentas de Paraguay. Ára Alert
+ocupa ese hueco: no reemplaza a la DMH ni a la SEN, y no cubre calor, sequía ni
+inundación fluvial. La comparación completa —país por país, con niveles,
 canales y brechas— está en [`REGIONAL_LANDSCAPE.md`](../REGIONAL_LANDSCAPE.md) y en
 <https://www.ara-alert.com/comparativa/>.
 

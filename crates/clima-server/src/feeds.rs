@@ -739,6 +739,24 @@ mod tests {
     }
 
     #[test]
+    fn all_departments_are_inside_the_national_grid() {
+        let b = clima_core::BBox::PARAGUAY_NATIONAL;
+        for dept in PY_DEPTS {
+            assert!(
+                dept.lon >= b.west
+                    && dept.lon <= b.east
+                    && dept.lat >= b.south
+                    && dept.lat <= b.north,
+                "{} ({}, {}) outside national grid",
+                dept.name,
+                dept.lon,
+                dept.lat
+            );
+        }
+        assert_eq!(PY_DEPTS.len(), 18); // 17 departments + Asunción
+    }
+
+    #[test]
     fn alert_json_matches_published_schema() {
         let (grid, frames) = mock_grid_and_frames();
         let feed = build_alerts_json(

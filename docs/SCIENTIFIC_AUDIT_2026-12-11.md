@@ -144,7 +144,7 @@ verification protocol.
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` | 19 server tests + 10 core tests pass |
+| `cargo test --workspace` | 20 server tests + 10 core tests pass |
 | `Rscript scripts/verify_forecasts.R --selftest` | OK |
 | `Rscript scripts/fetch_nwp_gfs.R /tmp/...` | 8 frames, ~18.5 MB, physical + Corfidi fields present |
 | `make nwp-test` | GFS Corfidi/physics selftest OK |

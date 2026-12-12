@@ -94,7 +94,7 @@ def build() -> str:
         "",
         "Ára Alert es un proyecto abierto y experimental de nowcasting y alerta",
         "temprana de tormentas severas, viento destructivo y lluvia torrencial en",
-        "Asunción, el Departamento Central y Paraguay. Está en fase 0 (shadow mode):",
+        "todo el Paraguay (17 departamentos y Asunción). Está en fase 0 (shadow mode):",
         "no emite avisos públicos. **NO OFICIAL DMH-DINAC.** La autoridad competente",
         "es la Dirección de Meteorología e Hidrología (DMH-DINAC).",
         "",

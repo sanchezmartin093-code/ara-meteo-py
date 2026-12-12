@@ -1,6 +1,6 @@
 <script>
   import { PY_DEPARTMENTS } from "./departments.js";
-  import { sampleGridValue } from "./geo.js";
+  import { getBestGridForPoint, sampleGridValue } from "./geo.js";
   import { STATIC_MODE } from "./mode.js";
 
   let {
@@ -26,14 +26,12 @@
 
   const fast3gSummary = $derived.by(() => {
     if (!mvpData) return [];
-    const f0 = mvpData.frames["0"];
-    const grid = mvpData.meta.grid;
-    return ["ASU", "CEN", "APA", "ITA", "CON", "BOQ"].map((id) => {
-      const d = PY_DEPARTMENTS.find((x) => x.id === id);
-      const rain = Math.round(sampleGridValue(f0.rain, grid, d.lon, d.lat) * 100);
-      const wind = Math.round(sampleGridValue(f0.wind_gust, grid, d.lon, d.lat) * 100);
+    return PY_DEPARTMENTS.map((d) => {
+      const { grid, frame } = getBestGridForPoint(mvpData, 0, d.lon, d.lat);
+      const rain = Math.round(sampleGridValue(frame.rain, grid, d.lon, d.lat) * 100);
+      const wind = Math.round(sampleGridValue(frame.wind_gust, grid, d.lon, d.lat) * 100);
       return { name: d.name, rain, wind };
-    });
+    }).sort((a, b) => Math.max(b.rain, b.wind) - Math.max(a.rain, a.wind));
   });
 </script>
 

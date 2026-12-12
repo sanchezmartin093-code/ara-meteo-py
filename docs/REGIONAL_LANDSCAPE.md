@@ -144,7 +144,7 @@ for official systems are the documented public surface as of the review date.
 | Dimension | Official systems (regional median) | Ára Alert (Phase 0) | Verdict |
 |---|---|---|---|
 | Legal mandate | Yes | None | **Official systems win** |
-| Hazard coverage | Multi-hazard, national | Wind + torrential rain, hail proxy, flash flood; Asunción/Central | Official systems win |
+| Hazard coverage | Multi-hazard, national | Wind + torrential rain, hail proxy, flash flood; national 10 km grid (17 departments + Asunción) | Official systems win on mandate; Ára Alert covers the same territory experimentally |
 | Horizon | 6–48 h, plus 1–6 h nowcast where radar exists | 0–18 h environment; 0–60 min nowcast | Complement |
 | Spatial unit | Department / province / zone | 10 km grid and object polygon | **Ára Alert finer** |
 | Update cadence | Hours | 10 min satellite/surface (design) | **Ára Alert faster** |

@@ -5,8 +5,11 @@ is opened and is part of the frozen SAP.
 
 ## 1. Verification units
 
-- **Point:** a 10 km × 10 km cell around a target (Asunción centro, Luque, San Lorenzo,
-  Lambaré, Fernando de la Mora, Capiatá).
+- **Point:** a 10 km × 10 km cell around a target. The national sample includes at
+  least one target per department (Asunción, Central, Alto Paraná, Itapúa, Boquerón,
+  Alto Paraguay, Concepción, Amambay, Canindeyú, San Pedro, Caaguazú, Caazapá,
+  Guairá, Paraguarí, Cordillera, Misiones, Ñeembucú and Pdte. Hayes), not only the
+  metropolitan area.
 - **Window:** fixed lead windows: 0–30 min, 30–120 min, 2–6 h, 6–18 h.
 - **Truth:** quality-controlled station observation (W1, R1) or a documented impact
   report. METAR-only truth is not accepted for gusts because of the 10-min mean and

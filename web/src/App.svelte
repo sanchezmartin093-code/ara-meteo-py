@@ -713,7 +713,7 @@
 <div class="sr-only">
   <h1>Ára Alert — nowcasting de tormentas, viento y lluvia torrencial para Paraguay</h1>
   <p>
-    Mapa interactivo de alerta temprana experimental para Asunción, el Departamento Central y Paraguay.
+    Mapa interactivo de alerta temprana experimental para todo el Paraguay (17 departamentos y Asunción).
     Capas de lluvia, tormenta, viento, granizo y raudal con horizonte de 0 a 18 horas. No oficial DMH-DINAC.
   </p>
   <nav aria-label="Información del proyecto">

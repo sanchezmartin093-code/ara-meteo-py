@@ -2,7 +2,8 @@
 
 **Version:** 0.1 (draft, pre-freeze)
 **Revision:** 2026-12-11 (Phase-1 scientific audit corrections; still pre-freeze)
-**Scope:** research prototype and verification of the nowcasting model.
+**Scope:** national nowcasting and verification for the 17 departments of Paraguay plus
+Asunción. DMH/DINAC remains the competent authority.
 **Not in scope:** issuing official warnings. DMH/DINAC remains the competent authority.
 
 This SAP must be frozen (signed Git tag `v0.1-sap-frozen`) **before** the evaluation
@@ -13,8 +14,8 @@ period is examined. Deviations are recorded in section 12.
 The product answers one operational question:
 
 > Given the data available at time *t*, what is the probability that a damaging gust
-> (≥ 90 km/h) or torrential rain (≥ 30 mm/h) will affect a 10 km cell around a target
-> point in Asunción/Central during the next 18 hours, and with what lead time?
+> (≥ 90 km/h) or torrential rain (≥ 30 mm/h) will affect a 10 km cell **anywhere in
+> Paraguay** during the next 18 hours, and with what lead time?
 
 The estimand is the **calibrated probability of exceedance** for a defined space-time
 window, not a deterministic gust value. Deterministic magnitudes are reported only as
