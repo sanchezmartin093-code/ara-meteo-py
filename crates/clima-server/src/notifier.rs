@@ -158,13 +158,16 @@ pub fn parse_telegram_callback(data: &str) -> Option<(String, String, String)> {
 }
 
 pub async fn dispatch_telegram_if_configured(alert: &PublicAlert) -> bool {
+    if crate::runtime::kill_switch_active() {
+        return false;
+    }
     let Ok(token) = std::env::var("TELEGRAM_BOT_TOKEN") else {
         return false;
     };
     if token.trim().is_empty() {
         return false;
     }
-    let shadow_mode = std::env::var("SHADOW_MODE").unwrap_or_else(|_| "true".into()) != "false";
+    let shadow_mode = crate::runtime::shadow_mode();
     let chat_id = if shadow_mode {
         std::env::var("TELEGRAM_SHADOW_CHAT_ID").ok()
     } else {
@@ -200,6 +203,9 @@ pub async fn dispatch_web_push_if_configured(
     alert: &PublicAlert,
     subs: &mut Vec<WebPushSubscription>,
 ) -> usize {
+    if crate::runtime::kill_switch_active() {
+        return 0;
+    }
     let pub_key = std::env::var("VAPID_PUBLIC_KEY").unwrap_or_default();
     let priv_key = std::env::var("VAPID_PRIVATE_KEY").unwrap_or_default();
     if pub_key.trim().is_empty() || priv_key.trim().is_empty() || subs.is_empty() {

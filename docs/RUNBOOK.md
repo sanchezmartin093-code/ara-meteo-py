@@ -34,7 +34,7 @@ required for orange/red. No single person can issue a public alert alone.
 **Trigger it when:** wrong alert, data corruption, delivery storm, security incident, or
 an institutional request.
 
-1. Set `shadow_mode: true` and `delivery.enabled: false` in the runtime configuration.
+1. Set `SHADOW_MODE=true`, `ARA_KILL_SWITCH=1` and `delivery.enabled: false` in the runtime configuration. The kill switch makes the JSON/CAP/RSS feeds empty and `/api/health` report `kill_switch: true`.
 2. Disable the dispatcher (push/SMS/email) and revoke the provider credentials if needed.
 3. Republish `/api/alerts.json`, `/api/alerts.rss` and `/api/alerts.cap.xml` as
    `status=Test` / empty alerts.

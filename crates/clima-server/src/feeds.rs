@@ -4,6 +4,7 @@
 //! while the system operates in experimental shadow verification mode.
 
 use crate::archive::{compact_utc_stamp, format_epoch_utc};
+use crate::runtime::kill_switch_active;
 use clima_core::{GridSpec, HourlyFrame};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -106,6 +107,10 @@ pub fn evaluate_public_alerts(
     now_sec: u64,
     dept_filter: Option<&str>,
 ) -> Vec<PublicAlert> {
+    // Fail closed: a kill switch must produce an empty feed, not a wrong alert.
+    if kill_switch_active() {
+        return Vec::new();
+    }
     let stamp = compact_utc_stamp(now_sec);
     let date_part = stamp.get(0..8).unwrap_or("20261211");
     let time_part = stamp.get(9..13).unwrap_or("0000");
@@ -384,6 +389,7 @@ pub fn build_alerts_cap_xml(
         xml.push_str("    <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>\n");
         xml.push_str("    <headline>Sin alertas activas sobre umbral en Paraguay</headline>\n");
         xml.push_str("    <description>Monitoreo continuo GOES-19, GFS y estaciones de superficie. Autoridad oficial: DMH/DINAC.</description>\n");
+        xml.push_str("    <instruction>Seguí los avisos oficiales de la DMH-DINAC. No hay alertas activas sobre umbral.</instruction>\n");
         xml.push_str("    <area><areaDesc>Paraguay</areaDesc></area>\n");
         xml.push_str("  </info>\n");
     } else {
@@ -449,6 +455,10 @@ pub fn build_alerts_cap_xml(
             xml.push_str(&format!("    <expires>{}</expires>\n", xml_escape(&a.valid_to_utc)));
             xml.push_str(&format!("    <headline>{}</headline>\n", xml_escape(&headline)));
             xml.push_str(&format!("    <description>{}</description>\n", xml_escape(&desc)));
+            xml.push_str(&format!(
+                "    <instruction>{}</instruction>\n",
+                xml_escape(&format!("{} NO OFICIAL DMH-DINAC.", a.impact_action))
+            ));
             xml.push_str("    <web>https://www.ara-alert.com</web>\n");
             xml.push_str("    <area>\n");
             xml.push_str(&format!("      <areaDesc>{}, Paraguay</areaDesc>\n", xml_escape(&a.area.dept_name)));
@@ -557,6 +567,7 @@ mod tests {
         assert!(cap.contains("urn:oasis:names:tc:emergency:cap:1.2"));
         assert!(cap.contains("<severity>Extreme</severity>"));
         assert!(cap.contains("<polygon>"));
+        assert!(cap.contains("<instruction>"));
         assert!(cap.contains("NO OFICIAL DMH"));
 
         let cap_cb = build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), true);

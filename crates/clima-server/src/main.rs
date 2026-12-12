@@ -6,6 +6,7 @@ mod archive;
 mod feeds;
 mod ingest;
 mod notifier;
+mod runtime;
 mod surface;
 
 use archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
@@ -43,11 +44,15 @@ struct HealthStatus {
     service: &'static str,
     runtime: &'static str,
     shadow_mode: bool,
+    kill_switch: bool,
     official_authority: &'static str,
     macro_bbox: BBox,
     paraguay_bbox: BBox,
     wake_low_demo_triggered: bool,
     archive_dir: String,
+    archive_entries: usize,
+    archive_bytes: u64,
+    archive_last_utc: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -343,15 +348,20 @@ async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
             amplitude_hpa: 9.2,
         },
     ];
+    let stats = state.store.stats().unwrap_or_default();
     Json(HealthStatus {
         service: "ara-alert-mvp",
         runtime: "rust-axum-rayon-archive",
-        shadow_mode: true,
+        shadow_mode: runtime::shadow_mode(),
+        kill_switch: runtime::kill_switch_active(),
         official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
         macro_bbox: BBox::SOUTH_AMERICA_MACRO,
         paraguay_bbox: BBox::PARAGUAY_FOCUS,
         wake_low_demo_triggered: detect_wake_low(&sample),
         archive_dir: state.store.root.display().to_string(),
+        archive_entries: stats.entries,
+        archive_bytes: stats.bytes,
+        archive_last_utc: stats.last_utc,
     })
 }
 
@@ -523,6 +533,12 @@ async fn get_archive(state: axum::extract::State<AppState>) -> Json<Vec<serde_js
     Json(state.store.list_recent(25))
 }
 
+async fn get_archive_verify(
+    state: axum::extract::State<AppState>,
+) -> Json<archive::ArchiveVerification> {
+    Json(state.store.verify().unwrap_or_default())
+}
+
 async fn get_live_stations(state: axum::extract::State<AppState>) -> Json<LiveStationsSnapshot> {
     let guard = state.live_stations.read().await;
     Json(guard.clone())
@@ -629,7 +645,7 @@ async fn get_vapid_key() -> Json<notifier::VapidPublicRes> {
     let key = std::env::var("VAPID_PUBLIC_KEY")
         .ok()
         .filter(|s| !s.trim().is_empty());
-    let shadow_mode = std::env::var("SHADOW_MODE").unwrap_or_else(|_| "true".into()) != "false";
+    let shadow_mode = runtime::shadow_mode();
     Json(notifier::VapidPublicRes {
         configured: key.is_some(),
         public_key: key,
@@ -640,7 +656,7 @@ async fn get_vapid_key() -> Json<notifier::VapidPublicRes> {
 async fn get_notifications_status(
     state: axum::extract::State<AppState>,
 ) -> Json<notifier::ChannelsStatus> {
-    let shadow_mode = std::env::var("SHADOW_MODE").unwrap_or_else(|_| "true".into()) != "false";
+    let shadow_mode = runtime::shadow_mode();
     let tg_ok = std::env::var("TELEGRAM_BOT_TOKEN")
         .ok()
         .is_some_and(|t| !t.trim().is_empty());
@@ -1324,6 +1340,7 @@ async fn main() {
         .route("/api/mvp_hourly.json", get(get_mvp))
         .route("/api/sources", get(get_sources))
         .route("/api/archive", get(get_archive))
+        .route("/api/archive/verify", get(get_archive_verify))
         .route("/api/stations/live", get(get_live_stations))
         .route("/api/stations/contribute", post(contribute_station))
         .route("/api/ingest/now", post(trigger_ingest))
