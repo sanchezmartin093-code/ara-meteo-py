@@ -33,12 +33,16 @@ datos/archive/
 datos/hindcast/raw/
 datos/hindcast/snapshots/
 datos/hindcast/generated_events.csv
+datos/hindcast/impacts_audit.json
 datos/hindcast/observations.csv
 datos/hindcast/catalog_audit.json
 datos/hindcast/verification_dataset.csv
 datos/hindcast/verification_dataset_audit.json
 datos/hindcast/verification_report.json
 datos/hindcast/run_manifest.json
+datos/pws/readings.csv
+datos/pws/readings_qc.csv
+datos/pws/qc_audit.json
 
 # Secrets and personal data (privacy guard)
 _privado/
@@ -51,3 +55,5 @@ subscribers/
 datos/outputs/verification_report.json
 datos/outputs/verification_spatial_report.json
 datos/outputs/calibration_report.json
+datos/outputs/calibration_raudal_mock.json
+datos/outputs/wrf_smn_probe.json

@@ -67,6 +67,11 @@ class TestHindcastFetch(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("selftest: OK", proc.stdout)
 
+    def test_impacts_selftest(self):
+        proc = run(["scripts/hindcast_impacts.py", "--selftest"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("selftest: OK", proc.stdout)
+
 
 class TestHindcastPipeline(unittest.TestCase):
     def test_mock_pipeline_builds_dataset_and_report(self):

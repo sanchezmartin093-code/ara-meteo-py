@@ -1,0 +1,4 @@
+station_id,observed_at_utc,pressure_hpa,wind_kmh,gust_kmh,rain_mm
+OMBG,2026-12-09T00:55:00Z,1005.2,18,31,0
+SGAS,2026-12-09T00:56:00Z,998.0,40,74.1,12
+PWS-EXAMPLE-01,2026-12-09T00:55:00Z,1005.4,12,20,0

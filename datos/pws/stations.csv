@@ -1,0 +1,4 @@
+station_id,name,lat,lon,dept_id,owner_alias,sensor_model,pressure_height_m,installed_utc,calibration_ref,status,notes
+SGAS,Silvio Pettirossi (Luque),-25.240,-57.519,CEN,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+OMBG,San Lorenzo (UNA),-25.335,-57.516,CEN,UNA,academic,2,,OMBG,reference,Academic reference station
+PWS-EXAMPLE-01,Example volunteer station,-25.300,-57.550,CEN,Example organization,BMP390,2,,OMBG,example,Replace with a real station before use

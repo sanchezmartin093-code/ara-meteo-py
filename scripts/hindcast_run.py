@@ -69,49 +69,99 @@ def run_step(cmd: list[str], cwd: Path) -> dict:
     return {"command": cmd, "returncode": proc.returncode}
 
 
+def snapshot_for_cycle(
+    grib_dir: Path, cycle: str, out: Path, snapshots_dir: Path, steps: list[dict]
+) -> None:
+    gribs = sorted(grib_dir.glob("gfs_f*_selected.grib2"))
+    if not gribs:
+        return
+    leads = []
+    for path in gribs:
+        match = re.search(r"_f(\d{3})_", path.name)
+        if match:
+            leads.append(int(match.group(1)))
+    if not leads:
+        return
+    snapshots_dir.mkdir(parents=True, exist_ok=True)
+    steps.append(
+        run_step(
+            [
+                "Rscript",
+                str(ROOT / "scripts" / "hindcast_snapshot.R"),
+                "--grib-dir",
+                str(grib_dir),
+                "--cycle-utc",
+                cycle,
+                "--out",
+                str(out),
+                "--leads",
+                ",".join(str(h) for h in sorted(set(leads))),
+            ],
+            ROOT,
+        )
+    )
+
+
 def build_gfs_snapshots(raw_dir: Path, snapshots_dir: Path) -> list[dict]:
-    """Decode downloaded GFS GRIB files into mvp_*.json snapshots."""
+    """Decode downloaded GFS GRIB files into mvp_*.json snapshots.
+
+    Supports both layouts:
+      * ``raw/<event>/gfs/gfs_fNNN_selected.grib2`` (single cycle);
+      * ``raw/<event>/gfs/<cycle_stamp>/gfs_fNNN_selected.grib2`` (multi-cycle).
+    """
     steps: list[dict] = []
     if not raw_dir.exists():
         return steps
     snapshots_dir.mkdir(parents=True, exist_ok=True)
     for event_dir in sorted(p for p in raw_dir.iterdir() if p.is_dir()):
+        gfs_dir = event_dir / "gfs"
+        if not gfs_dir.exists():
+            continue
         manifest_path = event_dir / "manifest.json"
-        if not manifest_path.exists():
-            continue
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
-        cycle = (manifest.get("sources", {}).get("gfs", {}) or {}).get("cycle_utc")
-        gribs = sorted((event_dir / "gfs").glob("gfs_f*_selected.grib2"))
-        if not cycle or not gribs:
-            continue
-        leads = []
-        for path in gribs:
-            match = re.search(r"_f(\d{3})_", path.name)
-            if match:
-                leads.append(int(match.group(1)))
-        if not leads:
-            continue
-        out = snapshots_dir / f"mvp_{event_dir.name}.json"
-        steps.append(
-            run_step(
-                [
-                    "Rscript",
-                    str(ROOT / "scripts" / "hindcast_snapshot.R"),
-                    "--grib-dir",
-                    str(event_dir / "gfs"),
-                    "--cycle-utc",
-                    cycle,
-                    "--out",
-                    str(out),
-                    "--leads",
-                    ",".join(str(h) for h in sorted(set(leads))),
-                ],
-                ROOT,
+        cycle = None
+        if manifest_path.exists():
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                cycle = (manifest.get("sources", {}).get("gfs", {}) or {}).get("cycle_utc")
+            except json.JSONDecodeError:
+                cycle = None
+
+        # Single-cycle layout.
+        if cycle:
+            snapshot_for_cycle(
+                gfs_dir,
+                cycle,
+                snapshots_dir / f"mvp_{event_dir.name}.json",
+                snapshots_dir,
+                steps,
             )
-        )
+
+        # Multi-cycle layout: one snapshot per cycle directory.
+        for sub in sorted(p for p in gfs_dir.iterdir() if p.is_dir()):
+            sub_manifest = sub / "manifest.json"
+            sub_cycle = None
+            if sub_manifest.exists():
+                try:
+                    sub_cycle = json.loads(
+                        sub_manifest.read_text(encoding="utf-8")
+                    ).get("cycle_utc")
+                except json.JSONDecodeError:
+                    sub_cycle = None
+            if not sub_cycle:
+                try:
+                    parsed = datetime.strptime(sub.name, "%Y%m%dT%H%MZ").replace(
+                        tzinfo=timezone.utc
+                    )
+                    sub_cycle = parsed.strftime("%Y-%m-%dT%H:%M:%SZ")
+                except ValueError:
+                    continue
+            snapshot_for_cycle(
+                sub,
+                sub_cycle,
+                snapshots_dir / f"mvp_{event_dir.name}_{sub.name}.json",
+                snapshots_dir,
+                steps,
+            )
     return steps
 
 
@@ -197,8 +247,9 @@ def pipeline(
             if limit:
                 fetch_cmd.extend(["--limit", str(limit)])
             steps.append(run_step(fetch_cmd, ROOT))
-            if build_snapshots:
-                steps.extend(build_gfs_snapshots(out_dir / "raw", snapshots_dir))
+
+        if build_snapshots:
+            steps.extend(build_gfs_snapshots(out_dir / "raw", snapshots_dir))
 
         steps.append(
             run_step(
