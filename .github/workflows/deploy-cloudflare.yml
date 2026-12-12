@@ -8,24 +8,46 @@ on:
       - '.github/workflows/deploy-cloudflare.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   deploy-pages:
     runs-on: ubuntu-latest
-    if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Check Cloudflare credentials
+        id: creds
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Cloudflare secrets not configured; skipping deploy."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.creds.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - if: steps.creds.outputs.ready == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: web/package-lock.json
 
-      - name: Build Svelte 5 PWA
-        run: cd web && npm ci && npm run build
+      - if: steps.creds.outputs.ready == 'true'
+        name: Build static PWA
+        run: cd web && npm ci && VITE_STATIC_MODE=true npm run build
 
-      - name: Deploy web/dist to Cloudflare Pages
+      - if: steps.creds.outputs.ready == 'true'
+        name: Deploy web/dist + Pages Functions
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy web/dist --project-name=ara-alert
+          workingDirectory: web
+          command: pages deploy dist --project-name=ara-alert --branch=main
