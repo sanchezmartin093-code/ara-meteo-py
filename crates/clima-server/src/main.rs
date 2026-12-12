@@ -1565,43 +1565,53 @@ async fn run_dispatch(state: &AppState) -> DispatchSummary {
     let mut push_sent = 0usize;
     let mut skipped = 0usize;
 
-    for alert in to_dispatch {
-        // Broadcast chats (TELEGRAM_CHANNELS / legacy chat, shadow chat in shadow mode).
-        let mut sent_chats: std::collections::HashSet<String> = Default::default();
-        for chat in notifier::configured_telegram_chats() {
-            if sent_chats.insert(chat.clone()) && notifier::dispatch_telegram_to(alert, &chat).await
+    let mut sent_chats: std::collections::HashSet<String> = Default::default();
+
+    // One digest per broadcast chat and cycle, never one message per department.
+    for chat in notifier::configured_telegram_chats() {
+        if sent_chats.insert(chat.clone())
+            && notifier::dispatch_telegram_digest(&chat, &to_dispatch).await
+        {
+            tg_sent += 1;
+        }
+    }
+
+    // Per-subscriber Telegram deliveries: one digest with only their matches.
+    // In shadow mode these are public recipients, so they are skipped entirely.
+    if runtime::shadow_mode() {
+        skipped += state
+            .subs
+            .telegram_subscribers()
+            .iter()
+            .filter(|sub| sub.active)
+            .count();
+    } else {
+        for sub in state.subs.telegram_subscribers() {
+            if !sub.active {
+                continue;
+            }
+            let matches: Vec<&feeds::PublicAlert> = to_dispatch
+                .iter()
+                .copied()
+                .filter(|alert| alert.area.dept_id.eq_ignore_ascii_case(&sub.dept_id))
+                .filter(|alert| {
+                    notifier::should_deliver(&sub, &alert.level, &alert.hazard, now_sec)
+                })
+                .collect();
+            if matches.is_empty() {
+                skipped += 1;
+                continue;
+            }
+            let chat = sub.chat_id.to_string();
+            if sent_chats.insert(chat.clone())
+                && notifier::dispatch_telegram_digest(&chat, &matches).await
             {
                 tg_sent += 1;
             }
         }
+    }
 
-        // Per-subscriber Telegram deliveries, deduplicated against broadcasts.
-        // In shadow mode these are public recipients: only the shadow chat is used.
-        if runtime::shadow_mode() {
-            skipped += state
-                .subs
-                .telegram_subscribers()
-                .iter()
-                .filter(|sub| sub.active)
-                .count();
-        } else {
-            let (telegram_subs, tg_skipped) = state.subs.matching_telegram(
-                &alert.area.dept_id,
-                &alert.level,
-                &alert.hazard,
-                now_sec,
-            );
-            skipped += tg_skipped;
-            for sub in telegram_subs {
-                let chat = sub.chat_id.to_string();
-                if sent_chats.insert(chat.clone())
-                    && notifier::dispatch_telegram_to(alert, &chat).await
-                {
-                    tg_sent += 1;
-                }
-            }
-        }
-
+    for alert in &to_dispatch {
         // Persisted Web Push subscribers, filtered by prefs and pruned if gone.
         let (push_targets, push_skipped) =
             state
@@ -1990,6 +2000,117 @@ async fn handle_telegram_callback(
     let chat_id = cb.message.as_ref().map(|m| m.chat.id);
 
     if let Some(data) = cb.data.as_deref() {
+        if data == "menu:start" {
+            if let Some(chat_id) = chat_id {
+                let _ = notifier::answer_telegram_callback(&cb.id, "Menú").await;
+                let _ = notifier::send_telegram_text(
+                    &chat_id.to_string(),
+                    "⚙️ Preferencias\n\nElegí qué querés recibir. Por defecto: tu zona, desde amarillo, viento y lluvia.",
+                    Some(notifier::start_reply_markup()),
+                )
+                .await;
+            }
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "recorded": false })),
+            );
+        }
+
+        if data == "menu:dept" {
+            if let Some(chat_id) = chat_id {
+                let _ = notifier::answer_telegram_callback(&cb.id, "Elegí tu departamento").await;
+                let _ = notifier::send_telegram_text(
+                    &chat_id.to_string(),
+                    "📍 Elegí tu departamento:",
+                    Some(notifier::departments_reply_markup()),
+                )
+                .await;
+            }
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "recorded": false })),
+            );
+        }
+
+        if let Some(level) = data.strip_prefix("menu:level:") {
+            if let Some(chat_id) = chat_id {
+                let now_sec = current_epoch_secs();
+                let mut sub = state.subs.telegram_subscriber(chat_id).unwrap_or_else(|| {
+                    subscribers::TelegramSubscriber::defaults(chat_id, "CEN".into(), now_sec)
+                });
+                sub.min_level = if level == "naranja" {
+                    "naranja".into()
+                } else {
+                    "amarillo".into()
+                };
+                sub.active = true;
+                state.subs.upsert_telegram(sub);
+                let label = if level == "naranja" {
+                    "solo naranja y rojo"
+                } else {
+                    "desde amarillo"
+                };
+                let _ = notifier::answer_telegram_callback(&cb.id, label).await;
+                let _ = notifier::send_telegram_text(
+                    &chat_id.to_string(),
+                    &format!("✅ Nivel mínimo: {label}."),
+                    None,
+                )
+                .await;
+            }
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "recorded": false })),
+            );
+        }
+
+        if data == "menu:quiet" {
+            if let Some(chat_id) = chat_id {
+                let now_sec = current_epoch_secs();
+                let mut sub = state.subs.telegram_subscriber(chat_id).unwrap_or_else(|| {
+                    subscribers::TelegramSubscriber::defaults(chat_id, "CEN".into(), now_sec)
+                });
+                sub.quiet_start_h = 23;
+                sub.quiet_end_h = 6;
+                sub.active = true;
+                state.subs.upsert_telegram(sub);
+                let _ = notifier::answer_telegram_callback(&cb.id, "Silencio 23–06").await;
+                let _ = notifier::send_telegram_text(
+                    &chat_id.to_string(),
+                    "🌙 Listo: sin avisos entre 23:00 y 06:00. Rojo siempre suena. Cambialo con /silencio 22 7.",
+                    None,
+                )
+                .await;
+            }
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "recorded": false })),
+            );
+        }
+
+        if data == "menu:status" {
+            if let Some(chat_id) = chat_id {
+                let sub = state.subs.telegram_subscriber(chat_id);
+                let text = match sub {
+                    Some(sub) => format!(
+                        "ℹ️ Tu suscripción\n\nZona: {} ({})\nNivel mínimo: {}\nSilencio: {:02}:00–{:02}:00\nModo: sombra (sin avisos públicos).",
+                        subscribers::dept_label(&sub.dept_id),
+                        sub.dept_id,
+                        sub.min_level,
+                        sub.quiet_start_h,
+                        sub.quiet_end_h
+                    ),
+                    None => "ℹ️ Todavía no tenés suscripción. Enviá /start.".into(),
+                };
+                let _ = notifier::answer_telegram_callback(&cb.id, "Estado").await;
+                let _ = notifier::send_telegram_text(&chat_id.to_string(), &text, None).await;
+            }
+            return (
+                StatusCode::OK,
+                Json(serde_json::json!({ "ok": true, "recorded": false })),
+            );
+        }
+
         if let Some(raw_dept) = data.strip_prefix("dept:") {
             let Some(chat_id) = chat_id else {
                 let _ =
@@ -2097,9 +2218,9 @@ async fn handle_telegram_message(
             notifier::send_telegram_text(
                 &chat,
                 &format!(
-                    "👋 Bienvenido a Ára Alert (experimental, NO OFICIAL DMH).\n\nZona actual: {label} ({dept}).\nRecibirás alertas desde nivel amarillo para viento fuerte y lluvia torrencial.\nHoras silenciosas por defecto: 23:00–06:00 (rojo siempre suena).\n\nElegí otro departamento si hace falta:",
+                    "👋 Soy Ára Alert (experimental, NO OFICIAL DMH).\n\nTe aviso por Telegram cuando haya viento fuerte o lluvia torrencial. Zona actual: {label}.\n\nElegí qué querés recibir:",
                 ),
-                Some(notifier::departments_reply_markup()),
+                Some(notifier::start_reply_markup()),
             )
             .await;
             (

@@ -216,6 +216,115 @@ pub fn build_telegram_payload(alert: &PublicAlert, chat_id: &str) -> serde_json:
     })
 }
 
+fn short_utc(iso: &str) -> String {
+    iso.get(11..16)
+        .map(|hhmm| format!("{hhmm}Z"))
+        .unwrap_or_else(|| iso.to_string())
+}
+
+fn hazard_label(hazard: &str) -> &'static str {
+    match hazard {
+        "severe_wind" => "viento severo",
+        "torrential_rain" => "lluvia torrencial",
+        "compound" => "tormenta",
+        "hail" => "granizo",
+        "flash_flood" => "raudal",
+        _ => "tiempo severo",
+    }
+}
+
+/// One message per chat and cycle: a digest of every alert that passed the
+/// hysteresis filter, instead of one message per department.
+pub fn build_telegram_digest(alerts: &[&PublicAlert], chat_id: &str) -> serde_json::Value {
+    let mut sorted = alerts.to_vec();
+    sorted.sort_by_key(|alert| std::cmp::Reverse(level_rank(&alert.level)));
+    let top = sorted.first().copied();
+    let badge = match top.map(|a| a.level.as_str()).unwrap_or("") {
+        "rojo" => "🔴 ALERTA ROJA",
+        "naranja" => "🟠 ALERTA NARANJA",
+        "amarillo" => "🟡 ALERTA AMARILLA",
+        _ => "ℹ️ AVISO",
+    };
+
+    let mut lines = vec![format!("<b>{badge} · Ára Alert</b>")];
+    if sorted.len() == 1 {
+        let alert = sorted[0];
+        lines.push(format!(
+            "<b>{}</b> · {} · hasta {}",
+            xml_escape(&alert.area.dept_name),
+            hazard_label(&alert.hazard),
+            short_utc(&alert.valid_to_utc)
+        ));
+        lines.push(String::new());
+        lines.push(xml_escape(&alert.message.es));
+    } else {
+        lines.push(format!("{} zonas con aviso:", sorted.len()));
+        for alert in sorted.iter().take(6) {
+            lines.push(format!(
+                "• <b>{}</b> — {} · hasta {}",
+                xml_escape(&alert.area.dept_name),
+                hazard_label(&alert.hazard),
+                short_utc(&alert.valid_to_utc)
+            ));
+        }
+        if sorted.len() > 6 {
+            lines.push(format!("… y {} zona(s) más.", sorted.len() - 6));
+        }
+    }
+    if let Some(alert) = top {
+        lines.push(String::new());
+        lines.push(format!(
+            "<b>Acción:</b> {}",
+            xml_escape(&alert.impact_action)
+        ));
+        lines.push(format!("<b>Evidencia:</b> {}", xml_escape(&alert.why)));
+    }
+    lines.push("<i>Experimental · NO OFICIAL DMH</i>".into());
+    let text = truncate_chars(&lines.join("\n"), TELEGRAM_TEXT_LIMIT);
+
+    let mut keyboard = Vec::new();
+    if let Some(alert) = top {
+        let map_url = format!("https://www.ara-alert.com/?dept={}", alert.area.dept_id);
+        keyboard.push(vec![serde_json::json!({
+            "text": "🗺 Abrir mapa en vivo",
+            "url": map_url
+        })]);
+    }
+    keyboard.push(vec![serde_json::json!({
+        "text": "⚙️ Mis preferencias",
+        "callback_data": "menu:start"
+    })]);
+
+    serde_json::json!({
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": true,
+        "reply_markup": { "inline_keyboard": keyboard }
+    })
+}
+
+/// Send a single digest for a chat. Honours the kill switch.
+pub async fn dispatch_telegram_digest(chat_id: &str, alerts: &[&PublicAlert]) -> bool {
+    if crate::runtime::kill_switch_active() || alerts.is_empty() || chat_id.trim().is_empty() {
+        return false;
+    }
+    let body = build_telegram_digest(alerts, chat_id.trim());
+    post_telegram_method("sendMessage", &body).await
+}
+
+/// Compact menu used by `/start`: one generic message, the user chooses.
+pub fn start_reply_markup() -> serde_json::Value {
+    serde_json::json!({
+        "inline_keyboard": [
+            [{ "text": "📍 Elegir departamento", "callback_data": "menu:dept" }],
+            [{ "text": "🔔 Solo naranja/rojo", "callback_data": "menu:level:naranja" }],
+            [{ "text": "🌙 Silencio 23–06", "callback_data": "menu:quiet" }],
+            [{ "text": "ℹ️ Mi estado", "callback_data": "menu:status" }]
+        ]
+    })
+}
+
 pub fn parse_telegram_callback(data: &str) -> Option<(String, String, String)> {
     let parts: Vec<&str> = data.trim().split(':').collect();
     if parts.len() >= 3 && parts[0] == "rep" {
@@ -809,5 +918,32 @@ mod tests {
         assert_eq!(flat.len(), 18);
         assert!(flat.iter().any(|b| b["callback_data"] == "dept:APY"));
         assert!(flat.iter().any(|b| b["callback_data"] == "dept:APA"));
+    }
+
+    #[test]
+    fn digest_aggregates_departments_in_one_message() {
+        let a = sample_alert("amarillo");
+        let mut b = sample_alert("naranja");
+        b.alert_id = "ara-20261211T2000Z-ita001".into();
+        b.area.dept_id = "ITA".into();
+        b.area.dept_name = "Itapúa".into();
+        b.hazard = "torrential_rain".into();
+        let payload = build_telegram_digest(&[&a, &b], "-100123");
+        let text = payload["text"].as_str().unwrap();
+        assert!(text.contains("2 zonas con aviso"));
+        assert!(text.contains("Central"));
+        assert!(text.contains("Itapúa"));
+        assert!(text.contains("lluvia torrencial"));
+        assert_eq!(payload["chat_id"], "-100123");
+    }
+
+    #[test]
+    fn start_menu_offers_generic_choices() {
+        let menu = start_reply_markup();
+        let raw = menu.to_string();
+        assert!(raw.contains("menu:dept"));
+        assert!(raw.contains("menu:level:naranja"));
+        assert!(raw.contains("menu:quiet"));
+        assert!(raw.contains("menu:status"));
     }
 }
