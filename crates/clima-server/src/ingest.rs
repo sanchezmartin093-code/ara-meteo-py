@@ -322,12 +322,11 @@ pub async fn refresh_nwp_ecmwf(
     nwp_data: &SharedNwp,
 ) {
     let url = "https://api.open-meteo.com/v1/ecmwf?latitude=-25.28,-25.45,-25.51,-27.05,-22.55&longitude=-57.63,-57.50,-54.85,-55.85,-59.80&hourly=precipitation,wind_gusts_10m&forecast_hours=24";
-    let now_utc = format_epoch_utc(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0),
-    );
+    let now_sec = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let now_utc = format_epoch_utc(now_sec);
 
     let bytes = match fetch_url_bytes(url).await {
         Ok(b) => b,
@@ -349,7 +348,8 @@ pub async fn refresh_nwp_ecmwf(
         return;
     };
 
-    let _ = store.write_snapshot("nwp", "ecmwf_live_latest.json", "ecmwf_ifs", &bytes, "ok");
+    let fname = format!("ecmwf_{}.json", compact_utc_stamp(now_sec));
+    let _ = store.write_snapshot("nwp", &fname, "ecmwf_ifs", &bytes, "ok");
 
     // Multi-model blend (50% GFS + 50% ECMWF IFS) on matching anchor points
     let anchors: [(f64, f64); 5] = [

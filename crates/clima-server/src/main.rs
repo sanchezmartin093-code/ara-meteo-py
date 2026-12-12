@@ -351,6 +351,7 @@ async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
     ];
     let stats = state.store.stats().unwrap_or_default();
     Json(HealthStatus {
+        status: "ok",
         service: "ara-alert-mvp",
         runtime: "rust-axum-rayon-archive",
         shadow_mode: runtime::shadow_mode(),
