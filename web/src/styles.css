@@ -171,6 +171,36 @@ html, body {
   gap: 6px;
 }
 
+.domain-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 3px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.domain-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 7px;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.domain-btn.active {
+  background: rgba(249, 115, 22, 0.2);
+  color: #fff;
+}
+
 .circle-icon-btn {
   width: 40px;
   height: 40px;
@@ -273,14 +303,17 @@ html, body {
 
 .slider-meta {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
+  gap: 2px 10px;
   font-size: 12px;
   margin-bottom: 4px;
 }
 
 .slider-meta strong { font-size: 13px; color: #fff; }
 .slider-meta span { font-size: 11px; color: var(--muted); }
+.slider-sub { flex-basis: 100%; font-size: 9.5px; color: var(--muted); }
 
 input[type="range"] {
   width: 100%;
@@ -305,6 +338,17 @@ input[type="range"] {
   gap: 8px;
   font-size: 10px;
   color: var(--muted);
+}
+
+.legend-note {
+  margin-top: 4px;
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.legend-note strong {
+  color: #fbbf24;
 }
 
 .legend-grad {

@@ -22,11 +22,25 @@
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
   import { STATIC_MODE } from "./lib/mode.js";
 
+  const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
+  const MINIMAL_MAP_STYLE = {
+    version: 8,
+    sources: {},
+    layers: [
+      {
+        id: "background",
+        type: "background",
+        paint: { "background-color": "#0b0f17" },
+      },
+    ],
+  };
+
   let mapContainer;
   let windCanvas;
   let map = null;
   let pickerMarker = null;
   let playTimer = null;
+  let styleTimer = null;
   let animFrameId = null;
   let firstFrame = true;
 
@@ -34,7 +48,7 @@
   let mvpData = $state(null);
   let sources = $state([]);
   let liveSnapshot = $state(null);
-  let domain = $state("macro_sa");
+  let domain = $state("focus_py");
   let layer = $state("rain");
   let hourIdx = $state(0);
   let isPlaying = $state(false);
@@ -62,6 +76,26 @@
 
   const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
+
+  const activeLayerStats = $derived.by(() => {
+    if (!mvpData) return null;
+    const { frame } = getRenderGridForDomain(mvpData, activeHour, domain);
+    const values = frame?.[layer] || [];
+    let max = 0;
+    let above = 0;
+    for (const v of values) {
+      if (v > max) max = v;
+      if (v > 12) above++;
+    }
+    return { max, above, total: values.length };
+  });
+
+  const dataBadge = $derived.by(() => {
+    const src = mvpData?.meta?.nwp_source || "";
+    const gefs = src.match(/GEFS\s+([0-9T:Z-]+)/);
+    const cycle = gefs ? `${gefs[1].slice(11, 16)}Z` : "";
+    return cycle ? `GFS/GEFS ${cycle}` : mvpData?.meta?.data_mode || "datos";
+  });
 
   const drawerSummary = $derived.by(() => {
     if (!mvpData) return null;
@@ -466,18 +500,21 @@
 
     map = new maplibregl.Map({
       container: mapContainer,
-      style: "https://tiles.openfreemap.org/styles/dark",
+      style: MAP_STYLE_URL,
       center: [-57.6, -24.5],
       zoom: 4.9,
       attributionControl: false,
     });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
 
-    map.on("load", () => {
+    let styleFallback = false;
+    let handlersBound = false;
+
+    function addWeatherLayers() {
+      if (!map || map.getLayer("hazard-raster-layer")) return;
       map.resize();
-      const grid = loaded.meta.grid;
+      const { grid, frame: frame0 } = getRenderGridForDomain(loaded, 0, domain);
       const [w, s, e, n] = grid.bbox;
-      const frame0 = loaded.frames["0"];
       const layers = map.getStyle().layers || [];
       const firstLabel = layers.find((l) => l.type === "symbol")?.id;
 
@@ -551,10 +588,10 @@
           type: "line",
           source: "py-departments",
           paint: {
-            "line-color": "#cbd5e1",
-            "line-width": 0.7,
-            "line-opacity": 0.38,
-            "line-dasharray": [2, 2],
+            "line-color": "#94a3b8",
+            "line-width": 0.6,
+            "line-opacity": 0.26,
+            "line-dasharray": [1.5, 3],
           },
         },
         firstLabel
@@ -570,9 +607,9 @@
           type: "line",
           source: "py-border",
           paint: {
-            "line-color": "#22d3ee",
+            "line-color": "#bfdbfe",
             "line-width": 7,
-            "line-opacity": 0.16,
+            "line-opacity": 0.14,
             "line-blur": 5,
           },
         },
@@ -584,9 +621,9 @@
           type: "line",
           source: "py-border",
           paint: {
-            "line-color": "#67e8f9",
-            "line-width": 2.2,
-            "line-opacity": 0.95,
+            "line-color": "#e2e8f0",
+            "line-width": 2.1,
+            "line-opacity": 0.9,
           },
         },
         firstLabel
@@ -643,11 +680,13 @@
         },
       });
 
-      map.on("click", "stations-circle", (ev) => {
-        ev.originalEvent.stopPropagation();
-        const p = ev.features[0].properties;
-        selectPoint(Number(p.lon), Number(p.lat), `${p.id} — ${p.name}`, p);
-      });
+      if (!handlersBound) {
+        map.on("click", "stations-circle", (ev) => {
+          ev.originalEvent.stopPropagation();
+          const p = ev.features[0].properties;
+          selectPoint(Number(p.lon), Number(p.lat), `${p.id} — ${p.name}`, p);
+        });
+      }
 
       map.addSource("raudals", {
         type: "geojson",
@@ -672,11 +711,13 @@
           "circle-stroke-color": "#0b0f17",
         },
       });
-      map.on("click", "raudals-circle", (ev) => {
-        ev.originalEvent.stopPropagation();
-        const p = ev.features[0].properties;
-        selectPoint(Number(p.lon), Number(p.lat), `🌊 Punto Raudal: ${p.name}`);
-      });
+      if (!handlersBound) {
+        map.on("click", "raudals-circle", (ev) => {
+          ev.originalEvent.stopPropagation();
+          const p = ev.features[0].properties;
+          selectPoint(Number(p.lon), Number(p.lat), `🌊 Punto Raudal: ${p.name}`);
+        });
+      }
 
       map.addSource("picked-ring", {
         type: "geojson",
@@ -708,7 +749,7 @@
         source: "eta-vectors",
         filter: ["==", "$type", "LineString"],
         paint: {
-          "line-color": "#22d3ee",
+          "line-color": "#f472b6",
           "line-width": 2.4,
           "line-dasharray": [3, 2],
         },
@@ -725,7 +766,7 @@
           "text-offset": [0, -1.0],
         },
         paint: {
-          "text-color": "#67e8f9",
+          "text-color": "#f9a8d4",
           "text-halo-color": "#0b0f17",
           "text-halo-width": 1.5,
         },
@@ -745,19 +786,44 @@
         paint: { "line-color": "#ffffff", "line-width": 1.6, "line-dasharray": [3, 2], "line-opacity": 0.85 },
       });
 
-      map.on("click", (ev) => {
-        const feats = map.queryRenderedFeatures(ev.point, { layers: ["stations-circle", "raudals-circle"] });
-        if (feats.length > 0) return;
-        const { lng, lat } = ev.lngLat;
-        selectPoint(lng, lat, nearestDeptLabel(lng, lat), null, true);
-      });
+      if (!handlersBound) {
+        map.on("click", (ev) => {
+          const feats = map.queryRenderedFeatures(ev.point, { layers: ["stations-circle", "raudals-circle"] });
+          if (feats.length > 0) return;
+          const { lng, lat } = ev.lngLat;
+          selectPoint(lng, lat, nearestDeptLabel(lng, lat), null, true);
+        });
+        handlersBound = true;
+      }
 
       mvpData = loaded;
+    }
+
+    map.on("load", addWeatherLayers);
+    map.on("style.load", addWeatherLayers);
+
+    // If the external basemap style stalls, fall back to a local dark style so
+    // the hazard raster and borders still render instead of a black map.
+    styleTimer = setTimeout(() => {
+      if (!map || map.isStyleLoaded() || styleFallback) return;
+      styleFallback = true;
+      map.setStyle(MINIMAL_MAP_STYLE);
+    }, 12000);
+    map.once("style.load", () => {
+      if (styleTimer) clearTimeout(styleTimer);
+    });
+    map.on("error", (e) => {
+      const msg = String(e?.error?.message || e?.error || "");
+      if (!styleFallback && !map.isStyleLoaded() && /style|sprite|glyphs|failed to fetch/i.test(msg)) {
+        styleFallback = true;
+        map.setStyle(MINIMAL_MAP_STYLE);
+      }
     });
   });
 
   onDestroy(() => {
     if (playTimer) clearInterval(playTimer);
+    if (styleTimer) clearTimeout(styleTimer);
     if (animFrameId) cancelAnimationFrame(animFrameId);
     map?.remove();
   });
@@ -970,6 +1036,24 @@
   </button>
 
   {#if layersOpen}
+    <div class="domain-toggle" role="group" aria-label="Alcance del mapa">
+      <button
+        class="domain-btn"
+        class:active={domain === "focus_py"}
+        onclick={() => switchDomain("focus_py")}
+        title="Grilla fina de Paraguay (165×165)"
+      >
+        🇵🇾 Paraguay
+      </button>
+      <button
+        class="domain-btn"
+        class:active={domain === "macro_sa"}
+        onclick={() => switchDomain("macro_sa")}
+        title="Grilla regional de Sudamérica (96×138)"
+      >
+        🌎 Sudamérica
+      </button>
+    </div>
     <nav class="layer-rail" aria-label="Capas meteorológicas">
       <button class="rail-btn" class:active={layer === "rain"} onclick={() => (layer = "rain")}>
         <span class="ico">🌧</span><span class="lbl">Lluvia</span>
@@ -1185,6 +1269,9 @@
           +{activeHour}h · {formatAsuncionHour(mvpData?.meta?.generated_utc, activeHour)} PY
         </strong>
         <span>{LAYER_META[layer].full}</span>
+        <small class="slider-sub">
+          {dataBadge} · generado {formatAsuncionHour(mvpData?.meta?.generated_utc, 0)} PY
+        </small>
       </div>
       <input type="range" min="0" max={forecastHours.length - 1} step="1" bind:value={hourIdx} aria-label="Hora del pronóstico" />
       <div class="ticks">
@@ -1222,6 +1309,12 @@
       {/each}
     </div>
   {/if}
+  <div class="legend-note">
+    Color = índice/probabilidad 0–100, no una observación directa. Las zonas sin color están por debajo del umbral.
+    {#if activeLayerStats && activeLayerStats.max <= 12}
+      <strong> Sin señal sobre el umbral en +{activeHour}h.</strong>
+    {/if}
+  </div>
   <div class="site-links">
     <span class="site-disclaimer">NO OFICIAL DMH-DINAC</span>
   </div>
