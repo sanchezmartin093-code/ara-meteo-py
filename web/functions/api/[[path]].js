@@ -44,8 +44,8 @@ function capXml(now) {
     <urgency>Future</urgency>
     <severity>Minor</severity>
     <certainty>Possible</certainty>
-    <onset>${xmlEscape(sent)}</onset>
     <effective>${xmlEscape(sent)}</effective>
+    <onset>${xmlEscape(sent)}</onset>
     <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>
     <headline>Sin alertas activas sobre umbral en Paraguay</headline>
     <description>Demo estatica de Pages. Autoridad oficial: DMH-DINAC. Configura ARA_API_ORIGIN para datos en vivo.</description>

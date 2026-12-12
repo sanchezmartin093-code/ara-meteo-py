@@ -13,8 +13,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -161,6 +165,22 @@ def main() -> int:
             xml_ok = False
         check(f"{kind}_status", ok, f"HTTP {status} {hget(headers, 'content-type')}")
         check(f"{kind}_xml", xml_ok, "invalid XML" if not xml_ok else "valid")
+        if kind == "cap" and xml_ok:
+            xmllint = shutil.which("xmllint")
+            xsd = ROOT / "schemas" / "CAP-v1.2.xsd"
+            if xmllint and xsd.exists():
+                with tempfile.NamedTemporaryFile(suffix=".xml", delete=False) as fh:
+                    fh.write(body)
+                    tmp_path = fh.name
+                try:
+                    proc = subprocess.run(
+                        [xmllint, "--noout", "--schema", str(xsd), tmp_path],
+                        capture_output=True,
+                    )
+                    check("cap_xsd", proc.returncode == 0,
+                          (proc.stderr.decode("utf-8", "replace") or "valid")[:200])
+                finally:
+                    os.unlink(tmp_path)
 
     # 404 must be a real 404, not the SPA with 200.
     status, _, body = fetch(base + "/nope-healthcheck-12345", args.timeout)

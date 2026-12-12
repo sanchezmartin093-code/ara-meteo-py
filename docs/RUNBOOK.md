@@ -77,8 +77,8 @@ SHA-256 for hashed entries.
 - **Push:** retry with backoff; if > 5% failure, switch to email/SMS fallback; status note.
 - **SMS:** provider receipt required; if < 98% delivery, pause SMS and use push/email.
 - **Email:** bounce handling; remove hard bounces; never resend to suppressed addresses.
-- **Feeds:** CAP/RSS/JSON must remain valid even with zero alerts. Validate XML after
-  every deploy.
+- **Feeds:** CAP/RSS/JSON must remain valid even with zero alerts. CAP is validated
+  against the OASIS CAP 1.2 XSD in tests/CI; timestamps use `+00:00`, not `Z`.
 - **Never** silently drop a red alert: if all channels fail, escalate to DMH/SEN and
   publish on the status page.
 

@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Install libxml2-utils (CAP XSD validation)
+        run: sudo apt-get update && sudo apt-get install -y libxml2-utils
       - name: Run clima-core & clima-server tests
         run: cargo test -p clima-core -p clima-server
 

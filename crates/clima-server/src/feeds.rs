@@ -356,6 +356,14 @@ fn dept_polygon_wgs84(lat: f64, lon: f64) -> String {
     )
 }
 
+/// CAP 1.2 XSD requires an explicit numeric offset, not `Z`.
+fn cap_time(value: &str) -> String {
+    value
+        .strip_suffix('Z')
+        .map(|v| format!("{v}+00:00"))
+        .unwrap_or_else(|| value.to_string())
+}
+
 pub fn build_alerts_cap_xml(
     py_grid: &GridSpec,
     py_frames: &BTreeMap<String, HourlyFrame>,
@@ -372,7 +380,7 @@ pub fn build_alerts_cap_xml(
     xml.push_str("<alert xmlns=\"urn:oasis:names:tc:emergency:cap:1.2\">\n");
     xml.push_str(&format!("  <identifier>ara-alert-feed-{}</identifier>\n", xml_escape(&stamp)));
     xml.push_str("  <sender>alerts@ara-alert.com</sender>\n");
-    xml.push_str(&format!("  <sent>{}</sent>\n", xml_escape(&sent)));
+    xml.push_str(&format!("  <sent>{}</sent>\n", xml_escape(&cap_time(&sent))));
     xml.push_str("  <status>Test</status>\n");
     xml.push_str("  <msgType>Alert</msgType>\n");
     xml.push_str("  <scope>Public</scope>\n");
@@ -450,10 +458,10 @@ pub fn build_alerts_cap_xml(
             xml.push_str("    <urgency>Expected</urgency>\n");
             xml.push_str(&format!("    <severity>{severity}</severity>\n"));
             xml.push_str(&format!("    <certainty>{certainty}</certainty>\n"));
+            xml.push_str(&format!("    <effective>{}</effective>\n", xml_escape(&cap_time(&a.valid_from_utc))));
+            xml.push_str(&format!("    <onset>{}</onset>\n", xml_escape(&cap_time(&a.valid_from_utc))));
+            xml.push_str(&format!("    <expires>{}</expires>\n", xml_escape(&cap_time(&a.valid_to_utc))));
             xml.push_str("    <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>\n");
-            xml.push_str(&format!("    <effective>{}</effective>\n", xml_escape(&a.valid_from_utc)));
-            xml.push_str(&format!("    <onset>{}</onset>\n", xml_escape(&a.valid_from_utc)));
-            xml.push_str(&format!("    <expires>{}</expires>\n", xml_escape(&a.valid_to_utc)));
             xml.push_str(&format!("    <headline>{}</headline>\n", xml_escape(&headline)));
             xml.push_str(&format!("    <description>{}</description>\n", xml_escape(&desc)));
             xml.push_str(&format!(
@@ -570,6 +578,9 @@ mod tests {
         assert!(cap.contains("<polygon>"));
         assert!(cap.contains("<instruction>"));
         assert!(cap.contains("<onset>"));
+        assert!(cap.contains("+00:00"));
+        assert!(!cap.contains("Z</sent>"));
+        assert!(cap.find("<effective>").unwrap() < cap.find("<senderName>").unwrap());
         assert!(cap.contains("NO OFICIAL DMH"));
 
         let cap_cb = build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), true);
@@ -578,6 +589,75 @@ mod tests {
         let rss = build_alerts_rss(&grid, &frames, "test_mock", 1797019200, Some("CEN"));
         assert!(rss.contains("<rss version=\"2.0\">"));
         assert!(rss.contains("Central"));
+    }
+
+    #[test]
+    fn alert_json_matches_published_schema() {
+        let (grid, frames) = mock_grid_and_frames();
+        let feed = build_alerts_json(
+            &grid,
+            &frames,
+            "test_mock",
+            "2026-12-11T20:00:00Z",
+            1797019200,
+            Some("CEN"),
+        );
+        let alert = serde_json::to_value(&feed.alerts[0]).expect("serialize alert");
+        let schema_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas/alert.schema.json");
+        let schema: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(&schema_path).expect("read alert schema"),
+        )
+        .expect("parse alert schema");
+
+        let required: Vec<&str> = schema["required"]
+            .as_array()
+            .expect("schema required array")
+            .iter()
+            .map(|v| v.as_str().expect("required entry"))
+            .collect();
+        let props = schema["properties"].as_object().expect("schema properties");
+        let obj = alert.as_object().expect("alert object");
+
+        for key in required {
+            assert!(obj.contains_key(key), "alert missing schema field: {key}");
+        }
+        for key in obj.keys() {
+            assert!(
+                props.contains_key(key),
+                "alert field not declared in schema (additionalProperties: false): {key}"
+            );
+        }
+    }
+
+    #[test]
+    fn cap_validates_against_oasis_xsd_when_xmllint_available() {
+        if std::process::Command::new("xmllint")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            eprintln!("xmllint not available; skipping CAP XSD validation");
+            return;
+        }
+        let (grid, frames) = mock_grid_and_frames();
+        let cap = build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), false);
+        let xsd = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../schemas/CAP-v1.2.xsd");
+        let path = std::env::temp_dir().join(format!("ara_cap_test_{}.xml", std::process::id()));
+        std::fs::write(&path, cap).unwrap();
+        let out = std::process::Command::new("xmllint")
+            .args(["--noout", "--schema"])
+            .arg(&xsd)
+            .arg(&path)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            out.status.success(),
+            "CAP XSD validation failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     #[test]
