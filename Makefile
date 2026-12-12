@@ -69,6 +69,8 @@ sync-schemas:
 	mkdir -p web/public/schemas
 	cp schemas/alert.schema.json web/public/schemas/alert.schema.json
 	cp schemas/CAP-v1.2.xsd web/public/schemas/CAP-v1.2.xsd
+	cp schemas/goes_products.schema.json web/public/schemas/goes_products.schema.json
+	cp schemas/nowcast_motion.schema.json web/public/schemas/nowcast_motion.schema.json
 
 indexnow:
 	python3 scripts/indexnow.py
