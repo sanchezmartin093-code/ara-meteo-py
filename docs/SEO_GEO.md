@@ -125,6 +125,9 @@ Aggregators that only accept pull requests (for example
 | mcpservers.org | **Submitted** | Free review; remote endpoint and registry name supplied |
 | mcp.directory | **Submitted** | Review queue |
 | llmstxt.site | **Submitted** | `llms.txt` and `llms-full.txt` |
+| A2A Registry | **Registered** | `https://www.a2a-registry.org/agent/com.ara_alert.ra_alert` (unclaimed) |
+| a2a.directory | **Live** | `https://a2a.directory/agents/ra-alert` |
+| a2acards.com | **Submitted** | GitHub issue `stliu/a2acards#63` |
 | Glama | Pending | Listing is crawler-driven; `glama.json` declares the maintainer. Claiming requires an account |
 | PulseMCP | Pending | Submissions and listing changes are paused by the operator |
 | mcp.so | Not submitted | Automated submission is paid; free path requires an account |
