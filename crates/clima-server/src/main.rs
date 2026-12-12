@@ -20,9 +20,9 @@ use axum::{
 };
 use clima_core::{
     assess_impacts, compute_hazard_cell, compute_hourly_frame, detect_wake_low,
-    evaluate_alert_rules, urban_basin_weight, AlertPreferences, BBox, CapAlertPreview, CellInputs,
-    CivilProtectionLevel, GridSpec, HazardSeverity, HourlyFrame, StationPressureObs,
-    PARAGUAY_GRID_NX, PARAGUAY_GRID_NY,
+    evaluate_alert_rules, soil_moisture_to_antecedent_mm, urban_basin_weight, AlertPreferences,
+    BBox, CapAlertPreview, CellInputs, CivilProtectionLevel, GridSpec, HazardSeverity, HourlyFrame,
+    StationPressureObs, PARAGUAY_GRID_NX, PARAGUAY_GRID_NY,
 };
 use ingest::{
     initial_goes_motion, initial_goes_numeric, initial_live_stations, initial_sources,
@@ -894,10 +894,13 @@ fn recompute_live_hazards(
                 shear_0_6km_ms: value_at(&frame.shear_0_6km_ms, i).unwrap_or(0.0),
                 freezing_level_m: value_at(&frame.freezing_level_m, i).unwrap_or(4000.0),
                 lapse_700_500_c_km: value_at(&frame.lapse_700_500_c_km, i).unwrap_or(6.0),
-                // Antecedent 24 h rain is not in the current GFS subset; the
-                // R frame keeps its own flood proxy until the archive layer
-                // provides a real antecedent accumulation.
-                antecedent_rain_24h_mm: 0.0,
+                // Antecedent wetness: GFS top-layer volumetric soil moisture
+                // converted to a 0-60 mm equivalent. It is a model state, not a
+                // rain-gauge accumulation, but it replaces the previous
+                // hard-coded 0.0 that capped the raudal index at 0.35.
+                antecedent_rain_24h_mm: value_at(&frame.soil_moisture_0_10cm, i)
+                    .map(soil_moisture_to_antecedent_mm)
+                    .unwrap_or(0.0),
                 urban_basin_weight: urban_basin_weight(lon, lat) as f32,
                 ens_gust_70kmh: gust,
                 goes_bt_k: goes_bt_at(goes, lon, lat),
@@ -2830,11 +2833,10 @@ async fn handle_telegram_message(
             sub.lang = lang.clone();
             sub.onboard_step = 1;
             state.subs.upsert_telegram(sub);
-            let label = subscribers::dept_label(&dept);
             notifier::send_telegram_text(
                 &chat,
                 &format!(
-                    "👋 <b>Ára Alert</b>\n<i>Experimental</i>\n\n<b>Paso 1/3</b>\n• ¿Dónde estás?\n• Zona actual: {label}\n\nElegí tu departamento 👇",
+                    "👋 <b>Ára Alert</b>\n<i>Experimental · No oficial DMH</i>\n\n<b>Qué es</b>\n• Nowcast de tormentas, viento y lluvia para Paraguay\n• Avisos breves cuando hay riesgo en tu zona\n\n<b>Para qué sirve</b>\n• Anticipar 10–60 minutos\n• Decidir: asegurar techo, mover el auto, suspender clases\n\n<b>Cómo funciona</b>\n• GOES-19 + GFS + estaciones\n• Un mensaje por evento, sin spam\n\n<b>Paso 1/3 · ¿Dónde estás?</b>\nElegí tu departamento 👇",
                 ),
                 Some(notifier::departments_reply_markup()),
             )
@@ -4170,6 +4172,42 @@ mod tests {
         let mut empty_glm = make_frames();
         recompute_live_hazards(&mut empty_glm, &grid, Some(&no_glm));
         assert_eq!(empty_glm["0"].storm, without["0"].storm);
+    }
+
+    #[test]
+    fn test_live_soil_moisture_raises_the_raudal_risk() {
+        // A 3x3 grid centred on Asunción, where the static urban-basin weight
+        // is near 1.0.
+        let grid = GridSpec {
+            bbox: [-57.7, -25.4, -57.5, -25.2],
+            nx: 3,
+            ny: 3,
+        };
+        let n = grid.nx * grid.ny;
+        let make_frames = |soilw: f32| {
+            let mut frames = BTreeMap::new();
+            let mut frame = compute_hourly_frame(&grid, 0);
+            frame.cape_jkg = Some(vec![1000; n]);
+            frame.ens_rain_1mm = Some(vec![1.0; n]);
+            frame.ens_rain_15mm = Some(vec![1.0; n]);
+            frame.ens_gust_70kmh = Some(vec![0.0; n]);
+            frame.soil_moisture_0_10cm = Some(vec![soilw; n]);
+            frames.insert("0".to_string(), frame);
+            frames
+        };
+        let mut dry = make_frames(0.05);
+        let mut wet = make_frames(0.40);
+        recompute_live_hazards(&mut dry, &grid, None);
+        recompute_live_hazards(&mut wet, &grid, None);
+        assert!(
+            dry["0"].flash_flood[4] >= 55,
+            "dry urban raudal must reach the high band, got {}",
+            dry["0"].flash_flood[4]
+        );
+        assert!(
+            wet["0"].flash_flood[4] > dry["0"].flash_flood[4],
+            "wet soil must raise the raudal risk"
+        );
     }
 
     #[test]
