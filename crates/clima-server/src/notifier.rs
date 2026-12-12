@@ -67,12 +67,18 @@ pub fn should_deliver<P: DeliveryPrefs + ?Sized>(
         return false;
     }
     let hazards = sub.hazards();
-    if !hazards.is_empty()
-        && !hazards
+    if !hazards.is_empty() {
+        let exact = hazards
             .iter()
-            .any(|h| h.eq_ignore_ascii_case(hazard.trim()))
-    {
-        return false;
+            .any(|h| h.eq_ignore_ascii_case(hazard.trim()));
+        // A compound storm is both wind and rain: keep the user's choice meaningful.
+        let compound = hazard == "compound"
+            && hazards
+                .iter()
+                .any(|h| h == "severe_wind" || h == "torrential_rain");
+        if !exact && !compound {
+            return false;
+        }
     }
     if rank >= 4 {
         return true;
@@ -1000,6 +1006,13 @@ mod tests {
             noon_utc
         ));
         assert!(!should_deliver(&amarillo, "amarillo", "hail", noon_utc));
+
+        // Compound storms match either wind or rain preferences.
+        assert!(should_deliver(&amarillo, "amarillo", "compound", noon_utc));
+        let rain = subscriber("amarillo", vec!["torrential_rain".into()], (23, 6));
+        assert!(should_deliver(&rain, "amarillo", "compound", noon_utc));
+        let hail = subscriber("amarillo", vec!["hail".into()], (23, 6));
+        assert!(!should_deliver(&hail, "amarillo", "compound", noon_utc));
 
         let naranja = subscriber("naranja", vec!["severe_wind".into()], (23, 6));
         assert!(!should_deliver(
