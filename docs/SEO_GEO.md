@@ -104,6 +104,19 @@ the REST API serves (or explicit shadow-mode demo data without `ARA_API_ORIGIN`)
 no session state, no SSE and no authentication. `GET /mcp` returns a discovery document;
 `OPTIONS` answers CORS preflight.
 
+### Registry listings
+
+- **Official MCP Registry:** `com.ara-alert/ara-alert` (remote, Streamable HTTP). The
+  manifest is `server.json`; ownership is proven with a DNS TXT record
+  (`v=MCPv1; k=ed25519; ...`) and the public proof is also served at
+  `/.well-known/mcp-registry-auth`. Republish with `mcp-publisher publish`.
+- **Glama:** `glama.json` names the repository maintainer so the listing can be claimed.
+- **PulseMCP and other aggregators** ingest the official registry automatically.
+
+Aggregators that only accept pull requests (for example
+`punkpeye/awesome-remote-mcp-servers`) must list the canonical endpoint
+`https://www.ara-alert.com/mcp` and the `🔓` (no auth) marker.
+
 ### Cross-origin access
 
 `_headers` opens CORS for `/.well-known/*`, `/llms*.txt`, `/openapi.json`, `/schemas/*`

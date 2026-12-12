@@ -38,6 +38,18 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
   - `POST /mcp` — stateless MCP server (JSON-RPC 2.0 over Streamable HTTP) with read-only tools.
   - `GET /llms.txt` & `/llms-full.txt` — GEO indexes for LLM answer engines; see [`docs/SEO_GEO.md`](docs/SEO_GEO.md).
 
+### Use from an agent
+
+```json
+{ "mcpServers": { "ara-alert": { "type": "http", "url": "https://www.ara-alert.com/mcp" } } }
+```
+
+The server is published in the official MCP Registry as `com.ara-alert/ara-alert`.
+Discovery documents: [`/agentes/`](https://www.ara-alert.com/agentes/),
+[`/openapi.json`](https://www.ara-alert.com/openapi.json),
+[`/.well-known/agent-card.json`](https://www.ara-alert.com/.well-known/agent-card.json),
+[`/llms.txt`](https://www.ara-alert.com/llms.txt).
+
 ---
 
 ## System Architecture
