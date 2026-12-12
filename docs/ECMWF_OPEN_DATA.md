@@ -410,9 +410,16 @@ Verified on 2026-12-12T03:32Z for IFS 0.1, cycle 2026-12-11 18 UTC, lead 0 h: th
 
 Known limitations of this mode:
 
-- Only the **0.25° IFS deterministic tier** is used: no AIFS, no 0.1° tier, no ensemble
-  and no pressure-level fields. The per-lead loop covers one cycle and the requested
-  leads only.
+- The **0.25° IFS deterministic tier** is the priority. AIFS 0.25 is supported with the
+  documented gaps and 6-hourly steps; IFS 0.1 is surface-only (`-sfc` split). There is no
+  ensemble ingestion and no pressure-level field handling. The per-lead loop covers one
+  cycle and the requested leads only.
+- AIFS `10fg` and `mucape` are impossible to obtain from this source and stay
+  `missing_in_index`/`null`. AIFS is therefore **not** a replacement for IFS in the
+  severe-wind or instability diagnostics.
+- Leads are limited to 0–48 h and each lead is the step of the same number. There is no
+  interpolation to fill a 3 h lead when AIFS publishes only 6 h steps; the gap is reported
+  as `lead_missing`.
 - `10fg` and `tp` can be zero at step 0 by construction (no gust signal; zero-length
   accumulation window). They must not be read as “no wind/no rain”. At later leads `tp` is
   a non-zero accumulation, but GDAL reports its unit as `-`, so it stays
@@ -439,9 +446,15 @@ Rscript scripts/fetch_nwp_ecmwf_open.R --bias --ecmwf PATH --gfs PATH --archive-
 `--bias` reads the ECMWF latest artifact
 (`datos/archive/nwp/ecmwf_open_latest.json`) and the GFS artifact
 (`datos/archive/nwp/gfs_live_latest.json`). The latest ECMWF artifact carries only the
-highest available lead, so the per-cycle snapshots in `--archive-dir` are also read when
-present to cover the other leads of the **same cycle**. Snapshots from another cycle are
-ignored. The report is written to `datos/outputs/ecmwf_bias_report.json` by default.
+highest available lead, so the per-model snapshots in `--archive-dir` are also read when
+present to cover the other leads of the **same cycle, model and resolution**. Snapshots
+from another cycle or model are ignored; legacy unprefixed snapshots are treated as IFS
+0.25. The report is written to `datos/outputs/ecmwf_bias_report.json` by default.
+
+`--bias` takes the model and resolution from the artifact metadata, not from the command
+line; `--model` and `--resolution` are rejected in bias mode. For AIFS the report carries
+a limitation and `10fg`/`mucape` stay `not_comparable` because the model does not publish
+them.
 
 Both models are already on the same national 165 × 165 grid, in row-major
 north-to-south order, with the bounding box `[-63.5, -28.5, -53.5, -19.0]` (W, S, E, N).
@@ -465,12 +478,15 @@ written as `status: not_comparable` with an explicit `reason`; nothing is zero-f
 unit-guessed. If the ECMWF and GFS cycles differ, a limitation is added because the
 comparison is not time-aligned at the boundary.
 
-Verified on 2026-12-12T03:15Z with the local artifacts of cycle 2026-12-11 18 UTC (both
-models on the same cycle): common leads 0, 3 and 6 h. `msl`, `10fg` and `mucape` produced
-`status: ok` with 27,225 valid cells each; `tp` was `not_comparable` at every lead because
-the ECMWF `tp` unit is still `null` (`none_unit_unverified`). At lead 0 the ECMWF `10fg`
-field is constant zero, so its correlation is `null` and its bias only reflects the GFS
-gust signal.
+Verified on 2026-12-12T03:15Z and re-checked at 2026-12-12T03:33Z with the local
+artifacts of cycle 2026-12-11 18 UTC (both models on the same cycle): common leads 0, 3
+and 6 h. `msl`, `10fg` and `mucape` produced `status: ok` with 27,225 valid cells each;
+`tp` was `not_comparable` at every lead because the ECMWF `tp` unit is still `null`
+(`none_unit_unverified`). At lead 0 the ECMWF `10fg` field is constant zero, so its
+correlation is `null` and its bias only reflects the GFS gust signal. The 03:33Z re-check
+also read the two legacy unprefixed snapshots (`ecmwf_open_20261211T1800Z_000h.json` and
+`_003h.json`) while the latest artifact supplied the 6 h lead, confirming backward
+compatibility.
 
 **This is model-to-model only.** It compares two NWP models, not a model against
 observations. A non-zero bias is a disagreement between ECMWF and GFS, not evidence that
