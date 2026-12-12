@@ -60,7 +60,12 @@ protect anyone.
    person with low literacy.
 4. Record findings and fixes in the issue tracker; re-test before each season.
 
-## 8. Current status
+## 8. Public statement
+
+See `/accesibilidad/` on the public site for the user-facing declaration and feedback
+channel. Keep it consistent with this checklist.
+
+## 9. Current status
 
 - Automated Lighthouse: 100 on `/`, `/estado/`, `/verificacion/`, `/impacto/`.
 - Keyboard/focus: implemented in the static pages and the app; needs a manual audit.

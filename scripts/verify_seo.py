@@ -25,7 +25,7 @@ DOMAIN = "https://www.ara-alert.com"
 INDEX = WEB / "index.html"
 
 # Pages that must exist in the static surface.
-PAGES = ["", "sobre", "metodologia", "verificacion", "impacto", "faq", "datos", "estado", "privacidad"]
+PAGES = ["", "sobre", "metodologia", "verificacion", "impacto", "faq", "datos", "estado", "accesibilidad", "privacidad"]
 REQUIRED_PUBLIC = [
     "robots.txt",
     "sitemap.xml",

@@ -92,6 +92,7 @@ def main() -> int:
         ("/estado/", "Estado del servicio", "estado"),
         ("/verificacion/", "Verificación", "verificacion"),
         ("/impacto/", "Qué hacer", "impacto"),
+        ("/accesibilidad/", "Accesibilidad", "accesibilidad"),
     ]:
         status, _, body = fetch(base + path, args.timeout)
         page_html = body.decode("utf-8", "replace")
