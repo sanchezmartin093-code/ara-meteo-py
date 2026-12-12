@@ -52,7 +52,7 @@
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
   let weatherExplainOpen = $state(true);
-  let infoMenuOpen = $state(false);
+
   let legendHelpOpen = $state(false);
   let drawerScope = $state("NAT");
   let searchQuery = $state("");
@@ -539,6 +539,59 @@
       });
       }
 
+      // Paraguay administrative boundaries (Natural Earth 10m/50m, public domain).
+      // The national outline is emphasised; departments are a subtle reference grid.
+      map.addSource("py-departments", {
+        type: "geojson",
+        data: "/data/paraguay_adm1.geojson",
+      });
+      map.addLayer(
+        {
+          id: "py-departments-line",
+          type: "line",
+          source: "py-departments",
+          paint: {
+            "line-color": "#cbd5e1",
+            "line-width": 0.7,
+            "line-opacity": 0.38,
+            "line-dasharray": [2, 2],
+          },
+        },
+        firstLabel
+      );
+
+      map.addSource("py-border", {
+        type: "geojson",
+        data: "/data/paraguay_adm0.geojson",
+      });
+      map.addLayer(
+        {
+          id: "py-border-glow",
+          type: "line",
+          source: "py-border",
+          paint: {
+            "line-color": "#22d3ee",
+            "line-width": 7,
+            "line-opacity": 0.16,
+            "line-blur": 5,
+          },
+        },
+        firstLabel
+      );
+      map.addLayer(
+        {
+          id: "py-border-line",
+          type: "line",
+          source: "py-border",
+          paint: {
+            "line-color": "#67e8f9",
+            "line-width": 2.2,
+            "line-opacity": 0.95,
+          },
+        },
+        firstLabel
+      );
+
       map.addSource("alert-polygons", {
         type: "geojson",
         data: extractThreatContoursGeoJSON(frame0[layer], grid),
@@ -738,11 +791,20 @@
       aria-label="Abrir menú de Ára Alert"
       title="Menú Ára Alert (Experimental · NO OFICIAL DMH)"
     >
-      <img
-        src="/logo.jpg"
-        alt="Ára Alert"
-        style="width:100%;height:100%;border-radius:50%;object-fit:cover;"
-      />
+      <svg
+        viewBox="0 0 24 24"
+        width="20"
+        height="20"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <line x1="4" y1="7" x2="20" y2="7" />
+        <line x1="4" y1="12" x2="20" y2="12" />
+        <line x1="4" y1="17" x2="20" y2="17" />
+      </svg>
     </button>
   </div>
 </header>
@@ -751,9 +813,16 @@
   <div class="drawer-backdrop" onclick={() => (drawerOpen = false)} role="presentation"></div>
   <aside class="side-drawer" aria-label="Menú principal">
     <div class="drawer-head">
-      <div>
-        <strong style="font-size:15px;">Ára Alert</strong>
-        <div style="font-size:11px;color:#94a3b8;">Experimental · NO OFICIAL DMH</div>
+      <div style="display:flex;align-items:center;gap:9px;">
+        <img
+          src="/logo.jpg"
+          alt=""
+          style="width:34px;height:34px;border-radius:50%;object-fit:cover;flex-shrink:0;"
+        />
+        <div>
+          <strong style="font-size:15px;">Ára Alert</strong>
+          <div style="font-size:11px;color:#94a3b8;">Experimental · NO OFICIAL DMH</div>
+        </div>
       </div>
       <button class="sheet-close" onclick={() => (drawerOpen = false)} aria-label="Cerrar menú">✕</button>
     </div>
@@ -844,36 +913,33 @@
       </button>
     </div>
 
-    <div class="drawer-acc">
-      <button class="drawer-acc-head" type="button" onclick={() => (infoMenuOpen = !infoMenuOpen)}>
-        <span>ℹ️ Información del sitio</span>
-        <span>{infoMenuOpen ? "▾" : "▸"}</span>
-      </button>
-      {#if infoMenuOpen}
-        <ul style="list-style:none;margin:0;padding:0 10px 10px;display:flex;flex-direction:column;gap:4px;">
-          {#each [
-            ["/sobre/", "• Acerca de Ára Alert"],
-            ["/metodologia/", "• Metodología científica"],
-            ["/comparativa/", "• Comparativa regional"],
-            ["/verificacion/", "• Verificación (Shadow Mode)"],
-            ["/impacto/", "• Qué hacer ante tormentas"],
-            ["/faq/", "• Preguntas frecuentes (FAQ)"],
-            ["/datos/", "• Datos y fuentes abiertas"],
-            ["/estado/", "• Estado del sistema"],
-            ["/agentes/", "• Agentes y APIs"],
-            ["/privacidad/", "• Privacidad (Ley 7593/2025)"],
-          ] as [href, label]}
-            <li>
-              <a
-                {href}
-                style="display:block;padding:6px 8px;border-radius:7px;color:#cbd5e1;text-decoration:none;font-size:12.5px;background:rgba(30,41,59,0.45);"
-              >
-                {label}
-              </a>
-            </li>
-          {/each}
-        </ul>
-      {/if}
+    <div class="drawer-section">
+      <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">
+        Información del sitio
+      </div>
+      <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;">
+        {#each [
+          ["/sobre/", "Acerca de Ára Alert"],
+          ["/metodologia/", "Metodología científica"],
+          ["/comparativa/", "Comparativa regional"],
+          ["/verificacion/", "Verificación (Shadow Mode)"],
+          ["/impacto/", "Qué hacer ante tormentas"],
+          ["/faq/", "Preguntas frecuentes (FAQ)"],
+          ["/datos/", "Datos y fuentes abiertas"],
+          ["/estado/", "Estado del sistema"],
+          ["/agentes/", "Agentes y APIs"],
+          ["/privacidad/", "Privacidad (Ley 7593/2025)"],
+        ] as [href, label]}
+          <li>
+            <a
+              {href}
+              style="display:block;padding:6px 8px;border-radius:7px;color:#cbd5e1;text-decoration:none;font-size:12.5px;background:rgba(30,41,59,0.45);"
+            >
+              {label}
+            </a>
+          </li>
+        {/each}
+      </ul>
     </div>
     <div style="font-size:11px;color:#f59e0b;font-weight:700;padding:0 4px;">NO OFICIAL DMH-DINAC</div>
   </aside>
@@ -885,9 +951,22 @@
     onclick={() => (layersOpen = !layersOpen)}
     aria-label="Mostrar u ocultar capas meteorológicas"
     title="Capas y herramientas"
-    style="font-size:17px;"
   >
-    🎛
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <polygon points="12 2 2 7 12 12 22 7 12 2" />
+      <polyline points="2 17 12 22 22 17" />
+      <polyline points="2 12 12 17 22 12" />
+    </svg>
   </button>
 
   {#if layersOpen}
@@ -1143,16 +1222,7 @@
       {/each}
     </div>
   {/if}
-  <nav class="site-links" aria-label="Información del sitio">
-    <a href="/sobre/">Acerca</a>
-    <a href="/metodologia/">Metodología</a>
-    <a href="/verificacion/">Verificación</a>
-    <a href="/impacto/">Qué hacer</a>
-    <a href="/faq/">FAQ</a>
-    <a href="/datos/">Datos</a>
-    <a href="/estado/">Estado</a>
-    <a href="/agentes/">Agentes</a>
-    <a href="/privacidad/">Privacidad</a>
+  <div class="site-links">
     <span class="site-disclaimer">NO OFICIAL DMH-DINAC</span>
-  </nav>
+  </div>
 </footer>

@@ -19,6 +19,7 @@ training/verification, not just a live feed.
 | OMBG UNA | San Lorenzo station | hourly | 1 h | academic | 3 months | **use for QC** |
 | INMET (Brazil) | surface / radar | varies | 10 min–1 h | open data | varies | **evaluate** |
 | ANDE | outage log | feeder | days | request | no | **request** |
+| Natural Earth | admin-0/admin-1 boundaries (Paraguay) | 1:10m / 1:50m | static | public domain | yes (`web/public/data/`) | **use** |
 
 ## 2. Excluded
 
@@ -56,6 +57,7 @@ training/verification, not just a live feed.
 - SMN: "Contains modified SMN Argentina WRF data (CC BY 2.5 AR)."
 - DMH: "Datos de la Dirección de Meteorología e Hidrología (DMH-DINAC)."
 - OSM: "© OpenStreetMap contributors (ODbL)."
+- Natural Earth: "Boundaries courtesy of Natural Earth (public domain)."
 
 ## 5. Cost notes
 
