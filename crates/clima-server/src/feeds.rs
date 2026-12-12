@@ -5,7 +5,9 @@
 
 use crate::archive::{compact_utc_stamp, format_epoch_utc};
 use crate::runtime::kill_switch_active;
-use clima_core::{GridSpec, HourlyFrame};
+use clima_core::{
+    assess_impacts, CivilProtectionLevel, GridSpec, HazardSeverity, HourlyFrame, ImpactAssessment,
+};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -149,8 +151,15 @@ pub struct PublicAlert {
     pub issued_at_utc: String,
     pub valid_from_utc: String,
     pub valid_to_utc: String,
+    /// Legacy alias of `civil_protection_level`, kept for existing consumers.
     pub level: String,
     pub hazard: String,
+    /// Meteorological severity layer (hazard), five classes.
+    pub hazard_severity: String,
+    /// Civil-protection action layer (separate product from the hazard).
+    pub civil_protection_level: String,
+    /// Impact-based assessment (expected impacts + indicators).
+    pub impact: ImpactAssessment,
     pub probability: f64,
     pub area: AlertArea,
     pub triggers: Vec<String>,
@@ -250,16 +259,6 @@ pub fn evaluate_public_alerts(
             continue;
         }
 
-        let level = if peak >= 85 {
-            "rojo"
-        } else if peak >= 70 {
-            "naranja"
-        } else if peak >= 55 {
-            "amarillo"
-        } else {
-            "informativo"
-        };
-
         let hazard = if max_wind >= 60 && (max_rain >= 60 || max_raudal >= 60) {
             "compound"
         } else if max_wind >= max_rain && max_wind >= max_raudal {
@@ -267,6 +266,14 @@ pub fn evaluate_public_alerts(
         } else {
             "torrential_rain"
         };
+
+        // Two-layer model: the hazard class describes the atmosphere; the action
+        // level describes what civil protection should do. Phase 0 derives the
+        // latter from the impact matrix, not directly from the hazard percentile.
+        let hazard_severity = HazardSeverity::from_peak_pct(peak);
+        let impact = assess_impacts(hazard, max_wind, max_rain, max_raudal);
+        let action = CivilProtectionLevel::from_impact(impact.level);
+        let level = action.as_str();
 
         let mut triggers = Vec::new();
         if max_wind >= 50 {

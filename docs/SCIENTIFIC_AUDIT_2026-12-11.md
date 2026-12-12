@@ -124,7 +124,8 @@ verification protocol.
   gridded FED/MFA/TOE products; the script records `null` rather than inventing
   them. Offline selftest: 24 checks. The server serves `GET /api/goes/products.json`
   and `GET /api/goes/numeric.json`, uses BT/BTD/cooling in `compute_hazard_cell`,
-  and feeds the wake-low cold-cloud flag. Gridded FED/MFA/TOE remain unavailable.
+  and feeds the wake-low cold-cloud flag. Gridded FED/MFA/TOE remain unavailable;
+  a flash-density proxy from LCFA centroids is emitted as `glm_flash_density`.
 - `scripts/nowcast_motion.R`: Corfidi downshear vector, displacement-to-motion
   conversion and lead-time blending (1.0/0.5/0.0 at +0/+60/+180 min), with a
   versioned JSON contract. GFS emits 300 hPa/Corfidi fields and the server samples
@@ -135,11 +136,14 @@ verification protocol.
   `/api/goes/motion.json`. The server blends it 50/50 with Corfidi at +60 min for
   public ETA vectors; it is not yet used for grid assimilation.
 - `scripts/fetch_nwp_ecmwf_open.R`: ECMWF Open Data probe plus a minimal `--fetch`
-  mode that downloads seven IFS fields by HTTP byte range and writes a 165×165
-  artifact at `/api/nwp/ecmwf.json`; multi-lead snapshots are supported, but it is
-  not connected to the alert engine.
+  mode that downloads seven IFS fields by HTTP byte range, supports multi-lead
+  snapshots with retention and emits a model-to-model bias report against GFS.
+  It is not connected to the alert engine and is not a station-truth validation.
 - `scripts/calibrate_thresholds.R`: leave-one-event-out threshold calibration with
   explicit POD/FAR constraints and `insufficient_data` status.
+- `scripts/build_verification_dataset.R`: nearest-time join of archived forecast
+  snapshots and station observations into the `verify_forecasts.R` CSV contract,
+  with skip reasons for missing snapshots/cells.
 - `scripts/monitor_sources.py`: external freshness monitor for `/health`,
   `/api/sources`, GOES and ECMWF artifacts, with strict/warning exit codes.
 
@@ -155,7 +159,7 @@ verification protocol.
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` | 48 server tests + 12 core tests pass |
+| `cargo test --workspace` | 52 server tests + 14 core tests pass |
 | `Rscript scripts/verify_forecasts.R --selftest` | OK |
 | `Rscript scripts/fetch_nwp_gfs.R /tmp/...` | 8 frames, ~30 MB, physical + Corfidi fields present |
 | `make nwp-test` | GFS Corfidi/physics selftest OK |
@@ -163,9 +167,11 @@ verification protocol.
 | Server smoke test (`/api/mvp_hourly.json`) | HTTP 200, mode `live_gfs_gefs`, `py_grid` 165×165, gzip ~1.6 MB |
 | `GET /api/goes/products.json` | HTTP 200, status `ok`, cold-cloud fraction 0.045 |
 | `make verify-spatial` | FSS 20/40/60 km and CRPS on spatial/ensemble fixture |
+| `make verify-dataset-test` | snapshot/observation join selftest OK |
 | `GET /api/goes/numeric.json` | HTTP 200, 165×165 numeric grid, 27,225 cells |
 | `make motion-test` | Corfidi/blending selftest OK |
-| `make goes-test` | GOES products selftest: 24 checks |
+| `make goes-test` | GOES products selftest: 35 checks |
+| `make ecmwf-bias` | model-to-model ECMWF/GFS bias report (msl, 10fg, mucape, tp) |
 | `make optical-test` | GOES optical-flow selftest: 23 checks |
 | `GET /api/goes/motion.json` | HTTP 200, FFT global vector, score 0.957 |
 | `GET /api/nwp/ecmwf.json` | HTTP 200, IFS leads 0/3/6, 165×165 artifact |
@@ -184,17 +190,16 @@ model assumption, and the `pwat_estimated` flag records it in the JSON.
 
 ## 4. Remaining work (Phase 2–3)
 
-1. Quantitative GOES-19 ABI C08/C13/C15 + GLM FED/MFA/TOE ingestion into the
-   numeric grid. BT C13 is now consumed by `compute_hazard_cell` through
-   `/api/goes/numeric.json`; BTD, cooling and gridded FED/MFA remain.
-2. Optical-flow / Corfidi motion and scale-dependent blending. Corfidi and a GOES
-   FFT optical-flow vector exist and are blended 50/50 for public ETA vectors;
-   grid assimilation, 850–300 validation and scale-dependent blending remain.
-3. FSS/CRPS on a real multi-season archive; the harness and spatial fixture are
-   ready but there is no verification archive yet.
-4. ECMWF IFS/AIFS Open Data: probe and step-0 byte-range fetch exist
-   (`/api/nwp/ecmwf.json`); lead time, multi-step, history, bias validation and
-   Rust/alert wiring remain.
+1. Quantitative GOES-19 ABI + GLM. BT/BTD/cooling and a flash-density proxy are
+   consumed by `compute_hazard_cell`; gridded FED/MFA/TOE remain unavailable in
+   the LCFA feed.
+2. Optical-flow / Corfidi motion. Both are blended 50/50 for ETA and `+1 h` grid
+   assimilation; scale-dependent blending and 850–300 validation remain.
+3. FSS/CRPS on a real multi-season archive; the dataset builder, harness and
+   spatial fixture are ready but there is no verification archive yet.
+4. ECMWF IFS/AIFS Open Data: multi-lead byte-range fetch, retention and a
+   model-to-model GFS bias report exist; station-truth validation and alert
+   wiring remain.
 5. GPU/academic Phase 3: LightningCast/ThunderCast adaptation, CorrDiff/StormCast
    downscaling, generative data assimilation.
 

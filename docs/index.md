@@ -48,6 +48,7 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 - [Movimiento de nowcast: Corfidi y blending](NOWCAST_MOTION.html)
 - [Flujo óptico GOES para nowcasting](NOWCAST_OPTICAL_FLOW.html)
 - [Calibración de umbrales](CALIBRATION.html)
+- [Constructor de datasets de verificación](VERIFICATION_DATASET.html)
 - [Monitoreo externo](MONITORING.html)
 - [ECMWF Open Data: sonda y estado](ECMWF_OPEN_DATA.html)
 - [Productos GOES-19 cuantitativos](GOES_PRODUCTS.html)

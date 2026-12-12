@@ -51,6 +51,11 @@ pub struct GoesNumeric {
     pub btd_c13_c15_k: Vec<Option<f32>>,
     #[serde(default, deserialize_with = "opt_f32_array")]
     pub cooling_k_per_min: Vec<Option<f32>>,
+    /// Optional GLM flash density (flashes / 10 min / cell). The GOES numeric
+    /// producer emits this field when LCFA flashes are available; null/absent
+    /// values yield an empty vector and the hazard pass receives `None`.
+    #[serde(default, deserialize_with = "opt_f32_array")]
+    pub glm_flash_density: Vec<Option<f32>>,
 }
 
 /// Deserialize a JSON array into `Vec<Option<f32>>`; `null` entries become
@@ -750,6 +755,34 @@ mod tests {
         assert_eq!(g.btd_c08_c13_k, vec![Some(5.5), None]);
         assert!(g.btd_c13_c15_k.is_empty(), "scalar null is not an array");
         assert!(g.cooling_k_per_min.is_empty(), "scalar null cooling");
+    }
+
+    #[test]
+    fn test_goes_numeric_parses_optional_glm_flash_density() {
+        let with = r#"{
+            "frame_utc": "2026-12-12T02:40:20Z",
+            "bbox": [-63.5, -28.5, -53.5, -19.0],
+            "nx": 3, "ny": 1,
+            "bt_c13_c": [-40.5, null, -42.0],
+            "glm_flash_density": [8.0, null, 0.0]
+        }"#;
+        let g: GoesNumeric = serde_json::from_str(with).unwrap();
+        assert_eq!(
+            g.glm_flash_density,
+            vec![Some(8.0), None, Some(0.0)],
+            "numbers and nulls are preserved"
+        );
+
+        // The field is optional: an older writer that never emits it parses
+        // to an empty vector, which samplers treat as "no data".
+        let without = r#"{
+            "frame_utc": "2026-12-12T02:40:20Z",
+            "bbox": [-63.5, -28.5, -53.5, -19.0],
+            "nx": 3, "ny": 1,
+            "bt_c13_c": [-40.5, null, -42.0]
+        }"#;
+        let g: GoesNumeric = serde_json::from_str(without).unwrap();
+        assert!(g.glm_flash_density.is_empty());
     }
 
     #[test]

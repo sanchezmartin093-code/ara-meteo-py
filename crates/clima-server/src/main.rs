@@ -518,8 +518,17 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
             .collect();
 
         if !active_obs.is_empty() {
-            // Assimilate into macro SA grid (~120 km Gaussian, 300 km cutoff)
-            assimilate_grid(&mut out.frames, &out.meta.grid, &active_obs, 120.0, 300.0);
+            // Assimilate into macro SA grid (~120 km Gaussian, 300 km cutoff).
+            // The optical-flow vector (if fresh) is blended 50/50 with the
+            // Corfidi/station steering at +1 h only; +0 h is never displaced.
+            assimilate_grid(
+                &mut out.frames,
+                &out.meta.grid,
+                &active_obs,
+                120.0,
+                300.0,
+                obs_motion,
+            );
             // Finer ~35 km local radius into the high-res Paraguay grid
             assimilate_grid(
                 &mut out.py_frames,
@@ -527,6 +536,7 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
                 &active_obs,
                 35.0,
                 100.0,
+                obs_motion,
             );
         }
     }
@@ -740,7 +750,12 @@ fn recompute_live_hazards(
                 urban_basin_weight: urban_basin_weight(lon, lat) as f32,
                 ens_gust_70kmh: gust,
                 goes_bt_k: goes_bt_at(goes, lon, lat),
-                glm_flashes: None,
+                // GLM flash density (flashes / 10 min / cell) is emitted by the
+                // GOES numeric grid only when that field exists. A missing or
+                // empty array samples as `None`, which `compute_hazard_cell`
+                // treats as "no lightning evidence" (it also requires a BT,
+                // so lightning alone never fabricates a storm boost).
+                glm_flashes: goes.and_then(|g| goes_field_at(g, &g.glm_flash_density, lon, lat)),
                 // GOES BTD/cooling sampled on the same nearest-cell grid as the
                 // BT. Missing cells fall back to the neutral 0.0 documented in
                 // `CellInputs`; the cooling grid is on the apparent frame, so
@@ -952,12 +967,65 @@ fn cardinal(dir_to_deg: f64) -> &'static str {
     NAMES[idx as usize]
 }
 
+/// Weight of the optical-flow observation when the `+1 h` grid assimilation
+/// blends it with the Corfidi/station steering vector. It is the same curve the
+/// public ETA vectors use at +60 min (`obs_weight(60) = 0.5`,
+/// docs/NOWCAST_MOTION.md §2.3), so the two paths cannot drift apart.
+const ASSIM_OBS_WEIGHT: f64 = 0.5;
+
+/// Motion vector (km/h, east/north) that displaces a live station's influence
+/// in [`assimilate_grid`], plus an internal provenance label.
+///
+/// `+0 h` is never moved: the Corfidi/station steering vector is returned
+/// unchanged. At `+1 h` the GOES optical-flow observation, when usable, is
+/// blended in vector space:
+///
+/// ```text
+/// V = (1 - w) * V_steering + w * V_obs,   w = ASSIM_OBS_WEIGHT = 0.5
+/// ```
+///
+/// Without a usable observation the steering vector is used unchanged; without
+/// a usable steering vector (missing Corfidi field and calm anemometer) only
+/// the optical vector is used. Calm or non-finite vectors are not observations
+/// and never enter the blend. Labels: `"steering"`, `"blend"`, `"obs"`,
+/// `"calm"` (only when neither source is usable).
+fn assimilation_motion(
+    steering_kmh: (f64, f64),
+    obs_kmh: Option<(f64, f64)>,
+    lead_h: f64,
+) -> ((f64, f64), &'static str) {
+    // +0 h is not moved; this also keeps the previous behaviour for the
+    // assimilation frame that has no lead time.
+    if lead_h < 1.0 {
+        return (steering_kmh, "steering");
+    }
+    let steering = usable_motion(steering_kmh.0, steering_kmh.1);
+    let obs = obs_kmh.and_then(|(u, v)| usable_motion(u, v));
+    match (steering, obs) {
+        (Some((nu, nv)), Some((ou, ov))) => {
+            let u = (1.0 - ASSIM_OBS_WEIGHT) * nu + ASSIM_OBS_WEIGHT * ou;
+            let v = (1.0 - ASSIM_OBS_WEIGHT) * nv + ASSIM_OBS_WEIGHT * ov;
+            if usable_motion(u, v).is_some() {
+                ((u, v), "blend")
+            } else {
+                // Two opposing vectors can cancel to calm; keep the steering
+                // vector rather than anchoring the whole cell on the station.
+                ((nu, nv), "steering")
+            }
+        }
+        (Some(motion), None) => (motion, "steering"),
+        (None, Some(motion)) => (motion, "obs"),
+        (None, None) => (steering_kmh, "calm"),
+    }
+}
+
 fn assimilate_grid(
     frames_map: &mut BTreeMap<String, HourlyFrame>,
     grid: &GridSpec,
     active_obs: &[&surface::LiveStation],
     sigma_km: f64,
     cutoff_km: f64,
+    obs_motion: Option<(f64, f64)>,
 ) {
     let [w, s, e, n] = grid.bbox;
     let nx = grid.nx;
@@ -973,12 +1041,18 @@ fn assimilate_grid(
         let station_motions: Vec<(f64, f64)> = active_obs
             .iter()
             .map(|st| {
-                corfidi_at(frame, grid, st.lon, st.lat).unwrap_or_else(|| station_motion_kmh(st))
+                // Steering vector: GFS Corfidi at the station when present,
+                // otherwise the observed-wind proxy. At +1 h it is blended
+                // with the optical-flow observation (see
+                // `assimilation_motion`); the origin label is internal only.
+                let steering = corfidi_at(frame, grid, st.lon, st.lat)
+                    .unwrap_or_else(|| station_motion_kmh(st));
+                let ((u, v), _origin) = assimilation_motion(steering, obs_motion, lead_h);
+                (u, v)
             })
             .collect();
-        // Prefer the GFS Corfidi vector at the station when present; otherwise
-        // fall back to the observed-wind proxy. A 0.75 steering factor keeps a
-        // surface gust from moving the whole cell at anemometer speed.
+        // A 0.75 steering factor keeps a surface gust from moving the whole
+        // cell at anemometer speed.
         let steering = 0.75 * lead_h;
 
         for iy in 0..ny {
@@ -2710,7 +2784,7 @@ mod tests {
         frames.insert("0".to_string(), frame);
 
         let dry = live_station("normal", -58.5, -24.0);
-        assimilate_grid(&mut frames, &grid, &[&dry], 50.0, 200.0);
+        assimilate_grid(&mut frames, &grid, &[&dry], 50.0, 200.0, None);
         assert!(frames["0"].storm[4] < 100, "dry station must suppress");
         assert!(frames["0"].rain[4] < 100, "dry station must suppress");
 
@@ -2720,8 +2794,155 @@ mod tests {
         frame2.rain = vec![0; n];
         frames2.insert("0".to_string(), frame2);
         let storm = live_station("storm", -58.5, -24.0);
-        assimilate_grid(&mut frames2, &grid, &[&storm], 50.0, 200.0);
+        assimilate_grid(&mut frames2, &grid, &[&storm], 50.0, 200.0, None);
         assert!(frames2["0"].storm[4] > 80, "storm station must boost");
+    }
+
+    #[test]
+    fn test_assimilation_motion_blends_optical_at_plus_one_hour() {
+        // w_obs must be the same 0.5 used by the +60 min ETA curve.
+        assert!((ASSIM_OBS_WEIGHT - obs_weight(ETA_LEAD_MIN)).abs() < 1e-9);
+
+        let steering = (36.0, 18.0);
+        let obs = Some((20.0, -2.0));
+        let ((u, v), source) = assimilation_motion(steering, obs, 1.0);
+        assert!((u - 28.0).abs() < 1e-9, "u = 0.5*36 + 0.5*20");
+        assert!((v - 8.0).abs() < 1e-9, "v = 0.5*18 + 0.5*(-2)");
+        assert_eq!(source, "blend");
+
+        // +0 h is never displaced, even when an optical vector exists.
+        let ((u0, v0), source0) = assimilation_motion(steering, obs, 0.0);
+        assert_eq!((u0, v0), steering);
+        assert_eq!(source0, "steering");
+
+        // Without a usable optical vector the steering vector is unchanged.
+        assert_eq!(
+            assimilation_motion(steering, None, 1.0),
+            (steering, "steering")
+        );
+        // Without a usable steering vector the optical vector is used.
+        assert_eq!(
+            assimilation_motion((0.0, 0.0), obs, 1.0),
+            ((20.0, -2.0), "obs")
+        );
+        // A calm optical vector is not an observation.
+        assert_eq!(
+            assimilation_motion(steering, Some((0.0, 0.0)), 1.0),
+            (steering, "steering")
+        );
+        // Opposing vectors that cancel keep the steering vector.
+        assert_eq!(
+            assimilation_motion((10.0, 0.0), Some((-10.0, 0.0)), 1.0),
+            ((10.0, 0.0), "steering")
+        );
+        // Neither source usable: calm, never an invented vector.
+        assert_eq!(
+            assimilation_motion((0.0, 0.0), None, 1.0),
+            ((0.0, 0.0), "calm")
+        );
+    }
+
+    #[test]
+    fn test_assimilate_grid_blends_optical_only_at_plus_one_hour() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 11,
+            ny: 11,
+        };
+        let n = grid.nx * grid.ny;
+        let make_frames = || {
+            let mut frames = BTreeMap::new();
+            for h in ["0", "1"] {
+                let mut f = compute_hourly_frame(&grid, 0);
+                f.storm = vec![0; n];
+                f.rain = vec![0; n];
+                frames.insert(h.to_string(), f);
+            }
+            frames
+        };
+        // 80 km/h wind from the north (southward motion) plus a strong eastward
+        // optical vector; the station sits on the centre cell.
+        let mut st = live_station("storm", -58.5, -23.75);
+        st.wind_dir_deg = Some(0.0);
+        st.wind_kmh = Some(80.0);
+        st.precip_mm = Some(1.0);
+        let centre = 5 * grid.nx + 5;
+
+        let mut without = make_frames();
+        assimilate_grid(&mut without, &grid, &[&st], 50.0, 300.0, None);
+        let mut with = make_frames();
+        assimilate_grid(&mut with, &grid, &[&st], 50.0, 300.0, Some((400.0, 0.0)));
+
+        // +0 h must be identical with and without the optical vector.
+        assert_eq!(with["0"].storm, without["0"].storm);
+        assert_eq!(with["0"].rain, without["0"].rain);
+        // At +1 h the blend moves the influence east, so the station cell gets
+        // a smaller boost than the pure steering (southward) case.
+        assert!(without["1"].storm[centre] > 0);
+        assert!(with["1"].storm[centre] < without["1"].storm[centre]);
+    }
+
+    #[test]
+    fn test_goes_glm_flash_density_feeds_the_hazard_pass() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 3,
+            ny: 3,
+        };
+        let n = grid.nx * grid.ny;
+        let base_goes = GoesNumeric {
+            frame_utc: "2026-12-12T02:40:20Z".into(),
+            bbox: grid.bbox,
+            nx: grid.nx,
+            ny: grid.ny,
+            bt_c13_c: vec![Some(-80.0); n],
+            btd_c08_c13_k: vec![Some(0.0); n],
+            btd_c13_c15_k: vec![Some(0.0); n],
+            cooling_k_per_min: vec![Some(0.0); n],
+            glm_flash_density: vec![Some(20.0); n],
+        };
+        assert_eq!(
+            goes_field_at(&base_goes, &base_goes.glm_flash_density, -58.5, -24.0),
+            Some(20.0)
+        );
+
+        let make_frames = || {
+            let mut frames = BTreeMap::new();
+            let mut frame = compute_hourly_frame(&grid, 0);
+            frame.cape_jkg = Some(vec![2000; n]);
+            frame.cin_jkg = Some(vec![0; n]);
+            frame.shear_0_6km_ms = Some(vec![20.0; n]);
+            frame.freezing_level_m = Some(vec![3800.0; n]);
+            frame.lapse_700_500_c_km = Some(vec![7.0; n]);
+            frame.ens_rain_1mm = Some(vec![0.2; n]);
+            frame.ens_rain_15mm = Some(vec![0.1; n]);
+            frame.ens_gust_70kmh = Some(vec![0.2; n]);
+            frames.insert("0".to_string(), frame);
+            frames
+        };
+
+        let mut without = make_frames();
+        recompute_live_hazards(&mut without, &grid, None);
+        let mut with_glm = make_frames();
+        recompute_live_hazards(&mut with_glm, &grid, Some(&base_goes));
+        assert!(
+            with_glm["0"].storm[4] > without["0"].storm[4],
+            "cold top + GLM flash density must raise the storm hazard"
+        );
+
+        // An empty GLM array samples as no data; without a lightning count the
+        // cold top alone does not enter the GOES/GLM branch.
+        let no_glm = GoesNumeric {
+            glm_flash_density: Vec::new(),
+            ..base_goes
+        };
+        assert_eq!(
+            goes_field_at(&no_glm, &no_glm.glm_flash_density, -58.5, -24.0),
+            None
+        );
+        let mut empty_glm = make_frames();
+        recompute_live_hazards(&mut empty_glm, &grid, Some(&no_glm));
+        assert_eq!(empty_glm["0"].storm, without["0"].storm);
     }
 
     #[test]
@@ -2876,6 +3097,7 @@ mod tests {
             btd_c08_c13_k: vec![Some(6.0); n],
             btd_c13_c15_k: vec![Some(2.0); n],
             cooling_k_per_min: vec![Some(-2.0); n],
+            glm_flash_density: Vec::new(),
         };
         let mut frames = BTreeMap::new();
         let mut frame = compute_hourly_frame(&grid, 0);

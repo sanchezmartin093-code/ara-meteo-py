@@ -7,12 +7,12 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch calibrate-test monitor-test archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias verify-dataset-test calibrate-test monitor-test archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch calibrate-test monitor-test archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias verify-dataset-test calibrate-test monitor-test archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -52,6 +52,12 @@ ecmwf-test:
 
 ecmwf-fetch:
 	Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3,6 --out datos/archive/nwp/ecmwf_open_latest.json
+
+ecmwf-bias:
+	Rscript scripts/fetch_nwp_ecmwf_open.R --bias --out datos/outputs/ecmwf_bias_report.json
+
+verify-dataset-test:
+	Rscript scripts/build_verification_dataset.R --selftest
 
 calibrate-test:
 	Rscript scripts/calibrate_thresholds.R --selftest
@@ -124,7 +130,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test calibrate-test monitor-test
+audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test verify-dataset-test calibrate-test monitor-test
 	@echo "audit: ok"
 
 clean:

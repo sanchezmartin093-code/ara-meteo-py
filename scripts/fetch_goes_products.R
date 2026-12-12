@@ -14,7 +14,8 @@
 #     * cloud-top parallax correction using the GOES-R PUG geostationary
 #       geometry (lon_0 = -75.2 deg, orbital radius H = 42 164 160 m,
 #       perspective height 35 786 023 m above the GRS80 ellipsoid);
-#     * GLM-L2-LCFA flash locations for the last ~2 minutes and an explicit
+#     * GLM-L2-LCFA flash locations for the last ~2 minutes, a per-cell flash
+#       density proxy gridded onto the Paraguay window, and an explicit
 #       availability record for the gridded GLM products FED, MFA and TOE.
 #
 # Outputs
@@ -42,6 +43,12 @@
 #     (flash_extent_density), MFA (minimum_flash_area) or TOE
 #     (total_optical_energy) fields. If those variables are absent the script
 #     returns JSON null and documents the absence; it never synthesises them.
+#   * glm_flash_density is a point-count proxy: flash centroids are counted per
+#     cell of the fixed Paraguay grid and rescaled to flashes per 10 minutes per
+#     cell. It is NOT FED, MFA or TOE and does not measure flash extent. When
+#     the records cannot be read, the observation window is unusable, or no
+#     flash centroid falls inside the domain, the field is JSON null; it is
+#     never filled with invented values.
 #   * A missing band or a missing GLM product degrades the output; it does not
 #     abort the whole ingestion. A JSON file is still written.
 #
@@ -778,6 +785,39 @@ read_glm_grid <- function(file, varname, template, bbox) {
   )
 }
 
+# Count flash centroids per cell of the fixed Paraguay grid. The numeric-grid
+# contract is row-major north -> south, west -> east, which is exactly the cell
+# order produced here, so no raster round-trip is needed for a point count.
+flash_cell_counts <- function(flash_lat, flash_lon, nx = PY_NCOL, ny = PY_NROW,
+                              bbox = PY_BBOX) {
+  counts <- numeric(nx * ny)
+  if (!length(flash_lat) || !length(flash_lon)) return(counts)
+  ok <- is.finite(flash_lat) & is.finite(flash_lon) &
+    flash_lon >= bbox["xmin"] & flash_lon <= bbox["xmax"] &
+    flash_lat >= bbox["ymin"] & flash_lat <= bbox["ymax"]
+  if (!any(ok)) return(counts)
+  dx <- (bbox["xmax"] - bbox["xmin"]) / nx
+  dy <- (bbox["ymax"] - bbox["ymin"]) / ny
+  col <- pmin(nx - 1L, pmax(0L, floor((flash_lon[ok] - bbox["xmin"]) / dx)))
+  row <- pmin(ny - 1L, pmax(0L, floor((bbox["ymax"] - flash_lat[ok]) / dy)))
+  idx <- as.integer(row) * nx + as.integer(col) + 1L
+  as.numeric(tabulate(idx, nbins = nx * ny))
+}
+
+# Gridded flash-density proxy: flashes per 10 minutes per cell, from LCFA flash
+# centroids. Returns NULL (JSON null) when the records could not be read, the
+# observation window is unusable, or no flash centroid falls inside the domain;
+# nothing is inferred. This is a point-count proxy, not FED/MFA/TOE.
+glm_flash_density_grid <- function(flash_lat, flash_lon, window_minutes,
+                                   per_minutes = 10, nx = PY_NCOL, ny = PY_NROW,
+                                   bbox = PY_BBOX, flash_read_status = "ok") {
+  if (!identical(flash_read_status, "ok")) return(NULL)
+  if (!is.finite(window_minutes) || window_minutes <= 0) return(NULL)
+  counts <- flash_cell_counts(flash_lat, flash_lon, nx, ny, bbox)
+  if (sum(counts) < 1) return(NULL)
+  round(counts * per_minutes / window_minutes, 3)
+}
+
 glm_summary <- function(cli, template, bbox, frame_time = NULL) {
   keys <- collect_glm_keys(cli$max_hours, cli$glm_files)
   prefix_check <- tryCatch(list_s3_prefixes("GLM"), error = function(e) character(0))
@@ -944,6 +984,19 @@ glm_summary <- function(cli, template, bbox, frame_time = NULL) {
   } else {
     NULL
   }
+  # Per-cell density proxy for the numeric grid. This is metadata-light by
+  # design: the array itself is only written to goes19_numeric_latest.json so
+  # the summary stays schema-compatible (glm has additionalProperties: false).
+  flash_density <- glm_flash_density_grid(
+    flash_lat, flash_lon,
+    window_minutes = win_minutes,
+    flash_read_status = flash_read_status
+  )
+  flash_density_window_min <- if (is.finite(win_minutes) && win_minutes > 0) {
+    round(win_minutes, 2)
+  } else {
+    NULL
+  }
   win_mid <- if (!is.null(win_start) && !is.null(win_end)) {
     win_start + (win_end - win_start) / 2
   } else {
@@ -976,6 +1029,8 @@ glm_summary <- function(cli, template, bbox, frame_time = NULL) {
     flash_count_total = n_total,
     flash_count_bbox = n_bbox,
     flash_rate_per_min_bbox = rate,
+    flash_density = flash_density,
+    flash_density_window_min = flash_density_window_min,
     fed = fed,
     mfa = mfa,
     toe = toe,
@@ -1129,9 +1184,11 @@ flat_values <- function(r, digits) {
 }
 
 numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
-                            cooling_info) {
+                            cooling_info, glm_density = NULL,
+                            glm_density_window_min = NULL) {
   bt_v <- flat_values(bt_c, 2)
   cooling_status <- if (!is.null(cooling_info$status)) cooling_info$status else "band_missing"
+  density_ok <- !is.null(glm_density) && length(glm_density) == PY_NROW * PY_NCOL
   list(
     product = "goes19_numeric_grid",
     schema_version = NUMERIC_SCHEMA_VERSION,
@@ -1146,7 +1203,7 @@ numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
     order = "row-major: rows north to south, columns west to east",
     rounding = list(
       bt_c13_c = 2L, btd_c08_c13_k = 2L, btd_c13_c15_k = 2L,
-      cooling_k_per_min = 3L
+      cooling_k_per_min = 3L, glm_flash_density = 3L
     ),
     units = list(
       bt_c13_c = "degC", btd_c08_c13_k = "K", btd_c13_c15_k = "K",
@@ -1169,6 +1226,15 @@ numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
     fed = NULL,
     mfa = NULL,
     toe = NULL,
+    glm_flash_density = if (!density_ok) NULL else as.numeric(glm_density),
+    glm_flash_density_unit = "flashes per 10 min per cell",
+    glm_flash_density_window_min = if (is.null(glm_density_window_min) ||
+      !isTRUE(is.finite(glm_density_window_min))) {
+      NULL
+    } else {
+      round(as.numeric(glm_density_window_min), 2)
+    },
+    glm_flash_density_note = "proxy from LCFA flash centroids; not FED/MFA/TOE",
     lightning_note = paste(
       "GLM-L2-LCFA carries event/group/flash records only; no gridded FED, MFA",
       "or TOE exists in this feed, so those fields are always null."
@@ -1488,6 +1554,12 @@ main <- function(cli) {
       )
     }
   )
+  # The density array belongs to the numeric grid only; the summary schema
+  # forbids extra members inside `glm`, so it is detached before serialisation.
+  glm_density <- glm$flash_density
+  glm_density_window_min <- glm$flash_density_window_min
+  glm$flash_density <- NULL
+  glm$flash_density_window_min <- NULL
 
   # Optional diagnostic outputs.
   png_path <- NULL
@@ -1604,7 +1676,9 @@ main <- function(cli) {
   num_path <- write_numeric_grid(out_dir, numeric_payload(
     status = status, frame_time = frame_time,
     bt_c = bt13_corr, btd1 = btd1_corr, btd2 = btd2_corr,
-    cooling = cooling, cooling_info = cooling_info
+    cooling = cooling, cooling_info = cooling_info,
+    glm_density = glm_density,
+    glm_density_window_min = glm_density_window_min
   ))
 
   if (!cli$quiet) {
@@ -1785,6 +1859,58 @@ run_selftest <- function() {
   js <- jsonlite::toJSON(np, auto_unbox = TRUE, na = "null", null = "null", digits = NA)
   check("numeric_payload serialises with nulls instead of NA/NaN",
         !grepl("NaN|Inf|NA", js) && grepl('"valid":\\[', js))
+  check("numeric_payload keeps the flash-density proxy null by default",
+        is.null(np$glm_flash_density) &&
+          identical(np$glm_flash_density_unit, "flashes per 10 min per cell") &&
+          identical(np$glm_flash_density_note,
+                    "proxy from LCFA flash centroids; not FED/MFA/TOE") &&
+          grepl('"glm_flash_density":null', js))
+
+  # Flash-density proxy: point counts on the same 165 x 165 row-major grid.
+  empty_density <- glm_flash_density_grid(numeric(0), numeric(0), 10)
+  check("glm_flash_density_grid is null when no flash was recorded",
+        is.null(empty_density))
+  check("glm_flash_density_grid is null for an unusable window",
+        is.null(glm_flash_density_grid(-25, -57, NA_real_)) &&
+          is.null(glm_flash_density_grid(-25, -57, 0)))
+  check("glm_flash_density_grid is null when the records are incomplete",
+        is.null(glm_flash_density_grid(-25, -57, 10, flash_read_status = "partial")))
+
+  one_lat <- PY_BBOX["ymin"] + 0.25 * (PY_BBOX["ymax"] - PY_BBOX["ymin"])
+  one_lon <- PY_BBOX["xmin"] + 0.25 * (PY_BBOX["xmax"] - PY_BBOX["xmin"])
+  d1 <- glm_flash_density_grid(one_lat, one_lon, 10)
+  # lat is at 75% of the way down the domain -> 1-based row 124; lon at 25%
+  # across -> 1-based column 42; index = (124 - 1) * 165 + 42.
+  one_idx <- (124L - 1L) * PY_NCOL + 42L
+  check("glm_flash_density_grid keeps exactly nx*ny cells",
+        length(d1) == PY_NROW * PY_NCOL)
+  check("glm_flash_density_grid places one flash in its cell",
+        nearly(sum(d1), 1) && nearly(d1[one_idx], 1) &&
+          sum(d1 != 0) == 1L)
+  check("glm_flash_density_grid normalises to 10-minute windows",
+        nearly(sum(glm_flash_density_grid(one_lat, one_lon, 20)), 0.5) &&
+          nearly(sum(glm_flash_density_grid(one_lat, one_lon, 5)), 2))
+  d2 <- glm_flash_density_grid(c(one_lat, one_lat), c(one_lon, one_lon), 5)
+  check("glm_flash_density_grid counts repeated cells before normalising",
+        nearly(sum(d2), 4) && nearly(d2[one_idx], 4))
+  check("glm_flash_density_grid drops centroids outside the bbox",
+        is.null(glm_flash_density_grid(PY_BBOX["ymin"] - 1, one_lon, 10)))
+
+  np2 <- numeric_payload(
+    "ok", as.POSIXct("2026-12-12 02:00:20", tz = "UTC"),
+    full, full, full, NULL,
+    list(status = "no_previous_frame", grid = "apparent_fixed_grid",
+         previous_frame_utc = NULL),
+    glm_density = d1, glm_density_window_min = 10
+  )
+  check("numeric_payload carries a 165 x 165 flash-density array",
+        length(np2$glm_flash_density) == PY_NROW * PY_NCOL &&
+          nearly(sum(np2$glm_flash_density), 1) &&
+          nearly(np2$glm_flash_density_window_min, 10))
+  js2 <- jsonlite::toJSON(np2, auto_unbox = TRUE, na = "null", null = "null", digits = NA)
+  check("numeric_payload serialises the flash-density array",
+        grepl('"glm_flash_density":\\[', js2) &&
+          !grepl("NaN|Inf", js2))
 
   # Previous-frame discovery accepts both the new 14-digit (seconds) and the
   # legacy 12-digit (minutes) archive names.

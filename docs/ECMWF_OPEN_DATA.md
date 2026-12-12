@@ -1,7 +1,8 @@
 # ECMWF Open Data: availability, licence and integration status
 
-**Status:** availability probe plus a multi-lead `--fetch` diagnostic artifact with a basic
-rolling snapshot archive (0.25° IFS only). ECMWF IFS and AIFS are **not** connected to
+**Status:** availability probe plus a multi-lead `--fetch` diagnostic artifact with a
+deterministic rolling snapshot archive (0.25° IFS only) and a model-to-model
+ECMWF-vs-GFS `--bias` report. ECMWF IFS and AIFS are **not** connected to
 `clima-server` yet and no field from them feeds an alert. This document records what was
 actually verified, not what the final ingestion is expected to do.
 
@@ -11,6 +12,11 @@ Last `--fetch` test: **2026-12-12T03:00Z**, cycle 2026-12-11 18 UTC, leads 0 h a
 seven fields decoded per lead into `/tmp/ecmwf_multi/ecmwf_open_latest.json` and two
 immutable snapshots plus `ecmwf_open_manifest.jsonl` under `/tmp/ecmwf_multi_archive/`
 (see section 6).
+Last `--bias` test: **2026-12-12T03:15Z** on the local 2026-12-11 18 UTC artifacts
+(ECMWF cycle and GFS cycle both 18 UTC). Leads 0/3/6 h were compared on the 165 × 165
+grid for `msl`, `10fg` and `mucape`; `tp` was `not_comparable` because its ECMWF unit is
+still unverified (section 6.3).
+
 
 ## 1. What was verified
 
@@ -161,6 +167,7 @@ appended. The artifact is internal and diagnostic; it is not a forecast product.
 |---|---|---|
 | `--leads` | `0,3,6` | comma-separated lead hours, sorted and de-duplicated, accepted range 0–360 |
 | `--archive-dir` | `datos/archive/nwp/ecmwf_open/` | directory for immutable per-cycle/lead snapshots |
+| `--keep-runs` | `8` | number of newest forecast cycles retained; older snapshots and manifest lines are pruned |
 | `--out` | `datos/archive/nwp/ecmwf_open_latest.json` | latest-lead artifact (file, or directory that gets the default name) |
 
 Only the **0.25° IFS deterministic tier** is fetched. AIFS is not used by this mode and
@@ -190,6 +197,9 @@ What the mode does:
 7. Writes the latest artifact for the **highest lead that produced at least one field**
    (if nothing decoded, the highest requested lead is used so the report still explains
    what was attempted).
+8. Applies retention **after** the current snapshots and manifest lines are written: the
+   `--keep-runs` newest cycles are kept and older snapshots/manifest lines are removed.
+   The cycle of the current run is never pruned (section 6.2).
 
 ### 6.1 Snapshot naming and manifest
 
@@ -210,8 +220,37 @@ the hash, reports `unchanged`/`exists_unchanged` and does not add a duplicate ma
 line. If no hasher is available, `sha256` is `null`; a fake hash is never written.
 
 This archive is a **rolling local cache**, not a long-term archive: ECMWF only keeps about
-4 days (~12 runs), there is no pruning or retention policy yet, and `datos/archive/` is
-gitignored. It does not replace the auditable archive required by the project.
+4 days (~12 runs) and `datos/archive/` is gitignored. It does not replace the auditable
+archive required by the project.
+
+### 6.2 Retention and pruning (`--keep-runs`)
+
+A "run" is one forecast cycle (not one lead). After the current run has appended its
+snapshots and manifest lines, `--keep-runs N` (default `8`) keeps the `N` newest cycles by
+`cycle_utc`. Every snapshot whose file name matches
+`ecmwf_open_<yyyymmddTHHMMZ>_<NNNh>.json` and whose cycle is older is deleted, and the
+manifest is rewritten keeping the lines of the retained cycles in their original order.
+The current run's cycle is always retained, even if its timestamp is older than the newest
+`N` (clock skew or a replayed archive).
+
+The rule is deliberately deterministic and conservative:
+
+- Ordering is by `cycle_utc` descending; equal timestamps are broken by the ISO string.
+- `--keep-runs 1` keeps the current cycle only.
+- Files that do not match the snapshot pattern (for example a README or a temporary file)
+  are never deleted.
+- Manifest lines whose `cycle_utc` cannot be parsed are preserved; they cannot be proven
+  old.
+- The manifest is append-only **during** the run. Pruning is a final compaction that
+  rewrites the surviving lines in place; a second prune with the same arguments is a no-op.
+- If a run writes or reuses no snapshot at all (no network, no cycle, no decoder), retention
+  is skipped, so an offline run never prunes existing snapshots.
+- A prune failure is reported under `archive.retention.error` and never aborts the run.
+
+The latest artifact (`ecmwf_open_latest.json`) is outside the snapshot directory and is
+not pruned. Retention only applies to the per-cycle snapshots and their manifest.
+
+### 6.3 Field set, units and artifact contract
 
 Field set and units:
 
@@ -238,7 +277,9 @@ leads_requested, leads_available,
 generated_utc, fetched_utc, cycle_utc,
 bbox (W,S,E,N), bbox_order, nx, ny, n_cells, row_order,
 fields, available_fields, missing_fields, lead_results,
-archive (dir, manifest, snapshots_written, snapshots_reused),
+archive (dir, manifest, keep_runs, snapshots_written, snapshots_reused,
+         retention (kept_cycles, snapshots_before/deleted/after,
+                    manifest_lines_before/deleted/after, changed)),
 network (reachable, head_attempts, candidates),
 terra (version, GDAL version, GRIB driver, ecCodes CLI),
 limitations, errors, status, index_url, index
@@ -294,13 +335,65 @@ Known limitations of this mode:
   a non-zero accumulation, but GDAL reports its unit as `-`, so it stays
   `unit: null` / `none_unit_unverified` until an ecCodes reference check is done.
 - The local snapshots are a rolling cache, not a long-term archive; ECMWF itself keeps
-  only about 12 runs and the project has no retention policy for these files yet.
+  only about 12 runs. `--keep-runs` (default 8 cycles) now bounds the local directory, but
+  it is a local retention rule, not a production recorder or a disk-quota policy.
 - Resampling to 165 × 165 is bilinear in EPSG:4326; no orographic correction or local-grid
   validation was done.
-- No bias, skill or station comparison was performed. The values are not approved for any
-  alert threshold.
+- No station or observational comparison was performed. The `--bias` report is a
+  model-to-model ECMWF-vs-GFS disagreement (section 6.4), not forecast skill, and the
+  values are not approved for any alert threshold.
 - The artifact is **not connected to `clima-server`**, to the web app or to the alert
   engine. Snapshot SHA-256 hashes are local; they are not registered in `MANIFEST.json`.
+
+### 6.4 Model-to-model bias (`--bias`)
+
+```bash
+Rscript scripts/fetch_nwp_ecmwf_open.R --bias
+Rscript scripts/fetch_nwp_ecmwf_open.R --bias --out /tmp/ecmwf_bias.json
+Rscript scripts/fetch_nwp_ecmwf_open.R --bias --ecmwf PATH --gfs PATH --archive-dir DIR
+```
+
+`--bias` reads the ECMWF latest artifact
+(`datos/archive/nwp/ecmwf_open_latest.json`) and the GFS artifact
+(`datos/archive/nwp/gfs_live_latest.json`). The latest ECMWF artifact carries only the
+highest available lead, so the per-cycle snapshots in `--archive-dir` are also read when
+present to cover the other leads of the **same cycle**. Snapshots from another cycle are
+ignored. The report is written to `datos/outputs/ecmwf_bias_report.json` by default.
+
+Both models are already on the same national 165 × 165 grid, in row-major
+north-to-south order, with the bounding box `[-63.5, -28.5, -53.5, -19.0]` (W, S, E, N).
+No independent regridding is applied. Only leads present in both artifacts are compared.
+
+| ECMWF field | GFS field | GFS unit | Conversion before comparison | Gate |
+|---|---|---|---|---|
+| `msl` | `qnh_hpa` | hPa | none | ECMWF `unit` must be `hPa` |
+| `10fg` | `gust_kmh` | km/h | m/s × 3.6 | ECMWF `unit` must be `m/s` |
+| `mucape` | `cape_jkg` | J/kg | none | ECMWF `unit` must be `J/kg` |
+| `tp` | `rain_mmh` | mm/h | none | ECMWF `unit` must be `mm`; otherwise `not_comparable` |
+
+For every field and lead the report records `n_valid` (cells with both values finite),
+mean bias (`mean(ECMWF − GFS)`, positive means ECMWF is higher), MAE, RMSE and Pearson
+correlation. Correlation is `null` when either sample has zero variance or `n_valid < 2`.
+A missing ECMWF field, a missing GFS vector, a grid-size mismatch or an unverified unit is
+written as `status: not_comparable` with an explicit `reason`; nothing is zero-filled or
+unit-guessed. If the ECMWF and GFS cycles differ, a limitation is added because the
+comparison is not time-aligned at the boundary.
+
+Verified on 2026-12-12T03:15Z with the local artifacts of cycle 2026-12-11 18 UTC (both
+models on the same cycle): common leads 0, 3 and 6 h. `msl`, `10fg` and `mucape` produced
+`status: ok` with 27,225 valid cells each; `tp` was `not_comparable` at every lead because
+the ECMWF `tp` unit is still `null` (`none_unit_unverified`). At lead 0 the ECMWF `10fg`
+field is constant zero, so its correlation is `null` and its bias only reflects the GFS
+gust signal.
+
+**This is model-to-model only.** It compares two NWP models, not a model against
+observations. A non-zero bias is a disagreement between ECMWF and GFS, not evidence that
+either model is wrong and not a forecast-error or skill score. Grid cells are spatially
+correlated, so no significance test, effective sample size or multiplicity correction is
+applied. `tp` is an accumulation over the lead window while `rain_mmh` is an instantaneous
+hourly rate; when the ECMWF unit is verified as mm the comparison is numerically valid but
+still not a like-for-like accumulation comparison. The report does not change any alert
+threshold and is not connected to `clima-server`.
 
 ## 7. Why it is not connected to `clima-server` yet
 
@@ -314,12 +407,14 @@ Known limitations of this mode:
 3. **Field selection is not approved.** The alert engine needs 10 m wind, gusts, MSLP,
    precipitation and CAPE at specific leads. IFS provides them; AIFS does not provide
    gusts or CAPE. A mixed IFS/AIFS strategy has not been validated.
-4. **No bias or skill assessment.** No comparison against DMH stations, METAR, GOES or
-   GFS/GEFS has been done. The values decoded by GDAL (including the reported °C unit for
-   `2t`) need a reference check with ecCodes before being trusted.
+4. **No bias or skill assessment against truth.** A model-to-model ECMWF-vs-GFS
+   comparison now exists (section 6.4), but no comparison against DMH stations, METAR,
+   GOES or radar has been done. The values decoded by GDAL (including the reported °C unit
+   for `2t`) still need a reference check with ecCodes before being trusted.
 5. **Archive policy.** The endpoint is a rolling archive of roughly 12 runs. The `--fetch`
-   mode now writes immutable per-cycle/lead snapshots with SHA-256 into a JSONL manifest,
-   but there is still no retention rule, disk quota, pruning or production recorder.
+   mode writes immutable per-cycle/lead snapshots with SHA-256 into a JSONL manifest and
+   now prunes to the `--keep-runs` newest cycles, but there is still no disk quota,
+   production recorder, off-host copy or monitoring for these files.
 6. **Data contract and provenance.** There is no schema or `MANIFEST.json` entry for ECMWF
    fields; the local snapshot manifest is not the project's audit manifest, and the
    probe/fetch JSON is intentionally outside the data contract.
@@ -341,10 +436,10 @@ Known limitations of this mode:
       add it to `datos/processed/` with a SHA-256 manifest.
 - [ ] Add temporal and spatial alignment to the alert grid, including lead-time handling
       and the 0.25° → local grid interpolation method.
-- [ ] Validate against DMH stations, METAR and GFS/GEFS; report bias and skill before any
-      threshold uses ECMWF.
-- [ ] Add a recorder with retention, disk quota and a health check; define behaviour when
-      ECMWF is late or unavailable.
+- [ ] Validate against DMH stations, METAR and radar; the current `--bias` report is
+      model-to-model only (ECMWF vs GFS) and does not establish skill against truth.
+- [ ] Replace the local `--keep-runs` rule with a production recorder: disk quota, health
+      check, off-host copy and defined behaviour when ECMWF is late or unavailable.
 - [ ] Wire the derived fields into `clima-server` behind a feature flag, with attribution
       in API responses and the web UI.
 - [ ] Add the source to `DATA_SOURCES_LICENSES.md` status once the above is complete, and
@@ -357,15 +452,19 @@ Rscript -e 'invisible(parse("scripts/fetch_nwp_ecmwf_open.R"))'
 Rscript scripts/fetch_nwp_ecmwf_open.R --selftest
 Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
 Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3 --out /tmp/ecmwf_multi \
-  --archive-dir /tmp/ecmwf_multi_archive
+  --archive-dir /tmp/ecmwf_multi_archive --keep-runs 8
 python3 -c "import json;d=json.load(open('/tmp/ecmwf_multi/ecmwf_open_latest.json'));print(d['status'],d['leads_available'],d['step_hours'],len(d['fields']['2t']['values']))"
 cat /tmp/ecmwf_multi_archive/ecmwf_open_manifest.jsonl
+Rscript scripts/fetch_nwp_ecmwf_open.R --bias --out /tmp/ecmwf_bias.json
+python3 -c "import json;d=json.load(open('/tmp/ecmwf_bias.json'));print(d['status'],d['leads_common'],d['fields']['tp']['by_lead'])"
 ```
 
 `--selftest` performs no network access and does not need `terra`; it also exercises lead
-parsing, step-aware field selection, SHA-256 and snapshot immutability on a temporary
-directory. `--probe` and `--fetch` need outbound HTTPS to `data.ecmwf.int` and, to decode
-GRIB, `terra` with the GDAL GRIB driver. The expected output of the Python command is
+parsing, step-aware field selection, SHA-256, snapshot immutability, retention/pruning
+(idempotence and current-cycle protection) and the bias statistics on synthetic
+165 × 165 arrays. `--probe`, `--fetch` and `--bias` need the artifacts on disk; `--probe`
+and `--fetch` also need outbound HTTPS to `data.ecmwf.int` and, to decode GRIB, `terra`
+with the GDAL GRIB driver. The expected output of the first Python command is
 `fetch_ok [0, 3] 3 27225`; a machine without the decoder prints `no_grib_decoder [] 3 0`
 instead and still exits 0.
 
@@ -384,3 +483,12 @@ instead and still exits 0.
   Latest artifact now carries the highest available lead plus `leads_available` and
   `lead_results`. Still 0.25° IFS only, still not bias-validated and still not connected
   to `clima-server`.
+- 2026-12-12: deterministic retention added (`--keep-runs`, default 8 cycles). After the
+  current snapshots and manifest lines are appended, older cycles are pruned by
+  `cycle_utc`; the current cycle is never removed, non-matching files are untouched and a
+  second prune is a no-op. The retention summary is reported under `archive.retention`.
+- 2026-12-12: `--bias` added. ECMWF `msl`, `10fg` and `mucape` are compared against GFS
+  `qnh_hpa`, `gust_kmh` and `cape_jkg` on the shared 165 × 165 grid per common lead, with
+  mean bias (ECMWF − GFS), MAE, RMSE, correlation and valid-cell counts. `tp` is compared
+  only when its ECMWF unit is verified as mm; it is currently `not_comparable` because the
+  unit remains `null`. The report is **model-to-model only**, not validation against truth.

@@ -3,8 +3,9 @@
 **Status:** ingestion/research helper. The JSON summary is served at
 `GET /api/goes/products.json` and the wake-low detector consumes its areal
 cold-cloud fraction; a compact **numeric grid** is now written for the Rust
-server (`goes19_numeric_latest.json`, §5.4) but the hazard engine does not
-consume it yet. `shadow_mode` remains `true`; nothing here can raise an alert.
+server (`goes19_numeric_latest.json`, §5.4, including a GLM flash-density proxy)
+but the hazard engine does not consume it yet. `shadow_mode` remains `true`;
+nothing here can raise an alert.
 **Code:** [`scripts/fetch_goes_products.R`](../scripts/fetch_goes_products.R)
 **Schema:** [`schemas/goes_products.schema.json`](../schemas/goes_products.schema.json)
 **Last reviewed:** 2026-12-11
@@ -19,8 +20,9 @@ the cloud-top diagnostics that the nowcasting work needs:
 2. brightness-temperature differences BTD(C08−C13) and BTD(C13−C15) in kelvin;
 3. cloud-top cooling rate dBT/dt in K min⁻¹, from the previous archived C13 grid;
 4. a geometric cloud-top parallax correction (approximate, not a retrieval);
-5. flash counts from the last GLM-L2-LCFA records, plus an explicit availability record
-   for the gridded GLM products that this feed does **not** contain.
+5. flash counts from the last GLM-L2-LCFA records, a per-cell flash-density proxy
+   in the numeric grid, plus an explicit availability record for the gridded GLM
+   products that this feed does **not** contain.
 
 The output is one JSON summary, one flat numeric-grid JSON, an archived C13 GeoTIFF per
 processed frame, and optional diagnostic PNG/CSV files. No numeric array is repeated
@@ -204,7 +206,10 @@ What the script does report from LCFA:
   `available_but_unreadable`, `unavailable`, `download_failed`, `error`;
 - `flash_read_status` ∈ `ok`, `partial`, `read_failed` (normal records branch only);
 - `glm_products_in_bucket`, the top-level S3 prefixes under `GLM/` seen during the run;
-- `header_variables`, the GLM NetCDF variable names, or `null` if no header reader works.
+- `header_variables`, the GLM NetCDF variable names, or `null` if no header reader works;
+- `glm_flash_density` in the numeric grid (§4.1, §5.4): flash-centroid counts per
+  cell, normalised to flashes per 10 minutes per cell, or `null` when it cannot be
+  derived honestly.
 
 If a variable is declared in the header but its gridded field cannot be read, `fed`, `mfa`
 or `toe` is not `null`: it becomes
@@ -214,6 +219,40 @@ read-failure object.
 
 A GLM failure never discards the ABI products. The summary is written with the GLM
 block degraded and a warning.
+
+### 4.1 Flash-density proxy (not FED)
+
+The numeric grid carries `glm_flash_density`, a **point-count proxy** built from the
+LCFA flash records that were read for the current run:
+
+1. every valid `flash_lat`/`flash_lon` centroid inside the Paraguay bbox is assigned to
+   exactly one cell of the 165 × 165 template, using the same row-major
+   north → south, west → east indexing as every other array (§5.4);
+2. the cell count is normalised to a fixed ten-minute window:
+   `glm_flash_density = count × 10 / glm_flash_density_window_min`, rounded to three
+   decimals;
+3. `glm_flash_density_window_min` is the span from the earliest file start to the latest
+   file end among the LCFA files actually read (not the union of their scan durations).
+
+The field is a **scalar `null`** when any of these is true:
+
+- no LCFA file or flash record could be read (`flash_read_status` is `partial` or
+  `read_failed`, or the GLM block is `unavailable`/`download_failed`/`error`);
+- `window_minutes` is missing, non-finite or ≤ 0;
+- no flash centroid falls inside the bbox.
+
+It is never replaced with zeros, interpolated or filled from another source. Within a
+valid array, a `0` means only that this cell received no flash centroid; it does not mean
+that the cell's area had no lightning. Nor is it a lower bound in general: a partial read
+is rejected outright instead of being reported as an undercount.
+
+**Difference from FED.** FED (`flash_extent_density`) is a gridded NOAA product that
+measures the *extent* of flash illumination per unit area and time (flashes km⁻² min⁻¹)
+on its own projection and pixel footprint. The proxy here counts *flash centroids* — one
+point per flash, roughly 2 km LCFA resolution — collapsed into ~9 km CMIPF-template cells,
+and ignores flash area, optical energy and overlap. It is therefore **not FED**, not MFA
+and not TOE: the values are not comparable with those products and must not be used as a
+calibrated lightning density.
 
 ## 5. Outputs
 
@@ -310,8 +349,8 @@ any other file.
 
 Layout: `nx = 165`, `ny = 165`, `n_cells = 27,225`. Each array is flat and **row-major**:
 rows run **north → south**, columns **west → east**, so element `0` is the north-west cell.
-Index a pixel with `i = row * nx + col`; its centre is
-`lon = xmin + (col + 0.5) * (xmax − xmin) / nx` and
+`glm_flash_density` follows the same order. Index a pixel with `i = row * nx + col`; its
+centre is `lon = xmin + (col + 0.5) * (xmax − xmin) / nx` and
 `lat = ymax − (row + 0.5) * (ymax − ymin) / ny`.
 
 | Field | Type | Notes |
@@ -325,7 +364,7 @@ Index a pixel with `i = row * nx + col`; its centre is
 | `nx`, `ny`, `n_cells` | integers | `165`, `165`, `27225` |
 | `crs` | string | `EPSG:4326` |
 | `order` | string | `row-major: rows north to south, columns west to east` |
-| `rounding` | object | decimals applied per array (2, 2, 2, 3) |
+| `rounding` | object | decimals applied per array (2, 2, 2, 3, 3) |
 | `units` | object | `degC`, `K`, `K`, `K min-1` |
 | `null_representation` | string | JSON `null` = invalid, DQF-masked or missing cell |
 | `valid_definition` | string | `1` where `bt_c13_c` is finite, else `0` |
@@ -337,6 +376,10 @@ Index a pixel with `i = row * nx + col`; its centre is
 | `btd_c13_c15_k` | 27,225 numbers or null | C13 − C15, K |
 | `cooling_k_per_min` | 27,225 numbers or null | dBT/dt, K min⁻¹, apparent grid |
 | `valid` | 27,225 integers or null | `1`/`0` mask derived from `bt_c13_c` |
+| `glm_flash_density` | 27,225 numbers or null | flash-centroid density proxy, per 10 min per cell (§4.1) |
+| `glm_flash_density_unit` | string | constant `flashes per 10 min per cell` |
+| `glm_flash_density_window_min` | number or null | LCFA window span used for the normalisation |
+| `glm_flash_density_note` | string | constant `proxy from LCFA flash centroids; not FED/MFA/TOE` |
 | `fed`, `mfa`, `toe` | null | always null; LCFA has no gridded fields (§4) |
 | `lightning_note` | string | restates why the three lightning fields are null |
 
@@ -349,8 +392,17 @@ then reports `no_previous_frame`, `stale_previous_frame`, `previous_grid_unreada
 scalar `null` and `frame_utc` is `null`, but the file is still refreshed so its timestamp
 reflects the last attempt.
 
-Rounding: 2 decimals for BT and both BTDs, 3 for the cooling rate. `-0` is normalised to
-`0`. A typical file is **~0.5–0.7 MB** (0.6 MB with a full cooling array).
+`glm_flash_density` is an array only when the LCFA flash records were fully readable, the
+observation window was valid and at least one centroid fell inside the bbox; otherwise it
+is a **scalar `null`** and `glm_flash_density_window_min` is `null` when the window itself
+was unusable. A `0` inside a valid array means that cell received no flash centroid; a
+`null` never appears inside a valid array. The array uses the same cell indexing as
+`bt_c13_c`, so it can be overlaid directly, but it is a centroid-count proxy and is **not
+FED** (§4.1).
+
+Rounding: 2 decimals for BT and both BTDs, 3 for the cooling rate and the flash-density
+proxy. `-0` is normalised to `0`. A typical file is **~0.5–0.7 MB** (≈ 0.6 MB with a full
+cooling array; the density array adds well under 0.1 MB because most cells are zeros).
 
 Minimal example — **arrays shortened to three elements for readability; a real file always
 holds exactly 27,225 entries per array**:
@@ -366,7 +418,7 @@ holds exactly 27,225 entries per array**:
   "nx": 165, "ny": 165, "n_cells": 27225,
   "crs": "EPSG:4326",
   "order": "row-major: rows north to south, columns west to east",
-  "rounding": {"bt_c13_c": 2, "btd_c08_c13_k": 2, "btd_c13_c15_k": 2, "cooling_k_per_min": 3},
+  "rounding": {"bt_c13_c": 2, "btd_c08_c13_k": 2, "btd_c13_c15_k": 2, "cooling_k_per_min": 3, "glm_flash_density": 3},
   "units": {"bt_c13_c": "degC", "btd_c08_c13_k": "K", "btd_c13_c15_k": "K", "cooling_k_per_min": "K min-1"},
   "null_representation": "JSON null marks an invalid, DQF-masked or missing cell",
   "valid_definition": "1 when bt_c13_c is finite on the corrected grid, 0 otherwise",
@@ -378,6 +430,10 @@ holds exactly 27,225 entries per array**:
   "btd_c13_c15_k": [1.87, 1.92, null],
   "cooling_k_per_min": [0.0, 0.0, null],
   "valid": [1, 1, 0],
+  "glm_flash_density": [10, 10, 0],
+  "glm_flash_density_unit": "flashes per 10 min per cell",
+  "glm_flash_density_window_min": 2,
+  "glm_flash_density_note": "proxy from LCFA flash centroids; not FED/MFA/TOE",
   "fed": null, "mfa": null, "toe": null,
   "lightning_note": "GLM-L2-LCFA carries event/group/flash records only; no gridded FED, MFA or TOE exists in this feed, so those fields are always null."
 }
@@ -442,8 +498,10 @@ a 12 km top, the statistics block, `fraction_below`, the cooling formula, frame 
 across bands, parallax re-gridding and second-resolution archive-name discovery. It also
 checks the compact numeric contract: row-major north→south flattening, 165 × 165 array
 lengths, the `0`/`1` `valid` mask, `null` cooling without a previous frame, FED/MFA/TOE
-remaining `null`, and that the payload serialises without `NA`/`NaN`. It makes no network
-request and writes no file.
+remaining `null`, that the payload serialises without `NA`/`NaN`, and the flash-density
+proxy (null without flashes, for an unusable window or an incomplete read; one flash
+placed in the expected cell; `count × 10 / window` normalisation; 165 × 165 length).
+It makes no network request and writes no file.
 
 ## 8. Limitations and integration status
 
@@ -458,16 +516,20 @@ request and writes no file.
   per-frame history, and it stores derived BT, not raw radiances.
 - **The numeric grid mixes two grids on purpose.** BT and both BTDs are
   parallax-corrected; `cooling_k_per_min` is differenced on the apparent fixed grid (§3.3),
-  so a cell's cooling value is not colocated with its BT value. Consumers must not treat
-  them as the same pixel footprint.
+  so a cell's cooling value is not colocated with its BT value. `glm_flash_density` is
+  tied to the template geometry and is not parallax-corrected at all. Consumers must not
+  treat them as the same pixel footprint.
 - **The numeric grid has no timestamps per cell.** It describes one scan. A consumer that
   needs a time series must pair successive files, and the file is a latest-state snapshot.
 - **Parallax height is assumed, not retrieved.** The three height classes are a rough
   operational approximation.
 - **GLM is point data.** FED, MFA and TOE are unavailable by design in LCFA; consumers
   must handle `null`, not expect a gridded field.
-- **No gridded lightning product is wired in.** A future gridded GLM feed would need its
-  own ingestion and schema extension.
+- **The lightning grid is a proxy, not a product.** `glm_flash_density` counts flash
+  centroids per ~9 km cell; it does not measure flash extent or optical energy, is not
+  comparable with FED/MFA/TOE, and has no calibration against ground networks. A partial
+  read, an unusable window or an empty domain is reported as `null`, never as zeros or an
+  interpolated field. The window is the file span, so missing files are not compensated.
 - **No uncertainty.** The summary provides distribution statistics, not confidence
   intervals for the derived diagnostics.
 - **No calibration against DMH observations.** BT/BTD thresholds are diagnostic, not

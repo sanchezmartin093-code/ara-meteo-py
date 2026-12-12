@@ -34,11 +34,26 @@
 #      that produced at least one field, and exits 0 even when there is no
 #      GRIB decoder, no cycle or one lead/field fails: the JSON becomes a
 #      diagnostic artifact so `make audit` is never broken.
+#   7. Applies a deterministic retention rule (`--keep-runs`, default 8): the
+#      `N` newest cycles are kept, older snapshots and manifest lines are
+#      removed only after the current run has been appended, and the current
+#      cycle is never pruned.
+#
+# What this script does with `--bias` (model-to-model only):
+#   1. Reads the ECMWF latest artifact (plus the per-cycle snapshots when the
+#      archive directory is present) and `datos/archive/nwp/gfs_live_latest.json`.
+#   2. Compares common fields on the same 165 x 165 national grid per lead:
+#      `msl`/`qnh_hpa`, `10fg`/`gust_kmh`, `mucape`/`cape_jkg` and, only when
+#      the ECMWF unit is verified as mm, `tp`/`rain_mmh`.
+#   3. Reports mean bias (ECMWF minus GFS), MAE, RMSE, correlation and the
+#      number of valid cells per field and lead. This is a disagreement between
+#      two models, NOT validation against observations or station truth.
 #
 # What this script deliberately does not do:
 #   * No multi-level ingestion, no AIFS and no 0.1 degree tier.
 #   * The archive is only a local rolling snapshot cache, not a long-term
 #     archive, and no bias or skill validation against stations is performed.
+#   * `--bias` is model-to-model only; it is not a verification against truth.
 #   * The fetched JSON is not consumed by `clima-server` or the alert engine.
 #
 # Usage:
@@ -48,6 +63,8 @@
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3 --out /tmp/ecmwf_multi
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --archive-dir /tmp/ecmwf_archive
+#   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --keep-runs 8
+#   Rscript scripts/fetch_nwp_ecmwf_open.R --bias --out /tmp/ecmwf_bias.json
 #
 # Exit codes:
 #   0  probe/fetch finished (including "no GRIB support" and "no cycle found")
@@ -68,6 +85,7 @@ DEFAULT_FETCH_OUT <- "datos/archive/nwp/ecmwf_open_latest.json"
 DEFAULT_FETCH_LEADS <- c(0L, 3L, 6L)
 DEFAULT_ARCHIVE_DIR <- "datos/archive/nwp/ecmwf_open"
 DEFAULT_ARCHIVE_MANIFEST <- "ecmwf_open_manifest.jsonl"
+DEFAULT_KEEP_RUNS <- 8L
 DEFAULT_FETCH_BBOX <- c(-63.5, -28.5, -53.5, -19.0)  # W, S, E, N (config.yml)
 TARGET_NX <- 165L
 TARGET_NY <- 165L
@@ -76,6 +94,34 @@ FETCH_FIELDS <- c("2t", "10u", "10v", "msl", "10fg", "mucape", "tp")
 FETCH_SOURCE <- "ECMWF IFS 0.25 deg Open Data (oper/fc)"
 FETCH_LICENSE <- "CC BY 4.0"
 FETCH_ATTRIBUTION <- "Contains modified ECMWF IFS data (CC BY 4.0)."
+
+# Model-to-model bias (`--bias`): ECMWF vs NOAA GFS on the national grid.
+DEFAULT_ECMWF_ARTIFACT <- DEFAULT_FETCH_OUT
+DEFAULT_GFS_ARTIFACT <- "datos/archive/nwp/gfs_live_latest.json"
+DEFAULT_BIAS_OUT <- "datos/outputs/ecmwf_bias_report.json"
+
+# One entry per comparison. `ecmwf_unit` is the unit the ECMWF artifact must
+# carry; when it is missing or different the field is `not_comparable` instead
+# of being silently converted. `ec_to_target` converts ECMWF values into the
+# GFS unit (bias is always reported in the GFS unit).
+BIAS_FIELDS <- list(
+  list(key = "msl", ecmwf = "msl", gfs = "qnh_hpa",
+       ecmwf_unit = "hPa", gfs_unit = "hPa", ec_to_target = 1,
+       conversion = "none",
+       semantics = "instantaneous mean sea level pressure"),
+  list(key = "10fg", ecmwf = "10fg", gfs = "gust_kmh",
+       ecmwf_unit = "m/s", gfs_unit = "km/h", ec_to_target = 3.6,
+       conversion = "m/s_to_km/h",
+       semantics = "10 m wind gust (ECMWF instantaneous gust vs GFS surface GUST)"),
+  list(key = "mucape", ecmwf = "mucape", gfs = "cape_jkg",
+       ecmwf_unit = "J/kg", gfs_unit = "J/kg", ec_to_target = 1,
+       conversion = "none",
+       semantics = "most-unstable CAPE"),
+  list(key = "tp", ecmwf = "tp", gfs = "rain_mmh",
+       ecmwf_unit = "mm", gfs_unit = "mm/h", ec_to_target = 1,
+       conversion = "none",
+       semantics = "ECMWF accumulated total precipitation vs GFS hourly rain rate")
+)
 
 # Matches `scope.bbox` in config.yml: W, S, E, N.
 DEFAULT_BBOX <- c(-63.5, -30.5, -52.5, -19.5)
@@ -100,6 +146,24 @@ PROBE_PARAMS <- c("2t", "10u", "10v", "msl", "sp", "tp")
 
 utc_stamp <- function(t = Sys.time()) {
   format(as.POSIXct(t, tz = "UTC"), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+}
+
+# Parse one canonical UTC stamp. `as.POSIXct()` can silently drop the time when
+# it receives an ISO string with a trailing `Z`, so the format is explicit.
+parse_utc_stamp <- function(x) {
+  na <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
+  if (is.null(x) || !length(x) || is.na(x[1])) return(na)
+  s <- trimws(as.character(x[1]))
+  if (!nzchar(s)) return(na)
+  suppressWarnings(as.POSIXct(strptime(s, format = "%Y-%m-%dT%H:%M:%SZ",
+                                       tz = "UTC")))
+}
+
+# Vectorised seconds for the same canonical format (used for deterministic
+# ordering of cycles).
+utc_seconds <- function(x) {
+  as.numeric(as.POSIXct(strptime(x, format = "%Y-%m-%dT%H:%M:%SZ",
+                                  tz = "UTC")))
 }
 
 floor_cycle <- function(t) {
@@ -639,6 +703,19 @@ parse_leads <- function(x) {
 
 lead_label <- function(lead) sprintf("%dh", as.integer(lead))
 
+# `--keep-runs` accepts a positive integer. The default is used when the flag
+# is absent; anything else is a command-line error.
+parse_keep_runs <- function(x) {
+  if (is.null(x) || !length(x)) return(as.integer(DEFAULT_KEEP_RUNS))
+  s <- trimws(as.character(x[1]))
+  if (!nzchar(s) || !grepl("^[0-9]+$", s)) {
+    stop("--keep-runs expects a positive integer")
+  }
+  v <- suppressWarnings(as.integer(s))
+  if (is.na(v) || v < 1L) stop("--keep-runs expects a positive integer")
+  v
+}
+
 # Deterministic, immutable file name: one snapshot per cycle and lead.
 snapshot_name <- function(cycle, lead) {
   sprintf(
@@ -688,6 +765,136 @@ append_manifest <- function(path, entry) {
   write(line, file = path, append = TRUE, sep = "\n")
 }
 
+# --- Fetch: deterministic retention ---------------------------------------
+
+# Canonical ISO stamp for a cycle string, or NA when it cannot be parsed.
+canon_cycle <- function(x) {
+  if (is.null(x) || !length(x) || is.na(x[1])) return(NA_character_)
+  t <- parse_utc_stamp(x)
+  if (is.na(t)) return(NA_character_)
+  utc_stamp(t)
+}
+
+# `ecmwf_open_<yyyymmddTHHMMZ>_<NNNh>.json` -> canonical cycle stamp, else NA.
+snapshot_cycle <- function(name) {
+  m <- regmatches(
+    basename(name),
+    regexec("^ecmwf_open_([0-9]{8}T[0-9]{4}Z)_[0-9]{3}h\\.json$", basename(name))
+  )[[1]]
+  if (length(m) < 2L) return(NA_character_)
+  t <- suppressWarnings(strptime(m[2], format = "%Y%m%dT%H%MZ", tz = "UTC"))
+  if (is.na(t)) return(NA_character_)
+  utc_stamp(as.POSIXct(t, tz = "UTC"))
+}
+
+# Raw manifest lines plus parsed records, in file order. Unlike read_manifest()
+# this keeps unparseable lines so a prune never drops evidence by accident.
+read_manifest_raw <- function(path) {
+  if (!file.exists(path)) return(list(lines = character(0), records = list()))
+  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  lines <- trimws(lines)
+  lines <- lines[nzchar(lines)]
+  records <- lapply(lines, function(line) {
+    tryCatch(fromJSON(line, simplifyVector = TRUE), error = function(e) NULL)
+  })
+  list(lines = lines, records = records)
+}
+
+# Deterministic retention. A "run" is one forecast cycle; the `keep_runs`
+# newest cycles are kept and the current cycle is always kept even if its
+# timestamp is older than the newest N (clock skew / replayed archives).
+# Snapshots are deleted only when their file name matches the archive pattern,
+# and manifest lines are rewritten in their original order. Unparseable
+# manifest lines are preserved (they cannot be proven old).
+prune_archive <- function(archive_dir, keep_runs,
+                          current_cycle = NULL,
+                          manifest_path = file.path(archive_dir,
+                                                     DEFAULT_ARCHIVE_MANIFEST)) {
+  keep_runs <- as.integer(keep_runs)
+  if (is.na(keep_runs) || keep_runs < 1L) {
+    stop("keep_runs must be a positive integer")
+  }
+  current_cycle <- canon_cycle(current_cycle)
+
+  summary <- list(
+    keep_runs = keep_runs,
+    current_cycle = current_cycle,
+    kept_cycles = character(0),
+    snapshots_before = 0L,
+    snapshots_deleted = 0L,
+    snapshots_after = 0L,
+    deleted_snapshots = character(0),
+    manifest_lines_before = 0L,
+    manifest_lines_deleted = 0L,
+    manifest_lines_after = 0L,
+    changed = FALSE
+  )
+  if (!dir.exists(archive_dir)) return(summary)
+
+  snapshots <- list.files(
+    archive_dir,
+    pattern = "^ecmwf_open_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$",
+    full.names = TRUE
+  )
+  snap_cycles <- vapply(basename(snapshots), snapshot_cycle, character(1))
+  man <- read_manifest_raw(manifest_path)
+  man_cycles <- vapply(man$records, function(r) {
+    if (is.null(r) || is.null(r$cycle_utc)) NA_character_ else canon_cycle(r$cycle_utc)
+  }, character(1))
+
+  all_cycles <- unique(c(
+    snap_cycles[!is.na(snap_cycles)],
+    man_cycles[!is.na(man_cycles)]
+  ))
+  all_cycles <- all_cycles[nzchar(all_cycles)]
+  # Newest first; the ISO stamp sorts lexicographically and is used as a
+  # deterministic tie-breaker for equal timestamps.
+  t <- utc_seconds(all_cycles)
+  ord <- order(-t, all_cycles)
+  all_cycles <- all_cycles[ord]
+
+  if (!is.na(current_cycle) && current_cycle %in% all_cycles) {
+    others <- setdiff(all_cycles, current_cycle)
+    kept <- c(current_cycle, head(others, max(0L, keep_runs - 1L)))
+  } else {
+    kept <- head(all_cycles, keep_runs)
+  }
+  summary$kept_cycles <- kept
+
+  keep_snap <- !is.na(snap_cycles) & snap_cycles %in% kept
+  to_delete <- snapshots[!keep_snap]
+  if (length(to_delete)) {
+    unlink(to_delete)
+    summary$deleted_snapshots <- basename(to_delete)
+  }
+
+  keep_line <- vapply(seq_along(man$lines), function(i) {
+    r <- man$records[[i]]
+    cy <- if (is.null(r) || is.null(r$cycle_utc)) NA_character_ else canon_cycle(r$cycle_utc)
+    if (is.na(cy)) TRUE else cy %in% kept
+  }, logical(1))
+  if (length(keep_line) && any(!keep_line)) {
+    tmp <- paste0(manifest_path, ".prune.tmp")
+    writeLines(man$lines[keep_line], tmp, useBytes = TRUE)
+    if (!file.rename(tmp, manifest_path)) {
+      file.copy(tmp, manifest_path, overwrite = TRUE)
+      unlink(tmp)
+    }
+    summary$changed <- TRUE
+  }
+
+  summary$snapshots_before <- length(snapshots)
+  summary$snapshots_deleted <- length(to_delete)
+  summary$snapshots_after <- length(list.files(
+    archive_dir,
+    pattern = "^ecmwf_open_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$"
+  ))
+  summary$manifest_lines_before <- length(man$lines)
+  summary$manifest_lines_deleted <- sum(!keep_line)
+  summary$manifest_lines_after <- sum(keep_line)
+  summary
+}
+
 # Writes one immutable snapshot. An existing file is never overwritten; its
 # hash is recomputed and the manifest entry is appended only once per
 # (rel_path, sha256) pair.
@@ -734,9 +941,11 @@ archive_lead_snapshot <- function(archive_dir, cycle, lead, payload, manifest_pa
 run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
                       nx = TARGET_NX, ny = TARGET_NY, timeout = 30,
                       leads = DEFAULT_FETCH_LEADS,
-                      archive_dir = DEFAULT_ARCHIVE_DIR) {
+                      archive_dir = DEFAULT_ARCHIVE_DIR,
+                      keep_runs = DEFAULT_KEEP_RUNS) {
   started <- Sys.time()
   leads <- sort(unique(as.integer(leads)))
+  keep_runs <- as.integer(keep_runs)
   manifest_path <- file.path(archive_dir, DEFAULT_ARCHIVE_MANIFEST)
   errors <- character(0)
   digits_by_field <- c("2t" = 1, "10u" = 1, "10v" = 1, "msl" = 1,
@@ -747,9 +956,11 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
     "only the 0.25 degree IFS deterministic tier is fetched; AIFS is not used",
     "each field is one GRIB message fetched with an HTTP byte-range request; full step files are never downloaded",
     "tp and 10fg can be zero at step 0 (zero-length accumulation window / no gust signal) and only become meaningful at later leads",
-    "no bias, skill or station validation was performed; values are not approved for alerts",
+    "no station or observational validation was performed; values are not approved for alerts",
     "the artifact is internal and is not connected to clima-server or the alert engine",
-    "ECMWF Open Data is a rolling archive (~4 days); the local snapshots are immutable per cycle/lead but are not a long-term archive"
+    "ECMWF Open Data is a rolling archive (~4 days); the local snapshots are immutable per cycle/lead but are not a long-term archive",
+    sprintf("retention keeps the %d newest cycles (--keep-runs); older snapshots and manifest lines are pruned after each run and the current cycle is never removed",
+            keep_runs)
   )
 
   candidates <- cycle_candidates(started)
@@ -800,8 +1011,10 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
     archive = list(
       dir = archive_dir,
       manifest = manifest_path,
+      keep_runs = keep_runs,
       snapshots_written = 0L,
-      snapshots_reused = 0L
+      snapshots_reused = 0L,
+      retention = NULL
     ),
     network = list(
       reachable = network_reachable,
@@ -823,6 +1036,19 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
     report$leads_available <- I(as.integer(report$leads_available))
     report$available_fields <- I(as.character(report$available_fields))
     report$missing_fields <- I(as.character(report$missing_fields))
+    # Retention runs only after this run has written or reused a snapshot and
+    # its manifest lines. It is best-effort: a prune failure is reported,
+    # never fatal.
+    touched <- (report$archive$snapshots_written +
+                report$archive$snapshots_reused) > 0L
+    if (dir.exists(archive_dir) && touched) {
+      current_cycle <- if (is.null(chosen)) NA_character_ else utc_stamp(chosen$cycle)
+      report$archive$retention <- tryCatch(
+        prune_archive(archive_dir, keep_runs, current_cycle = current_cycle,
+                      manifest_path = manifest_path),
+        error = function(e) list(error = conditionMessage(e))
+      )
+    }
     report$limitations <- limitations
     report
   }
@@ -1087,6 +1313,325 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
 
   finish()
 }
+
+
+# --- Bias: model-to-model comparison (ECMWF vs GFS) -----------------------
+
+# Basic paired statistics. Bias is defined as mean(ECMWF - GFS) in the GFS
+# unit after the explicit conversion; positive means ECMWF is higher. Only
+# cells where both arrays are finite are used, so missing cells never become
+# zeros.
+bias_stats <- function(ecmwf, gfs) {
+  out <- list(
+    n_total = length(ecmwf),
+    n_valid = 0L,
+    bias = NA_real_,
+    mae = NA_real_,
+    rmse = NA_real_,
+    correlation = NA_real_
+  )
+  ok <- is.finite(ecmwf) & is.finite(gfs)
+  n <- sum(ok)
+  out$n_valid <- as.integer(n)
+  if (n < 1L) return(out)
+  d <- ecmwf[ok] - gfs[ok]
+  out$bias <- mean(d)
+  out$mae <- mean(abs(d))
+  out$rmse <- sqrt(mean(d^2))
+  if (n >= 2L) {
+    sx <- stats::sd(ecmwf[ok])
+    sy <- stats::sd(gfs[ok])
+    if (is.finite(sx) && sx > 0 && is.finite(sy) && sy > 0) {
+      out$correlation <- stats::cor(ecmwf[ok], gfs[ok])
+    }
+  }
+  out
+}
+
+bias_round <- function(x, digits = 4) {
+  if (length(x) != 1L || !is.finite(x)) return(NA_real_)
+  round(x, digits)
+}
+
+# Compares one ECMWF field object against one GFS vector. A missing field, a
+# grid-size mismatch or an unverified unit is `not_comparable` with an explicit
+# reason; the comparison is never forced by guessing a unit or padding cells.
+compare_bias_field <- function(spec, ec_field, gfs_values, expected_cells = NULL) {
+  out <- list(
+    field = spec$key,
+    ecmwf_param = spec$ecmwf,
+    gfs_field = spec$gfs,
+    gfs_unit = spec$gfs_unit,
+    ecmwf_unit = NA_character_,
+    conversion = spec$conversion,
+    semantics = spec$semantics,
+    status = "not_comparable",
+    reason = NA_character_,
+    n_total = 0L,
+    n_valid = 0L,
+    bias = NA_real_,
+    mae = NA_real_,
+    rmse = NA_real_,
+    correlation = NA_real_
+  )
+
+  if (is.null(ec_field) || is.null(ec_field$status) ||
+      !identical(as.character(ec_field$status)[1], "ok")) {
+    out$reason <- "ecmwf_field_not_ok"
+    return(out)
+  }
+  vals <- ec_field$values
+  if (is.null(vals) || !length(vals)) {
+    out$reason <- "ecmwf_values_empty"
+    return(out)
+  }
+  u <- ec_field$unit
+  out$ecmwf_unit <- if (is.null(u) || !length(u) || is.na(u[1])) {
+    NA_character_
+  } else {
+    as.character(u[1])
+  }
+  if (is.na(out$ecmwf_unit) || !identical(out$ecmwf_unit, spec$ecmwf_unit)) {
+    out$reason <- sprintf("ecmwf_unit_not_%s", spec$ecmwf_unit)
+    return(out)
+  }
+  if (is.null(gfs_values) || !length(gfs_values)) {
+    out$reason <- "gfs_values_missing"
+    return(out)
+  }
+  gfs <- suppressWarnings(as.numeric(gfs_values))
+  ecmwf <- suppressWarnings(as.numeric(vals)) * spec$ec_to_target
+  out$n_total <- as.integer(length(ecmwf))
+  if (length(ecmwf) != length(gfs)) {
+    out$reason <- "grid_size_mismatch"
+    return(out)
+  }
+  if (!is.null(expected_cells) &&
+      length(ecmwf) != as.integer(expected_cells)) {
+    out$reason <- "unexpected_grid_size"
+    return(out)
+  }
+
+  st <- bias_stats(ecmwf, gfs)
+  out$status <- "ok"
+  out$reason <- NA_character_
+  out$n_total <- as.integer(st$n_total)
+  out$n_valid <- as.integer(st$n_valid)
+  out$bias <- bias_round(st$bias)
+  out$mae <- bias_round(st$mae)
+  out$rmse <- bias_round(st$rmse)
+  out$correlation <- bias_round(st$correlation)
+  out
+}
+
+# Collects per-lead ECMWF field blocks. The latest artifact carries only the
+# highest available lead, so the same-cycle snapshots in `archive_dir` are
+# read when present to cover the other leads. Snapshots from a different cycle
+# are ignored (the comparison is always within one ECMWF cycle). The first
+# source wins, so the top-level artifact takes precedence.
+collect_ecmwf_leads <- function(ecmwf, archive_dir = NULL) {
+  leads <- list()
+  add_lead <- function(lead, cycle, fields, source) {
+    n <- suppressWarnings(as.integer(lead))
+    if (length(n) != 1L || is.na(n) || n < 0L) return(invisible(NULL))
+    if (is.null(fields) || !is.list(fields) || !length(fields)) return(invisible(NULL))
+    key <- as.character(n)
+    if (!is.null(leads[[key]])) return(invisible(NULL))
+    leads[[key]] <<- list(
+      lead_hours = n,
+      cycle_utc = canon_cycle(cycle),
+      fields = fields,
+      source = source
+    )
+    invisible(NULL)
+  }
+
+  add_lead(ecmwf$step_hours, ecmwf$cycle_utc, ecmwf$fields, "latest_artifact")
+  ref_cycle <- canon_cycle(ecmwf$cycle_utc)
+
+  if (!is.null(archive_dir) && dir.exists(archive_dir)) {
+    files <- sort(list.files(
+      archive_dir,
+      pattern = "^ecmwf_open_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$",
+      full.names = TRUE
+    ))
+    for (f in files) {
+      snap <- tryCatch(fromJSON(f, simplifyVector = TRUE),
+                       error = function(e) NULL)
+      if (is.null(snap)) next
+      if (!is.na(ref_cycle) && !identical(canon_cycle(snap$cycle_utc), ref_cycle)) next
+      add_lead(snap$step_hours, snap$cycle_utc, snap$fields, basename(f))
+    }
+  }
+
+  if (!length(leads)) return(list())
+  leads[order(as.integer(names(leads)))]
+}
+
+# Reads both artifacts and writes a model-to-model bias report. Failures are
+# reported in the JSON (status is set, exit stays 0) so `make audit` is never
+# broken by a missing artifact.
+run_bias <- function(ecmwf_path = DEFAULT_ECMWF_ARTIFACT,
+                     gfs_path = DEFAULT_GFS_ARTIFACT,
+                     archive_dir = DEFAULT_ARCHIVE_DIR) {
+  started <- Sys.time()
+  field_keys <- vapply(BIAS_FIELDS, function(s) s$key, character(1))
+  limitations <- c(
+    "model-to-model only: ECMWF IFS is compared against NOAA GFS, not against observations, DMH stations, METAR, radar or satellite truth",
+    "a difference between two models is a disagreement, not evidence that either model is wrong, and it is not a forecast error",
+    "GFS is read from the existing py_frames written by scripts/fetch_nwp_gfs.R; no independent regridding or lead interpolation is applied",
+    "both models are bilinearly resampled to 165 x 165, so grid cells are spatially correlated and are not independent samples",
+    "no significance test, effective sample size or multiple-comparison correction is applied",
+    "tp is an accumulation over the lead window while GFS rain_mmh is an instantaneous hourly rate; they are compared numerically only when the ECMWF unit is verified as mm and the result is not a like-for-like accumulation comparison",
+    "10fg and GFS GUST are both near-surface gust diagnostics but their definitions and physical parameterisations differ",
+    "this report does not change any alert threshold and is not connected to clima-server"
+  )
+
+  report <- list(
+    script = "scripts/fetch_nwp_ecmwf_open.R",
+    mode = "bias",
+    status = "pending",
+    generated_utc = utc_stamp(started),
+    disclaimer = paste(
+      "Model-to-model only: this compares ECMWF IFS against NOAA GFS on the",
+      "same 165 x 165 national grid. It is not validation against observations",
+      "or station truth and must not be read as an ECMWF skill score."
+    ),
+    inputs = list(
+      ecmwf = list(path = ecmwf_path, exists = file.exists(ecmwf_path)),
+      gfs = list(path = gfs_path, exists = file.exists(gfs_path)),
+      ecmwf_archive_dir = archive_dir
+    ),
+    grid = list(
+      nx = as.integer(TARGET_NX),
+      ny = as.integer(TARGET_NY),
+      n_cells = as.integer(TARGET_NX) * as.integer(TARGET_NY),
+      bbox = unname(DEFAULT_FETCH_BBOX),
+      bbox_order = "W,S,E,N",
+      row_order = "north_to_south_row_major"
+    ),
+    leads_common = integer(0),
+    leads = list(),
+    fields = stats::setNames(lapply(BIAS_FIELDS, function(spec) list(
+      ecmwf_param = spec$ecmwf,
+      gfs_field = spec$gfs,
+      gfs_unit = spec$gfs_unit,
+      conversion = spec$conversion,
+      semantics = spec$semantics,
+      by_lead = list()
+    )), field_keys),
+    limitations = limitations,
+    errors = character(0)
+  )
+
+  if (!file.exists(ecmwf_path)) {
+    report$status <- "ecmwf_missing"
+    report$errors <- c(report$errors,
+                       paste0("ECMWF artifact not found: ", ecmwf_path))
+    return(report)
+  }
+  if (!file.exists(gfs_path)) {
+    report$status <- "gfs_missing"
+    report$errors <- c(report$errors,
+                       paste0("GFS artifact not found: ", gfs_path))
+    return(report)
+  }
+
+  ecmwf <- tryCatch(fromJSON(ecmwf_path, simplifyVector = TRUE),
+                    error = function(e) e)
+  if (inherits(ecmwf, "error") || !is.list(ecmwf)) {
+    report$status <- "ecmwf_invalid"
+    report$errors <- c(report$errors,
+                       paste0("ECMWF artifact is not valid JSON: ",
+                              if (inherits(ecmwf, "error")) conditionMessage(ecmwf) else "not an object"))
+    return(report)
+  }
+  gfs <- tryCatch(fromJSON(gfs_path, simplifyVector = TRUE),
+                  error = function(e) e)
+  if (inherits(gfs, "error") || !is.list(gfs)) {
+    report$status <- "gfs_invalid"
+    report$errors <- c(report$errors,
+                       paste0("GFS artifact is not valid JSON: ",
+                              if (inherits(gfs, "error")) conditionMessage(gfs) else "not an object"))
+    return(report)
+  }
+
+  ec_cycle <- canon_cycle(ecmwf$cycle_utc)
+  gfs_cycle <- canon_cycle(gfs$cycle_utc)
+  report$inputs$ecmwf$cycle_utc <- ec_cycle
+  report$inputs$ecmwf$step_hours <- suppressWarnings(as.integer(ecmwf$step_hours))
+  report$inputs$ecmwf$available_fields <- I(as.character(ecmwf$available_fields))
+  report$inputs$gfs$cycle_utc <- gfs_cycle
+  if (!is.null(ecmwf$bbox)) {
+    report$grid$bbox <- unname(as.numeric(ecmwf$bbox))
+  }
+  if (!is.na(ec_cycle) && !is.na(gfs_cycle) && !identical(ec_cycle, gfs_cycle)) {
+    report$limitations <- c(report$limitations, sprintf(
+      "ECMWF cycle %s and GFS cycle %s differ; the comparison is not time-aligned at the boundary",
+      ec_cycle, gfs_cycle))
+  }
+
+  leads <- collect_ecmwf_leads(ecmwf, archive_dir)
+  gfs_frames <- gfs$py_frames
+  if (is.null(gfs_frames)) gfs_frames <- gfs$frames
+  if (is.null(gfs_frames) || !is.list(gfs_frames)) {
+    report$status <- "gfs_frames_missing"
+    report$errors <- c(report$errors,
+                       "GFS artifact has neither py_frames nor frames")
+    return(report)
+  }
+
+  gfs_leads <- suppressWarnings(as.integer(names(gfs_frames)))
+  gfs_leads <- gfs_leads[!is.na(gfs_leads)]
+  ec_leads <- suppressWarnings(as.integer(names(leads)))
+  common <- sort(intersect(ec_leads[!is.na(ec_leads)], gfs_leads))
+  report$leads_common <- I(as.integer(common))
+
+  if (!length(leads)) {
+    report$status <- "no_ecmwf_leads"
+    report$errors <- c(report$errors,
+                       "No ECMWF per-lead field block could be read")
+    return(report)
+  }
+  if (!length(common)) {
+    report$status <- "no_common_leads"
+    report$errors <- c(report$errors, sprintf(
+      "No common leads between ECMWF (%s) and GFS (%s)",
+      paste(ec_leads, collapse = ","), paste(gfs_leads, collapse = ",")))
+    return(report)
+  }
+
+  for (lead in common) {
+    key <- as.character(lead)
+    ec_frame <- leads[[key]]
+    gf_frame <- gfs_frames[[key]]
+    report$leads[[lead_label(lead)]] <- list(
+      lead_hours = as.integer(lead),
+      ecmwf_source = ec_frame$source,
+      ecmwf_cycle_utc = ec_frame$cycle_utc,
+      gfs_cycle_utc = gfs_cycle
+    )
+    for (spec in BIAS_FIELDS) {
+      comp <- compare_bias_field(
+        spec,
+        if (is.list(ec_frame$fields)) ec_frame$fields[[spec$ecmwf]] else NULL,
+        if (is.list(gf_frame)) gf_frame[[spec$gfs]] else NULL,
+        expected_cells = TARGET_NX * TARGET_NY
+      )
+      comp$lead_hours <- as.integer(lead)
+      report$fields[[spec$key]]$by_lead[[lead_label(lead)]] <- comp
+    }
+  }
+
+  ok_any <- any(vapply(field_keys, function(k) {
+    any(vapply(report$fields[[k]]$by_lead, function(c) {
+      identical(as.character(c$status)[1], "ok")
+    }, logical(1)))
+  }, logical(1)))
+  report$status <- if (ok_any) "ok" else "no_comparable_fields"
+  report
+}
+
 
 
 # --- Probe ----------------------------------------------------------------
@@ -1521,6 +2066,205 @@ selftest <- function() {
             nchar(aentry$sha256) == 64L)
   unlink(adir, recursive = TRUE)
 
+  # --- Retention tests (pure; temporary directory, no network) ------------
+
+  stopifnot(identical(parse_keep_runs(NULL), as.integer(DEFAULT_KEEP_RUNS)))
+  stopifnot(identical(parse_keep_runs("3"), 3L))
+  stopifnot(inherits(try(parse_keep_runs("0"), silent = TRUE), "try-error"))
+  stopifnot(inherits(try(parse_keep_runs("-2"), silent = TRUE), "try-error"))
+  stopifnot(inherits(try(parse_keep_runs("x"), silent = TRUE), "try-error"))
+
+  # Snapshot names map back to their cycle; malformed names are ignored.
+  stopifnot(identical(snapshot_cycle("ecmwf_open_20261211T1800Z_003h.json"),
+                      "2026-12-11T18:00:00Z"))
+  stopifnot(is.na(snapshot_cycle("ecmwf_open_20261211T1800Z_3h.json")))
+  stopifnot(is.na(snapshot_cycle("manifest.jsonl")))
+
+  rdir <- tempfile("ecmwf_prune_")
+  dir.create(rdir, recursive = TRUE, showWarnings = FALSE)
+  rman <- file.path(rdir, DEFAULT_ARCHIVE_MANIFEST)
+  rcycles <- as.POSIXct(
+    c("2026-12-10 00:00:00", "2026-12-10 06:00:00",
+      "2026-12-10 12:00:00", "2026-12-10 18:00:00"),
+    tz = "UTC"
+  )
+  for (i in seq_along(rcycles)) {
+    rname <- snapshot_name(rcycles[i], i - 1L)
+    writeLines("{}", file.path(rdir, rname))
+    append_manifest(rman, list(
+      timestamp_utc = utc_stamp(rcycles[i]), source = "ecmwf_open",
+      cycle_utc = utc_stamp(rcycles[i]), lead_hours = as.integer(i - 1L),
+      rel_path = rname, bytes = 2, sha256 = strrep("a", 64),
+      status = "created"
+    ))
+  }
+  writeLines("keep", file.path(rdir, "README.txt"))
+
+  r1 <- prune_archive(rdir, 2L, current_cycle = utc_stamp(rcycles[4]))
+  stopifnot(
+    identical(r1$kept_cycles, c(utc_stamp(rcycles[4]), utc_stamp(rcycles[3]))),
+    identical(sort(r1$deleted_snapshots),
+              sort(c(snapshot_name(rcycles[1], 0L), snapshot_name(rcycles[2], 1L)))),
+    r1$snapshots_before == 4L, r1$snapshots_deleted == 2L,
+    r1$snapshots_after == 2L,
+    r1$manifest_lines_before == 4L, r1$manifest_lines_deleted == 2L,
+    r1$manifest_lines_after == 2L, isTRUE(r1$changed)
+  )
+  stopifnot(file.exists(file.path(rdir, "README.txt")))
+  kept_lines <- readLines(rman, warn = FALSE)
+  stopifnot(length(kept_lines) == 2L)
+  kept_records <- read_manifest(rman)
+  stopifnot(all(vapply(kept_records, function(e) {
+    e$cycle_utc %in% c(utc_stamp(rcycles[3]), utc_stamp(rcycles[4]))
+  }, logical(1))))
+
+  # Deterministic and idempotent: a second prune changes nothing.
+  r2 <- prune_archive(rdir, 2L, current_cycle = utc_stamp(rcycles[4]))
+  stopifnot(r2$snapshots_deleted == 0L, r2$manifest_lines_deleted == 0L,
+            identical(r2$kept_cycles, r1$kept_cycles), !isTRUE(r2$changed))
+  # The current cycle is never pruned, even with keep_runs = 1.
+  r3 <- prune_archive(rdir, 1L, current_cycle = utc_stamp(rcycles[4]))
+  stopifnot(identical(r3$kept_cycles, utc_stamp(rcycles[4])),
+            r3$snapshots_after == 1L)
+  unlink(rdir, recursive = TRUE)
+
+  # --- Bias tests (pure; synthetic arrays, no network) ---------------------
+
+  # diffs = 1, 0, -2 -> bias -1/3, MAE 1, RMSE sqrt(5/3), n = 3.
+  bs <- bias_stats(c(1, 2, 3, NA), c(0, 2, 5, 4))
+  stopifnot(
+    bs$n_valid == 3L, bs$n_total == 4L,
+    abs(bs$bias - (-1 / 3)) < 1e-12,
+    abs(bs$mae - 1) < 1e-12,
+    abs(bs$rmse - sqrt(5 / 3)) < 1e-12,
+    abs(bs$correlation - stats::cor(c(1, 2, 3), c(0, 2, 5))) < 1e-12
+  )
+  # Identical constant arrays: zero bias/MAE/RMSE; correlation is undefined
+  # (zero variance) and must stay NA, not be fabricated as 1.
+  same <- bias_stats(rep(5, 4), rep(5, 4))
+  stopifnot(same$bias == 0, same$mae == 0, same$rmse == 0,
+            is.na(same$correlation))
+  none <- bias_stats(c(NA, NA), c(1, 2))
+  stopifnot(none$n_valid == 0L, is.na(none$bias), is.na(none$mae),
+            is.na(none$rmse), is.na(none$correlation))
+
+  spec_for <- function(key) {
+    BIAS_FIELDS[[which(vapply(BIAS_FIELDS, function(s) s$key == key, logical(1)))]]
+  }
+
+  # Direct hPa comparison, valid pairs only.
+  msl_cmp <- compare_bias_field(
+    spec_for("msl"),
+    list(status = "ok", unit = "hPa", values = c(1013, 1000, NA)),
+    c(1012, 1004, 900)
+  )
+  stopifnot(msl_cmp$status == "ok", msl_cmp$n_valid == 2L,
+            abs(msl_cmp$bias - (-1.5)) < 1e-4,
+            abs(msl_cmp$mae - 2.5) < 1e-4,
+            abs(msl_cmp$rmse - sqrt((1^2 + 4^2) / 2)) < 1e-4)
+
+  # Gust conversion: 10 and 20 m/s equal 36 and 72 km/h, so the bias is zero.
+  gust_cmp <- compare_bias_field(
+    spec_for("10fg"),
+    list(status = "ok", unit = "m/s", values = c(10, 20)),
+    c(36, 72)
+  )
+  stopifnot(gust_cmp$status == "ok", gust_cmp$n_valid == 2L,
+            abs(gust_cmp$bias) < 1e-12, abs(gust_cmp$mae) < 1e-12,
+            abs(gust_cmp$rmse) < 1e-12)
+
+  # Unit gates: an unverified tp stays not_comparable, a verified mm is used.
+  bad_unit <- compare_bias_field(
+    spec_for("10fg"),
+    list(status = "ok", unit = "km/h", values = c(10, 20)), c(36, 72)
+  )
+  stopifnot(bad_unit$status == "not_comparable",
+            grepl("unit", bad_unit$reason))
+  tp_unverified <- compare_bias_field(
+    spec_for("tp"),
+    list(status = "ok", unit = NA_character_, values = c(1, 2)), c(1, 2)
+  )
+  stopifnot(tp_unverified$status == "not_comparable",
+            identical(tp_unverified$reason, "ecmwf_unit_not_mm"))
+  tp_mm <- compare_bias_field(
+    spec_for("tp"),
+    list(status = "ok", unit = "mm", values = c(1, 2)), c(1, 2)
+  )
+  stopifnot(tp_mm$status == "ok", tp_mm$bias == 0)
+
+  # Structural failures are explicit, never forced.
+  size_cmp <- compare_bias_field(
+    spec_for("msl"),
+    list(status = "ok", unit = "hPa", values = c(1, 2, 3)), c(1, 2)
+  )
+  stopifnot(size_cmp$status == "not_comparable",
+            identical(size_cmp$reason, "grid_size_mismatch"))
+  wrong_grid <- compare_bias_field(
+    spec_for("msl"),
+    list(status = "ok", unit = "hPa", values = c(1, 2)), c(1, 2),
+    expected_cells = TARGET_NX * TARGET_NY
+  )
+  stopifnot(wrong_grid$status == "not_comparable",
+            identical(wrong_grid$reason, "unexpected_grid_size"))
+  miss_cmp <- compare_bias_field(spec_for("msl"), NULL, c(1, 2))
+  stopifnot(miss_cmp$status == "not_comparable",
+            identical(miss_cmp$reason, "ecmwf_field_not_ok"))
+
+  # Same-cycle snapshots add leads; a different cycle is ignored.
+  fake_ec <- list(
+    step_hours = 3L, cycle_utc = utc_stamp(cy),
+    fields = list(msl = list(status = "ok", unit = "hPa", values = c(1012)))
+  )
+  fake_dir <- tempfile("ecmwf_bias_archive_")
+  dir.create(fake_dir, recursive = TRUE, showWarnings = FALSE)
+  write_report(
+    list(step_hours = 0L, cycle_utc = utc_stamp(cy), fields = fake_ec$fields),
+    file.path(fake_dir, snapshot_name(cy, 0L))
+  )
+  write_report(
+    list(step_hours = 6L, cycle_utc = utc_stamp(cy - 6 * 3600),
+         fields = fake_ec$fields),
+    file.path(fake_dir, snapshot_name(cy - 6 * 3600, 6L))
+  )
+  got <- collect_ecmwf_leads(fake_ec, fake_dir)
+  stopifnot(identical(sort(as.integer(names(got))), c(0L, 3L)))
+  stopifnot(identical(got[["3"]]$source, "latest_artifact"))
+  stopifnot(identical(got[["0"]]$source, snapshot_name(cy, 0L)))
+  unlink(fake_dir, recursive = TRUE)
+
+  # End-to-end bias wiring on a full 165 x 165 synthetic grid.
+  n_cells <- TARGET_NX * TARGET_NY
+  tmp_e <- tempfile(fileext = ".json")
+  tmp_g <- tempfile(fileext = ".json")
+  write_report(list(
+    step_hours = 0L, cycle_utc = utc_stamp(cy), bbox = DEFAULT_FETCH_BBOX,
+    available_fields = FETCH_FIELDS,
+    fields = list(
+      msl = list(status = "ok", unit = "hPa", values = rep(1012, n_cells)),
+      `10fg` = list(status = "ok", unit = "m/s", values = rep(10, n_cells)),
+      mucape = list(status = "ok", unit = "J/kg", values = rep(1000, n_cells)),
+      tp = list(status = "ok", unit = "mm", values = rep(2, n_cells))
+    )
+  ), tmp_e, pretty = FALSE)
+  write_report(list(
+    cycle_utc = utc_stamp(cy),
+    py_frames = list(`0` = list(
+      qnh_hpa = rep(1013, n_cells), gust_kmh = rep(36, n_cells),
+      cape_jkg = rep(1000, n_cells), rain_mmh = rep(2, n_cells)
+    ))
+  ), tmp_g, pretty = FALSE)
+  br <- run_bias(tmp_e, tmp_g, archive_dir = tempfile("no_archive_"))
+  stopifnot(
+    identical(br$status, "ok"),
+    identical(as.integer(br$leads_common), 0L),
+    br$fields$msl$by_lead[["0h"]]$n_valid == n_cells,
+    abs(br$fields$msl$by_lead[["0h"]]$bias - (-1)) < 1e-9,
+    abs(br$fields[["10fg"]]$by_lead[["0h"]]$bias) < 1e-9,
+    abs(br$fields$mucape$by_lead[["0h"]]$bias) < 1e-9,
+    identical(br$fields$tp$by_lead[["0h"]]$status, "ok")
+  )
+  unlink(c(tmp_e, tmp_g))
+
   report <- list(
     selftest = TRUE,
     generated_utc = utc_stamp(cy),
@@ -1543,19 +2287,26 @@ args <- commandArgs(trailingOnly = TRUE)
 usage <- function() {
   cat(
     "Usage: Rscript scripts/fetch_nwp_ecmwf_open.R",
-    " [--probe | --fetch | --selftest] [--out FILE|DIR]",
-    " [--leads HOURS] [--archive-dir DIR]\n",
+    " [--probe | --fetch | --bias | --selftest] [--out FILE|DIR]",
+    " [--leads HOURS] [--archive-dir DIR] [--keep-runs N]",
+    " [--ecmwf FILE] [--gfs FILE]\n",
     "  --probe        check cycles/fields over the network (default output in datos/outputs)\n",
     "  --fetch        byte-range fetch of the minimal IFS 0.25 field set for Paraguay\n",
-    "  --selftest     offline checks of URLs, index parsing, leads, units and JSON writing\n",
+    "  --bias         model-to-model ECMWF vs GFS comparison (no observations)\n",
+    "  --selftest     offline checks of URLs, index parsing, leads, units, retention and bias\n",
     "  --out FILE     output path; for --fetch a directory (or a path without .json)\n",
     "                 appends ", basename(DEFAULT_FETCH_OUT), "\n",
     "  --leads LIST   comma-separated lead hours for --fetch (default ",
     paste(DEFAULT_FETCH_LEADS, collapse = ","), ")\n",
     "  --archive-dir  immutable per-cycle/lead snapshot directory (default ",
     DEFAULT_ARCHIVE_DIR, ")\n",
+    "  --keep-runs N  newest cycles kept by --fetch retention (default ",
+    DEFAULT_KEEP_RUNS, ")\n",
+    "  --ecmwf FILE   ECMWF artifact for --bias (default ", DEFAULT_ECMWF_ARTIFACT, ")\n",
+    "  --gfs FILE     GFS artifact for --bias (default ", DEFAULT_GFS_ARTIFACT, ")\n",
     "  defaults: --probe ", DEFAULT_OUT, "\n",
     "            --fetch ", DEFAULT_FETCH_OUT, "\n",
+    "            --bias  ", DEFAULT_BIAS_OUT, "\n",
     sep = ""
   )
 }
@@ -1652,6 +2403,54 @@ print_fetch <- function(report, path) {
                 as.integer(arch$snapshots_written %||% 0L),
                 as.integer(arch$snapshots_reused %||% 0L)))
     cat("           manifest:", arch$manifest %||% "none", "\n")
+    ret <- arch$retention
+    if (!is.null(ret)) {
+      if (!is.null(ret$error)) {
+        cat("           retention: error:", ret$error, "\n")
+      } else {
+        cat(sprintf("           retention: keep %d runs | %d/%d snapshots kept | %d/%d manifest lines kept\n",
+                    as.integer(ret$keep_runs %||% 0L),
+                    as.integer(ret$snapshots_after %||% 0L),
+                    as.integer(ret$snapshots_before %||% 0L),
+                    as.integer(ret$manifest_lines_after %||% 0L),
+                    as.integer(ret$manifest_lines_before %||% 0L)))
+      }
+    }
+  }
+  cat("  output:", path, "\n")
+}
+
+print_bias <- function(report, path) {
+  cat("ECMWF vs GFS model-to-model bias:", report$generated_utc, "\n")
+  cat("  status:", report$status, "| common leads:",
+      if (length(report$leads_common)) paste(report$leads_common, collapse = ",") else "none",
+      "\n")
+  cat("  disclaimer:", report$disclaimer, "\n")
+  cat(sprintf("  grid: %d x %d = %d cells | %s\n",
+              report$grid$nx, report$grid$ny, report$grid$n_cells,
+              report$grid$row_order %||% "unknown"))
+  for (p in names(report$fields)) {
+    f <- report$fields[[p]]
+    for (label in names(f$by_lead)) {
+      cmp <- f$by_lead[[label]]
+      if (identical(cmp$status, "ok")) {
+        cat(sprintf(
+          "  %-6s lead %-4s | n %5d | bias %+9.4f %-5s | MAE %8.4f | RMSE %8.4f | r %6.3f\n",
+          p, label, as.integer(cmp$n_valid), cmp$bias, f$gfs_unit,
+          cmp$mae, cmp$rmse, cmp$correlation))
+      } else {
+        cat(sprintf("  %-6s lead %-4s | not_comparable: %s\n",
+                    p, label, cmp$reason %||% "unknown"))
+      }
+    }
+  }
+  if (length(report$errors)) {
+    cat("  errors:\n")
+    for (msg in report$errors) cat("    -", msg, "\n")
+  }
+  if (length(report$limitations)) {
+    cat("  limitations:\n")
+    for (msg in report$limitations) cat("    -", msg, "\n")
   }
   cat("  output:", path, "\n")
 }
@@ -1670,6 +2469,9 @@ main <- function() {
   out <- get_opt("--out")
   leads_raw <- get_opt("--leads")
   archive_dir <- get_opt("--archive-dir")
+  keep_raw <- get_opt("--keep-runs")
+  ecmwf_opt <- get_opt("--ecmwf")
+  gfs_opt <- get_opt("--gfs")
 
   leads <- DEFAULT_FETCH_LEADS
   if (!is.null(leads_raw)) {
@@ -1679,14 +2481,23 @@ main <- function() {
       quit(status = 2L)
     })
   }
+  keep_runs <- tryCatch(parse_keep_runs(keep_raw), error = function(e) {
+    message("ERROR: ", conditionMessage(e))
+    usage()
+    quit(status = 2L)
+  })
   if (is.null(archive_dir)) archive_dir <- DEFAULT_ARCHIVE_DIR
 
-  modes <- intersect(c("--probe", "--fetch", "--selftest"), args)
-  allowed <- c("--probe", "--fetch", "--selftest", "--out", "--leads",
-               "--archive-dir",
+  modes <- intersect(c("--probe", "--fetch", "--bias", "--selftest"), args)
+  allowed <- c("--probe", "--fetch", "--bias", "--selftest",
+               "--out", "--leads", "--archive-dir", "--keep-runs",
+               "--ecmwf", "--gfs",
                if (!is.null(out)) out,
                if (!is.null(leads_raw)) leads_raw,
-               if (!is.null(archive_dir)) archive_dir)
+               if (!is.null(keep_raw)) keep_raw,
+               if (!is.null(archive_dir)) archive_dir,
+               if (!is.null(ecmwf_opt)) ecmwf_opt,
+               if (!is.null(gfs_opt)) gfs_opt)
   unknown <- setdiff(args, allowed)
   if (length(unknown) || length(modes) != 1L) {
     usage()
@@ -1708,9 +2519,23 @@ main <- function() {
     return(invisible(NULL))
   }
 
+  if (mode == "--bias") {
+    target <- if (is.null(out)) DEFAULT_BIAS_OUT else out
+    if (dir.exists(target) || !grepl("\\.json$", target, ignore.case = TRUE)) {
+      target <- file.path(target, basename(DEFAULT_BIAS_OUT))
+    }
+    ecmwf_path <- if (is.null(ecmwf_opt)) DEFAULT_ECMWF_ARTIFACT else ecmwf_opt
+    gfs_path <- if (is.null(gfs_opt)) DEFAULT_GFS_ARTIFACT else gfs_opt
+    report <- run_bias(ecmwf_path, gfs_path, archive_dir = archive_dir)
+    path <- write_report(report, target, pretty = FALSE)
+    print_bias(report, path)
+    return(invisible(NULL))
+  }
+
   target <- resolve_fetch_out(out)
   report <- run_fetch(root, target, DEFAULT_FETCH_BBOX, TARGET_NX, TARGET_NY,
-                      leads = leads, archive_dir = archive_dir)
+                      leads = leads, archive_dir = archive_dir,
+                      keep_runs = keep_runs)
   path <- write_report(report, target, pretty = FALSE)
   print_fetch(report, path)
   invisible(NULL)

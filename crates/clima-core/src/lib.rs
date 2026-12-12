@@ -90,9 +90,10 @@ pub struct CellInputs {
     /// GOES-19 BTD(C08 - C13) in kelvin (water vapour minus IR window).
     /// Missing data is encoded as `0.0`; negative values never penalise.
     pub btd_c08_c13_k: f32,
-    /// GOES-19 BTD(C13 - C15) in kelvin (split-window difference). Retained
-    /// for split-window microphysics; not weighted in the v0 rule engine so
-    /// BT/CAPE evidence is not double counted.
+    /// GOES-19 BTD(C13 - C15) in kelvin (split-window difference). It feeds a
+    /// small, bounded multiplier on the experimental hail proxy only; it is a
+    /// split-window microphysics hint, never a hail retrieval. Missing data is
+    /// encoded as `0.0` and is neutral.
     pub btd_c13_c15_k: f32,
     /// GOES-19 cloud-top cooling rate dBT/dt in K min^-1. Negative values mean
     /// the cloud top is cooling; missing data is encoded as `0.0`.
@@ -124,7 +125,12 @@ pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
     if let (Some(bt_k), Some(flashes)) = (x.goes_bt_k, x.glm_flashes) {
         let cold_top = ((240.0 - bt_k) / 40.0).clamp(0.0, 1.0); // < 213 K (-60 C) boosts
         let glm_boost = (flashes / 10.0).clamp(0.0, 1.0);
-        storm_prob = (0.5 * storm_prob + 0.3 * cold_top + 0.2 * glm_boost).clamp(0.0, 1.0);
+        // Only renormalise when there is actual cold-top or lightning evidence.
+        // A warm clear-sky pixel with zero flashes must not halve the base storm
+        // probability just because the GOES grid exists.
+        if cold_top > 0.05 || glm_boost > 0.05 {
+            storm_prob = (0.5 * storm_prob + 0.3 * cold_top + 0.2 * glm_boost).clamp(0.0, 1.0);
+        }
     }
 
     // GOES-19 satellite evidence (documented in docs/GOES_PRODUCTS.md):
@@ -151,13 +157,21 @@ pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
     let lapse_term = ((x.lapse_700_500_c_km - 4.0) / 5.0).clamp(0.0, 1.0);
     // Rapid cloud-top cooling also nudges the hail proxy up (small boost,
     // never above 1). Zero cooling leaves the proxy unchanged.
+    // Split-window BTD(C13 - C15): a wide split-window difference is a weak
+    // cloud-top microphysics hint (particle phase/size contrast) seen in deep
+    // convection. This is a bounded multiplier, NOT a hail retrieval: only
+    // |BTD| counts, it saturates at 10 K, and it adds at most +10 %. Zero or
+    // non-finite input leaves the proxy exactly unchanged, so a cell without
+    // split-window data keeps its previous value (the field is never "dead").
+    let sw_term = (finite_or(x.btd_c13_c15_k, 0.0).abs() / 10.0).clamp(0.0, 1.0);
     let hail_proxy = (cape_term
         * shear_term
         * (0.5 + 0.5 * lapse_term)
         * fzl_factor
         * storm_prob
         * 1.1
-        * (1.0 + 0.10 * cooling_term))
+        * (1.0 + 0.10 * cooling_term)
+        * (1.0 + 0.10 * sw_term))
         .clamp(0.0, 1.0);
 
     // Urban flash flood ("raudal") risk: heavy rain prob * antecedent saturation * urban basin weight
@@ -727,6 +741,244 @@ pub struct CapAlertPreview {
     pub suppressed_reason: Option<String>,
 }
 
+/// Meteorological severity layer (hazard), independent of the civil-protection action layer.
+///
+/// This is the "peligro" side of the two-layer model: it describes how unusual the
+/// atmospheric signal is, not what a civil-protection agency should do about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HazardSeverity {
+    None,
+    Minor,
+    Moderate,
+    Severe,
+    Extreme,
+}
+
+impl HazardSeverity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Minor => "minor",
+            Self::Moderate => "moderate",
+            Self::Severe => "severe",
+            Self::Extreme => "extreme",
+        }
+    }
+
+    /// Five hazard classes from the 0-100 hazard proxy.
+    pub fn from_peak_pct(peak: u8) -> Self {
+        match peak {
+            93..=u8::MAX => Self::Extreme,
+            85..=92 => Self::Severe,
+            70..=84 => Self::Moderate,
+            55..=69 => Self::Minor,
+            _ => Self::None,
+        }
+    }
+
+    /// OASIS CAP 1.2 `<severity>` vocabulary.
+    pub fn cap_severity(self) -> &'static str {
+        match self {
+            Self::None | Self::Minor => "Minor",
+            Self::Moderate => "Moderate",
+            Self::Severe => "Severe",
+            Self::Extreme => "Extreme",
+        }
+    }
+}
+
+/// Expected societal impact (impact-based forecasting layer).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImpactLevel {
+    Low,
+    Moderate,
+    High,
+    Extreme,
+}
+
+impl ImpactLevel {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Moderate => "moderate",
+            Self::High => "high",
+            Self::Extreme => "extreme",
+        }
+    }
+
+    pub fn ordinal(self) -> u8 {
+        match self {
+            Self::Low => 0,
+            Self::Moderate => 1,
+            Self::High => 2,
+            Self::Extreme => 3,
+        }
+    }
+
+    pub fn max(self, other: Self) -> Self {
+        if other.ordinal() > self.ordinal() {
+            other
+        } else {
+            self
+        }
+    }
+}
+
+/// Civil-protection action layer (the "nivel de protección civil").
+///
+/// Mirrors the DMC / SENAPRED split: the meteorological hazard and the action level
+/// are different products. In Phase 0 the action level is derived from the impact
+/// level; later it may be raised by vulnerability and exposure modifiers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CivilProtectionLevel {
+    Informativo,
+    Amarillo,
+    Naranja,
+    Rojo,
+}
+
+impl CivilProtectionLevel {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Informativo => "informativo",
+            Self::Amarillo => "amarillo",
+            Self::Naranja => "naranja",
+            Self::Rojo => "rojo",
+        }
+    }
+
+    pub fn from_impact(impact: ImpactLevel) -> Self {
+        match impact {
+            ImpactLevel::Low => Self::Informativo,
+            ImpactLevel::Moderate => Self::Amarillo,
+            ImpactLevel::High => Self::Naranja,
+            ImpactLevel::Extreme => Self::Rojo,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImpactIndicators {
+    pub peak_pct: u8,
+    pub wind_pct: u8,
+    pub rain_pct: u8,
+    pub raudal_pct: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImpactAssessment {
+    pub level: ImpactLevel,
+    pub expected: Vec<String>,
+    /// Stable machine token; the human-readable explanation lives in docs/IBF.md.
+    pub basis: String,
+    pub indicators: ImpactIndicators,
+}
+
+fn impact_band(pct: u8) -> ImpactLevel {
+    match pct {
+        85..=u8::MAX => ImpactLevel::Extreme,
+        70..=84 => ImpactLevel::High,
+        55..=69 => ImpactLevel::Moderate,
+        _ => ImpactLevel::Low,
+    }
+}
+
+fn add_impact_items(
+    level: &mut ImpactLevel,
+    expected: &mut Vec<String>,
+    band: ImpactLevel,
+    items: &[&str],
+) {
+    *level = level.max(band);
+    if band.ordinal() >= ImpactLevel::Moderate.ordinal() {
+        for item in items {
+            if !expected.iter().any(|e| e == item) {
+                expected.push((*item).to_string());
+            }
+        }
+    }
+}
+
+/// Impact-based assessment for the Phase 0 hazards (wind, torrential rain, raudal).
+///
+/// The matrix is expert-defined and deliberately conservative: it lists the impacts
+/// that are plausible at each band, not a forecast of damage. It is a Phase 0
+/// extension to the frozen SAP and does not alter its primary verification endpoint.
+pub fn assess_impacts(hazard: &str, wind_pct: u8, rain_pct: u8, raudal_pct: u8) -> ImpactAssessment {
+    let _ = hazard; // kept for call-site clarity and future hazard-specific weighting
+    let mut level = ImpactLevel::Low;
+    let mut expected: Vec<String> = Vec::new();
+
+    let wind_band = impact_band(wind_pct);
+    let wind_items: &[&str] = match wind_band {
+        ImpactLevel::Extreme => &[
+            "Daño estructural en techos livianos y tinglados",
+            "Caída generalizada de árboles y postes",
+            "Cortes de ANDE prolongados y riesgo para personas",
+        ],
+        ImpactLevel::High => &[
+            "Voladura de techos y caída de árboles aislados",
+            "Cortes de ANDE localizados",
+            "Riesgo para motos y vehículos altos",
+        ],
+        ImpactLevel::Moderate => &[
+            "Objetos sueltos desplazados",
+            "Ramas y árboles jóvenes caídos",
+            "Cortes puntuales de energía",
+        ],
+        ImpactLevel::Low => &[],
+    };
+    add_impact_items(&mut level, &mut expected, wind_band, wind_items);
+
+    let rain_band = impact_band(rain_pct);
+    let rain_items: &[&str] = match rain_band {
+        ImpactLevel::Extreme => &[
+            "Raudales y anegamientos generalizados",
+            "Desborde de arroyos y cruces intransitables",
+            "Riesgo de rescate y evacuación",
+        ],
+        ImpactLevel::High => &[
+            "Raudales localizados y calles anegadas",
+            "Interrupción de tránsito en zonas bajas",
+        ],
+        ImpactLevel::Moderate => &[
+            "Anegamiento de calles en zonas bajas",
+            "Visibilidad reducida por lluvia intensa",
+        ],
+        ImpactLevel::Low => &[],
+    };
+    add_impact_items(&mut level, &mut expected, rain_band, rain_items);
+
+    let raudal_band = impact_band(raudal_pct);
+    let raudal_items: &[&str] = match raudal_band {
+        ImpactLevel::Extreme => &[
+            "Raudales severos con riesgo de vida",
+            "Evacuación preventiva en zonas ribereñas",
+        ],
+        ImpactLevel::High => &["Cruces de arroyos peligrosos y vehículos arrastrados"],
+        ImpactLevel::Moderate => &["Acumulación de agua en cruces de arroyos"],
+        ImpactLevel::Low => &[],
+    };
+    add_impact_items(&mut level, &mut expected, raudal_band, raudal_items);
+
+    expected.truncate(6);
+
+    ImpactAssessment {
+        level,
+        expected,
+        basis: "expert_defined_phase0_uncalibrated".into(),
+        indicators: ImpactIndicators {
+            peak_pct: wind_pct.max(rain_pct).max(raudal_pct),
+            wind_pct,
+            rain_pct,
+            raudal_pct,
+        },
+    }
+}
+
 fn is_quiet_hour(local_hour: u8, start: u8, end: u8) -> bool {
     if start == end {
         return false;
@@ -1113,6 +1365,62 @@ mod tests {
     }
 
     #[test]
+    fn test_warm_clear_satellite_does_not_penalise_storm() {
+        let base = compute_hazard_cell(hazard_base());
+        let warm = compute_hazard_cell(CellInputs {
+            goes_bt_k: Some(280.0),
+            glm_flashes: Some(0.0),
+            ..hazard_base()
+        });
+        assert!((warm.storm_prob - base.storm_prob).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_split_window_btd_nudges_hail_proxy_monotonically() {
+        let base = compute_hazard_cell(hazard_base());
+
+        // Zero and NaN are neutral: no split-window data must not move the
+        // experimental proxy at all.
+        let zero = compute_hazard_cell(CellInputs {
+            btd_c13_c15_k: 0.0,
+            ..hazard_base()
+        });
+        assert!((zero.hail_proxy - base.hail_proxy).abs() < 1e-6);
+        let nan = compute_hazard_cell(CellInputs {
+            btd_c13_c15_k: f32::NAN,
+            ..hazard_base()
+        });
+        assert!((nan.hail_proxy - base.hail_proxy).abs() < 1e-6);
+
+        // A large |BTD| raises the proxy slightly and monotonically; the sign
+        // does not matter because only the split-window contrast counts.
+        let small = compute_hazard_cell(CellInputs {
+            btd_c13_c15_k: 4.0,
+            ..hazard_base()
+        });
+        let large = compute_hazard_cell(CellInputs {
+            btd_c13_c15_k: 12.0,
+            ..hazard_base()
+        });
+        let neg_large = compute_hazard_cell(CellInputs {
+            btd_c13_c15_k: -12.0,
+            ..hazard_base()
+        });
+        assert!(small.hail_proxy > base.hail_proxy);
+        assert!(large.hail_proxy > small.hail_proxy);
+        assert!(large.hail_proxy <= 1.0);
+        assert!(
+            large.hail_proxy <= base.hail_proxy * 1.10 + 1e-6,
+            "split-window term must stay bounded at +10 %"
+        );
+        assert!((large.hail_proxy - neg_large.hail_proxy).abs() < 1e-6);
+
+        // The bounded multiplier must not touch storm probability: the
+        // split-window difference is evidence only for the hail proxy.
+        assert!((large.storm_prob - base.storm_prob).abs() < 1e-6);
+    }
+
+    #[test]
     fn test_alert_anti_fatigue_and_quiet_hours() {
         let prefs = AlertPreferences::default();
         // Amarillo at 02:00 local -> suppressed by quiet hours
@@ -1141,5 +1449,56 @@ mod tests {
         // Hysteresis (< 20 min) suppresses non-rojo
         let hyst = evaluate_alert_rules("Central", 75, 40, 20, "18:00–19:00", 18, 1, 10, &prefs);
         assert!(!hyst.would_dispatch);
+    }
+
+    #[test]
+    fn test_hazard_severity_has_five_classes() {
+        assert_eq!(HazardSeverity::from_peak_pct(54), HazardSeverity::None);
+        assert_eq!(HazardSeverity::from_peak_pct(60), HazardSeverity::Minor);
+        assert_eq!(HazardSeverity::from_peak_pct(75), HazardSeverity::Moderate);
+        assert_eq!(HazardSeverity::from_peak_pct(88), HazardSeverity::Severe);
+        assert_eq!(HazardSeverity::from_peak_pct(95), HazardSeverity::Extreme);
+        assert_eq!(HazardSeverity::Extreme.cap_severity(), "Extreme");
+    }
+
+    #[test]
+    fn test_impact_matrix_extreme_wind() {
+        let a = assess_impacts("severe_wind", 90, 10, 5);
+        assert_eq!(a.level, ImpactLevel::Extreme);
+        assert!(a.expected.iter().any(|s| s.contains("techos")));
+        assert!(
+            a.expected.iter().any(|s| s.contains("ANDE")),
+            "impact matrix must anchor on utility outages"
+        );
+        assert_eq!(
+            CivilProtectionLevel::from_impact(a.level),
+            CivilProtectionLevel::Rojo
+        );
+        assert_eq!(a.basis, "expert_defined_phase0_uncalibrated");
+    }
+
+    #[test]
+    fn test_impact_compound_union_is_bounded() {
+        let a = assess_impacts("compound", 75, 75, 60);
+        assert_eq!(a.level, ImpactLevel::High);
+        assert!(a.expected.iter().any(|s| s.contains("techos")));
+        assert!(a.expected.iter().any(|s| s.contains("anegad")));
+        assert!(a.expected.len() <= 6, "impact copy must stay short");
+        assert_eq!(
+            CivilProtectionLevel::from_impact(a.level),
+            CivilProtectionLevel::Naranja
+        );
+    }
+
+    #[test]
+    fn test_two_layer_levels_are_distinct_products() {
+        // A severe hazard can map to a red action level, but the hazard class and
+        // the civil-protection level remain separate fields with separate semantics.
+        let hazard = HazardSeverity::from_peak_pct(86);
+        let impact = assess_impacts("severe_wind", 86, 0, 0);
+        let action = CivilProtectionLevel::from_impact(impact.level);
+        assert_eq!(hazard, HazardSeverity::Severe);
+        assert_eq!(action, CivilProtectionLevel::Rojo);
+        assert_ne!(hazard.as_str(), action.as_str());
     }
 }
