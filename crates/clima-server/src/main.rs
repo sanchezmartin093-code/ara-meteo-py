@@ -1984,12 +1984,14 @@ fn normalize_lang(raw: Option<&str>) -> String {
 }
 
 fn help_text() -> String {
-    "🤖 Ára Alert (NO OFICIAL DMH)\n\n\
-     /start [dept_CEN] — activar avisos y elegir zona\n\
-     /zona CEN — cambiar departamento\n\
-     /silencio 23 6 — horas sin avisos (excepto rojo)\n\
-     /estado — ver tu suscripción\n\
-     /stop — pausar avisos"
+    "🤖 <b>Ára Alert</b>\n\
+     <i>Experimental · NO OFICIAL DMH</i>\n\n\
+     <b>Comandos</b>\n\
+     • /start — elegir zona y nivel\n\
+     • /zona CEN — cambiar depto\n\
+     • /silencio 23 6 — pausar horas\n\
+     • /estado — ver suscripción\n\
+     • /stop — dar de baja"
         .to_string()
 }
 
@@ -2005,7 +2007,7 @@ async fn handle_telegram_callback(
                 let _ = notifier::answer_telegram_callback(&cb.id, "Menú").await;
                 let _ = notifier::send_telegram_text(
                     &chat_id.to_string(),
-                    "⚙️ Preferencias\n\nElegí qué querés recibir. Por defecto: tu zona, desde amarillo, viento y lluvia.",
+                    "⚙️ <b>Preferencias</b>\n\n• Elegí tu zona\n• Ajustá el nivel mínimo\n• Definí horas de silencio\n\nTocá una opción 👇",
                     Some(notifier::start_reply_markup()),
                 )
                 .await;
@@ -2021,7 +2023,7 @@ async fn handle_telegram_callback(
                 let _ = notifier::answer_telegram_callback(&cb.id, "Elegí tu departamento").await;
                 let _ = notifier::send_telegram_text(
                     &chat_id.to_string(),
-                    "📍 Elegí tu departamento:",
+                    "📍 <b>Elegí tu departamento</b>\n\n• Podés cambiarlo cuando quieras\n• Se guarda solo tu código de depto",
                     Some(notifier::departments_reply_markup()),
                 )
                 .await;
@@ -2053,7 +2055,7 @@ async fn handle_telegram_callback(
                 let _ = notifier::answer_telegram_callback(&cb.id, label).await;
                 let _ = notifier::send_telegram_text(
                     &chat_id.to_string(),
-                    &format!("✅ Nivel mínimo: {label}."),
+                    &format!("✅ <b>Nivel mínimo</b>\n\n• {label}\n• Rojo siempre avisa"),
                     None,
                 )
                 .await;
@@ -2077,7 +2079,7 @@ async fn handle_telegram_callback(
                 let _ = notifier::answer_telegram_callback(&cb.id, "Silencio 23–06").await;
                 let _ = notifier::send_telegram_text(
                     &chat_id.to_string(),
-                    "🌙 Listo: sin avisos entre 23:00 y 06:00. Rojo siempre suena. Cambialo con /silencio 22 7.",
+                    "🌙 <b>Silencio activado</b>\n\n• 23:00–06:00\n• Rojo siempre suena\n• Cambialo con /silencio 22 7",
                     None,
                 )
                 .await;
@@ -2093,14 +2095,14 @@ async fn handle_telegram_callback(
                 let sub = state.subs.telegram_subscriber(chat_id);
                 let text = match sub {
                     Some(sub) => format!(
-                        "ℹ️ Tu suscripción\n\nZona: {} ({})\nNivel mínimo: {}\nSilencio: {:02}:00–{:02}:00\nModo: sombra (sin avisos públicos).",
+                        "ℹ️ <b>Tu suscripción</b>\n\n• <b>Zona:</b> {} ({})\n• <b>Nivel:</b> {}\n• <b>Silencio:</b> {:02}:00–{:02}:00\n• <b>Modo:</b> sombra",
                         subscribers::dept_label(&sub.dept_id),
                         sub.dept_id,
                         sub.min_level,
                         sub.quiet_start_h,
                         sub.quiet_end_h
                     ),
-                    None => "ℹ️ Todavía no tenés suscripción. Enviá /start.".into(),
+                    None => "ℹ️ <b>Sin suscripción</b>\n\n• Enviá /start para elegir tu zona".into(),
                 };
                 let _ = notifier::answer_telegram_callback(&cb.id, "Estado").await;
                 let _ = notifier::send_telegram_text(&chat_id.to_string(), &text, None).await;
@@ -2141,7 +2143,7 @@ async fn handle_telegram_callback(
             let _ = notifier::send_telegram_text(
                 &chat_id.to_string(),
                 &format!(
-                    "✅ Ahora seguís {label} ({dept}).\nNivel mínimo: amarillo · viento y lluvia intensa.\nAjustá tus horas sin avisos con /silencio 23 6.",
+                    "✅ <b>Zona actualizada</b>\n\n• <b>Departamento:</b> {label} ({dept})\n• <b>Nivel:</b> amarillo\n• <b>Silencio:</b> 23:00–06:00\n\nCambiá el nivel desde /start.",
                 ),
                 None,
             )
@@ -2218,7 +2220,7 @@ async fn handle_telegram_message(
             notifier::send_telegram_text(
                 &chat,
                 &format!(
-                    "👋 Soy Ára Alert (experimental, NO OFICIAL DMH).\n\nTe aviso por Telegram cuando haya viento fuerte o lluvia torrencial. Zona actual: {label}.\n\nElegí qué querés recibir:",
+                    "👋 <b>Ára Alert</b>\n<i>Experimental · NO OFICIAL DMH</i>\n\nTe aviso de:\n• Viento fuerte\n• Lluvia torrencial\n• Granizo y raudal\n\n<b>Zona:</b> {label}\n<b>Nivel:</b> desde amarillo\n\nElegí qué querés recibir 👇",
                 ),
                 Some(notifier::start_reply_markup()),
             )
@@ -2299,7 +2301,7 @@ async fn handle_telegram_message(
             let changed = state.subs.deactivate_telegram(chat_id);
             notifier::send_telegram_text(
                 &chat,
-                "🔕 Avisos pausados. Podés reactivarlos en cualquier momento con /start.",
+                "🔕 <b>Avisos pausados</b>\n\n• No vas a recibir mensajes\n• Reactivá con /start",
                 None,
             )
             .await;
@@ -2323,8 +2325,8 @@ async fn handle_telegram_message(
                 tracker.by_dept.get(&dept).map(|state| state.level.clone())
             };
             let text = format!(
-                "📊 Estado Ára Alert\n\nModo sombra: {}\nZona: {} ({})\nSuscripción: {}\nNivel actual: {}\nPush guardados: {}\nTelegram: {} ({} activos)\n\n{}",
-                if runtime::shadow_mode() { "sí" } else { "no" },
+                "📊 <b>Estado</b>\n\n• <b>Modo:</b> {}\n• <b>Zona:</b> {} ({})\n• <b>Suscripción:</b> {}\n• <b>Nivel actual:</b> {}\n• <b>Push:</b> {}\n• <b>Telegram:</b> {} ({} activos)\n\n<i>Experimental · NO OFICIAL DMH</i>",
+                if runtime::shadow_mode() { "sombra" } else { "público" },
                 subscribers::dept_label(&dept),
                 dept,
                 if active { "activa" } else { "pausada" },
@@ -2332,7 +2334,6 @@ async fn handle_telegram_message(
                 counts.push_total,
                 counts.telegram_total,
                 counts.telegram_active,
-                "Experimental · NO OFICIAL DMH · www.ara-alert.com",
             );
             notifier::send_telegram_text(&chat, &text, None).await;
             (

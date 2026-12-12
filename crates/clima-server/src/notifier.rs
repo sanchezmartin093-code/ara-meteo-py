@@ -178,6 +178,20 @@ pub struct ChannelsStatus {
     pub tracked_departments: BTreeMap<String, DeptAlertState>,
 }
 
+fn sentence_bullets(text: &str, max: usize) -> Vec<String> {
+    let mut out: Vec<String> = text
+        .split(|c| c == '.' || c == ';' || c == '\n')
+        .map(str::trim)
+        .filter(|part| part.chars().count() >= 4)
+        .take(max)
+        .map(|part| format!("• {}", xml_escape(part)))
+        .collect();
+    if out.is_empty() && !text.trim().is_empty() {
+        out.push(format!("• {}", xml_escape(text.trim())));
+    }
+    out
+}
+
 pub fn build_telegram_payload(alert: &PublicAlert, chat_id: &str) -> serde_json::Value {
     let badge = match alert.level.as_str() {
         "rojo" => "🔴 ALERTA ROJA",
@@ -185,12 +199,19 @@ pub fn build_telegram_payload(alert: &PublicAlert, chat_id: &str) -> serde_json:
         "amarillo" => "🟡 ALERTA AMARILLA",
         _ => "ℹ️ AVISO",
     };
+    let actions = sentence_bullets(&alert.impact_action, 3).join("\n");
     let text = format!(
-        "<b>{badge} · {}</b>\n\n{}\n\n<b>Acción:</b> {}\n<b>Evidencia:</b> {}\n<i>Experimental · NO OFICIAL DMH</i>",
-        xml_escape(&alert.area.dept_name),
-        xml_escape(&alert.message.es),
-        xml_escape(&alert.impact_action),
-        xml_escape(&alert.why),
+        "<b>{badge}</b>\n<i>{dept} · {hazard}</i>\n\n\
+         <b>Dónde y cuándo</b>\n• Hasta {until} UTC\n\n\
+         <b>Qué pasa</b>\n• {what}\n\n\
+         <b>Qué hacer</b>\n{actions}\n\n\
+         <b>Por qué</b>\n• {why}\n\n\
+         <i>Experimental · NO OFICIAL DMH</i>",
+        dept = xml_escape(&alert.area.dept_name),
+        hazard = hazard_label(&alert.hazard),
+        until = short_utc(&alert.valid_to_utc),
+        what = xml_escape(&alert.message.es),
+        why = xml_escape(&alert.why),
     );
     let text = truncate_chars(&text, TELEGRAM_TEXT_LIMIT);
     let cb_confirm = format!("rep:{}:{}", alert.area.dept_id, alert.hazard);
@@ -246,39 +267,47 @@ pub fn build_telegram_digest(alerts: &[&PublicAlert], chat_id: &str) -> serde_js
         _ => "ℹ️ AVISO",
     };
 
-    let mut lines = vec![format!("<b>{badge} · Ára Alert</b>")];
-    if sorted.len() == 1 {
+    let subtitle = if sorted.len() == 1 {
         let alert = sorted[0];
+        format!(
+            "{} · {}",
+            xml_escape(&alert.area.dept_name),
+            hazard_label(&alert.hazard)
+        )
+    } else {
+        format!("{} zonas con aviso", sorted.len())
+    };
+    let mut lines = vec![format!("<b>{badge}</b>"), format!("<i>{subtitle}</i>")];
+
+    lines.push(String::new());
+    lines.push("<b>Dónde y cuándo</b>".into());
+    for alert in sorted.iter().take(6) {
         lines.push(format!(
-            "<b>{}</b> · {} · hasta {}",
+            "• <b>{}</b> — {} · hasta {} UTC",
             xml_escape(&alert.area.dept_name),
             hazard_label(&alert.hazard),
             short_utc(&alert.valid_to_utc)
         ));
-        lines.push(String::new());
-        lines.push(xml_escape(&alert.message.es));
-    } else {
-        lines.push(format!("{} zonas con aviso:", sorted.len()));
-        for alert in sorted.iter().take(6) {
-            lines.push(format!(
-                "• <b>{}</b> — {} · hasta {}",
-                xml_escape(&alert.area.dept_name),
-                hazard_label(&alert.hazard),
-                short_utc(&alert.valid_to_utc)
-            ));
-        }
-        if sorted.len() > 6 {
-            lines.push(format!("… y {} zona(s) más.", sorted.len() - 6));
-        }
     }
+    if sorted.len() > 6 {
+        lines.push(format!("• … y {} zona(s) más", sorted.len() - 6));
+    }
+
+    if sorted.len() == 1 {
+        lines.push(String::new());
+        lines.push("<b>Qué pasa</b>".into());
+        lines.push(format!("• {}", xml_escape(&sorted[0].message.es)));
+    }
+
     if let Some(alert) = top {
         lines.push(String::new());
-        lines.push(format!(
-            "<b>Acción:</b> {}",
-            xml_escape(&alert.impact_action)
-        ));
-        lines.push(format!("<b>Evidencia:</b> {}", xml_escape(&alert.why)));
+        lines.push("<b>Qué hacer</b>".into());
+        lines.extend(sentence_bullets(&alert.impact_action, 3));
+        lines.push(String::new());
+        lines.push("<b>Por qué</b>".into());
+        lines.push(format!("• {}", xml_escape(&alert.why)));
     }
+    lines.push(String::new());
     lines.push("<i>Experimental · NO OFICIAL DMH</i>".into());
     let text = truncate_chars(&lines.join("\n"), TELEGRAM_TEXT_LIMIT);
 
@@ -515,6 +544,7 @@ pub async fn send_telegram_text(
     let mut body = serde_json::json!({
         "chat_id": chat_id,
         "text": truncate_chars(text, TELEGRAM_TEXT_LIMIT),
+        "parse_mode": "HTML",
         "disable_web_page_preview": true,
     });
     if let Some(markup) = reply_markup {
