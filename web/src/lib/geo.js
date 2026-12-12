@@ -162,8 +162,9 @@ function invMercatorY(y) {
 const offscreen = typeof document !== "undefined" ? document.createElement("canvas") : null;
 const offCtx = offscreen ? offscreen.getContext("2d") : null;
 
-export function renderGridToDataUrl(values, grid) {
+export function renderGridToDataUrl(values, grid, options = {}) {
   if (!offscreen || !offCtx) return "";
+  const fullField = options.fullField === true;
   const { bbox, nx, ny } = grid;
   const [, s, , n] = bbox;
   const yNorth = mercatorY(n);
@@ -201,11 +202,14 @@ export function renderGridToDataUrl(values, grid) {
       const val = top * (1 - ty) + bot * ty;
 
       const [r, g, b, a] = sampleRamp(val);
+      // "Campo completo" reveals low-value cells with a faint tint instead of
+      // hiding everything below the color threshold. Zero cells stay clear.
+      const alpha = fullField && val > 0 ? Math.max(a, 42) : a;
       const o = (iy * outW + ix) * 4;
       d[o] = r;
       d[o + 1] = g;
       d[o + 2] = b;
-      d[o + 3] = a;
+      d[o + 3] = alpha;
     }
   }
   offCtx.putImageData(img, 0, 0);

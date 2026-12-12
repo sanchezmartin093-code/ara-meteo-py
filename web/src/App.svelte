@@ -55,6 +55,7 @@
   let particlesEnabled = $state(true);
   let stationsVisible = $state(false);
   let satVisible = $state(false);
+  let showFullField = $state(false);
   let glmMeta = $state(null);
   let pickedPoint = $state(null); // { lon, lat, label, station }
   let sheetOpen = $state(false);
@@ -66,6 +67,7 @@
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
   let weatherExplainOpen = $state(true);
+  let infoMenuOpen = $state(true);
 
   let legendHelpOpen = $state(false);
   let drawerScope = $state("NAT");
@@ -234,7 +236,7 @@
     const { grid, frame } = getRenderGridForDomain(mvpData, activeHour, domain);
     const [w, s, e, n] = grid.bbox;
     const update = map.getSource("hazard-raster").updateImage({
-      url: renderGridToDataUrl(frame[layer], grid),
+      url: renderGridToDataUrl(frame[layer], grid, { fullField: showFullField }),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
@@ -248,6 +250,7 @@
     void layer;
     void domain;
     void mvpData;
+    void showFullField;
     updateMapFrame();
     if (map?.getLayer("raudals-circle")) {
       map.setLayoutProperty("raudals-circle", "visibility", layer === "flash_flood" ? "visible" : "none");
@@ -262,14 +265,14 @@
     }
   }
 
-  function toggleSatellite() {
+  function setSatellite(visible) {
     if (!map?.getLayer("goes19-ir-layer")) {
       satVisible = false;
-      geoError = "Satélite GOES-19 no disponible en modo demo.";
+      if (visible) geoError = "Satélite GOES-19 no disponible en modo demo.";
       return;
     }
-    satVisible = !satVisible;
-    const vis = satVisible ? "visible" : "none";
+    satVisible = visible;
+    const vis = visible ? "visible" : "none";
     if (map?.getLayer("goes19-ir-layer")) {
       map.setLayoutProperty("goes19-ir-layer", "visibility", vis);
     }
@@ -279,6 +282,10 @@
     map?.triggerRepaint();
   }
 
+  function toggleSatellite() {
+    setSatellite(!satVisible);
+  }
+
   function switchDomain(next) {
     domain = next;
     if (!map) return;
@@ -286,6 +293,8 @@
       map.flyTo({ center: [-57.6, -24.5], zoom: 4.9 });
     } else {
       map.flyTo({ center: [-59.0, -21.0], zoom: 2.7 });
+      // Continental context: show GOES-19 IR + GLM when entering the macro view.
+      if (!satVisible) setSatellite(true);
     }
   }
 
@@ -520,7 +529,7 @@
 
       map.addSource("hazard-raster", {
         type: "image",
-        url: renderGridToDataUrl(frame0[layer], grid),
+        url: renderGridToDataUrl(frame0[layer], grid, { fullField: showFullField }),
         coordinates: [[w, n], [e, n], [e, s], [w, s]],
       });
       map.addLayer(
@@ -979,33 +988,36 @@
       </button>
     </div>
 
-    <div class="drawer-section">
-      <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">
-        Información del sitio
-      </div>
-      <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;">
-        {#each [
-          ["/sobre/", "Acerca de Ára Alert"],
-          ["/metodologia/", "Metodología científica"],
-          ["/comparativa/", "Comparativa regional"],
-          ["/verificacion/", "Verificación (Shadow Mode)"],
-          ["/impacto/", "Qué hacer ante tormentas"],
-          ["/faq/", "Preguntas frecuentes (FAQ)"],
-          ["/datos/", "Datos y fuentes abiertas"],
-          ["/estado/", "Estado del sistema"],
-          ["/agentes/", "Agentes y APIs"],
-          ["/privacidad/", "Privacidad (Ley 7593/2025)"],
-        ] as [href, label]}
-          <li>
-            <a
-              {href}
-              style="display:block;padding:6px 8px;border-radius:7px;color:#cbd5e1;text-decoration:none;font-size:12.5px;background:rgba(30,41,59,0.45);"
-            >
-              {label}
-            </a>
-          </li>
-        {/each}
-      </ul>
+    <div class="drawer-acc">
+      <button class="drawer-acc-head" type="button" onclick={() => (infoMenuOpen = !infoMenuOpen)}>
+        <span>ℹ️ Información del sitio</span>
+        <span>{infoMenuOpen ? "▾" : "▸"}</span>
+      </button>
+      {#if infoMenuOpen}
+        <ul style="list-style:none;margin:0;padding:0 10px 10px;display:flex;flex-direction:column;gap:4px;">
+          {#each [
+            ["/sobre/", "Acerca de Ára Alert"],
+            ["/metodologia/", "Metodología científica"],
+            ["/comparativa/", "Comparativa regional"],
+            ["/verificacion/", "Verificación (Shadow Mode)"],
+            ["/impacto/", "Qué hacer ante tormentas"],
+            ["/faq/", "Preguntas frecuentes (FAQ)"],
+            ["/datos/", "Datos y fuentes abiertas"],
+            ["/estado/", "Estado del sistema"],
+            ["/agentes/", "Agentes y APIs"],
+            ["/privacidad/", "Privacidad (Ley 7593/2025)"],
+          ] as [href, label]}
+            <li>
+              <a
+                {href}
+                style="display:block;padding:6px 8px;border-radius:7px;color:#cbd5e1;text-decoration:none;font-size:12.5px;background:rgba(30,41,59,0.45);"
+              >
+                {label}
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </div>
     <div style="font-size:11px;color:#f59e0b;font-weight:700;padding:0 4px;">NO OFICIAL DMH-DINAC</div>
   </aside>
@@ -1069,6 +1081,14 @@
       </button>
       <button class="rail-btn" class:active={layer === "flash_flood"} onclick={() => (layer = "flash_flood")}>
         <span class="ico">🌊</span><span class="lbl">Raudal</span>
+      </button>
+      <button
+        class="rail-btn"
+        class:active={showFullField}
+        onclick={() => (showFullField = !showFullField)}
+        title="Mostrar también los valores bajos del campo, no solo los que superan el umbral"
+      >
+        <span class="ico">▦</span><span class="lbl">Campo</span>
       </button>
       <div class="rail-sep"></div>
       <button class="rail-btn" class:active={particlesEnabled} onclick={() => (particlesEnabled = !particlesEnabled)}>
@@ -1311,6 +1331,12 @@
   {/if}
   <div class="legend-note">
     Color = índice/probabilidad 0–100, no una observación directa. Las zonas sin color están por debajo del umbral.
+    {#if showFullField}
+      <strong> Campo completo activo:</strong> se muestran también los valores bajos.
+    {/if}
+    {#if satVisible}
+      <strong> Satélite GOES-19 IR + rayos GLM activos.</strong>
+    {/if}
     {#if activeLayerStats && activeLayerStats.max <= 12}
       <strong> Sin señal sobre el umbral en +{activeHour}h.</strong>
     {/if}
