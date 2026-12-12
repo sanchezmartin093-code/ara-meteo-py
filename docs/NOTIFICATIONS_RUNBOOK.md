@@ -39,7 +39,7 @@ subscriptions** you control. Never enable it with real public subscribers.
 ### 2.1 Create the bot
 
 1. Open Telegram, talk to **@BotFather**, send `/newbot`, choose a display name and a
-   username ending in `bot` (for example `ara_alert_bot`).
+   username ending in `bot` (the production bot is `alert_ara_bot`).
 2. Store the token **only** in the server environment (`TELEGRAM_BOT_TOKEN`), never in Git,
    tickets or chat. If it leaks, rotate it (section 2.7).
 3. Optional housekeeping in BotFather:

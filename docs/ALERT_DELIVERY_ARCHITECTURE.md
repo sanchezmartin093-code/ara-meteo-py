@@ -85,7 +85,7 @@ Telegram has near-zero infrastructure cost, works reliably on congested 3G netwo
 1. **Broadcast Channels (Zero-Setup for Citizens):**
    - Regional channels (e.g., `@AraAlertCentral`, `@AraAlertAltoParana`, `@AraAlertItapua`, `@AraAlertChaco`).
    - When an alert transitions state (`ninguno -> amarillo/naranja/rojo` or `upgrade`), `clima-server` posts **one** formatted message + a static map snapshot/link to `https://www.ara-alert.com/?dept=CEN`.
-2. **Interactive Bot (`ara_alert_bot`):**
+2. **Interactive Bot (`alert_ara_bot`):**
    - Commands: `/start`, `/zona <depto>`, `/umbral <viento|lluvia|raudal>`, `/silencio <23-06>`, `/estado`, `/reportar`.
    - **Closed-Loop Field Verification (SOTA):** Every alert message includes two inline keyboard buttons:
      - `✅ Confirmo lluvia/viento fuerte aquí`
