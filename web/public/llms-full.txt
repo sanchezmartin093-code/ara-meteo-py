@@ -133,8 +133,12 @@ El protocolo usa tablas de contingencia y métricas estándar: probabilidad de d
 tasa de falsas alarmas (FAR), critical success index (CSI) y Brier score. Las metas
 provisionales son POD ≥ 0.60 y FAR ≤ 0.40, con horizonte estratificado: 60 min para sistemas
 organizados, 45 min para wake low y 30 min para celdas aisladas.
-Cada aviso lleva nivel, peligro, ventana temporal, percentiles P50/P90, acción recomendada,
-disparadores, fuentes y confianza. Los avisos vencidos se cierran, nunca se borran.
+Cada aviso separa el peligro meteorológico (menor, moderado, severo,
+extremo) del nivel de protección civil (informativo, amarillo, naranja,
+rojo) y publica una matriz de impactos esperados anclada en cortes de
+ANDE, caída de árboles, daño de techos y cruces de arroyos. Además lleva ventana
+temporal, percentiles P50/P90, acción recomendada, disparadores, fuentes y confianza.
+Los avisos vencidos se cierran, nunca se borran.
 #### 5. Límites que hay que conocer
 Sin radar desde mayo de 2026. El granizo es un proxy experimental: no hay
 verificación directa de tamaño. La red de barómetros todavía no está desplegada y el modelo no está
@@ -331,15 +335,21 @@ URL: https://www.ara-alert.com/impacto/
 Acciones concretas para hogares, escuelas, hospitales, municipios y medios. Está
 pensada para el piloto experimental de Ára Alert y para entender qué significaría
 cada nivel cuando el sistema deje el modo sombra.
+Ára Alert separa dos cosas que suelen confundirse: el
+peligro meteorológico (qué tan inusual es la atmósfera: menor,
+moderado, severo, extremo) y el nivel de protección civil (qué
+conviene hacer: informativo, amarillo, naranja, rojo). El segundo se deriva de una
+matriz de impactos esperados —cortes de ANDE, caída de árboles, daño de techos,
+cruces de arroyos— y no de un umbral de viento aislado.
 Hoy no se emiten avisos públicos. Ára Alert está en modo sombra y no
 reemplaza a la DMH-DINAC ni a la SEN. En una emergencia, seguí los avisos oficiales y
 llamá al 911. Esta guía no es una instrucción oficial.
 #### Niveles
-| Nivel | Qué significa | Acción mínima
-| Informativo | Condiciones favorables; sin impacto esperado a corto plazo. | Mirá el pronóstico oficial; revisá tu plan familiar.
-| Amarillo | Evento posible; impacto localizado. | Asegurá objetos, cargá el teléfono, identificá un lugar seguro.
-| Naranja | Evento probable; impacto significativo. | Guardá objetos, evitá viajes no esenciales, prepará documentos y agua.
-| Rojo | Evento severo inminente o en curso. | Refugiate en un lugar sólido; no salgas hasta el cierre del aviso.
+| Nivel de protección civil | Impacto esperado | Acción mínima
+| Informativo | Sin impacto esperado a corto plazo; condiciones de monitoreo. | Mirá el pronóstico oficial; revisá tu plan familiar.
+| Amarillo | Impacto localizado: objetos sueltos, ramas y cortes puntuales de energía. | Asegurá objetos, cargá el teléfono, identificá un lugar seguro.
+| Naranja | Impacto significativo: techos, árboles aislados, cortes de ANDE y raudales localizados. | Guardá objetos, evitá viajes no esenciales, prepará documentos y agua.
+| Rojo | Impacto extremo: daño estructural, caída generalizada de árboles, cortes prolongados y riesgo de vida. | Refugiate en un lugar sólido; no salgas hasta el cierre del aviso.
 #### Por peligro
 ##### Viento severo
 - Antes: asegurá techo, chapas, tanques y antenas; guardá macetas, sillas y herramientas; podá ramas secas; cargá el teléfono y una linterna.

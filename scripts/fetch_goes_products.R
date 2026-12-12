@@ -15,8 +15,11 @@
 #       geometry (lon_0 = -75.2 deg, orbital radius H = 42 164 160 m,
 #       perspective height 35 786 023 m above the GRS80 ellipsoid);
 #     * GLM-L2-LCFA flash locations for the last ~2 minutes, a per-cell flash
-#       density proxy gridded onto the Paraguay window, and an explicit
-#       availability record for the gridded GLM products FED, MFA and TOE.
+#       density proxy gridded onto the Paraguay window, and explicit
+#       availability records for the gridded GLM products FED, MFA and TOE;
+#     * two further per-cell proxies derived from the LCFA per-flash records:
+#       minimum flash_area per cell (an MFA proxy, m2) and summed flash_energy
+#       per cell (a TOE proxy, J). Both are clearly labelled proxies.
 #
 # Outputs
 #   * goes19_products_latest.json -- human-readable summary (statistics, paths,
@@ -49,6 +52,16 @@
 #     the records cannot be read, the observation window is unusable, or no
 #     flash centroid falls inside the domain, the field is JSON null; it is
 #     never filled with invented values.
+#   * glm_mfa_proxy_m2 and glm_toe_proxy_j are derived from the LCFA per-flash
+#     variables flash_area (m2) and flash_energy (J), which the product stores
+#     as packed unsigned shorts with scale/offset and a fill value of 65 535.
+#     For each cell, MFA is the minimum flash_area and TOE the sum of
+#     flash_energy over the observation window (a total, not a rate). They are
+#     NOT the operational MFA/TOE products: those come from a separate gridded
+#     GLM product on a 2 km grid with its own flash extent/optical-energy
+#     definitions. A cell with no flash carries null for MFA (an empty minimum)
+#     and 0.0 for TOE (an empty sum); the whole array is JSON null when the
+#     records, the window or the domain are unusable.
 #   * A missing band or a missing GLM product degrades the output; it does not
 #     abort the whole ingestion. A JSON file is still written.
 #
@@ -97,6 +110,12 @@ PARALLAX_RADIUS_DEG <- 0.15  # ~15 km search radius when re-gridding shifted pix
 # the summary JSON stays small and schema-compatible; nothing is duplicated.
 NUMERIC_SCHEMA_VERSION <- "1.0.0"
 NUMERIC_FILENAME <- "goes19_numeric_latest.json"
+
+# Shared caveat for the per-flash proxies in the numeric grid.
+LCFA_PROXY_NOTE <- paste(
+  "proxy from LCFA per-flash records;",
+  "not the operational MFA/TOE product"
+)
 
 CTX <- new.env(parent = emptyenv())
 CTX$warnings <- character(0)
@@ -715,12 +734,110 @@ parse_nc_vec <- function(lines, varname) {
   vals[is.finite(vals)]
 }
 
-read_glm_var <- function(file, varname) {
+# One value from an ncdump attribute line: strips the NetCDF type suffix
+# (`f`, `d`, `s`, `b`, `l`) and the surrounding quotes, then parses numbers.
+parse_ncdump_attr_value <- function(text) {
+  text <- trimws(text)
+  if (!nzchar(text)) return(NA_character_)
+  if (grepl('^".*"$', text)) return(sub('^"(.*)"$', "\\1", text))
+  text <- sub("[fFdDsSbBlL]$", "", text)
+  text <- trimws(text)
+  num <- suppressWarnings(as.numeric(text))
+  if (length(num) == 1L && is.finite(num)) num else text
+}
+
+# Unpack packed GLM per-record values. flash_area and flash_energy are stored
+# as `short` with `_Unsigned = "true"`, a scale/offset pair and a fill of -1
+# (65 535 in unsigned space). The output keeps the input length so records stay
+# aligned with flash_lat/flash_lon; fill records become NA.
+decode_glm_packed <- function(raw, scale = 1, offset = 0, fill = NULL,
+                              unsigned = FALSE) {
+  v <- suppressWarnings(as.numeric(raw))
+  if (!length(v)) return(numeric(0))
+  if (isTRUE(unsigned)) {
+    neg <- !is.na(v) & v < 0
+    v[neg] <- v[neg] + 65536
+  }
+  if (!is.null(fill)) {
+    f <- suppressWarnings(as.numeric(fill)[1])
+    if (is.finite(f)) {
+      if (isTRUE(unsigned) && f < 0) f <- f + 65536
+      v[!is.na(v) & v == f] <- NA_real_
+    }
+  }
+  if (!is.finite(scale) || !is.finite(offset)) return(rep(NA_real_, length(v)))
+  v * scale + offset
+}
+
+# Attributes of one GLM NetCDF variable, as needed to unpack per-record fields.
+# Returns NULL when neither ncdf4 nor ncdump can read the header.
+glm_var_attrs <- function(file, varname) {
   if (requireNamespace("ncdf4", quietly = TRUE)) {
     nc <- tryCatch(ncdf4::nc_open(file), error = function(e) NULL)
     if (!is.null(nc)) {
       on.exit(try(ncdf4::nc_close(nc), silent = TRUE), add = TRUE)
-      v <- tryCatch(as.numeric(ncdf4::ncvar_get(nc, varname)), error = function(e) NULL)
+      if (is.null(nc$var[[varname]])) return(NULL)
+      grab <- function(att) {
+        a <- tryCatch(ncdf4::ncatt_get(nc, varname, att),
+                      error = function(e) list(hasatt = FALSE))
+        if (isTRUE(a$hasatt)) a$value else NULL
+      }
+      scale <- grab("scale_factor")
+      offset <- grab("add_offset")
+      unsigned <- grab("_Unsigned")
+      return(list(
+        scale = if (is.null(scale)) 1 else as.numeric(scale),
+        offset = if (is.null(offset)) 0 else as.numeric(offset),
+        fill = grab("_FillValue"),
+        unsigned = isTRUE(tolower(as.character(unsigned)) == "true")
+      ))
+    }
+  }
+  if (!nzchar(Sys.which("ncdump"))) return(NULL)
+  hdr <- tryCatch(
+    system2("ncdump", c("-h", shQuote(file)), stdout = TRUE, stderr = FALSE),
+    error = function(e) NULL
+  )
+  if (is.null(hdr)) return(NULL)
+  st <- attr(hdr, "status")
+  if (!is.null(st) && !identical(as.integer(st), 0L)) return(NULL)
+  parse_ncdump_var_attrs(hdr, varname)
+}
+
+parse_ncdump_var_attrs <- function(hdr, varname) {
+  if (is.null(hdr) || !length(hdr)) return(NULL)
+  pat <- paste0(
+    "^[[:space:]]*", varname,
+    ":([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*(.*)[[:space:]]*;[[:space:]]*$"
+  )
+  hits <- grep(pat, hdr, value = TRUE)
+  if (!length(hits)) return(NULL)
+  attrs <- list()
+  for (h in hits) {
+    key <- sub(pat, "\\1", h)
+    val <- parse_ncdump_attr_value(sub(pat, "\\2", h))
+    attrs[[key]] <- val
+  }
+  scale <- attrs[["scale_factor"]]
+  offset <- attrs[["add_offset"]]
+  unsigned <- attrs[["_Unsigned"]]
+  list(
+    scale = if (is.null(scale)) 1 else as.numeric(scale),
+    offset = if (is.null(offset)) 0 else as.numeric(offset),
+    fill = attrs[["_FillValue"]],
+    unsigned = isTRUE(tolower(as.character(unsigned)) == "true")
+  )
+}
+
+read_glm_var <- function(file, varname, raw_datavals = FALSE) {
+  if (requireNamespace("ncdf4", quietly = TRUE)) {
+    nc <- tryCatch(ncdf4::nc_open(file), error = function(e) NULL)
+    if (!is.null(nc)) {
+      on.exit(try(ncdf4::nc_close(nc), silent = TRUE), add = TRUE)
+      v <- tryCatch(
+        as.numeric(ncdf4::ncvar_get(nc, varname, raw_datavals = raw_datavals)),
+        error = function(e) NULL
+      )
       if (!is.null(v)) return(v)
     }
   }
@@ -733,6 +850,21 @@ read_glm_var <- function(file, varname) {
   st <- attr(lines, "status")
   if (!is.null(st) && !identical(as.integer(st), 0L)) return(NULL)
   parse_nc_vec(lines, varname)
+}
+
+# Physical values (m2 for flash_area, J for flash_energy) of a packed GLM
+# per-record variable, with fill records as NA. NULL when the variable is
+# absent or cannot be unpacked.
+read_glm_packed_var <- function(file, varname, attrs = NULL) {
+  raw <- read_glm_var(file, varname, raw_datavals = TRUE)
+  if (is.null(raw) || !length(raw)) return(NULL)
+  if (is.null(attrs)) attrs <- glm_var_attrs(file, varname)
+  if (is.null(attrs)) return(NULL)
+  decode_glm_packed(
+    raw,
+    scale = attrs$scale, offset = attrs$offset,
+    fill = attrs$fill, unsigned = attrs$unsigned
+  )
 }
 
 parse_ncdump_header_vars <- function(hdr) {
@@ -785,23 +917,37 @@ read_glm_grid <- function(file, varname, template, bbox) {
   )
 }
 
+# Row-major cell index (1-based, north -> south, west -> east) of every flash
+# centroid that falls inside the domain. Shared by the density and MFA/TOE
+# proxies so all GLM arrays use one indexing convention.
+flash_cell_index <- function(flash_lat, flash_lon, nx = PY_NCOL, ny = PY_NROW,
+                             bbox = PY_BBOX) {
+  n <- length(flash_lat)
+  if (!n || length(flash_lon) != n) {
+    return(list(index = integer(0), in_bbox = logical(0)))
+  }
+  ok <- is.finite(flash_lat) & is.finite(flash_lon) &
+    flash_lon >= bbox["xmin"] & flash_lon <= bbox["xmax"] &
+    flash_lat >= bbox["ymin"] & flash_lat <= bbox["ymax"]
+  if (!any(ok)) return(list(index = integer(0), in_bbox = ok))
+  dx <- (bbox["xmax"] - bbox["xmin"]) / nx
+  dy <- (bbox["ymax"] - bbox["ymin"]) / ny
+  col <- pmin(nx - 1L, pmax(0L, floor((flash_lon[ok] - bbox["xmin"]) / dx)))
+  row <- pmin(ny - 1L, pmax(0L, floor((bbox["ymax"] - flash_lat[ok]) / dy)))
+  list(
+    index = as.integer(row) * nx + as.integer(col) + 1L,
+    in_bbox = ok
+  )
+}
+
 # Count flash centroids per cell of the fixed Paraguay grid. The numeric-grid
 # contract is row-major north -> south, west -> east, which is exactly the cell
 # order produced here, so no raster round-trip is needed for a point count.
 flash_cell_counts <- function(flash_lat, flash_lon, nx = PY_NCOL, ny = PY_NROW,
                               bbox = PY_BBOX) {
-  counts <- numeric(nx * ny)
-  if (!length(flash_lat) || !length(flash_lon)) return(counts)
-  ok <- is.finite(flash_lat) & is.finite(flash_lon) &
-    flash_lon >= bbox["xmin"] & flash_lon <= bbox["xmax"] &
-    flash_lat >= bbox["ymin"] & flash_lat <= bbox["ymax"]
-  if (!any(ok)) return(counts)
-  dx <- (bbox["xmax"] - bbox["xmin"]) / nx
-  dy <- (bbox["ymax"] - bbox["ymin"]) / ny
-  col <- pmin(nx - 1L, pmax(0L, floor((flash_lon[ok] - bbox["xmin"]) / dx)))
-  row <- pmin(ny - 1L, pmax(0L, floor((bbox["ymax"] - flash_lat[ok]) / dy)))
-  idx <- as.integer(row) * nx + as.integer(col) + 1L
-  as.numeric(tabulate(idx, nbins = nx * ny))
+  idx <- flash_cell_index(flash_lat, flash_lon, nx, ny, bbox)
+  if (!length(idx$index)) return(numeric(nx * ny))
+  as.numeric(tabulate(idx$index, nbins = nx * ny))
 }
 
 # Gridded flash-density proxy: flashes per 10 minutes per cell, from LCFA flash
@@ -816,6 +962,70 @@ glm_flash_density_grid <- function(flash_lat, flash_lon, window_minutes,
   counts <- flash_cell_counts(flash_lat, flash_lon, nx, ny, bbox)
   if (sum(counts) < 1) return(NULL)
   round(counts * per_minutes / window_minutes, 3)
+}
+
+# Per-cell aggregate of a per-flash quantity (flash_area -> min, flash_energy ->
+# sum) over the LCFA records read for the run. Cells without a flash centroid
+# keep NA for a minimum (no value to take) and 0 for a sum (empty sum). The
+# whole field is NULL when records are incomplete, the window is unusable, the
+# quantity could not be unpacked, or no centroid falls inside the domain.
+glm_per_flash_grid <- function(flash_lat, flash_lon, values, agg = c("min", "sum"),
+                               window_minutes, nx = PY_NCOL, ny = PY_NROW,
+                               bbox = PY_BBOX, flash_read_status = "ok",
+                               values_status = "ok", significant = NULL,
+                               digits = 0) {
+  agg <- match.arg(agg)
+  if (!identical(flash_read_status, "ok")) return(NULL)
+  if (!identical(values_status, "ok")) return(NULL)
+  if (!is.finite(window_minutes) || window_minutes <= 0) return(NULL)
+  n <- min(length(flash_lat), length(flash_lon), length(values))
+  if (n < 1) return(NULL)
+  flash_lat <- flash_lat[seq_len(n)]
+  flash_lon <- flash_lon[seq_len(n)]
+  values <- as.numeric(values[seq_len(n)])
+  idx <- flash_cell_index(flash_lat, flash_lon, nx, ny, bbox)
+  if (!length(idx$index)) return(NULL)
+  v <- values[idx$in_bbox]
+  g <- idx$index
+  keep <- is.finite(v)
+  if (!any(keep)) return(NULL)
+  v <- v[keep]
+  g <- g[keep]
+  out <- if (identical(agg, "min")) {
+    rep(NA_real_, nx * ny)
+  } else {
+    numeric(nx * ny)
+  }
+  fun <- if (identical(agg, "min")) min else sum
+  grouped <- tapply(v, g, fun)
+  pos <- as.integer(names(grouped))
+  vals <- as.numeric(grouped)
+  if (!is.null(significant)) vals <- signif(vals, significant)
+  if (!is.null(digits)) vals <- round(vals, digits)
+  out[pos] <- vals
+  out
+}
+
+glm_mfa_proxy_grid <- function(flash_lat, flash_lon, flash_area, window_minutes,
+                               nx = PY_NCOL, ny = PY_NROW, bbox = PY_BBOX,
+                               flash_read_status = "ok", area_status = "ok") {
+  glm_per_flash_grid(
+    flash_lat, flash_lon, flash_area, agg = "min",
+    window_minutes = window_minutes, nx = nx, ny = ny, bbox = bbox,
+    flash_read_status = flash_read_status, values_status = area_status,
+    digits = 0
+  )
+}
+
+glm_toe_proxy_grid <- function(flash_lat, flash_lon, flash_energy, window_minutes,
+                               nx = PY_NCOL, ny = PY_NROW, bbox = PY_BBOX,
+                               flash_read_status = "ok", energy_status = "ok") {
+  glm_per_flash_grid(
+    flash_lat, flash_lon, flash_energy, agg = "sum",
+    window_minutes = window_minutes, nx = nx, ny = ny, bbox = bbox,
+    flash_read_status = flash_read_status, values_status = energy_status,
+    significant = 6L, digits = NULL
+  )
 }
 
 glm_summary <- function(cli, template, bbox, frame_time = NULL) {
@@ -939,7 +1149,16 @@ glm_summary <- function(cli, template, bbox, frame_time = NULL) {
 
   flash_lat <- numeric(0)
   flash_lon <- numeric(0)
+  flash_area <- numeric(0)
+  flash_energy <- numeric(0)
   flash_read_errors <- 0L
+  area_read_errors <- 0L
+  energy_read_errors <- 0L
+  # Packed-short scale/offset/fill are product-level constants; read them once
+  # from the first file and reuse them for the records of every file. NULL means
+  # the variable is absent or the header cannot be read, and the proxy is null.
+  area_attrs <- glm_var_attrs(paths[1], "flash_area")
+  energy_attrs <- glm_var_attrs(paths[1], "flash_energy")
   for (p in paths) {
     la <- read_glm_var(p, "flash_lat")
     lo <- read_glm_var(p, "flash_lon")
@@ -951,6 +1170,32 @@ glm_summary <- function(cli, template, bbox, frame_time = NULL) {
     if (n < 1) next
     flash_lat <- c(flash_lat, la[seq_len(n)])
     flash_lon <- c(flash_lon, lo[seq_len(n)])
+    # Per-flash extras must stay positionally aligned with the centroids; when
+    # they cannot be read for this file, pad with NA and record the failure.
+    ar <- if (!is.null(area_attrs)) {
+      read_glm_packed_var(p, "flash_area", area_attrs)
+    } else {
+      NULL
+    }
+    if (is.null(ar) || length(ar) < n) {
+      area_read_errors <- area_read_errors + 1L
+      ar <- rep(NA_real_, n)
+    } else {
+      ar <- ar[seq_len(n)]
+    }
+    en <- if (!is.null(energy_attrs)) {
+      read_glm_packed_var(p, "flash_energy", energy_attrs)
+    } else {
+      NULL
+    }
+    if (is.null(en) || length(en) < n) {
+      energy_read_errors <- energy_read_errors + 1L
+      en <- rep(NA_real_, n)
+    } else {
+      en <- en[seq_len(n)]
+    }
+    flash_area <- c(flash_area, ar)
+    flash_energy <- c(flash_energy, en)
   }
   flash_read_status <- if (flash_read_errors == 0L) {
     "ok"
@@ -958,6 +1203,33 @@ glm_summary <- function(cli, template, bbox, frame_time = NULL) {
     "partial"
   } else {
     "read_failed"
+  }
+  per_flash_status <- function(errors) {
+    if (errors == 0L) {
+      "ok"
+    } else if (errors < length(paths)) {
+      "partial"
+    } else {
+      "read_failed"
+    }
+  }
+  area_status <- per_flash_status(area_read_errors)
+  energy_status <- per_flash_status(energy_read_errors)
+  if (is.null(area_attrs)) {
+    add_warning(paste(
+      "GLM flash_area is absent or its packed header attributes could not be",
+      "read; glm_mfa_proxy_m2 is null"
+    ))
+  } else if (!identical(area_status, "ok")) {
+    add_warning("GLM flash_area was not readable for every file; glm_mfa_proxy_m2 is null")
+  }
+  if (is.null(energy_attrs)) {
+    add_warning(paste(
+      "GLM flash_energy is absent or its packed header attributes could not be",
+      "read; glm_toe_proxy_j is null"
+    ))
+  } else if (!identical(energy_status, "ok")) {
+    add_warning("GLM flash_energy was not readable for every file; glm_toe_proxy_j is null")
   }
 
   in_bbox <- is.finite(flash_lat) & is.finite(flash_lon) &
@@ -997,6 +1269,22 @@ glm_summary <- function(cli, template, bbox, frame_time = NULL) {
   } else {
     NULL
   }
+  # MFA/TOE proxies from the same per-flash records. The window applies to both:
+  # MFA is a minimum (window-invariant) and TOE is a total over the window, not a
+  # rate. Both stay null when GLM records, the quantity or the window are
+  # unusable, so a consumer never sees an invented field.
+  mfa_proxy <- glm_mfa_proxy_grid(
+    flash_lat, flash_lon, flash_area,
+    window_minutes = win_minutes,
+    flash_read_status = flash_read_status,
+    area_status = area_status
+  )
+  toe_proxy <- glm_toe_proxy_grid(
+    flash_lat, flash_lon, flash_energy,
+    window_minutes = win_minutes,
+    flash_read_status = flash_read_status,
+    energy_status = energy_status
+  )
   win_mid <- if (!is.null(win_start) && !is.null(win_end)) {
     win_start + (win_end - win_start) / 2
   } else {
@@ -1031,6 +1319,11 @@ glm_summary <- function(cli, template, bbox, frame_time = NULL) {
     flash_rate_per_min_bbox = rate,
     flash_density = flash_density,
     flash_density_window_min = flash_density_window_min,
+    mfa_proxy = mfa_proxy,
+    toe_proxy = toe_proxy,
+    proxy_window_min = flash_density_window_min,
+    area_status = area_status,
+    energy_status = energy_status,
     fed = fed,
     mfa = mfa,
     toe = toe,
@@ -1185,10 +1478,20 @@ flat_values <- function(r, digits) {
 
 numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
                             cooling_info, glm_density = NULL,
-                            glm_density_window_min = NULL) {
+                            glm_density_window_min = NULL,
+                            glm_mfa = NULL, glm_toe = NULL,
+                            glm_proxy_window_min = NULL) {
   bt_v <- flat_values(bt_c, 2)
   cooling_status <- if (!is.null(cooling_info$status)) cooling_info$status else "band_missing"
   density_ok <- !is.null(glm_density) && length(glm_density) == PY_NROW * PY_NCOL
+  mfa_ok <- !is.null(glm_mfa) && length(glm_mfa) == PY_NROW * PY_NCOL
+  toe_ok <- !is.null(glm_toe) && length(glm_toe) == PY_NROW * PY_NCOL
+  window_value <- function(x) {
+    if (is.null(x) || !length(x) || !isTRUE(is.finite(as.numeric(x)[1]))) {
+      return(NULL)
+    }
+    round(as.numeric(x)[1], 2)
+  }
   list(
     product = "goes19_numeric_grid",
     schema_version = NUMERIC_SCHEMA_VERSION,
@@ -1207,7 +1510,8 @@ numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
     ),
     units = list(
       bt_c13_c = "degC", btd_c08_c13_k = "K", btd_c13_c15_k = "K",
-      cooling_k_per_min = "K min-1"
+      cooling_k_per_min = "K min-1",
+      glm_mfa_proxy_m2 = "m2", glm_toe_proxy_j = "J"
     ),
     null_representation = "JSON null marks an invalid, DQF-masked or missing cell",
     valid_definition = "1 when bt_c13_c is finite on the corrected grid, 0 otherwise",
@@ -1228,16 +1532,31 @@ numeric_payload <- function(status, frame_time, bt_c, btd1, btd2, cooling,
     toe = NULL,
     glm_flash_density = if (!density_ok) NULL else as.numeric(glm_density),
     glm_flash_density_unit = "flashes per 10 min per cell",
-    glm_flash_density_window_min = if (is.null(glm_density_window_min) ||
-      !isTRUE(is.finite(glm_density_window_min))) {
-      NULL
-    } else {
-      round(as.numeric(glm_density_window_min), 2)
-    },
+    glm_flash_density_window_min = window_value(glm_density_window_min),
     glm_flash_density_note = "proxy from LCFA flash centroids; not FED/MFA/TOE",
+    # Per-flash proxies. MFA is a per-cell minimum (null when a cell saw no
+    # flash); TOE is a per-cell total over the window (0.0 when a cell saw no
+    # flash). Neither is the operational gridded product.
+    glm_mfa_proxy_m2 = if (!mfa_ok) NULL else as.numeric(glm_mfa),
+    glm_mfa_proxy_unit = "m2",
+    glm_mfa_proxy_aggregation = "minimum flash_area per cell over the observation window",
+    glm_mfa_proxy_rounding = "nearest m2",
+    glm_mfa_proxy_window_min = if (!mfa_ok) NULL else window_value(glm_proxy_window_min),
+    glm_mfa_proxy_note = LCFA_PROXY_NOTE,
+    glm_toe_proxy_j = if (!toe_ok) NULL else as.numeric(glm_toe),
+    glm_toe_proxy_unit = "J",
+    glm_toe_proxy_aggregation = paste(
+      "sum of flash_energy per cell over the observation window",
+      "(total, not a rate)"
+    ),
+    glm_toe_proxy_rounding = "6 significant digits",
+    glm_toe_proxy_window_min = if (!toe_ok) NULL else window_value(glm_proxy_window_min),
+    glm_toe_proxy_note = LCFA_PROXY_NOTE,
     lightning_note = paste(
       "GLM-L2-LCFA carries event/group/flash records only; no gridded FED, MFA",
-      "or TOE exists in this feed, so those fields are always null."
+      "or TOE product exists in this feed, so fed, mfa and toe are always null.",
+      "glm_mfa_proxy_m2 and glm_toe_proxy_j are local summaries of the",
+      "per-flash flash_area and flash_energy records, not those products."
     )
   )
 }
@@ -1554,12 +1873,20 @@ main <- function(cli) {
       )
     }
   )
-  # The density array belongs to the numeric grid only; the summary schema
-  # forbids extra members inside `glm`, so it is detached before serialisation.
+  # The GLM arrays belong to the numeric grid only; the summary schema forbids
+  # extra members inside `glm`, so they are detached before serialisation.
   glm_density <- glm$flash_density
   glm_density_window_min <- glm$flash_density_window_min
+  glm_mfa <- glm$mfa_proxy
+  glm_toe <- glm$toe_proxy
+  glm_proxy_window_min <- glm$proxy_window_min
   glm$flash_density <- NULL
   glm$flash_density_window_min <- NULL
+  glm$mfa_proxy <- NULL
+  glm$toe_proxy <- NULL
+  glm$proxy_window_min <- NULL
+  glm$area_status <- NULL
+  glm$energy_status <- NULL
 
   # Optional diagnostic outputs.
   png_path <- NULL
@@ -1678,7 +2005,10 @@ main <- function(cli) {
     bt_c = bt13_corr, btd1 = btd1_corr, btd2 = btd2_corr,
     cooling = cooling, cooling_info = cooling_info,
     glm_density = glm_density,
-    glm_density_window_min = glm_density_window_min
+    glm_density_window_min = glm_density_window_min,
+    glm_mfa = glm_mfa,
+    glm_toe = glm_toe,
+    glm_proxy_window_min = glm_proxy_window_min
   ))
 
   if (!cli$quiet) {
@@ -1745,6 +2075,38 @@ run_selftest <- function() {
   check("parse_ncdump_header_vars extracts declared variables",
         all(c("flash_lat", "event_lat") %in% hv) &&
           !("number_of_flashes" %in% hv))
+
+  # Packed per-flash attributes: scale/offset/fill and the _Unsigned flag.
+  hdr_pf <- c(
+    "variables:",
+    "\tshort flash_area(number_of_flashes) ;",
+    "\t\tflash_area:_FillValue = -1s ;",
+    "\t\tflash_area:scale_factor = 152601.9f ;",
+    "\t\tflash_area:add_offset = 0.f ;",
+    "\t\tflash_area:_Unsigned = \"true\" ;"
+  )
+  pa <- parse_ncdump_var_attrs(hdr_pf, "flash_area")
+  check("parse_ncdump_var_attrs reads scale, offset, fill and unsigned",
+        nearly(pa$scale, 152601.9, 1e-9) && pa$offset == 0 &&
+          nearly(pa$fill, -1) && isTRUE(pa$unsigned))
+  check("parse_ncdump_attr_value strips type suffixes and quotes",
+        nearly(parse_ncdump_attr_value("1.9024e-17f"), 1.9024e-17, 1e-18) &&
+          nearly(parse_ncdump_attr_value("-1s"), -1) &&
+          identical(parse_ncdump_attr_value("\"true\""), "true"))
+
+  # Decoding: fill becomes NA, unsigned negatives wrap, scale/offset applied,
+  # and the output length is preserved so records stay aligned.
+  dec <- decode_glm_packed(c(-1, 1, 3), scale = 2, offset = 0, fill = -1,
+                           unsigned = TRUE)
+  check("decode_glm_packed masks the unsigned fill and keeps alignment",
+        length(dec) == 3L && is.na(dec[1]) && nearly(dec[2], 2) && nearly(dec[3], 6))
+  dec2 <- decode_glm_packed(c(65, 66), scale = 1e-15, offset = 2.8515e-16,
+                            fill = -1, unsigned = TRUE)
+  check("decode_glm_packed applies scale and offset",
+        nearly(dec2[1], 65 * 1e-15 + 2.8515e-16, 1e-6) &&
+          nearly(dec2[2], 66 * 1e-15 + 2.8515e-16, 1e-6))
+  check("decode_glm_packed drops nothing: all-NA input stays length-preserved",
+        length(decode_glm_packed(c(NA_real_, NA_real_))) == 2L)
 
   # Scan-time decoding: 2026 day 345 23:00:20.7 UTC.
   key <- "ABI-L2-CMIPF/2026/345/23/OR_ABI-L2-CMIPF-M6C13_G19_s20263452300207_e20263452309515_c20263452309563.nc"
@@ -1911,6 +2273,80 @@ run_selftest <- function() {
   check("numeric_payload serialises the flash-density array",
         grepl('"glm_flash_density":\\[', js2) &&
           !grepl("NaN|Inf", js2))
+  check("numeric_payload keeps the MFA/TOE proxies null by default",
+        is.null(np$glm_mfa_proxy_m2) && is.null(np$glm_toe_proxy_j) &&
+          identical(np$glm_mfa_proxy_unit, "m2") &&
+          identical(np$glm_toe_proxy_unit, "J") &&
+          identical(np$glm_mfa_proxy_note, LCFA_PROXY_NOTE) &&
+          identical(np$glm_toe_proxy_note, LCFA_PROXY_NOTE) &&
+          grepl('"glm_mfa_proxy_m2":null', js) &&
+          grepl('"glm_toe_proxy_j":null', js))
+
+  # MFA/TOE proxies: per-cell min of flash_area and sum of flash_energy on the
+  # same 165 x 165 row-major grid as the flash-density proxy.
+  check("glm_mfa_proxy_grid is null when no flash was recorded",
+        is.null(glm_mfa_proxy_grid(numeric(0), numeric(0), numeric(0), 10)))
+  check("glm_mfa_proxy_grid is null for an unusable window",
+        is.null(glm_mfa_proxy_grid(-25, -57, 1e8, NA_real_)) &&
+          is.null(glm_mfa_proxy_grid(-25, -57, 1e8, 0)))
+  check("glm_mfa_proxy_grid is null when the area records are incomplete",
+        is.null(glm_mfa_proxy_grid(-25, -57, 1e8, 10, area_status = "partial")) &&
+          is.null(glm_mfa_proxy_grid(-25, -57, 1e8, 10,
+                                     flash_read_status = "read_failed")))
+  check("glm_mfa_proxy_grid drops centroids outside the bbox",
+        is.null(glm_mfa_proxy_grid(PY_BBOX["ymin"] - 1, one_lon, 1e8, 10)))
+
+  area_one <- 4.3e8
+  m1 <- glm_mfa_proxy_grid(one_lat, one_lon, area_one, 10)
+  check("glm_mfa_proxy_grid keeps exactly nx*ny cells",
+        length(m1) == PY_NROW * PY_NCOL)
+  check("glm_mfa_proxy_grid places one minimum in its cell",
+        nearly(m1[one_idx], area_one) && sum(!is.na(m1)) == 1L)
+  check("glm_mfa_proxy_grid leaves empty cells null (no minimum)",
+        all(is.na(m1[-one_idx])))
+  m2 <- glm_mfa_proxy_grid(c(one_lat, one_lat), c(one_lon, one_lon),
+                           c(5e8, 2e8), 10)
+  check("glm_mfa_proxy_grid aggregates repeated cells with a minimum",
+        nearly(m2[one_idx], 2e8) && sum(!is.na(m2)) == 1L)
+  m3 <- glm_mfa_proxy_grid(c(one_lat, one_lat), c(one_lon, one_lon),
+                           c(5e8, NA_real_), 10)
+  check("glm_mfa_proxy_grid ignores non-finite flash areas",
+        nearly(m3[one_idx], 5e8) && sum(!is.na(m3)) == 1L)
+
+  e_one <- 1.5e-14
+  t1 <- glm_toe_proxy_grid(one_lat, one_lon, e_one, 10)
+  check("glm_toe_proxy_grid keeps exactly nx*ny cells",
+        length(t1) == PY_NROW * PY_NCOL)
+  check("glm_toe_proxy_grid places the summed energy in its cell",
+        nearly(t1[one_idx], e_one, 1e-6) && isTRUE(all.equal(t1[-one_idx], rep(0, length(t1) - 1L))))
+  t2 <- glm_toe_proxy_grid(c(one_lat, one_lat), c(one_lon, one_lon),
+                           c(1.5e-14, 2.5e-14), 10)
+  check("glm_toe_proxy_grid aggregates repeated cells with a sum",
+        nearly(t2[one_idx], 4e-14, 1e-6) && nearly(sum(t2), 4e-14, 1e-6))
+  check("glm_toe_proxy_grid is null when the energy records are incomplete",
+        is.null(glm_toe_proxy_grid(-25, -57, 1e-14, 10,
+                                   energy_status = "read_failed")))
+
+  np3 <- numeric_payload(
+    "ok", as.POSIXct("2026-12-12 02:00:20", tz = "UTC"),
+    full, full, full, NULL,
+    list(status = "no_previous_frame", grid = "apparent_fixed_grid",
+         previous_frame_utc = NULL),
+    glm_density = d1, glm_density_window_min = 10,
+    glm_mfa = m1, glm_toe = t1, glm_proxy_window_min = 10
+  )
+  check("numeric_payload carries 165 x 165 MFA and TOE proxy arrays",
+        length(np3$glm_mfa_proxy_m2) == PY_NROW * PY_NCOL &&
+          length(np3$glm_toe_proxy_j) == PY_NROW * PY_NCOL &&
+          nearly(np3$glm_mfa_proxy_window_min, 10) &&
+          nearly(np3$glm_toe_proxy_window_min, 10) &&
+          nearly(np3$glm_mfa_proxy_m2[one_idx], area_one))
+  js3 <- jsonlite::toJSON(np3, auto_unbox = TRUE, na = "null", null = "null",
+                          digits = NA)
+  check("numeric_payload serialises the proxy arrays with null empty cells",
+        grepl('"glm_mfa_proxy_m2":\\[', js3) &&
+          grepl('"glm_toe_proxy_j":\\[', js3) &&
+          !grepl("NaN|Inf", js3))
 
   # Previous-frame discovery accepts both the new 14-digit (seconds) and the
   # legacy 12-digit (minutes) archive names.

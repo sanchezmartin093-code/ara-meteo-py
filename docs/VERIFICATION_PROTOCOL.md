@@ -72,6 +72,18 @@ Report separately for:
 
 The 8 December case belongs to stratum 2 and must not be used to claim skill in stratum 3.
 
+### 6.1 Impact-stratified verification (IBF)
+
+When the verification dataset carries an optional `impact_level` column
+(`low|moderate|high|extreme`, from the matrix in [`IBF.md`](IBF.md)), report POD,
+FAR, CSI and Brier **by impact band** in addition to the overall and regime blocks.
+`scripts/verify_forecasts.R` emits `by_impact_level` automatically and validates the
+allowed values. Bands with fewer than 30 events are descriptive only.
+
+The impact-stratified table answers a different question from the hazard contingency
+table: not "did we catch the storm?" but "did the impact we announced materialise?".
+Both must be published; neither replaces the frozen primary endpoint.
+
 ## 7. Baselines
 
 | Baseline | Definition |

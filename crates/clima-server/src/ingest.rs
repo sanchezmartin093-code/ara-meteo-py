@@ -1,6 +1,9 @@
 //! Live meteorological ingestion scheduler (Phase 1) for Ára Alert.
 //! Fetches DMH EMAs, METAR/SPECI, OMBG UNA, and probes NOAA GOES-19 S3 availability,
 //! archives raw snapshots via `ArchiveStore`, and updates live surface stations.
+//! It also blends the deterministic ECMWF IFS 0.25° Open Data artifact written by
+//! `scripts/fetch_nwp_ecmwf_open.R --fetch` onto the live GFS/GEFS dataset (see
+//! `refresh_nwp_ecmwf`); the server never downloads GRIB itself.
 
 use crate::archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
 use crate::surface::{
@@ -10,7 +13,7 @@ use crate::surface::{
 use clima_core::{GridSpec, HourlyFrame, WakeLowStatus};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::process::Command;
@@ -179,7 +182,7 @@ pub fn initial_sources() -> SharedSources {
         ("nwp_gefs", "NOAA GEFS 31-member (NOMADS)", 360),
         (
             "ecmwf_ifs",
-            "ECMWF IFS/AIFS Open Data (pending GRIB decode)",
+            "ECMWF IFS 0.25° Open Data (deterministic blend)",
             360,
         ),
         ("sinarame_radar", "Radares Fronterizos SINARAME (NEA)", 15),
@@ -549,6 +552,504 @@ pub async fn refresh_nwp_gefs(store: &ArchiveStore, sources: &SharedSources, nwp
     }
 }
 
+// --- ECMWF Open Data: deterministic field blend ---------------------------
+//
+// `scripts/fetch_nwp_ecmwf_open.R --fetch` writes `ecmwf_open_latest.json`
+// (highest lead only) plus immutable per-lead snapshots under
+// `ecmwf_open/ecmwf_open_<cycle>_<NNNh>.json`. This module consumes those JSON
+// artifacts to *blend deterministic fields* onto the live GFS/GEFS dataset:
+//
+//   * `10fg`  (m/s)  -> `gust_kmh`  (x 3.6)
+//   * `msl`   (hPa)  -> `qnh_hpa`
+//   * `mucape`(J/kg) -> `cape_jkg`
+//
+// It is **not** an ECMWF product, not a forecast replacement and not a
+// substitute for the GEFS ensemble: GEFS probabilities always win when they
+// exist, `ens_gust_70kmh` only receives a normalized single-model gust proxy
+// when GEFS has not filled it, and `tp` (an accumulation over the lead window)
+// is never converted into an hourly rain rate (docs/ECMWF_OPEN_DATA.md §6.3).
+// The source is also not an alert authority: DMH-DINAC remains the official
+// authority and the product stays in shadow mode.
+
+/// Leads the blend is allowed to touch (the artifact's requested leads).
+const ECMWF_BLEND_LEADS: [u32; 3] = [0, 3, 6];
+/// Two 6 h cycles. Older artifacts are still blended (a stale deterministic
+/// field is better than none) but the source is reported as `degraded`.
+const ECMWF_MAX_AGE_SEC: u64 = 12 * 3_600;
+/// Unit tokens after `normalize_unit` (lower case, spaces removed).
+const ECMWF_GUST_UNITS: &[&str] = &["m/s", "ms-1", "ms**-1", "m*s**-1"];
+const ECMWF_PRESSURE_UNITS: &[&str] = &["hpa", "mb", "mbar", "hectopascal"];
+const ECMWF_CAPE_UNITS: &[&str] = &["j/kg", "jkg-1", "jkg**-1", "m**2s**-2", "m2s-2"];
+
+/// One field inside an ECMWF Open Data artifact. `values` are row-major
+/// north-to-south on the artifact grid and may carry `null` cells.
+#[derive(Debug, Clone, Deserialize)]
+struct EcmwfField {
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    unit: Option<String>,
+    /// The R producer writes `step` as a string (`"6"`), so both forms are
+    /// accepted here.
+    #[serde(default, deserialize_with = "opt_u32_from_any")]
+    step: Option<u32>,
+    #[serde(default)]
+    values: Vec<Option<f64>>,
+}
+
+/// Tolerate `6`, `"6"` and `null` for a lead/step number.
+fn opt_u32_from_any<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(match value {
+        serde_json::Value::Number(n) => n.as_u64().map(|v| v as u32),
+        serde_json::Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    })
+}
+
+/// ECMWF Open Data artifact (`ecmwf_open_latest.json`) or one per-lead
+/// snapshot. Only the keys this blend consumes are typed; the rest of the
+/// contract (`terra`, `archive`, `lead_results`, ...) is ignored so the R
+/// producer can grow without breaking the server.
+#[derive(Debug, Clone, Deserialize)]
+struct EcmwfArtifact {
+    #[serde(default)]
+    model: String,
+    #[serde(default)]
+    cycle_utc: Option<String>,
+    /// Lead of the artifact. The latest artifact carries its highest lead and
+    /// each snapshot carries exactly one; a per-field `step` is the fallback.
+    #[serde(default, deserialize_with = "opt_u32_from_any")]
+    step_hours: Option<u32>,
+    #[serde(default)]
+    bbox: Option<[f64; 4]>,
+    #[serde(default)]
+    nx: Option<usize>,
+    #[serde(default)]
+    ny: Option<usize>,
+    /// `None` entries are `null` fields (e.g. `lead_missing`), which are simply
+    /// not mapped.
+    #[serde(default)]
+    fields: BTreeMap<String, Option<EcmwfField>>,
+}
+
+impl EcmwfArtifact {
+    fn lead_hours(&self) -> Option<u32> {
+        self.step_hours
+            .or_else(|| self.fields.values().flatten().find_map(|f| f.step))
+    }
+}
+
+#[derive(Debug, Default)]
+struct EcmwfBlendSummary {
+    /// Cycle reported in the dataset provenance (newest applied artifact).
+    cycle_utc: Option<String>,
+    /// Human-readable reasons for leads that produced nothing.
+    skipped: Vec<String>,
+    fields_applied: usize,
+}
+
+/// Lower-case the unit and drop spaces so `"m s**-1"`, `"m/s"` and `"m s-1"`
+/// compare equal. Missing/empty units return `None` (never guessed).
+fn normalize_unit(unit: Option<&str>) -> Option<String> {
+    let unit = unit?.trim().to_ascii_lowercase().replace(' ', "");
+    if unit.is_empty() {
+        None
+    } else {
+        Some(unit)
+    }
+}
+
+fn unit_allowed(unit: Option<&str>, allowed: &[&str]) -> bool {
+    match normalize_unit(unit) {
+        Some(u) => allowed.iter().any(|a| *a == u),
+        None => false,
+    }
+}
+
+fn same_bbox(a: [f64; 4], b: [f64; 4]) -> bool {
+    a.iter().zip(b.iter()).all(|(x, y)| (x - y).abs() < 1e-9)
+}
+
+fn ecmwf_grid_matches(grid: &GridSpec, bbox: [f64; 4], nx: usize, ny: usize) -> bool {
+    grid.nx == nx && grid.ny == ny && same_bbox(grid.bbox, bbox)
+}
+
+/// Select a field only when it is `ok`, has the declared grid length and
+/// carries a unit this blend can verify. Everything else is ignored instead
+/// of guessed.
+fn ecmwf_field<'a>(
+    artifact: &'a EcmwfArtifact,
+    key: &str,
+    n_cells: usize,
+    allowed_units: &[&str],
+) -> Option<&'a EcmwfField> {
+    let field = artifact.fields.get(key)?.as_ref()?;
+    if !field.status.eq_ignore_ascii_case("ok") {
+        return None;
+    }
+    if field.values.len() != n_cells {
+        return None;
+    }
+    if !unit_allowed(field.unit.as_deref(), allowed_units) {
+        return None;
+    }
+    Some(field)
+}
+
+/// Copy finite artifact cells (scaled) and keep the deterministic value that
+/// is already in the frame for `null`/non-finite cells. Nothing is zero-filled.
+fn ecmwf_map_f32(values: &[Option<f64>], scale: f64, fallback: Option<&Vec<f32>>) -> Vec<f32> {
+    values
+        .iter()
+        .enumerate()
+        .map(|(i, v)| match v {
+            Some(x) if x.is_finite() => (x * scale) as f32,
+            _ => fallback
+                .and_then(|f| f.get(i))
+                .copied()
+                .filter(|x| x.is_finite())
+                .unwrap_or(f32::NAN),
+        })
+        .collect()
+}
+
+/// CAPE is stored as `i32` in `HourlyFrame`; round and saturate explicitly.
+fn ecmwf_map_cape(values: &[Option<f64>], fallback: Option<&Vec<i32>>) -> Vec<i32> {
+    values
+        .iter()
+        .enumerate()
+        .map(|(i, v)| match v {
+            Some(x) if x.is_finite() => x.round().clamp(i32::MIN as f64, i32::MAX as f64) as i32,
+            _ => fallback.and_then(|f| f.get(i)).copied().unwrap_or(0),
+        })
+        .collect()
+}
+
+/// Normalized single-model gust proxy P(gust >= 70 km/h), the same shape the
+/// deterministic GFS fallback uses: `clamp((gust_kmh - 20) / 70)`.
+fn ecmwf_gust_proxy(gust_kmh: &[f32], frame: &HourlyFrame) -> Vec<f32> {
+    gust_kmh
+        .iter()
+        .enumerate()
+        .map(|(i, g)| {
+            if g.is_finite() {
+                ((*g - 20.0) / 70.0).clamp(0.0, 1.0)
+            } else {
+                frame
+                    .wind_gust
+                    .get(i)
+                    .map(|v| *v as f32 / 100.0)
+                    .unwrap_or(0.0)
+            }
+        })
+        .collect()
+}
+
+/// Blend one lead of one artifact into a frame. Returns the number of fields
+/// written (0 means the frame was untouched).
+fn merge_ecmwf_frame(frame: &mut HourlyFrame, artifact: &EcmwfArtifact, n_cells: usize) -> usize {
+    let mut applied = 0usize;
+
+    if let Some(field) = ecmwf_field(artifact, "10fg", n_cells, ECMWF_GUST_UNITS) {
+        // m/s -> km/h, the unit `gust_kmh` is defined in.
+        let gust_kmh = ecmwf_map_f32(&field.values, 3.6, frame.gust_kmh.as_ref());
+        frame.gust_kmh = Some(gust_kmh.clone());
+        applied += 1;
+        // GEFS owns the ensemble slot when it is present: a real 31-member
+        // fraction is never overwritten by this single-model proxy.
+        if frame.ens_gust_70kmh.is_none() {
+            let proxy = ecmwf_gust_proxy(&gust_kmh, frame);
+            frame.ens_gust_70kmh = Some(proxy);
+        }
+    }
+
+    if let Some(field) = ecmwf_field(artifact, "msl", n_cells, ECMWF_PRESSURE_UNITS) {
+        frame.qnh_hpa = Some(ecmwf_map_f32(&field.values, 1.0, frame.qnh_hpa.as_ref()));
+        applied += 1;
+    }
+
+    if let Some(field) = ecmwf_field(artifact, "mucape", n_cells, ECMWF_CAPE_UNITS) {
+        frame.cape_jkg = Some(ecmwf_map_cape(&field.values, frame.cape_jkg.as_ref()));
+        applied += 1;
+    }
+
+    // `tp` is deliberately ignored: it is accumulated total precipitation over
+    // the lead window (`mm`), not an hourly rain rate, and mapping it into
+    // `rain_mmh` would overstate rainfall by the length of the window.
+
+    applied
+}
+
+/// Apply one artifact to every frame map whose grid matches the artifact grid.
+/// With the real artifact (165 x 165, national bbox) only `py_frames` matches;
+/// the macro `frames` grid (96 x 138) is left untouched.
+fn apply_ecmwf_artifact(
+    base: &mut LiveNwpDataset,
+    artifact: &EcmwfArtifact,
+    summary: &mut EcmwfBlendSummary,
+) -> usize {
+    let Some(lead) = artifact.lead_hours() else {
+        summary.skipped.push("artifact without step".into());
+        return 0;
+    };
+    if !ECMWF_BLEND_LEADS.contains(&lead) {
+        summary
+            .skipped
+            .push(format!("{lead}h outside the 0/3/6 h blend"));
+        return 0;
+    }
+    let (Some(bbox), Some(nx), Some(ny)) = (artifact.bbox, artifact.nx, artifact.ny) else {
+        summary
+            .skipped
+            .push(format!("{lead}h artifact without grid metadata"));
+        return 0;
+    };
+    if nx == 0 || ny == 0 {
+        summary.skipped.push(format!("{lead}h degenerate grid"));
+        return 0;
+    }
+    let n_cells = nx * ny;
+    let key = lead.to_string();
+    let py_grid = base.py_grid.clone();
+    let macro_grid = base.grid.clone();
+
+    let mut fields = 0usize;
+    if ecmwf_grid_matches(&py_grid, bbox, nx, ny) {
+        if let Some(frame) = base.py_frames.get_mut(&key) {
+            fields += merge_ecmwf_frame(frame, artifact, n_cells);
+        }
+    }
+    if ecmwf_grid_matches(&macro_grid, bbox, nx, ny) {
+        if let Some(frame) = base.frames.get_mut(&key) {
+            fields += merge_ecmwf_frame(frame, artifact, n_cells);
+        }
+    }
+
+    if fields == 0 {
+        summary
+            .skipped
+            .push(format!("{lead}h: no matching frame or usable field"));
+    }
+    fields
+}
+
+/// Provenance label appended to `LiveNwpDataset.source`, e.g.
+/// `ECMWF IFS 0.25 2026-12-11T18:00:00Z`.
+fn ecmwf_blend_label(artifact: &EcmwfArtifact) -> String {
+    let model = artifact.model.trim();
+    let model = if model.is_empty() {
+        "IFS 0.25 deg Open Data"
+    } else {
+        model
+    };
+    match artifact.cycle_utc.as_deref() {
+        Some(cycle) => format!("{model} {cycle}"),
+        None => model.to_string(),
+    }
+}
+
+/// Append the ECMWF provenance exactly once: re-running the blend every cycle
+/// must not grow `source` without bound, and the GEFS marker must survive.
+fn merge_ecmwf_provenance(source: &str, label: &str) -> String {
+    let base = source
+        .split(" + ECMWF ")
+        .next()
+        .unwrap_or(source)
+        .trim_end();
+    if base.is_empty() {
+        format!("ECMWF {label}")
+    } else {
+        format!("{base} + ECMWF {label}")
+    }
+}
+
+/// Blend all loaded artifacts and update `source`/`cycle_utc` provenance.
+///
+/// `cycle_utc` reports the newest *blended* cycle (the payload timestamp is
+/// derived from it); the original GFS/GEFS cycle stays visible in `source` and
+/// in the untouched fields, so the provenance of every array is traceable.
+fn blend_ecmwf_artifacts(
+    base: &mut LiveNwpDataset,
+    artifacts: &BTreeMap<u32, EcmwfArtifact>,
+) -> EcmwfBlendSummary {
+    let mut summary = EcmwfBlendSummary::default();
+    let mut best: Option<&EcmwfArtifact> = None;
+
+    for artifact in artifacts.values() {
+        let applied = apply_ecmwf_artifact(base, artifact, &mut summary);
+        if applied == 0 {
+            continue;
+        }
+        summary.fields_applied += applied;
+        let cycle = artifact.cycle_utc.as_deref().unwrap_or("");
+        let best_cycle = best.and_then(|b| b.cycle_utc.as_deref()).unwrap_or("");
+        if best.is_none() || cycle >= best_cycle {
+            best = Some(artifact);
+        }
+    }
+
+    if let Some(artifact) = best {
+        base.source = merge_ecmwf_provenance(&base.source, &ecmwf_blend_label(artifact));
+        if let Some(cycle) = artifact.cycle_utc.clone() {
+            base.cycle_utc = cycle.clone();
+            summary.cycle_utc = Some(cycle);
+        }
+    }
+
+    summary
+}
+
+fn is_ecmwf_snapshot_name(name: &str) -> bool {
+    name.starts_with("ecmwf_open_") && name.ends_with(".json") && !name.contains("latest")
+}
+
+/// Keep one artifact per lead, preferring the newest cycle. Snapshot file names
+/// embed the cycle, so callers read them in chronological order.
+fn insert_ecmwf_artifact(map: &mut BTreeMap<u32, EcmwfArtifact>, artifact: EcmwfArtifact) {
+    let Some(lead) = artifact.lead_hours() else {
+        return;
+    };
+    let newer = match map.get(&lead) {
+        Some(current) => {
+            artifact.cycle_utc.as_deref().unwrap_or("")
+                >= current.cycle_utc.as_deref().unwrap_or("")
+        }
+        None => true,
+    };
+    if newer {
+        map.insert(lead, artifact);
+    }
+}
+
+/// Blend the deterministic ECMWF IFS 0.25° Open Data artifact onto the live
+/// GFS/GEFS dataset.
+///
+/// The server only *reads* the JSON artifacts written by
+/// `scripts/fetch_nwp_ecmwf_open.R --fetch` (latest + immutable per-lead
+/// snapshots): no GRIB download and no second copy of the R script. If GEFS
+/// already filled `ens_gust_70kmh`, that ensemble fraction is preserved.
+/// Failures are reported through the `ecmwf_ifs` source status and never panic
+/// or clear the live dataset.
+pub async fn refresh_nwp_ecmwf(
+    store: &ArchiveStore,
+    sources: &SharedSources,
+    nwp_data: &SharedNwp,
+) {
+    let nwp_dir = store.root.join("nwp");
+    let latest_path = nwp_dir.join("ecmwf_open_latest.json");
+    let snapshot_dir = nwp_dir.join("ecmwf_open");
+    let now_utc = format_epoch_utc(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    );
+
+    let mut artifacts: BTreeMap<u32, EcmwfArtifact> = BTreeMap::new();
+    let mut bytes_read = 0usize;
+    let mut newest_mtime: Option<SystemTime> = None;
+
+    let mut snapshot_paths: Vec<PathBuf> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&snapshot_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if is_ecmwf_snapshot_name(&name) {
+                snapshot_paths.push(entry.path());
+            }
+        }
+    }
+    // Names carry the cycle (`..._20261211T1800Z_003h.json`), so lexical order
+    // is chronological.
+    snapshot_paths.sort();
+
+    for path in &snapshot_paths {
+        let Ok(bytes) = tokio::fs::read(path).await else {
+            continue;
+        };
+        let Ok(artifact) = serde_json::from_slice::<EcmwfArtifact>(&bytes) else {
+            continue;
+        };
+        bytes_read += bytes.len();
+        if let Ok(mod_t) = std::fs::metadata(path).and_then(|m| m.modified()) {
+            newest_mtime = Some(newest_mtime.map_or(mod_t, |t| t.max(mod_t)));
+        }
+        insert_ecmwf_artifact(&mut artifacts, artifact);
+    }
+
+    if let Ok(bytes) = tokio::fs::read(&latest_path).await {
+        if let Ok(artifact) = serde_json::from_slice::<EcmwfArtifact>(&bytes) {
+            bytes_read += bytes.len();
+            if let Ok(mod_t) = std::fs::metadata(&latest_path).and_then(|m| m.modified()) {
+                newest_mtime = Some(newest_mtime.map_or(mod_t, |t| t.max(mod_t)));
+            }
+            insert_ecmwf_artifact(&mut artifacts, artifact);
+        }
+    }
+
+    if artifacts.is_empty() {
+        let mut guard = sources.write().await;
+        if let Some(st) = guard.get_mut("ecmwf_ifs") {
+            st.last_attempt_utc = Some(now_utc);
+            st.last_error =
+                Some("no ECMWF Open Data artifact (ecmwf_open_latest.json or snapshots)".into());
+            st.status = "degraded".into();
+        }
+        return;
+    }
+
+    let summary = {
+        let mut guard = nwp_data.write().await;
+        let Some(base) = guard.as_mut() else {
+            drop(guard);
+            let mut s_guard = sources.write().await;
+            if let Some(st) = s_guard.get_mut("ecmwf_ifs") {
+                st.last_attempt_utc = Some(now_utc.clone());
+                st.last_error = Some("no live NWP base dataset to blend ECMWF fields into".into());
+                st.status = "degraded".into();
+            }
+            return;
+        };
+        blend_ecmwf_artifacts(base, &artifacts)
+    };
+
+    let age_sec = newest_mtime
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
+        .map(|d| d.as_secs());
+    let stale = age_sec.map(|a| a > ECMWF_MAX_AGE_SEC).unwrap_or(true);
+
+    let mut guard = sources.write().await;
+    if let Some(st) = guard.get_mut("ecmwf_ifs") {
+        st.last_attempt_utc = Some(now_utc);
+        st.last_bytes = bytes_read;
+        if summary.fields_applied > 0 {
+            if let Some(cycle) = summary.cycle_utc.clone() {
+                st.last_ok_utc = Some(cycle);
+            }
+            if stale {
+                st.status = "degraded".into();
+                st.last_error = Some(format!(
+                    "ECMWF artifact is {} h old; blending the last available fields",
+                    age_sec.unwrap_or(0) / 3_600
+                ));
+            } else {
+                st.status = "live".into();
+                st.last_error = None;
+            }
+        } else {
+            st.status = "degraded".into();
+            st.last_error = Some(if summary.skipped.is_empty() {
+                "ECMWF artifact had no usable deterministic field".into()
+            } else {
+                format!("ECMWF fields not applied: {}", summary.skipped.join("; "))
+            });
+        }
+    }
+}
+
 pub async fn check_border_radars(sources: &SharedSources) {
     let now_utc = format_epoch_utc(
         SystemTime::now()
@@ -710,6 +1211,7 @@ pub fn spawn_ingest_scheduler(
     tokio::spawn(async move {
         refresh_nwp_gfs(&store, &sources, &nwp_data).await;
         refresh_nwp_gefs(&store, &sources, &nwp_data).await;
+        refresh_nwp_ecmwf(&store, &sources, &nwp_data).await;
         refresh_goes_live(&store).await;
         refresh_goes_products(&store, &sources, &goes_numeric).await;
         refresh_optical_flow(&store, &goes_motion).await;
@@ -730,6 +1232,11 @@ pub fn spawn_ingest_scheduler(
             if ticks.is_multiple_of(18) {
                 refresh_nwp_gfs(&store, &sources, &nwp_data).await;
                 refresh_nwp_gefs(&store, &sources, &nwp_data).await;
+                // The GFS refresh replaces the whole dataset, so the ECMWF
+                // deterministic blend is re-applied right after it. That keeps
+                // the blend inside the 6 h ECMWF cadence (it is refreshed
+                // every 3 h, never staler than one cycle).
+                refresh_nwp_ecmwf(&store, &sources, &nwp_data).await;
             }
         }
     });
@@ -738,6 +1245,307 @@ pub fn spawn_ingest_scheduler(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // --- ECMWF Open Data blend (synthetic 3 x 3 artifacts) ----------------
+
+    const PY_BBOX: [f64; 4] = [-63.5, -28.5, -53.5, -19.0];
+
+    /// `HourlyFrame` has no `Default` (the wire contract is explicit), so the
+    /// tests spell the neutral frame out once.
+    fn blank_frame(n: usize) -> HourlyFrame {
+        HourlyFrame {
+            rain: vec![0; n],
+            storm: vec![0; n],
+            wind_gust: vec![0; n],
+            hail_proxy: vec![0; n],
+            flash_flood: vec![0; n],
+            rain_mmh: None,
+            gust_kmh: None,
+            sallj_kmh: None,
+            sallj_flag: None,
+            qnh_hpa: None,
+            cape_jkg: None,
+            cin_jkg: None,
+            shear_0_6km_ms: None,
+            freezing_level_m: None,
+            lapse_700_500_c_km: None,
+            pwat_mm: None,
+            ens_rain_1mm: None,
+            ens_rain_15mm: None,
+            ens_gust_70kmh: None,
+            u_mean_850_300: None,
+            v_mean_850_300: None,
+            u_mean_850_500: None,
+            v_mean_850_500: None,
+            corfidi_u: None,
+            corfidi_v: None,
+            corfidi_speed_kmh: None,
+            corfidi_dir_to_deg: None,
+            polygons: Vec::new(),
+        }
+    }
+
+    fn seeded_frame(n: usize) -> HourlyFrame {
+        let mut frame = blank_frame(n);
+        frame.gust_kmh = Some(vec![1.0; n]);
+        frame.qnh_hpa = Some(vec![1000.0; n]);
+        frame.cape_jkg = Some(vec![100; n]);
+        frame
+    }
+
+    fn synthetic_nwp(macro_nx: usize, macro_ny: usize) -> LiveNwpDataset {
+        let py_grid = GridSpec {
+            bbox: PY_BBOX,
+            nx: 3,
+            ny: 3,
+        };
+        let macro_grid = GridSpec {
+            bbox: [-82.0, -56.0, -34.0, 13.0],
+            nx: macro_nx,
+            ny: macro_ny,
+        };
+        let mut frames = BTreeMap::new();
+        let mut py_frames = BTreeMap::new();
+        frames.insert("3".to_string(), seeded_frame(macro_nx * macro_ny));
+        py_frames.insert("3".to_string(), seeded_frame(9));
+        LiveNwpDataset {
+            source: "NOAA GFS 0.25 deg (NOMADS public domain) cycle 2026-12-11T18:00:00Z".into(),
+            cycle_utc: "2026-12-11T18:00:00Z".into(),
+            grid: macro_grid,
+            py_grid,
+            frames,
+            py_frames,
+        }
+    }
+
+    fn nine(v: f64) -> Vec<Option<f64>> {
+        vec![Some(v); 9]
+    }
+
+    fn ok_field(unit: &str, values: Vec<Option<f64>>) -> Option<EcmwfField> {
+        Some(EcmwfField {
+            status: "ok".into(),
+            unit: Some(unit.into()),
+            step: Some(3),
+            values,
+        })
+    }
+
+    fn synthetic_artifact(cycle: &str) -> EcmwfArtifact {
+        let mut fields = BTreeMap::new();
+        fields.insert("10fg".to_string(), ok_field("m/s", nine(10.0)));
+        fields.insert("msl".to_string(), ok_field("hPa", nine(1005.0)));
+        fields.insert("mucape".to_string(), ok_field("J/kg", nine(1200.5)));
+        // Accumulated total precipitation: present, `ok`, and still ignored.
+        fields.insert(
+            "tp".to_string(),
+            Some(EcmwfField {
+                status: "ok".into(),
+                unit: None,
+                step: Some(3),
+                values: nine(3.0),
+            }),
+        );
+        EcmwfArtifact {
+            model: "IFS 0.25".into(),
+            cycle_utc: Some(cycle.into()),
+            step_hours: Some(3),
+            bbox: Some(PY_BBOX),
+            nx: Some(3),
+            ny: Some(3),
+            fields,
+        }
+    }
+
+    fn blend_one(nwp: &mut LiveNwpDataset, artifact: EcmwfArtifact) -> EcmwfBlendSummary {
+        let mut artifacts = BTreeMap::new();
+        artifacts.insert(artifact.step_hours.unwrap_or(3), artifact);
+        blend_ecmwf_artifacts(nwp, &artifacts)
+    }
+
+    #[test]
+    fn test_ecmwf_blend_maps_deterministic_fields_and_provenance() {
+        let mut nwp = synthetic_nwp(6, 9);
+        let summary = blend_one(&mut nwp, synthetic_artifact("2026-12-12T00:00:00Z"));
+
+        assert_eq!(
+            summary.fields_applied, 3,
+            "10fg, msl and mucape are mapped; tp must never be used"
+        );
+
+        let frame = &nwp.py_frames["3"];
+        let gust = frame.gust_kmh.as_ref().unwrap();
+        assert_eq!(gust.len(), 9);
+        assert!(
+            gust.iter().all(|g| (g - 36.0).abs() < 1e-4),
+            "10fg in m/s is converted to km/h (10 m/s -> 36 km/h)"
+        );
+        assert!(frame
+            .qnh_hpa
+            .as_ref()
+            .unwrap()
+            .iter()
+            .all(|q| (*q - 1005.0).abs() < 1e-4));
+        assert!(frame.cape_jkg.as_ref().unwrap().iter().all(|c| *c == 1201));
+        assert!(
+            frame.rain_mmh.is_none(),
+            "tp is accumulated precipitation, never an hourly rate"
+        );
+
+        let proxy = frame.ens_gust_70kmh.as_ref().unwrap();
+        assert!(
+            proxy
+                .iter()
+                .all(|p| (*p - (36.0 - 20.0) / 70.0).abs() < 1e-6),
+            "no GEFS -> normalized single-model gust proxy"
+        );
+
+        // The macro grid is 96 x 138 in production; here 6 x 9. The artifact
+        // is 3 x 3, so the macro frame must stay untouched.
+        let macro_frame = &nwp.frames["3"];
+        assert_eq!(macro_frame.gust_kmh.as_ref().unwrap()[0], 1.0);
+        assert_eq!(macro_frame.qnh_hpa.as_ref().unwrap()[0], 1000.0);
+        assert!(macro_frame.ens_gust_70kmh.is_none());
+
+        assert!(nwp.source.contains("+ ECMWF IFS 0.25 2026-12-12T00:00:00Z"));
+        assert!(nwp.source.contains("NOAA GFS"), "GFS provenance is kept");
+        assert_eq!(nwp.cycle_utc, "2026-12-12T00:00:00Z");
+    }
+
+    #[test]
+    fn test_ecmwf_blend_never_overwrites_gefs_gust_fraction() {
+        let mut nwp = synthetic_nwp(6, 9);
+        nwp.py_frames.get_mut("3").unwrap().ens_gust_70kmh = Some(vec![0.42; 9]);
+
+        let summary = blend_one(&mut nwp, synthetic_artifact("2026-12-14T00:00:00Z"));
+
+        assert_eq!(summary.fields_applied, 3);
+        assert_eq!(
+            nwp.py_frames["3"].ens_gust_70kmh.as_ref().unwrap(),
+            &vec![0.42f32; 9],
+            "a real GEFS ensemble fraction always wins over the ECMWF proxy"
+        );
+    }
+
+    #[test]
+    fn test_ecmwf_blend_ignores_invalid_length_and_non_ok_status() {
+        let mut nwp = synthetic_nwp(6, 9);
+        let mut artifact = synthetic_artifact("2026-12-12T00:00:00Z");
+        // Truncated field: 5 values cannot fill a 3 x 3 grid.
+        artifact
+            .fields
+            .insert("10fg".to_string(), ok_field("m/s", vec![Some(99.0); 5]));
+        // Producer reported a failure: values exist but must not be trusted.
+        artifact.fields.insert(
+            "msl".to_string(),
+            Some(EcmwfField {
+                status: "download_failed".into(),
+                unit: Some("hPa".into()),
+                step: Some(3),
+                values: nine(900.0),
+            }),
+        );
+
+        let summary = blend_one(&mut nwp, artifact);
+
+        assert_eq!(summary.fields_applied, 1, "only mucape survives");
+        let frame = &nwp.py_frames["3"];
+        assert_eq!(frame.gust_kmh.as_ref().unwrap()[0], 1.0);
+        assert_eq!(frame.qnh_hpa.as_ref().unwrap()[0], 1000.0);
+        assert_eq!(frame.cape_jkg.as_ref().unwrap()[0], 1201);
+        assert!(
+            frame.ens_gust_70kmh.is_none(),
+            "an ignored gust field must not create a proxy"
+        );
+    }
+
+    #[test]
+    fn test_ecmwf_blend_ignores_accumulation_only_and_unblended_leads() {
+        let mut nwp = synthetic_nwp(6, 9);
+
+        let mut only_tp = synthetic_artifact("2026-12-12T00:00:00Z");
+        only_tp.fields.clear();
+        only_tp
+            .fields
+            .insert("tp".to_string(), ok_field("mm", nine(12.0)));
+        let summary = blend_one(&mut nwp, only_tp);
+
+        assert_eq!(summary.fields_applied, 0);
+        assert!(nwp.py_frames["3"].rain_mmh.is_none());
+        assert!(nwp.py_frames["3"].ens_gust_70kmh.is_none());
+        assert!(
+            nwp.source.starts_with("NOAA GFS"),
+            "no fields applied -> no ECMWF provenance"
+        );
+
+        // Lead 12 h is outside the 0/3/6 h blend even if the artifact is valid.
+        let mut lead12 = synthetic_artifact("2026-12-12T00:00:00Z");
+        lead12.step_hours = Some(12);
+        let summary = blend_one(&mut nwp, lead12);
+
+        assert_eq!(summary.fields_applied, 0);
+        assert!(summary.skipped.iter().any(|s| s.contains("outside")));
+    }
+
+    #[test]
+    fn test_ecmwf_blend_requires_verified_units() {
+        let mut nwp = synthetic_nwp(6, 9);
+        let mut artifact = synthetic_artifact("2026-12-12T00:00:00Z");
+        // "km/h" would need a division before km/h is stored: the blend does
+        // not guess, it ignores the field.
+        artifact
+            .fields
+            .insert("10fg".to_string(), ok_field("km/h", nine(36.0)));
+
+        let summary = blend_one(&mut nwp, artifact);
+
+        assert_eq!(summary.fields_applied, 2);
+        assert_eq!(nwp.py_frames["3"].gust_kmh.as_ref().unwrap()[0], 1.0);
+    }
+
+    #[test]
+    fn test_ecmwf_artifact_parses_the_r_writer_contract() {
+        // The R producer writes `step` as a string and `null` fields for a
+        // missing lead/field; both must parse without panicking.
+        let json = r#"{
+            "model": "IFS 0.25",
+            "cycle_utc": "2026-12-11T18:00:00Z",
+            "step_hours": "3",
+            "bbox": [-63.5, -28.5, -53.5, -19.0],
+            "nx": 3, "ny": 3,
+            "status": "fetch_ok",
+            "fields": {
+                "10fg": {"status": "ok", "unit": "m/s", "step": "3",
+                         "values": [10, 10, 10, 10, 10, 10, 10, 10, null]},
+                "msl": null
+            }
+        }"#;
+        let artifact: EcmwfArtifact = serde_json::from_str(json).unwrap();
+        assert_eq!(artifact.lead_hours(), Some(3));
+        assert!(artifact.fields["msl"].is_none(), "null field is skipped");
+
+        let mut nwp = synthetic_nwp(6, 9);
+        let summary = blend_one(&mut nwp, artifact);
+        assert_eq!(summary.fields_applied, 1, "only the 10fg field is usable");
+        let gust = nwp.py_frames["3"].gust_kmh.as_ref().unwrap();
+        assert!((gust[0] - 36.0).abs() < 1e-4);
+        assert_eq!(
+            gust[8], 1.0,
+            "a null cell keeps the deterministic fallback, never zero-filled"
+        );
+    }
+
+    #[test]
+    fn test_ecmwf_provenance_suffix_is_idempotent() {
+        let once = merge_ecmwf_provenance(
+            "NOAA GFS 0.25 deg cycle 2026-12-11T18:00:00Z + GEFS 2026-12-11T18:00:00Z",
+            "IFS 0.25 2026-12-12T00:00:00Z",
+        );
+        let twice = merge_ecmwf_provenance(&once, "IFS 0.25 2026-12-12T00:00:00Z");
+        assert_eq!(once, twice);
+        assert!(twice.contains("GEFS"), "the GEFS marker must survive");
+        assert_eq!(twice.matches(" + ECMWF ").count(), 1);
+    }
 
     #[test]
     fn test_goes_numeric_tolerates_null_and_scalar_fields() {

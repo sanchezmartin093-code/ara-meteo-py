@@ -3,12 +3,12 @@
 **Status:** ingestion/research helper. The JSON summary is served at
 `GET /api/goes/products.json` and the wake-low detector consumes its areal
 cold-cloud fraction; a compact **numeric grid** is now written for the Rust
-server (`goes19_numeric_latest.json`, §5.4, including a GLM flash-density proxy)
-but the hazard engine does not consume it yet. `shadow_mode` remains `true`;
-nothing here can raise an alert.
+server (`goes19_numeric_latest.json`, §5.4, including a GLM flash-density proxy
+and per-cell MFA/TOE proxies) but the hazard engine does not consume it yet.
+`shadow_mode` remains `true`; nothing here can raise an alert.
 **Code:** [`scripts/fetch_goes_products.R`](../scripts/fetch_goes_products.R)
 **Schema:** [`schemas/goes_products.schema.json`](../schemas/goes_products.schema.json)
-**Last reviewed:** 2026-12-11
+**Last reviewed:** 2026-12-12
 
 ## 1. What the script does
 
@@ -21,7 +21,8 @@ the cloud-top diagnostics that the nowcasting work needs:
 3. cloud-top cooling rate dBT/dt in K min⁻¹, from the previous archived C13 grid;
 4. a geometric cloud-top parallax correction (approximate, not a retrieval);
 5. flash counts from the last GLM-L2-LCFA records, a per-cell flash-density proxy
-   in the numeric grid, plus an explicit availability record for the gridded GLM
+   in the numeric grid, per-cell MFA and TOE proxies derived from the LCFA
+   per-flash records, plus an explicit availability record for the gridded GLM
    products that this feed does **not** contain.
 
 The output is one JSON summary, one flat numeric-grid JSON, an archived C13 GeoTIFF per
@@ -165,13 +166,31 @@ not altered). `sd` is `null` for a single valid cell.
 ## 4. GLM-L2-LCFA: what is actually available
 
 GLM-L2-LCFA contains **event, group and flash records** — point lists with latitude,
-longitude, time and energy. It does **not** contain the gridded products:
+longitude, time, radiant energy and footprint area. It does **not** contain the gridded
+products:
 
 | Product | Variable sought | Present in LCFA? |
 |---|---|---|
 | FED (flash extent density) | `flash_extent_density` | **no** |
 | MFA (minimum flash area) | `minimum_flash_area` | **no** |
 | TOE (total optical energy) | `total_optical_energy` | **no** |
+
+What LCFA *does* carry, per flash, is a footprint area and a radiant energy:
+
+| Field | Variable | Units | Storage in the file | Used for |
+|---|---|---|---|---|
+| Flash area | `flash_area` | m² | packed `short`, `_Unsigned = true`, scale/offset, `_FillValue = -1` | MFA proxy (§4.2) |
+| Flash radiant energy | `flash_energy` | J | packed `short`, `_Unsigned = true`, scale/offset, `_FillValue = -1` | TOE proxy (§4.2) |
+| Flash quality | `flash_quality_flag` | 1 | packed `short` | not used (see §8) |
+
+Both are **packed integer** fields. The script reads the scale factor, offset,
+`_Unsigned` flag and fill value from the file header at run time (via `ncdf4` or
+`ncdump`), converts the fill to `null`, applies the scale/offset and only then
+aggregates. Nothing is hardcoded: if the attributes cannot be read, the proxy is
+`null` rather than a guess. In the GOES-19 files inspected for this document the
+values are `flash_area` ≈ 152 601.9 m² per count and `flash_energy` ≈ 9.999 96e-16 J
+per count with offset 2.8515e-16 J, which puts a single flash at roughly 6.7e7–3.8e9 m²
+(≈ 67–3 800 km²) and 1e-15–3e-12 J.
 
 The script inspects the NetCDF header (via `ncdf4` if installed, otherwise `ncdump`).
 When a variable is genuinely absent it writes:
@@ -187,11 +206,12 @@ When a variable is genuinely absent it writes:
 }
 ```
 
-The same pattern applies to `mfa` and `toe`. Gridded fields are never interpolated,
-invented or relabelled from point records. If a gridded variable were genuinely present,
-`read_glm_grid()` would resample it; if the read fails, the field becomes the read-failure
-object above instead of a statistics block. That is a contingency, not the current NOAA
-feed.
+The same pattern applies to `mfa` and `toe`. The `fed`, `mfa` and `toe` fields are never
+interpolated, invented or relabelled from point records. If a gridded variable were
+genuinely present, `read_glm_grid()` would resample it; if the read fails, the field becomes
+the read-failure object above instead of a statistics block. That is a contingency, not the
+current NOAA feed. The LCFA point records are instead summarised into separate, explicitly
+named proxies (`glm_flash_density`, `glm_mfa_proxy_m2`, `glm_toe_proxy_j`; §4.1, §4.2).
 
 What the script does report from LCFA:
 
@@ -209,7 +229,10 @@ What the script does report from LCFA:
 - `header_variables`, the GLM NetCDF variable names, or `null` if no header reader works;
 - `glm_flash_density` in the numeric grid (§4.1, §5.4): flash-centroid counts per
   cell, normalised to flashes per 10 minutes per cell, or `null` when it cannot be
-  derived honestly.
+  derived honestly;
+- `glm_mfa_proxy_m2` and `glm_toe_proxy_j` in the numeric grid (§4.2, §5.4): per-cell
+  minimum `flash_area` and summed `flash_energy`, or `null` when the records or the
+  packed header attributes are unusable.
 
 If a variable is declared in the header but its gridded field cannot be read, `fed`, `mfa`
 or `toe` is not `null`: it becomes
@@ -253,6 +276,65 @@ point per flash, roughly 2 km LCFA resolution — collapsed into ~9 km CMIPF-tem
 and ignores flash area, optical energy and overlap. It is therefore **not FED**, not MFA
 and not TOE: the values are not comparable with those products and must not be used as a
 calibrated lightning density.
+
+### 4.2 MFA and TOE proxies (not the operational products)
+
+The numeric grid also carries `glm_mfa_proxy_m2` and `glm_toe_proxy_j`, built from
+the **per-flash** variables `flash_area` (m²) and `flash_energy` (J) of the same LCFA
+records used by the density proxy. They are proxies because the *definitions* differ
+from the operational gridded products, not because the inputs are synthetic.
+
+Aggregation, per cell of the 165 × 165 template, over the observation window:
+
+| Array | Input | Aggregation | Unit | Window treatment |
+|---|---|---|---|---|
+| `glm_mfa_proxy_m2` | `flash_area` | **minimum** per cell | m² (rounded to the nearest m²) | minimum; window-invariant |
+| `glm_toe_proxy_j` | `flash_energy` | **sum** per cell | J (rounded to 6 significant digits) | **total** over the window, not a rate |
+
+Rules that hold for both arrays:
+
+1. A flash contributes to exactly one cell — the one containing its **centroid** — using
+   the same row-major north → south, west → east indexing as every other array (§5.4).
+   A flash footprint that spans several cells is not split across them.
+2. `flash_area` is the union of the ~8 km GLM sensor pixels that contained the flash, so
+   the MFA proxy is typically of the order of 10⁸ m² — larger than a ~9 km template cell
+   (≈ 8.7 × 10⁷ m²). The proxy is a minimum *of flash footprints*, not a fraction of the
+   cell's area.
+3. Within a valid array, a cell with no flash centroid carries `null` for MFA (there is no
+   minimum of an empty set) and `0` for TOE (the sum of an empty set is zero). A TOE `0`
+   therefore means "no flash centroid in this cell", not "no lightning anywhere in the
+   cell's area".
+4. `glm_mfa_proxy_window_min` and `glm_toe_proxy_window_min` repeat the LCFA span from
+   §4.1 step 3, so the aggregation interval is self-describing.
+
+Both fields are a **scalar `null`** — never a partial array — when any of the following
+holds:
+
+- `flash_read_status` is `partial` or `read_failed` (the per-flash records must be
+  complete for the window, exactly as for the density proxy);
+- `flash_area` or `flash_energy` is absent, or its scale/offset/`_Unsigned`/fill
+  attributes cannot be read, or the records cannot be unpacked for every file used;
+- `window_minutes` is missing, non-finite or ≤ 0;
+- no flash centroid falls inside the bbox, or every value in the domain is non-finite.
+
+**Difference from the operational products.** FED, MFA and TOE are produced by NOAA as
+separate **gridded** GLM products on a fixed ~2 km grid with a per-minute cadence, and
+with their own definitions and quality flags: MFA is the minimum area of flashes whose
+*extent* overlaps a cell, and TOE is the optical energy accumulated per grid cell. They
+are not distributed in the `noaa-goes19` S3 bucket used here — at the time of writing the
+bucket exposes only `GLM-L2-LCFA/` — and no code in this repository reads them. Therefore:
+
+- the proxies are computed on the ~9 km CMIPF template, not on the 2 km GLM grid;
+- they are **not normalised per unit area or per minute**, cannot be compared cell-by-cell
+  with the operational MFA/TOE, and must not be used as calibrated products;
+- they inherit every limitation of the centroid assignment (§4.1): no footprint overlap,
+  no flash splitting, no quality-flag filtering (`flash_quality_flag` values 1, 3 and 5 are
+  kept), no correction for GLM detection efficiency;
+- `flash_energy` is radiant energy at the sensor (~1e-15 J per flash), so TOE values are
+  correspondingly small; that is why the array is rounded to six significant digits instead
+  of a fixed number of decimals.
+
+The summary fields `fed`, `mfa` and `toe` remain `null` and are unrelated to these proxies.
 
 ## 5. Outputs
 
@@ -349,9 +431,9 @@ any other file.
 
 Layout: `nx = 165`, `ny = 165`, `n_cells = 27,225`. Each array is flat and **row-major**:
 rows run **north → south**, columns **west → east**, so element `0` is the north-west cell.
-`glm_flash_density` follows the same order. Index a pixel with `i = row * nx + col`; its
-centre is `lon = xmin + (col + 0.5) * (xmax − xmin) / nx` and
-`lat = ymax − (row + 0.5) * (ymax − ymin) / ny`.
+`glm_flash_density`, `glm_mfa_proxy_m2` and `glm_toe_proxy_j` follow the same order. Index a
+pixel with `i = row * nx + col`; its centre is `lon = xmin + (col + 0.5) * (xmax − xmin) / nx`
+and `lat = ymax − (row + 0.5) * (ymax − ymin) / ny`.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -365,8 +447,8 @@ centre is `lon = xmin + (col + 0.5) * (xmax − xmin) / nx` and
 | `crs` | string | `EPSG:4326` |
 | `order` | string | `row-major: rows north to south, columns west to east` |
 | `rounding` | object | decimals applied per array (2, 2, 2, 3, 3) |
-| `units` | object | `degC`, `K`, `K`, `K min-1` |
-| `null_representation` | string | JSON `null` = invalid, DQF-masked or missing cell |
+| `units` | object | `degC`, `K`, `K`, `K min-1`, plus `m2`/`J` for the LCFA proxies |
+| `null_representation` | string | JSON `null` = invalid, DQF-masked or missing cell (and a MFA cell with no flash) |
 | `valid_definition` | string | `1` where `bt_c13_c` is finite, else `0` |
 | `cooling_status` | enum | mirrors `cooling.status` of the summary |
 | `cooling_grid` | string or null | `apparent_fixed_grid` when a C13 grid exists; `null` when there is none |
@@ -380,8 +462,20 @@ centre is `lon = xmin + (col + 0.5) * (xmax − xmin) / nx` and
 | `glm_flash_density_unit` | string | constant `flashes per 10 min per cell` |
 | `glm_flash_density_window_min` | number or null | LCFA window span used for the normalisation |
 | `glm_flash_density_note` | string | constant `proxy from LCFA flash centroids; not FED/MFA/TOE` |
+| `glm_mfa_proxy_m2` | 27,225 numbers or null | per-cell minimum `flash_area`, m²; `null` where no flash centroid (§4.2) |
+| `glm_mfa_proxy_unit` | string | constant `m2` |
+| `glm_mfa_proxy_aggregation` | string | constant `minimum flash_area per cell over the observation window` |
+| `glm_mfa_proxy_rounding` | string | constant `nearest m2` |
+| `glm_mfa_proxy_window_min` | number or null | LCFA window span used |
+| `glm_mfa_proxy_note` | string | constant `proxy from LCFA per-flash records; not the operational MFA/TOE product` |
+| `glm_toe_proxy_j` | 27,225 numbers or null | per-cell sum of `flash_energy`, J (total over the window); `0` where no flash centroid (§4.2) |
+| `glm_toe_proxy_unit` | string | constant `J` |
+| `glm_toe_proxy_aggregation` | string | constant `sum of flash_energy per cell over the observation window (total, not a rate)` |
+| `glm_toe_proxy_rounding` | string | constant `6 significant digits` |
+| `glm_toe_proxy_window_min` | number or null | LCFA window span used |
+| `glm_toe_proxy_note` | string | constant `proxy from LCFA per-flash records; not the operational MFA/TOE product` |
 | `fed`, `mfa`, `toe` | null | always null; LCFA has no gridded fields (§4) |
-| `lightning_note` | string | restates why the three lightning fields are null |
+| `lightning_note` | string | restates that the three lightning fields are null and that the `glm_*_proxy_*` arrays are local summaries |
 
 `bt_c13_c`, `btd_c08_c13_k` and `btd_c13_c15_k` are the **parallax-corrected** grids, so
 they match `stats`, `cloud_fractions` and the diagnostic CSV cell by cell.
@@ -400,9 +494,19 @@ was unusable. A `0` inside a valid array means that cell received no flash centr
 `bt_c13_c`, so it can be overlaid directly, but it is a centroid-count proxy and is **not
 FED** (§4.1).
 
+`glm_mfa_proxy_m2` and `glm_toe_proxy_j` follow the same gating as the density proxy and
+additionally require the packed per-flash variables to be readable for every LCFA file
+(§4.2). They are **scalar `null`** when that fails; when they are arrays, the density,
+MFA and TOE arrays are non-empty on exactly the same set of cells (every cell with a
+flash centroid). Inside a valid MFA array, cells with no flash are `null`; inside a valid
+TOE array, cells with no flash are `0`. The three arrays share the `bt_c13_c` indexing, so
+they overlay directly, but their values are **not** the operational FED/MFA/TOE products.
+
 Rounding: 2 decimals for BT and both BTDs, 3 for the cooling rate and the flash-density
-proxy. `-0` is normalised to `0`. A typical file is **~0.5–0.7 MB** (≈ 0.6 MB with a full
-cooling array; the density array adds well under 0.1 MB because most cells are zeros).
+proxy, the nearest m² for MFA and 6 significant digits for TOE (a per-flash radiant
+energy is ~1e-15 J). `-0` is normalised to `0`. A typical file is **~0.5–0.8 MB** (≈ 0.6 MB
+with a full cooling array); the density and TOE arrays add little because most cells are
+zeros, and the MFA array adds mostly `null`s.
 
 Minimal example — **arrays shortened to three elements for readability; a real file always
 holds exactly 27,225 entries per array**:
@@ -419,7 +523,7 @@ holds exactly 27,225 entries per array**:
   "crs": "EPSG:4326",
   "order": "row-major: rows north to south, columns west to east",
   "rounding": {"bt_c13_c": 2, "btd_c08_c13_k": 2, "btd_c13_c15_k": 2, "cooling_k_per_min": 3, "glm_flash_density": 3},
-  "units": {"bt_c13_c": "degC", "btd_c08_c13_k": "K", "btd_c13_c15_k": "K", "cooling_k_per_min": "K min-1"},
+  "units": {"bt_c13_c": "degC", "btd_c08_c13_k": "K", "btd_c13_c15_k": "K", "cooling_k_per_min": "K min-1", "glm_mfa_proxy_m2": "m2", "glm_toe_proxy_j": "J"},
   "null_representation": "JSON null marks an invalid, DQF-masked or missing cell",
   "valid_definition": "1 when bt_c13_c is finite on the corrected grid, 0 otherwise",
   "cooling_status": "ok",
@@ -434,8 +538,20 @@ holds exactly 27,225 entries per array**:
   "glm_flash_density_unit": "flashes per 10 min per cell",
   "glm_flash_density_window_min": 2,
   "glm_flash_density_note": "proxy from LCFA flash centroids; not FED/MFA/TOE",
+  "glm_mfa_proxy_m2": [70196874, 275828561, null],
+  "glm_mfa_proxy_unit": "m2",
+  "glm_mfa_proxy_aggregation": "minimum flash_area per cell over the observation window",
+  "glm_mfa_proxy_rounding": "nearest m2",
+  "glm_mfa_proxy_window_min": 2,
+  "glm_mfa_proxy_note": "proxy from LCFA per-flash records; not the operational MFA/TOE product",
+  "glm_toe_proxy_j": [1.53e-14, 1.71e-14, 0],
+  "glm_toe_proxy_unit": "J",
+  "glm_toe_proxy_aggregation": "sum of flash_energy per cell over the observation window (total, not a rate)",
+  "glm_toe_proxy_rounding": "6 significant digits",
+  "glm_toe_proxy_window_min": 2,
+  "glm_toe_proxy_note": "proxy from LCFA per-flash records; not the operational MFA/TOE product",
   "fed": null, "mfa": null, "toe": null,
-  "lightning_note": "GLM-L2-LCFA carries event/group/flash records only; no gridded FED, MFA or TOE exists in this feed, so those fields are always null."
+  "lightning_note": "GLM-L2-LCFA carries event/group/flash records only; no gridded FED, MFA or TOE product exists in this feed, so fed, mfa and toe are always null. glm_mfa_proxy_m2 and glm_toe_proxy_j are local summaries of the per-flash flash_area and flash_energy records, not those products."
 }
 ```
 
@@ -492,15 +608,25 @@ is written before the exit code is chosen.
 - `curl` executable (used for S3 listing and downloads).
 - `ncdf4` or `ncdump` (optional, only for GLM header inspection).
 
-`--selftest` exercises S3 XML parsing, NetCDF header parsing, scan-time decoding, the
+`--selftest` exercises S3 XML parsing, NetCDF header parsing, packed-attribute parsing,
+unsigned/fill/scale/offset decoding of the per-flash variables, scan-time decoding, the
 geostationary geometry, the parallax no-op at zero height, the north-west displacement of
 a 12 km top, the statistics block, `fraction_below`, the cooling formula, frame selection
 across bands, parallax re-gridding and second-resolution archive-name discovery. It also
 checks the compact numeric contract: row-major north→south flattening, 165 × 165 array
 lengths, the `0`/`1` `valid` mask, `null` cooling without a previous frame, FED/MFA/TOE
-remaining `null`, that the payload serialises without `NA`/`NaN`, and the flash-density
-proxy (null without flashes, for an unusable window or an incomplete read; one flash
-placed in the expected cell; `count × 10 / window` normalisation; 165 × 165 length).
+remaining `null`, that the payload serialises without `NA`/`NaN`, and the three GLM
+proxies:
+
+- density: null without flashes, for an unusable window or an incomplete read; one flash
+  placed in the expected cell; `count × 10 / window` normalisation; 165 × 165 length;
+- MFA: per-cell minimum of repeated flashes, `null` in empty cells, non-finite areas
+  ignored, out-of-domain centroids dropped, null for an unusable window/partial read;
+- TOE: per-cell sum of repeated flashes, `0` in empty cells, null for an unusable
+  window/partial read;
+- the numeric payload carries all three arrays with their unit/window/note metadata, and
+  they serialise as `null` by default.
+
 It makes no network request and writes no file.
 
 ## 8. Limitations and integration status
@@ -516,20 +642,28 @@ It makes no network request and writes no file.
   per-frame history, and it stores derived BT, not raw radiances.
 - **The numeric grid mixes two grids on purpose.** BT and both BTDs are
   parallax-corrected; `cooling_k_per_min` is differenced on the apparent fixed grid (§3.3),
-  so a cell's cooling value is not colocated with its BT value. `glm_flash_density` is
-  tied to the template geometry and is not parallax-corrected at all. Consumers must not
-  treat them as the same pixel footprint.
+  so a cell's cooling value is not colocated with its BT value. `glm_flash_density`,
+  `glm_mfa_proxy_m2` and `glm_toe_proxy_j` are tied to the template geometry and are not
+  parallax-corrected at all. Consumers must not treat them as the same pixel footprint.
 - **The numeric grid has no timestamps per cell.** It describes one scan. A consumer that
   needs a time series must pair successive files, and the file is a latest-state snapshot.
 - **Parallax height is assumed, not retrieved.** The three height classes are a rough
   operational approximation.
 - **GLM is point data.** FED, MFA and TOE are unavailable by design in LCFA; consumers
   must handle `null`, not expect a gridded field.
-- **The lightning grid is a proxy, not a product.** `glm_flash_density` counts flash
+- **The lightning grids are proxies, not products.** `glm_flash_density` counts flash
   centroids per ~9 km cell; it does not measure flash extent or optical energy, is not
   comparable with FED/MFA/TOE, and has no calibration against ground networks. A partial
   read, an unusable window or an empty domain is reported as `null`, never as zeros or an
   interpolated field. The window is the file span, so missing files are not compensated.
+- **The MFA/TOE proxies are not the operational products.** They aggregate `flash_area`
+  and `flash_energy` by flash *centroid* on the ~9 km template, with no footprint overlap,
+  no flash splitting, no `flash_quality_flag` filtering and no detection-efficiency
+  correction (§4.2). `flash_area` is a union of ~8 km sensor pixels, so the MFA proxy is
+  typically 10⁷–10⁹ m² per cell and is not a fraction of the cell. TOE is a total over the
+  window in J, not a rate, and its magnitudes (~1e-14 J per cell) reflect sensor radiant
+  energy. Neither is normalised for cell area or time, and neither is comparable with the
+  NOAA gridded MFA/TOE, which are not present in the `noaa-goes19` bucket used here.
 - **No uncertainty.** The summary provides distribution statistics, not confidence
   intervals for the derived diagnostics.
 - **No calibration against DMH observations.** BT/BTD thresholds are diagnostic, not

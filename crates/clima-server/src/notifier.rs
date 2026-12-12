@@ -606,9 +606,7 @@ mod tests {
     use crate::subscribers::TelegramSubscriber;
 
     fn sample_alert(level: &str) -> PublicAlert {
-        use clima_core::{
-            assess_impacts, CivilProtectionLevel, HazardSeverity,
-        };
+        use clima_core::{assess_impacts, CivilProtectionLevel, HazardSeverity};
         let peak = match level {
             "rojo" => 90u8,
             "naranja" => 75,

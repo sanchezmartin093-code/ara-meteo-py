@@ -23,6 +23,19 @@ alerts:
     - {id: "amarillo",    color: "#f0c419", public: true}
     - {id: "naranja",     color: "#f28e2b", public: true}
     - {id: "rojo",        color: "#d7301f", public: true}
+  layers:
+    # Two-layer model (DMC/SENAPRED-style): hazard severity is the atmospheric
+    # product; civil protection is the action product. They must not be conflated.
+    hazard_severity: ["none", "minor", "moderate", "severe", "extreme"]
+    civil_protection_level: ["informativo", "amarillo", "naranja", "rojo"]
+    action_derives_from: "impact"   # Phase 0; Phase 1 may add vulnerability modifiers
+  impacts:
+    # Impact-based forecasting (IBF) anchors. `basis` is exported verbatim in the
+    # API so consumers know the matrix is expert-defined and not yet calibrated.
+    basis: "expert_defined_phase0_uncalibrated"
+    document: "docs/IBF.md"
+    bands_pct: {moderate: 55, high: 70, extreme: 85}
+    anchors: ["ANDE outages", "tree fall", "roof damage", "flash-flood crossings"]
   thresholds_draft:              # to be calibrated; never hard-coded in copy
     gust_kmh:   {amarillo: 70, naranja: 90, rojo: 110}
     rain_mm_h:  {amarillo: 15, naranja: 30, rojo: 50}
@@ -38,6 +51,20 @@ alerts:
   max_messages_per_day: 4
   require_two_sources: true
   stratified_targets_min: {organised: 60, wake_low: 45, isolated: 30}
+
+reports:
+  # Open citizen-report endpoint hardening. Runtime env overrides:
+  # ARA_REPORTS_PER_IP, ARA_REPORTS_PER_IP_WINDOW_SEC, ARA_REPORTS_GLOBAL,
+  # ARA_REPORTS_GLOBAL_WINDOW_SEC, ARA_REPORTS_DEDUP_WINDOW_SEC.
+  rate_limit:
+    per_ip: {limit: 4, window_sec: 600}
+    global: {limit: 60, window_sec: 60}
+    dedup_window_sec: 900
+  moderation:
+    default_status: "pending"          # pending | accepted | rejected
+    public_excludes: ["rejected"]      # rejected reports never appear in public feeds
+    admin_token_env: "ARA_ADMIN_TOKEN"
+    endpoint: "POST /api/reports/:id/moderate"
 
 channels:
   # "enabled" means the code path is wired; public sending still requires

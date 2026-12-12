@@ -195,7 +195,7 @@ concede the second.
 |---|---|---|
 | Argentina SMN | Publish the methodology and the mortality/impact evidence behind thresholds; daily fixed issuance time | Builds trust and comparability |
 | Brazil CEMADEN/INMET | Separate meteorological hazard from impact alert; document the chain | Avoids conflating "storm" with "emergency" |
-| Chile DMC/SENAPRED | Clean two-layer model: hazard (DMC) vs civil-protection level (SENAPRED) | Ára Alert should mirror this: nowcast layer vs action layer |
+| Chile DMC/SENAPRED | Clean two-layer model: hazard (DMC) vs civil-protection level (SENAPRED) | **Implemented:** `hazard_severity` vs `civil_protection_level` (`docs/HAZARD_ACTION_LAYERS.md`) |
 | Peru SENAMHI | Four-level semantics with explicit "blanco" (no hazard) | The "no alert" state must be a first-class product |
 | Uruguay SAT-Móvil | Advocate cell broadcast as the mass channel; do not build a parallel SMS blaster | Policy, not engineering |
 | Paraguay SAT-SEN | Guaraní/Spanish voice and community devices | Inclusion beyond smartphones |

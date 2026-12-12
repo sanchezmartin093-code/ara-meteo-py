@@ -1,6 +1,8 @@
 # Architecture v1 — Ára Alert
 
-**Status:** design only. No model, app or dispatcher built.
+**Status:** historical design note (2026-12-09), kept for provenance. It is **not** the
+current capability statement. For what is implemented, tested or shadow-verified see
+[`CAPABILITY_MATURITY.md`](CAPABILITY_MATURITY.md).
 **Constraints (user, 2026-12-09):** independent researcher; no funding; no institutional
 partner; national scope; public service; no access to the DMH CAP archive; AI-assisted
 development; wants a fast, non-Python-heavy stack.

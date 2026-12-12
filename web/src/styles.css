@@ -881,6 +881,50 @@ input[type="range"] {
   color: #fde68a;
 }
 
+.al-impact {
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.al-impact-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--muted);
+}
+
+.al-impact-head strong {
+  color: var(--text);
+}
+
+.al-impact-level strong {
+  text-transform: capitalize;
+}
+
+.al-impact-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.al-impact-note {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.al-impact-local {
+  background: rgba(148, 163, 184, 0.08);
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
 .al-actions {
   display: flex;
   flex-direction: column;

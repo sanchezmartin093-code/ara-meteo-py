@@ -754,10 +754,28 @@ mod tests {
         assert_eq!(json_feed.alerts_count, 1);
         assert_eq!(json_feed.alerts[0].area.dept_id, "CEN");
         assert!(json_feed.alerts[0].shadow);
+        // Two-layer product: hazard, impact and action are separate fields.
+        assert_eq!(json_feed.alerts[0].hazard_severity, "severe");
+        assert_eq!(json_feed.alerts[0].civil_protection_level, "rojo");
+        assert_eq!(json_feed.alerts[0].level, "rojo");
+        assert_eq!(
+            json_feed.alerts[0].impact.level,
+            clima_core::ImpactLevel::Extreme
+        );
+        assert!(json_feed.alerts[0]
+            .impact
+            .expected
+            .iter()
+            .any(|s| s.contains("ANDE")));
 
         let cap = build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), false);
         assert!(cap.contains("urn:oasis:names:tc:emergency:cap:1.2"));
         assert!(cap.contains("<severity>Severe</severity>"));
+        assert!(cap.contains("ARA:civil_protection_level"));
+        assert!(cap.contains("<value>rojo</value>"));
+        assert!(cap.contains("ARA:impact_level"));
+        assert!(cap.contains("<value>extreme</value>"));
+        assert!(cap.contains("ARA:expected_impacts"));
         assert!(cap.contains("<polygon>"));
         assert!(cap.contains("<instruction>"));
         assert!(cap.contains("<onset>"));

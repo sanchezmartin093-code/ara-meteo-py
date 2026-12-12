@@ -25,12 +25,17 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
   - Live **GOES-19 ABI C13** infrared imagery and **GLM** lightning density layer.
 - **Progressive Web App (`web/`):**
   - Built with **Svelte 5 + Vite + MapLibre GL**, 2× bilinear interpolated hazard layers, 4-cut severity legend, unified logo-menu drawer (national/department timeline summary, alerts, bulletin, and site info), right-side collapsible layer rail, and bilingual **Spanish / Guaraní** CAP alert previews.
+- **Two-Layer, Impact-Based Alerts:**
+  - The meteorological hazard (`hazard_severity`) and the civil-protection action level (`civil_protection_level`) are separate products, mirroring the DMC/SENAPRED split; see [`docs/HAZARD_ACTION_LAYERS.md`](docs/HAZARD_ACTION_LAYERS.md).
+  - Every alert carries an **impact assessment** (`impact.level`, `impact.expected`, indicators) anchored on ANDE outages, tree fall, roof damage and flash-flood crossings; the Phase 0 matrix is explicitly **uncalibrated** ([`docs/IBF.md`](docs/IBF.md)).
+  - CAP exports the hazard as `<severity>` and the action/impact layers as `ARA:*` `<parameter>` elements, so aggregators can consume both without conflating them.
 - **Open Public Feeds (Interoperable Standards):**
   - `GET /api/alerts.json` — Machine-readable alerts following [`schemas/alert.schema.json`](schemas/alert.schema.json) (optional `?dept=CEN`).
   - `GET /api/alerts.cap.xml` — **OASIS CAP 1.2** Common Alerting Protocol XML feed for civil defense, radio stations, and emergency services.
   - `GET /api/alerts.rss` — **RSS 2.0** feed for community media, Telegram/WhatsApp bots, and feed readers.
 - **Structured Citizen Field Reports (ESWD-style):**
   - `POST /api/reports` & `GET /api/reports` (supports `?dept=CEN&format=csv|geojson|json`) for hail, *raudal* (flash flood), damaging wind, fallen trees, and ANDE power outages without storing personal identifiers or exact home GPS coordinates.
+  - Abuse protection is built in: per-IP + global rate limits, a 15-minute duplicate window, a honeypot field, and an authenticated moderation workflow (`pending → accepted|rejected`) via `POST /api/reports/:id/moderate`.
 - **Agent Discovery (B2A / A2A):**
   - `GET /openapi.json` — OpenAPI 3.1 contract with stable `operationId`s.
   - `GET /.well-known/agent-card.json` — A2A agent card (skills, limits, licence, disclaimer).
@@ -117,7 +122,10 @@ make audit          # tests + hash verification
 |---|---|
 | [`docs/REGIONAL_LANDSCAPE.md`](docs/REGIONAL_LANDSCAPE.md) | How Ára Alert compares with Paraguay (DMH, SEN, MSPBS) and the official alert systems of Latin America, and what it can legitimately add |
 | [`docs/CAPABILITY_COMPARISON.md`](docs/CAPABILITY_COMPARISON.md) | Dimension-by-dimension comparison with the current DMH service, including the 8 December 2026 walkthrough |
-| [`docs/ARCHITECTURE_V1.md`](docs/ARCHITECTURE_V1.md) | Model, grid, ingest and decision architecture |
+| [`docs/ARCHITECTURE_V1.md`](docs/ARCHITECTURE_V1.md) | Historical design note (2026-12-09); current status lives in `CAPABILITY_MATURITY.md` |
+| [`docs/CAPABILITY_MATURITY.md`](docs/CAPABILITY_MATURITY.md) | Single maturity matrix: implemented / unit-tested / shadow-verified / planned |
+| [`docs/HAZARD_ACTION_LAYERS.md`](docs/HAZARD_ACTION_LAYERS.md) | Two-layer model: meteorological hazard vs. civil-protection action level |
+| [`docs/IBF.md`](docs/IBF.md) | Impact-based matrix (wind, rain, raudal → ANDE, trees, roofs) and calibration plan |
 | [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md) | Users, scope, latency budget, channels, KPIs and roadmap |
 | [`docs/SAP.md`](docs/SAP.md) | Pre-registered statistical analysis plan and verification gates |
 | [`docs/VERIFICATION_PROTOCOL.md`](docs/VERIFICATION_PROTOCOL.md) | POD/FAR/CSI/Brier definitions and shadow-season protocol |

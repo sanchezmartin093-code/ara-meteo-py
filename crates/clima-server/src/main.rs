@@ -415,7 +415,8 @@ impl ReportGuard {
             if entry.len() >= self.per_ip_limit {
                 let oldest = *entry.first().unwrap_or(&now);
                 return Err(rate_limited(
-                    self.per_ip_window_sec.saturating_sub(now.saturating_sub(oldest)),
+                    self.per_ip_window_sec
+                        .saturating_sub(now.saturating_sub(oldest)),
                 ));
             }
             entry.push(now);
@@ -426,7 +427,8 @@ impl ReportGuard {
         if global.len() >= self.global_limit {
             let oldest = *global.first().unwrap_or(&now);
             return Err(rate_limited(
-                self.global_window_sec.saturating_sub(now.saturating_sub(oldest)),
+                self.global_window_sec
+                    .saturating_sub(now.saturating_sub(oldest)),
             ));
         }
         global.push(now);
@@ -447,15 +449,17 @@ impl ReportGuard {
         )
     }
 
-    fn is_duplicate(&self, key: &str, now: u64) -> bool {
+    /// Atomically record a new report key. Returns `false` when the same key is
+    /// already inside the dedup window, so concurrent retries cannot both pass.
+    fn claim(&self, key: &str, now: u64) -> bool {
         let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
         recent.retain(|_, t| now.saturating_sub(*t) < self.dedup_window_sec);
-        matches!(recent.get(key), Some(t) if now.saturating_sub(*t) < self.dedup_window_sec)
-    }
-
-    fn remember(&self, key: String, now: u64) {
-        let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
-        recent.insert(key, now);
+        if recent.contains_key(key) {
+            false
+        } else {
+            recent.insert(key.to_string(), now);
+            true
+        }
     }
 }
 
@@ -2313,7 +2317,7 @@ async fn submit_report(
     let approx_lon = round_coord_privacy(req.lon, -63.5, -53.5);
 
     let dedup_key = ReportGuard::duplicate_key(&dept_id, &hazard, &note, approx_lat, approx_lon);
-    if state.reports_guard.is_duplicate(&dedup_key, now_sec) {
+    if !state.reports_guard.claim(&dedup_key, now_sec) {
         return Err((
             StatusCode::CONFLICT,
             Json(serde_json::json!({
@@ -2323,7 +2327,6 @@ async fn submit_report(
             })),
         ));
     }
-    state.reports_guard.remember(dedup_key.clone(), now_sec);
 
     let mut hasher = Sha256::new();
     hasher.update(dedup_key.as_bytes());
@@ -2350,7 +2353,8 @@ async fn submit_report(
         moderation_status: "pending".into(),
     };
     if let Ok(bytes) = serde_json::to_vec(&rep) {
-        let fname = format!("rep_{}_{}.json", rep.dept_id, compact_utc_stamp(now_sec));
+        let stamp = rep.id.strip_prefix("eswd-").unwrap_or(&rep.id);
+        let fname = format!("rep_{}_{}.json", rep.dept_id, stamp);
         let _ = state
             .store
             .write_snapshot("reports", &fname, "citizen_eswd", &bytes, "ok");
@@ -2381,15 +2385,12 @@ async fn moderate_report(
         _ => return Err(bad_request("invalid_moderation_status")),
     };
     let mut guard = state.reports.write().await;
-    let rep = guard
-        .iter_mut()
-        .find(|r| r.id == id)
-        .ok_or_else(|| {
-            (
-                StatusCode::NOT_FOUND,
-                Json(serde_json::json!({ "ok": false, "error": "report_not_found" })),
-            )
-        })?;
+    let rep = guard.iter_mut().find(|r| r.id == id).ok_or_else(|| {
+        (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "ok": false, "error": "report_not_found" })),
+        )
+    })?;
     rep.moderation_status = status.clone();
     rep.verified_status = if status == "accepted" {
         "accepted_eswd".into()
@@ -2876,6 +2877,47 @@ async fn get_verification(state: axum::extract::State<AppState>) -> Json<Verific
     })
 }
 
+fn build_router(state: AppState, static_dir: PathBuf) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/api/health", get(health))
+        .route("/api/mvp_hourly.json", get(get_mvp))
+        .route("/api/sources", get(get_sources))
+        .route("/api/archive", get(get_archive))
+        .route("/api/archive/verify", get(get_archive_verify))
+        .route("/api/stations/live", get(get_live_stations))
+        .route("/api/stations/contribute", post(contribute_station))
+        .route("/api/ingest/now", post(trigger_ingest))
+        .route("/api/alerts/preview", get(preview_alert))
+        .route("/api/alerts.json", get(get_alerts_json))
+        .route("/api/alerts.cap.xml", get(get_alerts_cap_xml))
+        .route("/api/alerts.rss", get(get_alerts_rss))
+        .route("/api/alerts/subscribe", post(subscribe_shadow))
+        .route("/api/alerts/unsubscribe", post(unsubscribe_push))
+        .route("/api/alerts/resubscribe", post(resubscribe_push))
+        .route("/api/push/vapid-key", get(get_vapid_key))
+        .route("/api/notifications/status", get(get_notifications_status))
+        .route("/api/notifications/dispatch", post(dispatch_notifications))
+        .route("/api/alerts/test", post(post_test_alert))
+        .route("/api/telegram/webhook", post(telegram_webhook))
+        .route("/api/reports", get(list_reports).post(submit_report))
+        .route("/api/reports/:id/moderate", post(moderate_report))
+        .route("/api/verification", get(get_verification))
+        .route("/api/verification/report", get(get_verification_report))
+        .route("/api/reverse", get(reverse_geocode))
+        .route("/api/search", get(search_place))
+        .route("/api/goes/c13.png", get(get_goes_c13_png))
+        .route("/api/goes/glm.json", get(get_goes_glm_json))
+        .route("/api/goes/products.json", get(get_goes_products_json))
+        .route("/api/goes/numeric.json", get(get_goes_numeric_json))
+        .route("/api/goes/motion.json", get(get_goes_motion_json))
+        .route("/api/nwp/ecmwf.json", get(get_ecmwf_numeric_json))
+        .with_state(state)
+        .fallback_service(ServeDir::new(&static_dir))
+        .layer(CompressionLayer::new())
+        .layer(CorsLayer::permissive())
+}
+
 #[tokio::main]
 async fn main() {
     let payload = Arc::new(build_mvp_payload());
@@ -2948,44 +2990,7 @@ async fn main() {
     let static_dir =
         PathBuf::from(std::env::var("ARA_WEB_DIR").unwrap_or_else(|_| "web/dist".into()));
 
-    let app = Router::new()
-        .route("/health", get(health))
-        .route("/api/health", get(health))
-        .route("/api/mvp_hourly.json", get(get_mvp))
-        .route("/api/sources", get(get_sources))
-        .route("/api/archive", get(get_archive))
-        .route("/api/archive/verify", get(get_archive_verify))
-        .route("/api/stations/live", get(get_live_stations))
-        .route("/api/stations/contribute", post(contribute_station))
-        .route("/api/ingest/now", post(trigger_ingest))
-        .route("/api/alerts/preview", get(preview_alert))
-        .route("/api/alerts.json", get(get_alerts_json))
-        .route("/api/alerts.cap.xml", get(get_alerts_cap_xml))
-        .route("/api/alerts.rss", get(get_alerts_rss))
-        .route("/api/alerts/subscribe", post(subscribe_shadow))
-        .route("/api/alerts/unsubscribe", post(unsubscribe_push))
-        .route("/api/alerts/resubscribe", post(resubscribe_push))
-        .route("/api/push/vapid-key", get(get_vapid_key))
-        .route("/api/notifications/status", get(get_notifications_status))
-        .route("/api/notifications/dispatch", post(dispatch_notifications))
-        .route("/api/alerts/test", post(post_test_alert))
-        .route("/api/telegram/webhook", post(telegram_webhook))
-        .route("/api/reports", get(list_reports).post(submit_report))
-        .route("/api/reports/:id/moderate", post(moderate_report))
-        .route("/api/verification", get(get_verification))
-        .route("/api/verification/report", get(get_verification_report))
-        .route("/api/reverse", get(reverse_geocode))
-        .route("/api/search", get(search_place))
-        .route("/api/goes/c13.png", get(get_goes_c13_png))
-        .route("/api/goes/glm.json", get(get_goes_glm_json))
-        .route("/api/goes/products.json", get(get_goes_products_json))
-        .route("/api/goes/numeric.json", get(get_goes_numeric_json))
-        .route("/api/goes/motion.json", get(get_goes_motion_json))
-        .route("/api/nwp/ecmwf.json", get(get_ecmwf_numeric_json))
-        .with_state(state)
-        .fallback_service(ServeDir::new(&static_dir))
-        .layer(CompressionLayer::new())
-        .layer(CorsLayer::permissive());
+    let app = build_router(state, static_dir.clone());
 
     let port: u16 = std::env::var("PORT")
         .ok()
@@ -3003,6 +3008,126 @@ async fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use std::sync::OnceLock;
+    use tower::ServiceExt;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+    static TEST_PAYLOAD: OnceLock<Arc<MvpPayload>> = OnceLock::new();
+
+    fn shared_payload() -> Arc<MvpPayload> {
+        TEST_PAYLOAD
+            .get_or_init(|| Arc::new(build_mvp_payload()))
+            .clone()
+    }
+
+    fn permissive_guard() -> ReportGuard {
+        ReportGuard {
+            per_ip: Arc::new(Mutex::new(HashMap::new())),
+            global: Arc::new(Mutex::new(Vec::new())),
+            recent: Arc::new(Mutex::new(HashMap::new())),
+            per_ip_limit: 1000,
+            per_ip_window_sec: 600,
+            global_limit: 1000,
+            global_window_sec: 60,
+            dedup_window_sec: 900,
+        }
+    }
+
+    fn test_state_with_guard(guard: ReportGuard) -> AppState {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("ara_test_{}_{}", std::process::id(), nanos));
+        AppState {
+            payload: shared_payload(),
+            store: ArchiveStore::new(root.join("archive")),
+            sources: initial_sources(),
+            live_stations: initial_live_stations(),
+            history: Arc::new(tokio::sync::RwLock::new(PressureHistory::default())),
+            nwp_data: Arc::new(tokio::sync::RwLock::new(None)),
+            goes_numeric: initial_goes_numeric(),
+            goes_motion: initial_goes_motion(),
+            reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+            reports_guard: guard,
+            reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+            alert_tracker: Arc::new(tokio::sync::RwLock::new(
+                notifier::AlertStateTracker::default(),
+            )),
+            push_subs: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+            subs: subscribers::SubscriberStore::new_at(root.join("subs.json")),
+            last_dispatch_sec: Arc::new(tokio::sync::RwLock::new(None)),
+        }
+    }
+
+    fn test_state() -> AppState {
+        test_state_with_guard(permissive_guard())
+    }
+
+    fn test_app(state: AppState) -> Router {
+        build_router(state, std::env::temp_dir().join("ara_test_static"))
+    }
+
+    fn report_body(note: &str) -> serde_json::Value {
+        serde_json::json!({
+            "dept_id": "CEN",
+            "hazard": "granizo",
+            "severity": "moderado",
+            "note": note,
+            "lat": -25.30,
+            "lon": -57.60
+        })
+    }
+
+    async fn post_json(
+        app: &Router,
+        uri: &str,
+        body: serde_json::Value,
+        ip: &str,
+        token: Option<&str>,
+    ) -> (StatusCode, serde_json::Value) {
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("content-type", "application/json")
+            .header("x-forwarded-for", ip);
+        if let Some(token) = token {
+            builder = builder.header("authorization", format!("Bearer {token}"));
+        }
+        let request = builder.body(Body::from(body.to_string())).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
+    async fn get_json(
+        app: &Router,
+        uri: &str,
+        token: Option<&str>,
+    ) -> (StatusCode, serde_json::Value) {
+        let mut builder = Request::builder().method("GET").uri(uri);
+        if let Some(token) = token {
+            builder = builder.header("authorization", format!("Bearer {token}"));
+        }
+        let request = builder.body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+        )
+    }
 
     fn live_station(severity: &str, lon: f64, lat: f64) -> surface::LiveStation {
         surface::LiveStation {
@@ -3459,5 +3584,257 @@ mod tests {
         );
         let response = feed_response(&headers, "{}".into(), "application/json");
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    fn test_report_guard() -> ReportGuard {
+        ReportGuard {
+            per_ip: Arc::new(Mutex::new(HashMap::new())),
+            global: Arc::new(Mutex::new(Vec::new())),
+            recent: Arc::new(Mutex::new(HashMap::new())),
+            per_ip_limit: 2,
+            per_ip_window_sec: 60,
+            global_limit: 10,
+            global_window_sec: 60,
+            dedup_window_sec: 900,
+        }
+    }
+
+    #[test]
+    fn test_report_guard_enforces_per_ip_window() {
+        let guard = test_report_guard();
+        assert!(guard.check("1.1.1.1", 1000).is_ok());
+        assert!(guard.check("1.1.1.1", 1001).is_ok());
+        let blocked = guard.check("1.1.1.1", 1002).unwrap_err();
+        assert_eq!(blocked.0, StatusCode::TOO_MANY_REQUESTS);
+        // A different IP is unaffected.
+        assert!(guard.check("2.2.2.2", 1003).is_ok());
+        // The window slides: after 60 s the first two timestamps are stale.
+        assert!(guard.check("1.1.1.1", 1062).is_ok());
+    }
+
+    #[test]
+    fn test_report_guard_dedup_window() {
+        let guard = test_report_guard();
+        let key = ReportGuard::duplicate_key(
+            "CEN",
+            "granizo",
+            "  Granizo   grande ",
+            Some(-25.3),
+            Some(-57.6),
+        );
+        // Atomic claim: the first call wins, the retry is rejected, and the
+        // window expires after `dedup_window_sec`.
+        assert!(guard.claim(&key, 2000));
+        assert!(!guard.claim(&key, 2001));
+        assert!(guard.claim(&key, 2901));
+
+        assert!(guard.claim("claim-key", 3000));
+        assert!(!guard.claim("claim-key", 3001));
+        assert!(guard.claim("claim-key", 3901));
+    }
+
+    #[test]
+    fn test_report_guard_extracts_proxy_client_ip() {
+        let mut headers = HeaderMap::new();
+        headers.insert("cf-connecting-ip", "203.0.113.9".parse().unwrap());
+        assert_eq!(ReportGuard::client_ip(&headers), "203.0.113.9");
+
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-for", "198.51.100.4, 10.0.0.1".parse().unwrap());
+        assert_eq!(ReportGuard::client_ip(&headers), "198.51.100.4");
+
+        assert_eq!(ReportGuard::client_ip(&HeaderMap::new()), "unknown");
+    }
+
+    #[tokio::test]
+    async fn test_reports_http_dedup_honeypot_and_validation() {
+        let app = test_app(test_state());
+
+        let (status, report) = post_json(
+            &app,
+            "/api/reports",
+            report_body("Granizo grande en Luque"),
+            "203.0.113.10",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(report["moderation_status"], "pending");
+        assert!(report["id"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("eswd-"));
+
+        let (status, body) = post_json(
+            &app,
+            "/api/reports",
+            report_body("Granizo grande en Luque"),
+            "203.0.113.10",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"], "duplicate_recent");
+
+        let mut honeypot = report_body("Reporte de prueba bot");
+        honeypot["website"] = serde_json::json!("http://spam.example");
+        let (status, _) = post_json(&app, "/api/reports", honeypot, "203.0.113.10", None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, body) = post_json(
+            &app,
+            "/api/reports",
+            report_body("ab"),
+            "203.0.113.10",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"], "note_too_short");
+    }
+
+    #[tokio::test]
+    async fn test_reports_http_rate_limit_per_ip() {
+        let mut guard = permissive_guard();
+        guard.per_ip_limit = 2;
+        let app = test_app(test_state_with_guard(guard));
+
+        let (first, _) = post_json(
+            &app,
+            "/api/reports",
+            report_body("Viento fuerte uno"),
+            "198.51.100.7",
+            None,
+        )
+        .await;
+        let (second, _) = post_json(
+            &app,
+            "/api/reports",
+            report_body("Viento fuerte dos"),
+            "198.51.100.7",
+            None,
+        )
+        .await;
+        let (third, body) = post_json(
+            &app,
+            "/api/reports",
+            report_body("Viento fuerte tres"),
+            "198.51.100.7",
+            None,
+        )
+        .await;
+        assert_eq!(first, StatusCode::OK);
+        assert_eq!(second, StatusCode::OK);
+        assert_eq!(third, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(body["error"], "rate_limited");
+        assert!(body["retry_after_sec"].as_u64().unwrap_or(0) >= 1);
+
+        let (other_ip, _) = post_json(
+            &app,
+            "/api/reports",
+            report_body("Viento fuerte cuatro"),
+            "198.51.100.8",
+            None,
+        )
+        .await;
+        assert_eq!(other_ip, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn test_reports_http_moderation_flow() {
+        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("ARA_ADMIN_TOKEN", "test-admin-token");
+        let app = test_app(test_state());
+
+        let (status, report) = post_json(
+            &app,
+            "/api/reports",
+            report_body("Árbol caído sobre la ruta"),
+            "203.0.113.11",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let id = report["id"].as_str().unwrap_or_default().to_string();
+        let moderate_uri = format!("/api/reports/{id}/moderate");
+
+        let (status, _) = post_json(
+            &app,
+            &moderate_uri,
+            serde_json::json!({"status": "rejected"}),
+            "203.0.113.11",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        let (status, _) = post_json(
+            &app,
+            &moderate_uri,
+            serde_json::json!({"status": "rejected"}),
+            "203.0.113.11",
+            Some("wrong-token"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        let (status, _) = post_json(
+            &app,
+            &moderate_uri,
+            serde_json::json!({"status": "maybe"}),
+            "203.0.113.11",
+            Some("test-admin-token"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, _) = post_json(
+            &app,
+            "/api/reports/does-not-exist/moderate",
+            serde_json::json!({"status": "rejected"}),
+            "203.0.113.11",
+            Some("test-admin-token"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (status, body) = post_json(
+            &app,
+            &moderate_uri,
+            serde_json::json!({"status": "rejected"}),
+            "203.0.113.11",
+            Some("test-admin-token"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["moderation_status"], "rejected");
+
+        // Rejected reports disappear from the public feed.
+        let (status, public) = get_json(&app, "/api/reports", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(public
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["id"] != id.as_str()));
+
+        // The rejected filter requires the admin token.
+        let (status, _) = get_json(&app, "/api/reports?status=rejected", None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        let (status, admin_list) = get_json(
+            &app,
+            "/api/reports?status=rejected",
+            Some("test-admin-token"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(admin_list
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == id.as_str()));
+
+        std::env::remove_var("ARA_ADMIN_TOKEN");
     }
 }

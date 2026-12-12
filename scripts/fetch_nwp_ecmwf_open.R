@@ -1,6 +1,7 @@
 #!/usr/bin/env Rscript
-# Probe or minimally fetch ECMWF Open Data (IFS 0.25 deg and AIFS Single
-# 0.25 deg) without pretending to run a full operational ingestion.
+# Probe or minimally fetch ECMWF Open Data (IFS and AIFS Single, 0.25 deg;
+# IFS 0.1 deg surface split) without pretending to run a full operational
+# ingestion.
 #
 # What this script does with `--probe`:
 #   1. Looks for the newest published cycle in the last 24 h by sending HTTP
@@ -16,28 +17,45 @@
 #      bbox, limitations and errors.
 #
 # What this script does with `--fetch` (minimal operational mode):
-#   1. Picks the newest published IFS 0.25 deg cycle in the last 24 h, as in
-#      `--probe`.
-#   2. For every requested lead (`--leads`, default 0,3,6) and for a small
-#      fixed field set (`2t`, `10u`, `10v`, `msl`, `10fg`, `mucape`, `tp`)
-#      downloads ONLY the GRIB message of that field with an HTTP byte-range
-#      request driven by the per-step index `_offset`/`_length`.
+#   1. Picks the newest published cycle of the selected model in the last 24 h,
+#      as in `--probe`. `--model` is `ifs` (default) or `aifs`; AIFS is read
+#      from `aifs-single/0p25/oper`, IFS from `ifs/0p25/oper`.
+#   2. For every requested lead (`--leads`, default 0,3,6; accepted range
+#      0..48 h) and for a small fixed field set (`2t`, `10u`, `10v`, `msl`,
+#      `10fg`, `mucape`, `tp`) downloads ONLY the GRIB message of that field
+#      with an HTTP byte-range request driven by the per-step index
+#      `_offset`/`_length`. Each lead uses the step of the same number; there
+#      is no temporal interpolation, and a step without its own index is
+#      recorded as `lead_missing`.
 #   3. Decodes with terra/GDAL, crops `[-63.5, -28.5, -53.5, -19.0]`,
 #      resamples bilinearly to the 165 x 165 national grid and writes the
 #      arrays in row-major north-to-south order.
 #   4. Converts units explicitly and records both `unit_reported` and
 #      `unit_assumed`; it never silently invents a unit.
-#   5. Writes an immutable per-cycle/lead snapshot under `--archive-dir`
-#      (default `datos/archive/nwp/ecmwf_open/`), records its SHA-256 in
-#      `ecmwf_open_manifest.jsonl` and never overwrites an existing snapshot.
-#   6. Writes `datos/archive/nwp/ecmwf_open_latest.json` for the highest lead
-#      that produced at least one field, and exits 0 even when there is no
-#      GRIB decoder, no cycle or one lead/field fails: the JSON becomes a
-#      diagnostic artifact so `make audit` is never broken.
+#   5. Writes an immutable per-model/resolution/cycle/lead snapshot under
+#      `--archive-dir` (default `datos/archive/nwp/ecmwf_open/`), records its
+#      SHA-256 in `ecmwf_open_manifest.jsonl` and never overwrites an existing
+#      snapshot.
+#   6. Writes the model-specific latest artifact (`.../ecmwf_open_latest.json`
+#      for IFS 0.25, `.../ecmwf_open_<model>_<resolution>_latest.json`
+#      otherwise) for the highest lead that produced at least one field, and
+#      exits 0 even when there is no GRIB decoder, no cycle or one lead/field
+#      fails: the JSON becomes a diagnostic artifact so `make audit` is never
+#      broken.
 #   7. Applies a deterministic retention rule (`--keep-runs`, default 8): the
 #      `N` newest cycles are kept, older snapshots and manifest lines are
 #      removed only after the current run has been appended, and the current
 #      cycle is never pruned.
+#
+# AIFS does not publish `10fg`, `mucape` or `tprate`. The script never invents
+# them: those fields are written with status `missing_in_index` and `null`
+# values. AIFS 0.25 was verified to publish 6-hourly steps only, so a 3 h lead
+# is honestly reported as `lead_missing` instead of being interpolated.
+#
+# `--resolution 0p1` uses the IFS 0.1 deg `-sfc` split file, which contains all
+# seven surface fields. The `-pl` split is deliberately not read because this
+# fetch mode has no pressure-level fields. AIFS has no 0.1 deg tier, so
+# `--model aifs --resolution 0p1` is rejected. 0.25 deg remains the priority.
 #
 # What this script does with `--bias` (model-to-model only):
 #   1. Reads the ECMWF latest artifact (plus the per-cycle snapshots when the
@@ -50,7 +68,9 @@
 #      two models, NOT validation against observations or station truth.
 #
 # What this script deliberately does not do:
-#   * No multi-level ingestion, no AIFS and no 0.1 degree tier.
+#   * No multi-level ingestion, no ensemble and no pressure-level fields.
+#   * AIFS falls back to `missing_in_index`/`null` for gusts, CAPE and tprate:
+#     nothing is derived or substituted from another model.
 #   * The archive is only a local rolling snapshot cache, not a long-term
 #     archive, and no bias or skill validation against stations is performed.
 #   * `--bias` is model-to-model only; it is not a verification against truth.
@@ -62,6 +82,9 @@
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3 --out /tmp/ecmwf_multi
+#   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --model aifs --leads 0,6
+#   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,6,12,24,48
+#   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --resolution 0p1 --leads 0,3
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --archive-dir /tmp/ecmwf_archive
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --keep-runs 8
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --bias --out /tmp/ecmwf_bias.json
@@ -84,17 +107,54 @@ DEFAULT_OUT <- "datos/outputs/ecmwf_open/ecmwf_open_probe.json"
 # Minimal operational mode (`--fetch`): one cycle, multiple leads, fixed field set.
 DEFAULT_FETCH_OUT <- "datos/archive/nwp/ecmwf_open_latest.json"
 DEFAULT_FETCH_LEADS <- c(0L, 3L, 6L)
+MAX_LEAD_HOURS <- 48L
+DEFAULT_MODEL <- "ifs"
+DEFAULT_RESOLUTION <- "0p25"
+MODEL_KEYS <- c("ifs", "aifs")
+RESOLUTIONS <- c("0p25", "0p1")
 DEFAULT_ARCHIVE_DIR <- "datos/archive/nwp/ecmwf_open"
 DEFAULT_ARCHIVE_MANIFEST <- "ecmwf_open_manifest.jsonl"
 DEFAULT_KEEP_RUNS <- 8L
 DEFAULT_FETCH_BBOX <- c(-63.5, -28.5, -53.5, -19.0)  # W, S, E, N (config.yml)
 TARGET_NX <- 165L
 TARGET_NY <- 165L
-FETCH_MODEL <- "ifs_0p25"
 FETCH_FIELDS <- c("2t", "10u", "10v", "msl", "10fg", "mucape", "tp")
-FETCH_SOURCE <- "ECMWF IFS 0.25 deg Open Data (oper/fc)"
 FETCH_LICENSE <- "CC BY 4.0"
-FETCH_ATTRIBUTION <- "Contains modified ECMWF IFS data (CC BY 4.0)."
+FETCH_ATTRIBUTION <- "Contains modified ECMWF IFS/AIFS data (CC BY 4.0)."
+
+# Model profiles. `path` is the model directory inside the ECMWF Open Data
+# tree. `absent_fields` is authoritative: a parameter listed there is written
+# as `missing_in_index`/`null` even if a future index were to advertise it by
+# mistake. `aifs` has no 0.1 deg tier at the verified endpoint.
+MODEL_SPECS <- list(
+  ifs = list(
+    key = "ifs",
+    path = "ifs",
+    label = "IFS",
+    resolutions = c("0p25", "0p1"),
+    absent_fields = character(0),
+    absent_reasons = list()
+  ),
+  aifs = list(
+    key = "aifs",
+    path = "aifs-single",
+    label = "AIFS Single",
+    resolutions = c("0p25"),
+    absent_fields = c("10fg", "mucape", "tprate"),
+    absent_reasons = list(
+      `10fg` = "AIFS does not publish 10 m wind gusts (10fg)",
+      mucape = "AIFS does not publish CAPE (mucape)",
+      tprate = "AIFS does not publish total precipitation rate (tprate)"
+    )
+  )
+)
+
+# Snapshot names always carry model and resolution so IFS/AIFS (and 0.25/0.1)
+# never collide. Names written before this convention had no prefix; they are
+# still recognised as IFS 0.25 by snapshot_parts().
+SNAPSHOT_PATTERN <- "^ecmwf_open_([a-z0-9]+_0p[0-9]+_)?[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$"
+SNAPSHOT_REGEX <- "^ecmwf_open_([a-z0-9]+)_(0p[0-9]+)_([0-9]{8}T[0-9]{4}Z)_([0-9]{3})h\\.json$"
+LEGACY_SNAPSHOT_REGEX <- "^ecmwf_open_([0-9]{8}T[0-9]{4}Z)_([0-9]{3})h\\.json$"
 
 # Model-to-model bias (`--bias`): ECMWF vs NOAA GFS on the national grid.
 DEFAULT_ECMWF_ARTIFACT <- DEFAULT_FETCH_OUT
@@ -131,10 +191,12 @@ LOOKBACK_HOURS <- 24
 CYCLE_HOURS <- 6
 
 # IFS and AIFS are published under different model directories but share the
-# same file-naming convention for the 0.25 deg tier.
+# same file-naming convention for the 0.25 deg tier. `--probe` inventories
+# both unless `--model` restricts it.
 MODELS <- list(
-  ifs_0p25 = list(model = "ifs", label = "IFS 0.25"),
-  aifs_0p25 = list(model = "aifs-single", label = "AIFS Single 0.25")
+  ifs_0p25 = list(key = "ifs", model = "ifs", resol = "0p25", label = "IFS 0.25"),
+  aifs_0p25 = list(key = "aifs", model = "aifs-single", resol = "0p25",
+                   label = "AIFS Single 0.25")
 )
 
 # Surface parameters that are cheap to fetch and meaningful for the product.
@@ -190,14 +252,20 @@ cycle_parts <- function(cycle) {
 
 # `[ROOT]/[yyyymmdd]/[HH]z/[model]/[resol]/[stream]/
 #   [yyyymmdd][HH]0000-[step][U]-[stream]-[type].[format]`
+# `variant` is the optional split suffix used by the 0.1 deg tier: the IFS
+# files are `...-<step>h-oper-fc-sfc.<ext>` and `...-<step>h-oper-fc-pl.<ext>`.
+# The 0.25 deg tier has no suffix.
 opendata_url <- function(root, cycle, model, ext = "index", step = 0L,
-                         resol = "0p25", stream = "oper", type = "fc") {
+                         resol = "0p25", stream = "oper", type = "fc",
+                         variant = NULL) {
   p <- cycle_parts(cycle)
-  sprintf(
-    "%s/%s/%02dz/%s/%s/%s/%s%02d0000-%dh-%s-%s.%s",
+  base <- sprintf(
+    "%s/%s/%02dz/%s/%s/%s/%s%02d0000-%dh-%s-%s",
     sub("/+$", "", root), p$ymd, p$hh, model, resol, stream,
-    p$ymd, p$hh, as.integer(step), stream, type, ext
+    p$ymd, p$hh, as.integer(step), stream, type
   )
+  if (!is.null(variant) && nzchar(variant)) base <- paste0(base, "-", variant)
+  paste0(base, ".", ext)
 }
 
 # Runs curl with a config file so URLs, ampersands and percent escapes are not
@@ -663,19 +731,121 @@ resolve_fetch_out <- function(path, default_file = DEFAULT_FETCH_OUT) {
   path
 }
 
+# A field that was not decoded carries `values: null`, not an empty array:
+# zero values and "no vector" are different statements. The unit fields stay
+# null as well; nothing is inferred for a missing parameter.
 empty_field <- function(param, status, error = NA_character_) {
   list(
     field = param, status = status,
     unit = NA_character_, unit_reported = NA_character_,
     unit_assumed = NA_character_, conversion = "none",
-    values = numeric(0), n = 0L,
+    values = NULL, n = 0L,
     min = NA_real_, max = NA_real_, mean = NA_real_,
     bytes = NA_real_, offset = NA_real_, length = NA_real_,
     step = NA_character_, error = error
   )
 }
 
-# --- Fetch: leads and archive helpers -------------------------------------
+# --- Fetch: model, resolution and leads -----------------------------------
+
+# Display form of the directory token: "0p25" -> "0.25", "0p1" -> "0.1".
+resolution_label <- function(resolution) sub("^0p", "0.", as.character(resolution)[1])
+
+# `--model` accepts `ifs` (default) or `aifs`. `aifs-single` is accepted as an
+# alias because that is the upstream directory name, but it is normalised.
+parse_model <- function(x) {
+  if (is.null(x) || !length(x)) return(DEFAULT_MODEL)
+  s <- tolower(trimws(as.character(x[1])))
+  if (identical(s, "aifs-single")) s <- "aifs"
+  if (!nzchar(s) || !s %in% MODEL_KEYS) {
+    stop("--model expects one of ", paste(MODEL_KEYS, collapse = ", "),
+         "; got '", as.character(x[1]), "'")
+  }
+  s
+}
+
+# `--resolution` accepts the directory token (`0p25`, `0p1`) and the decimal
+# spelling (`0.25`, `0.1`). Support per model is checked by assert_supported().
+parse_resolution <- function(x) {
+  if (is.null(x) || !length(x)) return(DEFAULT_RESOLUTION)
+  s <- tolower(trimws(as.character(x[1])))
+  s <- switch(s,
+    "0.25" = "0p25", "0p25" = "0p25",
+    "0.1" = "0p1", "0p1" = "0p1",
+    s
+  )
+  if (!s %in% RESOLUTIONS) {
+    stop("--resolution expects one of ", paste(RESOLUTIONS, collapse = ", "),
+         " (or 0.25/0.1); got '", as.character(x[1]), "'")
+  }
+  s
+}
+
+# Rejects model/resolution combinations that the endpoint does not publish.
+# AIFS has no 0.1 deg tier; the 0.1 deg IFS tier is split into -sfc/-pl and
+# only the surface split is used by this fetch mode.
+assert_supported <- function(model, resolution) {
+  supported <- MODEL_SPECS[[model]]$resolutions
+  if (is.null(supported) || !resolution %in% supported) {
+    stop(sprintf(
+      "--resolution %s is not available for --model %s; supported: %s",
+      resolution, model, paste(supported %||% character(0), collapse = ", ")
+    ))
+  }
+  invisible(TRUE)
+}
+
+# One profile is passed through the fetch so the URL, the JSON metadata and
+# the snapshot name always agree. `variant` is the split suffix (`-sfc`).
+model_profile <- function(model = DEFAULT_MODEL, resolution = DEFAULT_RESOLUTION) {
+  spec <- MODEL_SPECS[[model]]
+  if (is.null(spec)) stop("unknown model: ", model)
+  variant <- if (identical(resolution, "0p1")) "sfc" else NULL
+  detail <- if (is.null(variant)) "oper/fc" else "oper/fc, sfc split"
+  list(
+    key = model,
+    path = spec$path,
+    label = paste0(spec$label, " ", resolution_label(resolution)),
+    model_label = spec$label,
+    resolution = resolution,
+    resolution_deg = resolution_label(resolution),
+    variant = variant,
+    absent_fields = spec$absent_fields,
+    absent_reasons = spec$absent_reasons,
+    source = sprintf("ECMWF %s %s deg Open Data (%s)",
+                     spec$label, resolution_label(resolution), detail)
+  )
+}
+
+# Reason string when the model is known not to publish `param`, else NULL.
+field_absent_in_model <- function(model, param) {
+  spec <- MODEL_SPECS[[model]]
+  if (is.null(spec) || !param %in% spec$absent_fields) return(NULL)
+  spec$absent_reasons[[param]] %||%
+    sprintf("%s is not published by %s", param, spec$label)
+}
+
+# The step of a lead is the lead itself (no interpolation). Keeping it in one
+# helper makes the 0..48 h contract explicit and testable offline.
+step_for_lead <- function(lead) {
+  h <- suppressWarnings(as.integer(lead))
+  if (length(h) != 1L || is.na(h) || h < 0L || h > MAX_LEAD_HOURS) {
+    stop(sprintf("lead must be an integer between 0 and %d hours",
+                 MAX_LEAD_HOURS))
+  }
+  h
+}
+
+# IFS 0.25 keeps the historical latest path so existing --bias runs and
+# readers do not break; every other combination gets its own latest file.
+default_fetch_out <- function(model = DEFAULT_MODEL,
+                              resolution = DEFAULT_RESOLUTION) {
+  if (identical(model, "ifs") && identical(resolution, "0p25")) {
+    return(DEFAULT_FETCH_OUT)
+  }
+  file.path(dirname(DEFAULT_FETCH_OUT),
+            sprintf("ecmwf_open_%s_%s_latest.json", model, resolution))
+}
 
 # `--leads` accepts "0,3,6" (comma separated). Values must be unique
 # non-negative integers in hours; the result is sorted so the highest lead is
@@ -696,8 +866,10 @@ parse_leads <- function(x) {
     vals <- as.integer(parts)
   }
   vals <- sort(unique(vals))
-  if (!length(vals) || anyNA(vals) || any(vals < 0) || any(vals > 360)) {
-    stop("--leads must be unique integers between 0 and 360 hours")
+  if (!length(vals) || anyNA(vals) || any(vals < 0) ||
+      any(vals > MAX_LEAD_HOURS)) {
+    stop(sprintf("--leads must be unique integers between 0 and %d hours",
+                 MAX_LEAD_HOURS))
   }
   vals
 }
@@ -717,10 +889,14 @@ parse_keep_runs <- function(x) {
   v
 }
 
-# Deterministic, immutable file name: one snapshot per cycle and lead.
-snapshot_name <- function(cycle, lead) {
+# Deterministic, immutable file name: one snapshot per model, resolution,
+# cycle and lead. The model/resolution prefix is what keeps IFS and AIFS (or
+# 0.25 and 0.1) from overwriting each other in one archive directory.
+snapshot_name <- function(cycle, lead, model = DEFAULT_MODEL,
+                          resolution = DEFAULT_RESOLUTION) {
   sprintf(
-    "ecmwf_open_%s_%03dh.json",
+    "ecmwf_open_%s_%s_%s_%03dh.json",
+    as.character(model)[1], as.character(resolution)[1],
     format(as.POSIXct(cycle, tz = "UTC"), "%Y%m%dT%H%MZ", tz = "UTC"),
     as.integer(lead)
   )
@@ -776,16 +952,39 @@ canon_cycle <- function(x) {
   utc_stamp(t)
 }
 
-# `ecmwf_open_<yyyymmddTHHMMZ>_<NNNh>.json` -> canonical cycle stamp, else NA.
-snapshot_cycle <- function(name) {
-  m <- regmatches(
-    basename(name),
-    regexec("^ecmwf_open_([0-9]{8}T[0-9]{4}Z)_[0-9]{3}h\\.json$", basename(name))
-  )[[1]]
-  if (length(m) < 2L) return(NA_character_)
+# Parses a snapshot name in either convention:
+#   new:    ecmwf_open_<model>_<res>_<yyyymmddTHHMMZ>_<NNNh>.json
+#   legacy: ecmwf_open_<yyyymmddTHHMMZ>_<NNNh>.json  (treated as IFS 0.25)
+# Returns NULL when the name does not match.
+snapshot_parts <- function(name) {
+  name <- basename(name)
+  m <- regmatches(name, regexec(SNAPSHOT_REGEX, name))[[1]]
+  if (length(m) >= 5L) {
+    t <- suppressWarnings(strptime(m[4], format = "%Y%m%dT%H%MZ", tz = "UTC"))
+    if (is.na(t)) return(NULL)
+    return(list(
+      model = m[2],
+      resolution = m[3],
+      cycle = utc_stamp(as.POSIXct(t, tz = "UTC")),
+      lead = as.integer(m[5])
+    ))
+  }
+  m <- regmatches(name, regexec(LEGACY_SNAPSHOT_REGEX, name))[[1]]
+  if (length(m) < 3L) return(NULL)
   t <- suppressWarnings(strptime(m[2], format = "%Y%m%dT%H%MZ", tz = "UTC"))
-  if (is.na(t)) return(NA_character_)
-  utc_stamp(as.POSIXct(t, tz = "UTC"))
+  if (is.na(t)) return(NULL)
+  list(
+    model = DEFAULT_MODEL,
+    resolution = DEFAULT_RESOLUTION,
+    cycle = utc_stamp(as.POSIXct(t, tz = "UTC")),
+    lead = as.integer(m[3])
+  )
+}
+
+# Canonical cycle stamp from a snapshot name, or NA.
+snapshot_cycle <- function(name) {
+  p <- snapshot_parts(name)
+  if (is.null(p)) NA_character_ else p$cycle
 }
 
 # Raw manifest lines plus parsed records, in file order. Unlike read_manifest()
@@ -834,7 +1033,7 @@ prune_archive <- function(archive_dir, keep_runs,
 
   snapshots <- list.files(
     archive_dir,
-    pattern = "^ecmwf_open_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$",
+    pattern = SNAPSHOT_PATTERN,
     full.names = TRUE
   )
   snap_cycles <- vapply(basename(snapshots), snapshot_cycle, character(1))
@@ -888,7 +1087,7 @@ prune_archive <- function(archive_dir, keep_runs,
   summary$snapshots_deleted <- length(summary$deleted_snapshots)
   summary$snapshots_after <- length(list.files(
     archive_dir,
-    pattern = "^ecmwf_open_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$"
+    pattern = SNAPSHOT_PATTERN
   ))
   summary$manifest_lines_before <- length(man$lines)
   summary$manifest_lines_deleted <- sum(!keep_line)
@@ -899,9 +1098,11 @@ prune_archive <- function(archive_dir, keep_runs,
 # Writes one immutable snapshot. An existing file is never overwritten; its
 # hash is recomputed and the manifest entry is appended only once per
 # (rel_path, sha256) pair.
-archive_lead_snapshot <- function(archive_dir, cycle, lead, payload, manifest_path) {
+archive_lead_snapshot <- function(archive_dir, cycle, lead, payload, manifest_path,
+                                  model = DEFAULT_MODEL,
+                                  resolution = DEFAULT_RESOLUTION) {
   dir.create(archive_dir, recursive = TRUE, showWarnings = FALSE)
-  name <- snapshot_name(cycle, lead)
+  name <- snapshot_name(cycle, lead, model = model, resolution = resolution)
   path <- file.path(archive_dir, name)
   existed <- file.exists(path)
   if (!existed) write_report(payload, path, pretty = FALSE, digits = 6)
@@ -922,6 +1123,8 @@ archive_lead_snapshot <- function(archive_dir, cycle, lead, payload, manifest_pa
     append_manifest(manifest_path, list(
       timestamp_utc = utc_stamp(),
       source = "ecmwf_open",
+      model = as.character(model)[1],
+      resolution = as.character(resolution)[1],
       cycle_utc = utc_stamp(cycle),
       lead_hours = as.integer(lead),
       rel_path = name,
@@ -934,7 +1137,9 @@ archive_lead_snapshot <- function(archive_dir, cycle, lead, payload, manifest_pa
   }
   list(file = path, rel_path = name, bytes = bytes, sha256 = hash,
        status = if (already && existed) "unchanged" else status,
-       manifest = manifest_path)
+       manifest = manifest_path,
+       model = as.character(model)[1],
+       resolution = as.character(resolution)[1])
 }
 
 # --- Fetch: main routine ---------------------------------------------------
@@ -943,32 +1148,56 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
                       nx = TARGET_NX, ny = TARGET_NY, timeout = 30,
                       leads = DEFAULT_FETCH_LEADS,
                       archive_dir = DEFAULT_ARCHIVE_DIR,
-                      keep_runs = DEFAULT_KEEP_RUNS) {
+                      keep_runs = DEFAULT_KEEP_RUNS,
+                      model = DEFAULT_MODEL,
+                      resolution = DEFAULT_RESOLUTION) {
   started <- Sys.time()
-  leads <- sort(unique(as.integer(leads)))
+  model <- parse_model(model)
+  resolution <- parse_resolution(resolution)
+  assert_supported(model, resolution)
+  profile <- model_profile(model, resolution)
+  leads <- sort(unique(vapply(leads, step_for_lead, integer(1))))
   keep_runs <- as.integer(keep_runs)
   manifest_path <- file.path(archive_dir, DEFAULT_ARCHIVE_MANIFEST)
   errors <- character(0)
   digits_by_field <- c("2t" = 1, "10u" = 1, "10v" = 1, "msl" = 1,
                        "10fg" = 1, "mucape" = 0, "tp" = 2)
   limitations <- c(
-    sprintf("multi-lead mode: leads %s; each lead has its own per-step index and byte-range field reads",
+    sprintf("model %s (path %s), resolution %s deg, leads %s h; each lead uses the step of the same number and its own per-step index",
+            profile$label, profile$path, profile$resolution_deg,
             paste(leads, collapse = ",")),
-    "only the 0.25 degree IFS deterministic tier is fetched; AIFS is not used",
+    "leads are not interpolated; steps beyond 6 h are fetched only when that exact step index exists, otherwise the lead is recorded as lead_missing",
+    if (is.null(profile$variant)) {
+      "the 0.25 degree tier is a single combined file per step"
+    } else {
+      "the 0.1 degree tier is split into -sfc and -pl; only the -sfc split is read because the fixed field set is surface-only (no pressure-level ingestion)"
+    },
     "each field is one GRIB message fetched with an HTTP byte-range request; full step files are never downloaded",
     "tp and 10fg can be zero at step 0 (zero-length accumulation window / no gust signal) and only become meaningful at later leads",
     "no station or observational validation was performed; values are not approved for alerts",
     "the artifact is internal and is not connected to clima-server or the alert engine",
-    "ECMWF Open Data is a rolling archive (~4 days); the local snapshots are immutable per cycle/lead but are not a long-term archive",
-    sprintf("retention keeps the %d newest cycles (--keep-runs); older snapshots and manifest lines are pruned after each run and the current cycle is never removed",
+    "ECMWF Open Data is a rolling archive (~4 days); the local snapshots are immutable per model/resolution/cycle/lead but are not a long-term archive",
+    sprintf("retention keeps the %d newest cycles (--keep-runs) in the archive directory; because IFS and AIFS can share the directory, the rule counts shared cycles, not per-model copies",
             keep_runs)
   )
+  if (identical(model, "aifs")) {
+    limitations <- c(limitations,
+      "AIFS does not publish 10fg, mucape or tprate; those fields are written as missing_in_index with null values and are never derived from IFS or any other model",
+      "AIFS 0.25 was verified to publish 6-hourly steps; leads such as 3 h are lead_missing, not interpolated"
+    )
+  }
+  for (p in FETCH_FIELDS) {
+    reason <- field_absent_in_model(model, p)
+    if (!is.null(reason)) limitations <- c(limitations, paste0(reason, "; written as null"))
+  }
 
   candidates <- cycle_candidates(started)
   attempts <- list()
   chosen <- NULL
   for (cy in candidates) {
-    idx_url <- opendata_url(root, cy, MODELS[[FETCH_MODEL]]$model, ext = "index")
+    idx_url <- opendata_url(root, cy, profile$path, ext = "index",
+                            resol = profile$resolution,
+                            variant = profile$variant)
     h <- http_head(idx_url, timeout = timeout, retries = 1)
     attempts[[length(attempts) + 1]] <- list(
       cycle_utc = utc_stamp(cy), url = idx_url,
@@ -986,12 +1215,16 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
   grib_cap <- grib_capability()
 
   report <- list(
-    source = FETCH_SOURCE,
+    source = profile$source,
     license = FETCH_LICENSE,
     attribution = FETCH_ATTRIBUTION,
     script = "scripts/fetch_nwp_ecmwf_open.R",
     mode = "fetch",
-    model = MODELS[[FETCH_MODEL]]$label,
+    model = profile$label,
+    model_key = profile$key,
+    model_path = profile$path,
+    resolution = profile$resolution,
+    resolution_deg = profile$resolution_deg,
     step_hours = as.integer(tail(leads, 1)),
     leads_requested = as.integer(leads),
     leads_available = integer(0),
@@ -1075,12 +1308,11 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
   }
   if (is.null(chosen)) {
     report$status <- "no_cycle_found"
-    report$fields <- empty_fields("not_attempted",
-                                  "no IFS 0.25 cycle found in the lookback window",
-                                  tail(leads, 1))
-    limitations <- c(limitations,
-      sprintf("no IFS 0.25 cycle found in the last %d h (404 on every candidate)",
-              LOOKBACK_HOURS))
+    note <- sprintf("no %s cycle found in the lookback window", profile$label)
+    report$fields <- empty_fields("not_attempted", note, tail(leads, 1))
+    limitations <- c(limitations, sprintf(
+      "no %s cycle found in the last %d h (404 on every candidate)",
+      profile$label, LOOKBACK_HOURS))
     return(finish())
   }
 
@@ -1101,11 +1333,13 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
 
   for (lead in leads) {
     label <- lead_label(lead)
-    idx_url <- opendata_url(root, chosen$cycle, MODELS[[FETCH_MODEL]]$model,
-                            ext = "index", step = lead)
+    idx_url <- opendata_url(root, chosen$cycle, profile$path,
+                            ext = "index", step = step_for_lead(lead),
+                            resol = profile$resolution,
+                            variant = profile$variant)
     run <- list(
       lead_hours = as.integer(lead),
-      step_hours = as.integer(lead),
+      step_hours = step_for_lead(lead),
       cycle_utc = report$cycle_utc,
       index_url = idx_url,
       index = NULL,
@@ -1147,11 +1381,20 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
       next
     }
     run$index <- list(bytes = got$bytes, n_fields = length(records))
-    grib_url <- opendata_url(root, chosen$cycle, MODELS[[FETCH_MODEL]]$model,
-                             ext = "grib2", step = lead)
+    grib_url <- opendata_url(root, chosen$cycle, profile$path,
+                             ext = "grib2", step = step_for_lead(lead),
+                             resol = profile$resolution,
+                             variant = profile$variant)
 
     for (p in FETCH_FIELDS) {
-      rec <- select_field_record(records, p, step = lead)
+      absent_reason <- field_absent_in_model(model, p)
+      if (!is.null(absent_reason)) {
+        f <- empty_field(p, "missing_in_index", absent_reason)
+        f$step <- as.character(step_for_lead(lead))
+        run$fields[[p]] <- f
+        next
+      }
+      rec <- select_field_record(records, p, step = step_for_lead(lead))
       if (is.null(rec) || is.na(rec$offset) || is.na(rec$length)) {
         f <- empty_field(
           p, "missing_in_index",
@@ -1236,14 +1479,18 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
 
     if (length(run$available_fields)) {
       snapshot_payload <- list(
-        source = FETCH_SOURCE,
+        source = profile$source,
         license = FETCH_LICENSE,
         attribution = FETCH_ATTRIBUTION,
         script = "scripts/fetch_nwp_ecmwf_open.R",
         mode = "fetch_snapshot",
-        model = MODELS[[FETCH_MODEL]]$label,
+        model = profile$label,
+        model_key = profile$key,
+        model_path = profile$path,
+        resolution = profile$resolution,
+        resolution_deg = profile$resolution_deg,
         cycle_utc = run$cycle_utc,
-        step_hours = as.integer(lead),
+        step_hours = step_for_lead(lead),
         generated_utc = utc_stamp(started),
         fetched_utc = utc_stamp(Sys.time()),
         bbox = unname(bbox),
@@ -1264,7 +1511,8 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
         status = run$status
       )
       run$snapshot <- archive_lead_snapshot(
-        archive_dir, chosen$cycle, lead, snapshot_payload, manifest_path
+        archive_dir, chosen$cycle, lead, snapshot_payload, manifest_path,
+        model = profile$key, resolution = profile$resolution
       )
       if (identical(run$snapshot$status, "created")) {
         report$archive$snapshots_written <- report$archive$snapshots_written + 1L
@@ -1449,14 +1697,25 @@ collect_ecmwf_leads <- function(ecmwf, archive_dir = NULL) {
 
   add_lead(ecmwf$step_hours, ecmwf$cycle_utc, ecmwf$fields, "latest_artifact")
   ref_cycle <- canon_cycle(ecmwf$cycle_utc)
+  # Only snapshots of the same model and resolution may extend the artifact;
+  # IFS and AIFS or 0.25 and 0.1 must never be mixed in one comparison. An
+  # artifact without the new metadata is treated as IFS 0.25 (legacy names).
+  want_model <- trimws(as.character(ecmwf$model_key %||% DEFAULT_MODEL))[1]
+  want_res <- trimws(as.character(ecmwf$resolution %||% DEFAULT_RESOLUTION))[1]
+  if (is.na(want_model) || !nzchar(want_model)) want_model <- DEFAULT_MODEL
+  if (is.na(want_res) || !nzchar(want_res)) want_res <- DEFAULT_RESOLUTION
 
   if (!is.null(archive_dir) && dir.exists(archive_dir)) {
     files <- sort(list.files(
       archive_dir,
-      pattern = "^ecmwf_open_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$",
+      pattern = SNAPSHOT_PATTERN,
       full.names = TRUE
     ))
     for (f in files) {
+      parts <- snapshot_parts(basename(f))
+      if (is.null(parts)) next
+      if (!identical(parts$model, want_model) ||
+          !identical(parts$resolution, want_res)) next
       snap <- tryCatch(fromJSON(f, simplifyVector = TRUE),
                        error = function(e) NULL)
       if (is.null(snap)) next
@@ -1492,6 +1751,9 @@ run_bias <- function(ecmwf_path = DEFAULT_ECMWF_ARTIFACT,
     script = "scripts/fetch_nwp_ecmwf_open.R",
     mode = "bias",
     status = "pending",
+    model = NA_character_,
+    model_key = NA_character_,
+    resolution = NA_character_,
     generated_utc = utc_stamp(started),
     disclaimer = paste(
       "Model-to-model only: this compares ECMWF IFS against NOAA GFS on the",
@@ -1559,6 +1821,21 @@ run_bias <- function(ecmwf_path = DEFAULT_ECMWF_ARTIFACT,
 
   ec_cycle <- canon_cycle(ecmwf$cycle_utc)
   gfs_cycle <- canon_cycle(gfs$cycle_utc)
+  ec_model_key <- trimws(as.character(ecmwf$model_key %||% DEFAULT_MODEL))[1]
+  ec_resolution <- trimws(as.character(ecmwf$resolution %||% DEFAULT_RESOLUTION))[1]
+  if (is.na(ec_model_key) || !nzchar(ec_model_key)) ec_model_key <- DEFAULT_MODEL
+  if (is.na(ec_resolution) || !nzchar(ec_resolution)) ec_resolution <- DEFAULT_RESOLUTION
+  report$model_key <- ec_model_key
+  report$resolution <- ec_resolution
+  report$model <- as.character(ecmwf$model %||%
+    model_profile(ec_model_key, ec_resolution)$label)[1]
+  report$inputs$ecmwf$model_key <- ec_model_key
+  report$inputs$ecmwf$resolution <- ec_resolution
+  report$inputs$ecmwf$model <- report$model
+  if (identical(ec_model_key, "aifs")) {
+    report$limitations <- c(report$limitations,
+      "the ECMWF artifact is AIFS, which publishes no 10fg or mucape; those fields stay not_comparable and are not substituted with IFS values")
+  }
   report$inputs$ecmwf$cycle_utc <- ec_cycle
   report$inputs$ecmwf$step_hours <- suppressWarnings(as.integer(ecmwf$step_hours))
   report$inputs$ecmwf$available_fields <- I(as.character(ecmwf$available_fields))
@@ -1700,20 +1977,30 @@ probe_model <- function(root, key, spec, candidates, timeout = 20) {
   out
 }
 
-run_probe <- function(root, out, bbox) {
+run_probe <- function(root, out, bbox, model = NULL) {
   started <- Sys.time()
   candidates <- cycle_candidates(started)
   errors <- character(0)
   limitations <- c(
     "probe scope: step 0 and at most one surface field; this is not an operational ingestion",
     "full step files were inventoried with HTTP HEAD but not downloaded (Phase 2)",
-    "only the 0.25 degree tier was checked; the 0.1 degree tier was not",
+    "only the 0.25 degree tier was probed; --fetch --resolution 0p1 is the only 0.1 degree path",
     "no bias, skill or station comparison was performed"
   )
 
+  keys <- names(MODELS)
+  if (!is.null(model)) {
+    keys <- keys[vapply(keys, function(k) identical(MODELS[[k]]$key, model),
+                        logical(1))]
+    limitations <- c(limitations,
+      sprintf("probe restricted by --model %s to %s", model,
+              paste(vapply(keys, function(k) MODELS[[k]]$label, character(1)),
+                    collapse = ", ")))
+  }
+
   models <- list()
   index_records <- list()
-  for (key in names(MODELS)) {
+  for (key in keys) {
     m <- probe_model(root, key, MODELS[[key]], candidates)
     index_records[[key]] <- m$index$records
     if (!is.null(m$index)) m$index$records <- NULL
@@ -1837,6 +2124,8 @@ run_probe <- function(root, out, bbox) {
     script = "scripts/fetch_nwp_ecmwf_open.R",
     mode = "probe",
     status = status,
+    model_filter = if (is.null(model)) "all" else model,
+    resolution = DEFAULT_RESOLUTION,
     root = root,
     lookback_hours = LOOKBACK_HOURS,
     cycle_hours = CYCLE_HOURS,
@@ -1873,6 +2162,59 @@ selftest <- function() {
     paste0(root, "/20261211/18z/aifs-single/0p25/oper/",
            "20261211180000-0h-oper-fc.grib2")
   ))
+  # Long leads use the step of the same number, not interpolation.
+  stopifnot(identical(
+    opendata_url(root, cy, "aifs-single", ext = "index", step = 48L),
+    paste0(root, "/20261211/18z/aifs-single/0p25/oper/",
+           "20261211180000-48h-oper-fc.index")
+  ))
+  # The 0.1 degree tier adds the -sfc split suffix before the extension.
+  stopifnot(identical(
+    opendata_url(root, cy, "ifs", ext = "index", step = 3L,
+                 resol = "0p1", variant = "sfc"),
+    paste0(root, "/20261211/18z/ifs/0p1/oper/",
+           "20261211180000-3h-oper-fc-sfc.index")
+  ))
+
+  # --model / --resolution parsing and model profiles (pure).
+  stopifnot(identical(parse_model(NULL), "ifs"),
+            identical(parse_model("ifs"), "ifs"),
+            identical(parse_model("AIFS"), "aifs"),
+            identical(parse_model("aifs-single"), "aifs"))
+  stopifnot(inherits(try(parse_model("gfs"), silent = TRUE), "try-error"))
+  stopifnot(identical(parse_resolution(NULL), "0p25"),
+            identical(parse_resolution("0p25"), "0p25"),
+            identical(parse_resolution("0.25"), "0p25"),
+            identical(parse_resolution("0p1"), "0p1"),
+            identical(parse_resolution("0.1"), "0p1"))
+  stopifnot(inherits(try(parse_resolution("0p5"), silent = TRUE), "try-error"))
+  stopifnot(isTRUE(assert_supported("ifs", "0p25")),
+            isTRUE(assert_supported("ifs", "0p1")),
+            isTRUE(assert_supported("aifs", "0p25")))
+  stopifnot(inherits(try(assert_supported("aifs", "0p1"), silent = TRUE),
+                     "try-error"))
+  ifs_prof <- model_profile("ifs", "0p25")
+  aifs_prof <- model_profile("aifs", "0p25")
+  p01_prof <- model_profile("ifs", "0p1")
+  stopifnot(identical(ifs_prof$path, "ifs"),
+            identical(aifs_prof$path, "aifs-single"),
+            identical(aifs_prof$label, "AIFS Single 0.25"),
+            is.null(ifs_prof$variant), identical(p01_prof$variant, "sfc"),
+            identical(p01_prof$resolution_deg, "0.1"))
+  # Model gaps are authoritative and never invented.
+  stopifnot(!is.null(field_absent_in_model("aifs", "10fg")),
+            !is.null(field_absent_in_model("aifs", "mucape")),
+            !is.null(field_absent_in_model("aifs", "tprate")),
+            is.null(field_absent_in_model("ifs", "10fg")),
+            is.null(field_absent_in_model("aifs", "2t")))
+  stopifnot(is.null(empty_field("10fg", "missing_in_index")$values))
+
+  # Lead-to-step mapping is the identity and is bounded by 0..48 h.
+  stopifnot(identical(step_for_lead(0L), 0L),
+            identical(step_for_lead(48L), 48L),
+            identical(step_for_lead(3), 3L))
+  stopifnot(inherits(try(step_for_lead(49), silent = TRUE), "try-error"))
+  stopifnot(inherits(try(step_for_lead(-1), silent = TRUE), "try-error"))
 
   candidates <- cycle_candidates(as.POSIXct("2026-12-11 13:37:00", tz = "UTC"))
   stopifnot(length(candidates) == 5)
@@ -2011,16 +2353,32 @@ selftest <- function() {
   stopifnot(identical(parse_leads("6,0,3,3"), c(0L, 3L, 6L)))
   stopifnot(identical(parse_leads(NULL), DEFAULT_FETCH_LEADS))
   stopifnot(identical(parse_leads(c(12, 0)), c(0L, 12L)))
+  stopifnot(identical(parse_leads("0,6,12,24,48"),
+                      c(0L, 6L, 12L, 24L, 48L)))
+  stopifnot(identical(parse_leads("48"), 48L))
   stopifnot(inherits(try(parse_leads("0,x"), silent = TRUE), "try-error"))
   stopifnot(inherits(try(parse_leads("-1"), silent = TRUE), "try-error"))
   stopifnot(inherits(try(parse_leads(""), silent = TRUE), "try-error"))
+  stopifnot(inherits(try(parse_leads("49"), silent = TRUE), "try-error"))
   stopifnot(inherits(try(parse_leads("400"), silent = TRUE), "try-error"))
 
-  # Snapshot names are deterministic per cycle/lead and never contain colons.
+  # Snapshot names are deterministic per model/resolution/cycle/lead, never
+  # contain colons and cannot collide between IFS and AIFS.
   stopifnot(identical(snapshot_name(cy, 3L),
-                      "ecmwf_open_20261211T1800Z_003h.json"))
+                      "ecmwf_open_ifs_0p25_20261211T1800Z_003h.json"))
   stopifnot(identical(snapshot_name(cy, 0L),
-                      "ecmwf_open_20261211T1800Z_000h.json"))
+                      "ecmwf_open_ifs_0p25_20261211T1800Z_000h.json"))
+  stopifnot(identical(snapshot_name(cy, 3L, "aifs", "0p25"),
+                      "ecmwf_open_aifs_0p25_20261211T1800Z_003h.json"))
+  stopifnot(!identical(snapshot_name(cy, 3L, "ifs", "0p25"),
+                       snapshot_name(cy, 3L, "aifs", "0p25")))
+  stopifnot(!identical(snapshot_name(cy, 3L, "ifs", "0p25"),
+                       snapshot_name(cy, 3L, "ifs", "0p1")))
+  sp <- snapshot_parts("ecmwf_open_aifs_0p25_20261211T1800Z_048h.json")
+  stopifnot(identical(sp$model, "aifs"),
+            identical(sp$resolution, "0p25"),
+            identical(sp$cycle, "2026-12-11T18:00:00Z"),
+            identical(sp$lead, 48L))
 
   # Step-aware field selection: the same parameter at two steps must resolve
   # to the record that belongs to the requested lead.
@@ -2054,17 +2412,26 @@ selftest <- function() {
     available_fields = c("2t"), missing_fields = character(0),
     fields = list(), cycle_utc = utc_stamp(cy), step_hours = 3L
   )
-  s1 <- archive_lead_snapshot(adir, cy, 3L, apayload, aman)
-  s2 <- archive_lead_snapshot(adir, cy, 3L, apayload, aman)
+  s1 <- archive_lead_snapshot(adir, cy, 3L, apayload, aman,
+                               model = "aifs", resolution = "0p25")
+  s2 <- archive_lead_snapshot(adir, cy, 3L, apayload, aman,
+                               model = "aifs", resolution = "0p25")
   stopifnot(file.exists(s1$file), identical(s1$file, s2$file))
   stopifnot(!is.na(s1$sha256), identical(s1$sha256, s2$sha256))
   stopifnot(identical(s1$status, "created"), identical(s2$status, "unchanged"))
+  stopifnot(grepl("ecmwf_open_aifs_0p25_", basename(s1$file)))
   aman_lines <- readLines(aman, warn = FALSE)
   stopifnot(length(aman_lines) == 1L)
   aentry <- fromJSON(aman_lines[1])
   stopifnot(identical(aentry$rel_path, s1$rel_path),
+            identical(aentry$model, "aifs"),
+            identical(aentry$resolution, "0p25"),
             identical(as.integer(aentry$lead_hours), 3L),
             nchar(aentry$sha256) == 64L)
+  # IFS and AIFS snapshots of the same cycle/lead are different files.
+  s3 <- archive_lead_snapshot(adir, cy, 3L, apayload, aman,
+                               model = "ifs", resolution = "0p25")
+  stopifnot(!identical(s3$file, s1$file), file.exists(s3$file))
   unlink(adir, recursive = TRUE)
 
   # --- Retention tests (pure; temporary directory, no network) ------------
@@ -2082,9 +2449,16 @@ selftest <- function() {
             canon_cycle("2026-12-10T06:00:00Z") !=
               canon_cycle("2026-12-10T18:00:00Z"))
 
-  # Snapshot names map back to their cycle; malformed names are ignored.
+  # Snapshot names map back to their cycle in both conventions; malformed
+  # names are ignored. Legacy names are interpreted as IFS 0.25.
   stopifnot(identical(snapshot_cycle("ecmwf_open_20261211T1800Z_003h.json"),
                       "2026-12-11T18:00:00Z"))
+  stopifnot(identical(
+    snapshot_cycle("ecmwf_open_aifs_0p25_20261211T1800Z_003h.json"),
+    "2026-12-11T18:00:00Z"))
+  legacy_parts <- snapshot_parts("ecmwf_open_20261211T1800Z_003h.json")
+  stopifnot(identical(legacy_parts$model, "ifs"),
+            identical(legacy_parts$resolution, "0p25"))
   stopifnot(is.na(snapshot_cycle("ecmwf_open_20261211T1800Z_3h.json")))
   stopifnot(is.na(snapshot_cycle("manifest.jsonl")))
 
@@ -2234,6 +2608,12 @@ selftest <- function() {
          fields = fake_ec$fields),
     file.path(fake_dir, snapshot_name(cy - 6 * 3600, 6L))
   )
+  # An AIFS snapshot of the same cycle must not extend the IFS artifact.
+  write_report(
+    list(step_hours = 12L, cycle_utc = utc_stamp(cy),
+         fields = fake_ec$fields),
+    file.path(fake_dir, snapshot_name(cy, 12L, "aifs", "0p25"))
+  )
   got <- collect_ecmwf_leads(fake_ec, fake_dir)
   stopifnot(identical(sort(as.integer(names(got))), c(0L, 3L)))
   stopifnot(identical(got[["3"]]$source, "latest_artifact"))
@@ -2296,24 +2676,33 @@ usage <- function() {
   cat(
     "Usage: Rscript scripts/fetch_nwp_ecmwf_open.R",
     " [--probe | --fetch | --bias | --selftest] [--out FILE|DIR]",
+    " [--model ifs|aifs] [--resolution 0p25|0p1]",
     " [--leads HOURS] [--archive-dir DIR] [--keep-runs N]",
     " [--ecmwf FILE] [--gfs FILE]\n",
     "  --probe        check cycles/fields over the network (default output in datos/outputs)\n",
-    "  --fetch        byte-range fetch of the minimal IFS 0.25 field set for Paraguay\n",
+    "  --fetch        byte-range fetch of the minimal field set for Paraguay\n",
     "  --bias         model-to-model ECMWF vs GFS comparison (no observations)\n",
-    "  --selftest     offline checks of URLs, index parsing, leads, units, retention and bias\n",
+    "  --selftest     offline checks of URLs, models, resolutions, leads, units, retention and bias\n",
     "  --out FILE     output path; for --fetch a directory (or a path without .json)\n",
-    "                 appends ", basename(DEFAULT_FETCH_OUT), "\n",
-    "  --leads LIST   comma-separated lead hours for --fetch (default ",
-    paste(DEFAULT_FETCH_LEADS, collapse = ","), ")\n",
-    "  --archive-dir  immutable per-cycle/lead snapshot directory (default ",
+    "                 appends the model-specific latest file name, e.g. ",
+    basename(DEFAULT_FETCH_OUT), "\n",
+    "  --model NAME   ifs (default) or aifs (aifs-single is an alias); --probe with\n",
+    "                 --model inventories only that model\n",
+    "  --resolution R 0p25 (default) or 0p1; 0p1 is IFS-only and reads the -sfc split.\n",
+    "                 AIFS has no 0.1 degree tier\n",
+    "  --leads LIST   comma-separated lead hours for --fetch, 0..", MAX_LEAD_HOURS,
+    " h (default ",
+    paste(DEFAULT_FETCH_LEADS, collapse = ","), "); each lead uses the step of the same\n",
+    "                 number and is lead_missing when that step index is absent\n",
+    "  --archive-dir  immutable per-model/resolution/cycle/lead snapshot directory (default ",
     DEFAULT_ARCHIVE_DIR, ")\n",
     "  --keep-runs N  newest cycles kept by --fetch retention (default ",
     DEFAULT_KEEP_RUNS, ")\n",
-    "  --ecmwf FILE   ECMWF artifact for --bias (default ", DEFAULT_ECMWF_ARTIFACT, ")\n",
+    "  --ecmwf FILE   ECMWF artifact for --bias (default ", DEFAULT_ECMWF_ARTIFACT, "); the\n",
+    "                 artifact's own model/resolution metadata drives the comparison\n",
     "  --gfs FILE     GFS artifact for --bias (default ", DEFAULT_GFS_ARTIFACT, ")\n",
     "  defaults: --probe ", DEFAULT_OUT, "\n",
-    "            --fetch ", DEFAULT_FETCH_OUT, "\n",
+    "            --fetch ", DEFAULT_FETCH_OUT, " (IFS 0.25)\n",
     "            --bias  ", DEFAULT_BIAS_OUT, "\n",
     sep = ""
   )
@@ -2367,6 +2756,8 @@ print_probe <- function(report, path) {
 
 print_fetch <- function(report, path) {
   cat("ECMWF Open Data fetch:", report$generated_utc, "\n")
+  cat("  model:", report$model %||% "unknown",
+      "| resolution:", report$resolution %||% "unknown", "deg\n")
   cat("  status:", report$status, "| cycle:", report$cycle_utc %||% "none",
       "| latest lead:", sprintf("%dh", report$step_hours), "\n")
   cat(sprintf("  leads requested: %s | available: %s\n",
@@ -2430,6 +2821,8 @@ print_fetch <- function(report, path) {
 
 print_bias <- function(report, path) {
   cat("ECMWF vs GFS model-to-model bias:", report$generated_utc, "\n")
+  cat("  ECMWF model:", report$model %||% "unknown",
+      "| resolution:", report$resolution %||% "unknown", "\n")
   cat("  status:", report$status, "| common leads:",
       if (length(report$leads_common)) paste(report$leads_common, collapse = ",") else "none",
       "\n")
@@ -2480,7 +2873,19 @@ main <- function() {
   keep_raw <- get_opt("--keep-runs")
   ecmwf_opt <- get_opt("--ecmwf")
   gfs_opt <- get_opt("--gfs")
+  model_raw <- get_opt("--model")
+  resolution_raw <- get_opt("--resolution")
 
+  model <- tryCatch(parse_model(model_raw), error = function(e) {
+    message("ERROR: ", conditionMessage(e))
+    usage()
+    quit(status = 2L)
+  })
+  resolution <- tryCatch(parse_resolution(resolution_raw), error = function(e) {
+    message("ERROR: ", conditionMessage(e))
+    usage()
+    quit(status = 2L)
+  })
   leads <- DEFAULT_FETCH_LEADS
   if (!is.null(leads_raw)) {
     leads <- tryCatch(parse_leads(leads_raw), error = function(e) {
@@ -2499,13 +2904,15 @@ main <- function() {
   modes <- intersect(c("--probe", "--fetch", "--bias", "--selftest"), args)
   allowed <- c("--probe", "--fetch", "--bias", "--selftest",
                "--out", "--leads", "--archive-dir", "--keep-runs",
-               "--ecmwf", "--gfs",
+               "--ecmwf", "--gfs", "--model", "--resolution",
                if (!is.null(out)) out,
                if (!is.null(leads_raw)) leads_raw,
                if (!is.null(keep_raw)) keep_raw,
                if (!is.null(archive_dir)) archive_dir,
                if (!is.null(ecmwf_opt)) ecmwf_opt,
-               if (!is.null(gfs_opt)) gfs_opt)
+               if (!is.null(gfs_opt)) gfs_opt,
+               if (!is.null(model_raw)) model_raw,
+               if (!is.null(resolution_raw)) resolution_raw)
   unknown <- setdiff(args, allowed)
   if (length(unknown) || length(modes) != 1L) {
     usage()
@@ -2520,14 +2927,25 @@ main <- function() {
   root <- Sys.getenv("ECMWF_OPEN_ROOT", unset = DEFAULT_ROOT)
 
   if (mode == "--probe") {
+    if (!identical(resolution, DEFAULT_RESOLUTION)) {
+      message("ERROR: --probe only inventories the 0.25 degree tier; use --fetch --resolution 0p1")
+      usage()
+      quit(status = 2L)
+    }
     target <- if (is.null(out)) DEFAULT_OUT else out
-    report <- run_probe(root, target, DEFAULT_BBOX)
+    report <- run_probe(root, target, DEFAULT_BBOX,
+                        model = if (is.null(model_raw)) NULL else model)
     path <- write_report(report, target)
     print_probe(report, path)
     return(invisible(NULL))
   }
 
   if (mode == "--bias") {
+    if (!is.null(model_raw) || !is.null(resolution_raw)) {
+      message("ERROR: --bias reads the model/resolution from the ECMWF artifact; it does not accept --model or --resolution")
+      usage()
+      quit(status = 2L)
+    }
     target <- if (is.null(out)) DEFAULT_BIAS_OUT else out
     if (dir.exists(target) || !grepl("\\.json$", target, ignore.case = TRUE)) {
       target <- file.path(target, basename(DEFAULT_BIAS_OUT))
@@ -2540,10 +2958,16 @@ main <- function() {
     return(invisible(NULL))
   }
 
-  target <- resolve_fetch_out(out)
+  tryCatch(assert_supported(model, resolution), error = function(e) {
+    message("ERROR: ", conditionMessage(e))
+    usage()
+    quit(status = 2L)
+  })
+  target <- resolve_fetch_out(out, default_fetch_out(model, resolution))
   report <- run_fetch(root, target, DEFAULT_FETCH_BBOX, TARGET_NX, TARGET_NY,
                       leads = leads, archive_dir = archive_dir,
-                      keep_runs = keep_runs)
+                      keep_runs = keep_runs, model = model,
+                      resolution = resolution)
   path <- write_report(report, target, pretty = FALSE)
   print_fetch(report, path)
   invisible(NULL)

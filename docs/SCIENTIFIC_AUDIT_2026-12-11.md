@@ -94,8 +94,9 @@ verification protocol.
   computes `P(rain ≥ 1 mm/h)`, `P(rain ≥ 15 mm/h)` and `P(gust ≥ 70 km/h)`, and
   merges them into the GFS frames. It is public domain and replaces the
   Open-Meteo blend.
-- `refresh_nwp_ecmwf` (Open-Meteo) was removed. ECMWF IFS/AIFS Open Data remains a
-  declared pending source until a GRIB decode path is wired.
+- `refresh_nwp_ecmwf` (Open-Meteo) was removed. ECMWF IFS Open Data artifacts are
+  now merged into the `py_frames` at leads 0/3/6 (gust, MSLP, MUCAPE) with GEFS
+  preserved; AIFS and 0.1° remain pending.
 
 ### Assimilation
 
@@ -125,7 +126,8 @@ verification protocol.
   them. Offline selftest: 24 checks. The server serves `GET /api/goes/products.json`
   and `GET /api/goes/numeric.json`, uses BT/BTD/cooling in `compute_hazard_cell`,
   and feeds the wake-low cold-cloud flag. Gridded FED/MFA/TOE remain unavailable;
-  a flash-density proxy from LCFA centroids is emitted as `glm_flash_density`.
+  a flash-density proxy and MFA/TOE proxies from LCFA `flash_area`/`flash_energy`
+  are emitted as explicitly labelled proxies.
 - `scripts/nowcast_motion.R`: Corfidi downshear vector, displacement-to-motion
   conversion and lead-time blending (1.0/0.5/0.0 at +0/+60/+180 min), with a
   versioned JSON contract. GFS emits 300 hPa/Corfidi fields and the server samples
@@ -135,10 +137,10 @@ verification protocol.
   apparent grids, producing a global observation-derived motion vector at
   `/api/goes/motion.json`. The server blends it 50/50 with Corfidi at +60 min for
   public ETA vectors; it is not yet used for grid assimilation.
-- `scripts/fetch_nwp_ecmwf_open.R`: ECMWF Open Data probe plus a minimal `--fetch`
-  mode that downloads seven IFS fields by HTTP byte range, supports multi-lead
-  snapshots with retention and emits a model-to-model bias report against GFS.
-  It is not connected to the alert engine and is not a station-truth validation.
+- `scripts/fetch_nwp_ecmwf_open.R`: ECMWF Open Data probe plus `--fetch` for
+  IFS/AIFS 0.25° (and IFS 0.1° where viable), multi-lead byte-range fields,
+  immutable snapshots with retention and a model-to-model GFS bias report. It is
+  not a station-truth validation and not an official ECMWF product.
 - `scripts/calibrate_thresholds.R`: leave-one-event-out threshold calibration with
   explicit POD/FAR constraints and `insufficient_data` status.
 - `scripts/build_verification_dataset.R`: nearest-time join of archived forecast
@@ -159,7 +161,7 @@ verification protocol.
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` | 52 server tests + 14 core tests pass |
+| `cargo test --workspace` | 65 server tests + 18 core tests pass |
 | `Rscript scripts/verify_forecasts.R --selftest` | OK |
 | `Rscript scripts/fetch_nwp_gfs.R /tmp/...` | 8 frames, ~30 MB, physical + Corfidi fields present |
 | `make nwp-test` | GFS Corfidi/physics selftest OK |
@@ -170,12 +172,13 @@ verification protocol.
 | `make verify-dataset-test` | snapshot/observation join selftest OK |
 | `GET /api/goes/numeric.json` | HTTP 200, 165×165 numeric grid, 27,225 cells |
 | `make motion-test` | Corfidi/blending selftest OK |
-| `make goes-test` | GOES products selftest: 35 checks |
+| `make goes-test` | GOES products selftest: 56 checks |
 | `make ecmwf-bias` | model-to-model ECMWF/GFS bias report (msl, 10fg, mucape, tp) |
 | `make optical-test` | GOES optical-flow selftest: 23 checks |
 | `GET /api/goes/motion.json` | HTTP 200, FFT global vector, score 0.957 |
 | `GET /api/nwp/ecmwf.json` | HTTP 200, IFS leads 0/3/6, 165×165 artifact |
 | `make ecmwf-test` | ECMWF Open Data selftest OK |
+| `make ecmwf-station-test` | ECMWF/METAR join selftest OK; real case `insufficient_data` (no temporal overlap) |
 | `make calibrate-test` | calibration selftest OK; mock thresholds are synthetic |
 | `make monitor-test` | monitor selftest: 13 scenarios, no network |
 | `make audit` | OK (unit tests, hashes, SEO/GEO gate, verification selftest) |
@@ -190,16 +193,17 @@ model assumption, and the `pwat_estimated` flag records it in the JSON.
 
 ## 4. Remaining work (Phase 2–3)
 
-1. Quantitative GOES-19 ABI + GLM. BT/BTD/cooling and a flash-density proxy are
-   consumed by `compute_hazard_cell`; gridded FED/MFA/TOE remain unavailable in
-   the LCFA feed.
+1. Quantitative GOES-19 ABI + GLM. BT/BTD/cooling and flash-density/MFA/TOE
+   proxies are consumed or emitted; the operational gridded FED/MFA/TOE products
+   are not available in the LCFA feed.
 2. Optical-flow / Corfidi motion. Both are blended 50/50 for ETA and `+1 h` grid
    assimilation; scale-dependent blending and 850–300 validation remain.
 3. FSS/CRPS on a real multi-season archive; the dataset builder, harness and
    spatial fixture are ready but there is no verification archive yet.
-4. ECMWF IFS/AIFS Open Data: multi-lead byte-range fetch, retention and a
-   model-to-model GFS bias report exist; station-truth validation and alert
-   wiring remain.
+4. ECMWF IFS/AIFS Open Data: multi-lead byte-range fetch, IFS 0.1° surface probe,
+   AIFS 0.25° (6-hourly), retention, model-to-model GFS bias and a
+   METAR/station validation harness exist; the current case has no temporal
+   overlap with the frozen event, so real multi-season validation remains.
 5. GPU/academic Phase 3: LightningCast/ThunderCast adaptation, CorrDiff/StormCast
    downscaling, generative data assimilation.
 

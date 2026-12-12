@@ -20,6 +20,7 @@ environment variable is already reserved.
 | **Web Push (VAPID / RFC 8030)** | `GET /api/push/vapid-key`; browser subscription in `AlertsModal.svelte`; `scripts/push_worker.mjs` (aes128gcm + ES256, zero dependencies); persistent subscriptions; `404`/`410` pruning; `ARA_PUSH_SHADOW` gate and a hard `shadow_mode` guard | No retry/backoff, TTL/urgency policy or delivery receipts; no installed-iOS test yet | VAPID keys in server env, Chrome and installed-iOS PWA tests, `ARA_PUSH_SHADOW=1` exercised only with test subscriptions |
 | **Persistent subscriber store** | `subscribers.rs` is wired into `main.rs`: atomic `0600` JSON at `ARA_SUBSCRIBERS_PATH`, loaded on boot, saved on subscribe/unsubscribe/resubscribe, filtered by department/level/hazard/quiet hours | No retention job, backup/restore drill or SQLite migration | Store wired at `datos/private/subscribers.json` (gitignored), restart preserves subscriptions, backup/restore drill |
 | **Admin / test endpoints** | `POST /api/notifications/dispatch` and `POST /api/alerts/test` require `Authorization: Bearer $ARA_ADMIN_TOKEN`; return 503 when the token is unset and 401 on mismatch | No audit log of admin calls; no IP allow-list | Token set in server env, reverse proxy restricted, first shadow test recorded |
+| **Citizen field reports** | `POST /api/reports` with honeypot, per-IP + global rate limits, 15-min duplicate window and coordinate fuzzing; `GET` with department/format/status filters; `POST /api/reports/:id/moderate` (`pending/accepted/rejected`) behind `ARA_ADMIN_TOKEN`; rejected reports excluded from public feeds | No moderation UI, no reporter reputation, no automatic cross-check against ANDE/tree records | Moderation policy reviewed, first shadow-season impact dataset archived |
 | **Email** | Nothing | Provider, templates, double opt-in, bounce/suppression handling, budget | Provider chosen within the $0 APC/budget policy and consent flow reviewed |
 | **SMS / WhatsApp / cell broadcast** | Nothing | Everything: CBE/CBC agreement, provider, cost model, templates | Written MOU with SEN/DMH/CONATEL; no direct tower access is possible without a CBE |
 
@@ -119,6 +120,7 @@ Telegram has near-zero infrastructure cost, works reliably on congested 3G netwo
 ## 5. SOTA Checklist: Usability, Interpretation & Alerting (95th–100th Percentile)
 
 1. **Decision-First UX (Impact-Based Forecasting, WMO Standard):**
+   - **Implemented:** every alert carries `impact.level`, `impact.expected` and `civil_protection_level` (see `docs/IBF.md` and `docs/HAZARD_ACTION_LAYERS.md`), and `AlertsModal.svelte` renders them from `/api/alerts.json?dept=…` with a clearly labelled local fallback.
    - Replace raw percentages alone with **impact + action** (*"Ráfagas probables > 75 km/h entre 21:30 y 22:15 · Evite estacionar bajo árboles"*).
    - Add a **traffic-light summary card** on mobile open: *"¿Qué pasa en mi ubicación en los próximos 60 minutos?"* (one glance, zero map-reading required).
 2. **Honest Uncertainty & Confidence Communication:**

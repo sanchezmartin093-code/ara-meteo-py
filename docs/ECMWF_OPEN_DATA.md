@@ -1,21 +1,30 @@
 # ECMWF Open Data: availability, licence and integration status
 
 **Status:** availability probe plus a multi-lead `--fetch` diagnostic artifact with a
-deterministic rolling snapshot archive (0.25° IFS only) and a model-to-model
-ECMWF-vs-GFS `--bias` report. ECMWF IFS and AIFS are **not** connected to
-`clima-server` yet and no field from them feeds an alert. This document records what was
-actually verified, not what the final ingestion is expected to do.
+deterministic rolling snapshot archive and a model-to-model ECMWF-vs-GFS `--bias` report.
+`--model` selects **IFS** (default) or **AIFS Single**; `--resolution` selects **0.25°**
+(default) or the IFS-only **0.1°** surface split. ECMWF IFS and AIFS are **not** connected
+to `clima-server` yet and no field from them feeds an alert. This document records what
+was actually verified, not what the final ingestion is expected to do.
 
-Last probe: **2026-12-12T03:02Z** with `scripts/fetch_nwp_ecmwf_open.R --probe`.
-Report written to a temporary directory (`/tmp/ecmwf_probe_check.json`).
-Last `--fetch` test: **2026-12-12T03:00Z**, cycle 2026-12-11 18 UTC, leads 0 h and 3 h,
-seven fields decoded per lead into `/tmp/ecmwf_multi/ecmwf_open_latest.json` and two
-immutable snapshots plus `ecmwf_open_manifest.jsonl` under `/tmp/ecmwf_multi_archive/`
-(see section 6).
-Last `--bias` test: **2026-12-12T03:15Z** on the local 2026-12-11 18 UTC artifacts
-(ECMWF cycle and GFS cycle both 18 UTC). Leads 0/3/6 h were compared on the 165 × 165
-grid for `msl`, `10fg` and `mucape`; `tp` was `not_comparable` because its ECMWF unit is
-still unverified (section 6.3).
+Last probe: **2026-12-12T03:33Z** with `--probe --model aifs` (AIFS-only inventory) and
+**2026-12-12T03:02Z** with the default `--probe` (both models). Reports were written to
+temporary paths.
+Last `--fetch` tests (cycle 2026-12-11 18 UTC):
+- **2026-12-12T03:31Z**: `--fetch --model aifs --leads 0,3` into `/tmp/ecmwf_aifs`. Lead 0 h
+  decoded 5/7 fields (`2t`, `10u`, `10v`, `msl`, `tp`); `10fg` and `mucape` were
+  `missing_in_index` with `values: null`; lead 3 h was `lead_missing` because AIFS 0.25
+  publishes 6-hourly steps. One snapshot and one manifest line under
+  `/tmp/ecmwf_aifs_archive/`.
+- **2026-12-12T03:31Z**: IFS 0.25 with leads 0 and 12 h into `/tmp/ecmwf_ifs`; 7/7 fields
+  at both leads and two snapshots.
+- **2026-12-12T03:32Z**: IFS 0.1 with lead 0 h into `/tmp/ecmwf_0p1`; 7/7 fields from the
+  `-sfc` split and one snapshot.
+Last `--bias` test: **2026-12-12T03:33Z** on the local 2026-12-11 18 UTC IFS artifact and
+snapshots (ECMWF and GFS cycles both 18 UTC). Leads 0/3/6 h were compared on the
+165 × 165 grid for `msl`, `10fg` and `mucape`; `tp` was `not_comparable` because its
+ECMWF unit is still unverified (section 6.4). Legacy snapshots with no model prefix were
+still read as IFS 0.25.
 
 
 ## 1. What was verified
@@ -33,8 +42,10 @@ still unverified (section 6.3).
 | Pressure levels (hPa) | 10, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 850, 925, 1000 | same list |
 | Soil levels | 1, 2, 3, 4 | 1, 2 |
 | Fields by level type | pl 140 / sfc 46 / sol 8 | pl 97 / sfc 25 / sol 4 |
-| GRIB decode test | yes, one field (`2t`) | not attempted |
-| Paraguay subset | 44 × 44 cells = 1,936 cells | not attempted |
+| GRIB decode test | yes, one field (`2t`) | yes, one field (`2t`, 2026-12-12T03:33Z) |
+| Paraguay subset | 44 × 44 cells = 1,936 cells | 1,936 cells |
+| Published step cadence | 3-hourly to 144 h | **6-hourly** (verified: step 3 → 404) |
+| 0.1° tier | split `-sfc` / `-pl` | not published (404) |
 
 At that moment the 00 UTC cycle of 2026-12-12 was still absent (HTTP 404 on the index),
 so the newest published cycle was 18 UTC on 2026-12-11. This is consistent with the
@@ -52,28 +63,43 @@ and the values themselves still need independent verification before operational
 The full step-0 file (61–95 MB) was **not** downloaded. Only its size was read with
 HTTP HEAD and documented here.
 
+The 0.1° tier was checked separately on the same cycle: `ifs/0p1/oper/...-0h-oper-fc-sfc.index`
+and `...-fc-pl.index` both returned HTTP 200, and the `-sfc` index contained all seven
+fields used by `--fetch` (`2t`, `10u`, `10v`, `msl`, `10fg`, `mucape`, `tp`). A live
+`--fetch --resolution 0p1 --leads 0` run decoded 7/7 fields (section 6.5). AIFS has no
+0.1° directory at this endpoint (HTTP 404), and AIFS 0.25 only publishes 6-hourly steps:
+step 0/6/12/18/24/48/72/96/120/144 returned HTTP 200 while step 3/9 returned 404.
+
 No ecCodes command-line tools (`grib_ls`, `codes_info`, `grib_dump`) are installed on
 the probe machine. GDAL's GRIB driver is enough to read the field, but ecCodes remains
 the reference decoder and should be part of the production image.
 
 ## 2. URL and cycle convention
 
-Verified pattern (0.25° tier):
+Verified pattern:
 
 ```text
-https://data.ecmwf.int/forecasts/<yyyymmdd>/<HH>z/<model>/0p25/<stream>/
-  <yyyymmdd><HH>0000-<step>h-<stream>-<type>.<format>
+https://data.ecmwf.int/forecasts/<yyyymmdd>/<HH>z/<model>/<resolution>/<stream>/
+  <yyyymmdd><HH>0000-<step>h-<stream>-<type>[-<split>].<format>
 ```
 
-- `model`: `ifs` or `aifs-single`.
+- `model`: `ifs` (`--model ifs`, default) or `aifs-single` (`--model aifs`).
+- `resolution`: `0p25` (default) or `0p1` (IFS only). `--resolution 0.25` / `0.1` are
+  accepted aliases.
 - `stream` / `type`: `oper` / `fc` for the deterministic forecast.
+- `split`: absent for 0.25°; `sfc` or `pl` for the 0.1° IFS tier.
 - `format`: `grib2`, plus a small `index` text file with one JSON record per field.
 - Each index record has `_offset` and `_length`, so a single field can be fetched with
   `Range: bytes=<offset>-<offset + length - 1>`.
-- Cycles: 00, 06, 12 and 18 UTC. The 0.25° tier is a single combined file per step; the
-  0.1° tier is split into `-sfc` and `-pl` files and is not used here.
+- Cycles: 00, 06, 12 and 18 UTC.
+- IFS 0.25° is a single combined file per step and publishes 3-hourly steps to 144 h
+  (then 6-hourly to 360 h). AIFS 0.25° is also a single file per step but was verified to
+  publish **6-hourly steps only**; a 3 h or 9 h lead has no index and is `lead_missing`.
+- The 0.1° IFS tier is split into `-sfc` and `-pl`; `--fetch` reads only `-sfc` because
+  the fixed field set has no pressure-level parameter. AIFS has no 0.1° tier.
 - ECMWF keeps a rolling archive of the latest runs (about 4 days / 12 runs). There is no
   long-term archive at this endpoint; historical data requires a separate arrangement.
+  This remains true regardless of model or resolution: the upstream files rotate.
 
 The probe checks only the last 24 h, newest cycle first. A 404 is expected while a cycle
 is still being published and is recorded in the report, not treated as a failure.
@@ -94,9 +120,14 @@ slor, sp, ssrd, strd, tcc, tcw, tp, z`
 
 Relevant gaps for Ára Alert:
 
-- AIFS has **no `10fg`** (10 m gust) and **no `mucape`/CAPE**, so it cannot replace the
-  gust and instability diagnostics that the severe-wind trigger needs.
-- AIFS has no `tprate` and no `tcwv`; only accumulated `tp` and `cp`.
+- AIFS has **no `10fg`** (10 m gust), **no `mucape`/CAPE** and **no `tprate`**, so it
+  cannot replace the gust and instability diagnostics that the severe-wind trigger needs.
+  In `--fetch --model aifs` those three parameters are hard-coded as
+  `missing_in_index` with `values: null`; nothing is derived from IFS or another model.
+- AIFS has no `tcwv`; only accumulated `tp` and `cp`.
+- AIFS 0.25° publishes 6-hourly steps only (verified on the 2026-12-11 18 UTC cycle). A
+  lead such as 3 h is reported as `lead_missing`; it is not interpolated.
+- AIFS has no 0.1° tier at this endpoint. `--model aifs --resolution 0p1` is rejected.
 - Both models lack radar reflectivity and lightning fields. Those must keep coming from
   GOES/GLM, not from this source.
 - Pressure-level temperature, wind, humidity and geopotential are available, but no
@@ -135,14 +166,19 @@ Rscript scripts/fetch_nwp_ecmwf_open.R --probe
 # Network probe to a temporary report.
 Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
 
+# Probe only one model (no --model keeps the historical both-model inventory).
+Rscript scripts/fetch_nwp_ecmwf_open.R --probe --model aifs --out /tmp/ecmwf_probe_aifs.json
+
 # Multi-lead field fetch for Paraguay (section 6).
 Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3 --out /tmp/ecmwf_multi
 ```
 
 It sends HTTP HEAD requests for the step-0 `.index` of each candidate cycle for both
-models, then downloads the index (tens of KB) and summarises it. If terra exposes the
-GDAL GRIB driver, it downloads exactly one field with a byte-range request, decodes it,
-crops Paraguay and records the result. The full step is never downloaded.
+models (or only the model selected with `--model`), then downloads the index (tens of KB)
+and summarises it. If terra exposes the GDAL GRIB driver, it downloads exactly one field
+with a byte-range request, decodes it, crops Paraguay and records the result. The full
+step is never downloaded. `--probe` always uses the 0.25° tier; `--resolution 0p1` is
+rejected in probe mode and only works with `--fetch` (section 6.5).
 
 Report fields include: timestamp, cycle found per model, URLs, HTTP status of every
 attempt, index size, field/parameter inventory, pressure and soil levels, GRIB driver
@@ -158,46 +194,57 @@ is a probe artifact, not a forecast product, and must not be consumed by the ale
 ## 6. Fetch mode (`--fetch`): multiple leads and a basic archive
 
 `Rscript scripts/fetch_nwp_ecmwf_open.R --fetch` writes
-`datos/archive/nwp/ecmwf_open_latest.json` by default. `--out` overrides it: a path
-ending in `.json` is used verbatim, anything else (including
-`--out /tmp/ecmwf_multi`) is treated as a directory and the default file name is
-appended. The artifact is internal and diagnostic; it is not a forecast product.
+`datos/archive/nwp/ecmwf_open_latest.json` for **IFS 0.25** by default. Every other
+model/resolution combination gets its own file:
+`datos/archive/nwp/ecmwf_open_<model>_<resolution>_latest.json` (for example
+`ecmwf_open_aifs_0p25_latest.json` or `ecmwf_open_ifs_0p1_latest.json`). `--out` overrides
+it: a path ending in `.json` is used verbatim, anything else (including
+`--out /tmp/ecmwf_multi`) is treated as a directory and the model-specific default file
+name is appended. The artifact is internal and diagnostic; it is not a forecast product.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--leads` | `0,3,6` | comma-separated lead hours, sorted and de-duplicated, accepted range 0–360 |
-| `--archive-dir` | `datos/archive/nwp/ecmwf_open/` | directory for immutable per-cycle/lead snapshots |
+| `--model` | `ifs` | `ifs` or `aifs` (`aifs-single` accepted as alias); `--probe` with `--model` inventories only that model |
+| `--resolution` | `0p25` | `0p25` or `0p1` (IFS only; `0.25`/`0.1` accepted as aliases). 0.1° reads the `-sfc` split |
+| `--leads` | `0,3,6` | comma-separated lead hours, sorted and de-duplicated, accepted range **0–48** |
+| `--archive-dir` | `datos/archive/nwp/ecmwf_open/` | directory for immutable per-model/resolution/cycle/lead snapshots |
 | `--keep-runs` | `8` | number of newest forecast cycles retained; older snapshots and manifest lines are pruned |
-| `--out` | `datos/archive/nwp/ecmwf_open_latest.json` | latest-lead artifact (file, or directory that gets the default name) |
+| `--out` | model-specific latest file | latest-lead artifact (file, or directory that gets the default name) |
 
-Only the **0.25° IFS deterministic tier** is fetched. AIFS is not used by this mode and
-the 0.1° tier is not touched.
+The 0.25° IFS tier remains the priority. AIFS 0.25 is supported with its documented gaps,
+and IFS 0.1 is supported for surface fields only (section 6.5). `--model aifs
+--resolution 0p1` is rejected because AIFS has no 0.1° tier.
 
 What the mode does:
 
-1. Sends HTTP HEAD requests for the step-0 `.index` of the four IFS 0.25 runs of the last
-   24 h (00/06/12/18 UTC), newest first, and keeps the first one that returns HTTP 200.
-2. For each requested lead, downloads that lead's **own** per-step index
-   (`...-<lead>h-oper-fc.index`). A missing lead (HTTP 404, e.g. a step outside the
-   published horizon) is recorded as `lead_missing` with every field's status set to
-   `lead_missing`; the other leads continue and the process still exits 0.
+1. Sends HTTP HEAD requests for the step-0 `.index` of the four runs of the selected
+   model/resolution in the last 24 h (00/06/12/18 UTC), newest first, and keeps the first
+   one that returns HTTP 200.
+2. For each requested lead, uses `step = lead` (no interpolation) and downloads that
+   step's **own** index. For 0.1° the URL is `...-<lead>h-oper-fc-sfc.index`. A missing
+   step (HTTP 404, e.g. AIFS 3 h, or a step outside the published horizon) is recorded as
+   `lead_missing` with every field's status set to `lead_missing`; the other leads
+   continue and the process still exits 0.
 3. Parses `_offset` / `_length` from that index and downloads **only** the GRIB message of
    each required field with `Range: bytes=<offset>-<offset + length - 1>`. The full step
-   file (61–95 MB) is never downloaded.
-4. Decodes with terra/GDAL (rotating a 0..360 grid when present), crops a padded 1° window
+   file (61–95 MB at 0.25°, larger at 0.1°) is never downloaded.
+4. For AIFS, `10fg` and `mucape` (and `tprate`, which is not in the fetched set) are
+   written as `missing_in_index` with `values: null` before any index lookup. They are
+   never substituted from IFS.
+5. Decodes with terra/GDAL (rotating a 0..360 grid when present), crops a padded 1° window
    around `[-63.5, -28.5, -53.5, -19.0]` and resamples bilinearly to the national
    165 × 165 grid from `config.yml`. Each field is stored as 27,225 values in
    **row-major north-to-south order**: the first 165 numbers are the northern row, west to
    east, and the last 165 are the southern row.
-5. Converts units explicitly and records `unit_reported`, `unit_assumed`, `conversion`
+6. Converts units explicitly and records `unit_reported`, `unit_assumed`, `conversion`
    and the final `unit`. Missing cells stay `null`; they are never zero-filled.
-6. Writes one immutable snapshot per lead that produced at least one field under
-   `--archive-dir`, computes its SHA-256 and appends one line per snapshot to
-   `ecmwf_open_manifest.jsonl` in the same directory.
-7. Writes the latest artifact for the **highest lead that produced at least one field**
+7. Writes one immutable snapshot per model/resolution/cycle/lead that produced at least
+   one field under `--archive-dir`, computes its SHA-256 and appends one line per snapshot
+   to `ecmwf_open_manifest.jsonl` in the same directory.
+8. Writes the latest artifact for the **highest lead that produced at least one field**
    (if nothing decoded, the highest requested lead is used so the report still explains
    what was attempted).
-8. Applies retention **after** the current snapshots and manifest lines are written: the
+9. Applies retention **after** the current snapshots and manifest lines are written: the
    `--keep-runs` newest cycles are kept and older snapshots/manifest lines are removed.
    The cycle of the current run is never pruned (section 6.2).
 

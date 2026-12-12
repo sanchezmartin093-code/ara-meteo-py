@@ -470,27 +470,84 @@
             "name": "format",
             "in": "query",
             "schema": { "type": "string", "enum": ["json", "csv", "geojson"] }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["pending", "accepted", "rejected", "all"] },
+            "description": "Moderation filter. rejected/all require the admin token."
           }
         ],
         "responses": {
           "200": {
             "description": "Reports",
             "content": { "application/json": { "schema": { "type": "array", "items": { "type": "object" } } } }
-          }
+          },
+          "403": { "description": "Moderation filter requires the admin token" }
         }
       },
       "post": {
         "tags": ["archive"],
         "operationId": "submitFieldReport",
         "summary": "Submit a citizen field report",
+        "description": "Rate-limited per client IP (default 4/10 min) and globally; identical reports inside 15 min are rejected. A non-empty `website` field is a honeypot.",
         "security": [],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["dept_id", "hazard", "note"],
+                "properties": {
+                  "dept_id": { "type": "string" },
+                  "locality": { "type": "string" },
+                  "hazard": { "type": "string", "enum": ["granizo", "raudal", "viento_fuerte", "tormenta", "sin_energia", "arbol_caido"] },
+                  "severity": { "type": "string", "enum": ["leve", "moderado", "severo"] },
+                  "note": { "type": "string", "maxLength": 160 },
+                  "lat": { "type": "number" },
+                  "lon": { "type": "number" },
+                  "website": { "type": "string", "description": "Honeypot; must be empty." }
+                }
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "Stored report" },
+          "200": { "description": "Stored report (moderation_status=pending)" },
+          "400": { "description": "Invalid request (honeypot, short note)" },
+          "409": { "description": "Duplicate report inside the dedup window" },
+          "429": { "description": "Rate limit exceeded; retry_after_sec in the body" },
           "503": { "description": "Demo deployment without an API origin" }
+        }
+      }
+    },
+    "/api/reports/{id}/moderate": {
+      "post": {
+        "tags": ["archive"],
+        "operationId": "moderateFieldReport",
+        "summary": "Moderate a citizen report (operator only)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated report" },
+          "403": { "description": "Invalid admin token" },
+          "404": { "description": "Report not found" },
+          "503": { "description": "ARA_ADMIN_TOKEN not configured" }
         }
       }
     },
@@ -554,6 +611,9 @@
           "valid_to_utc",
           "level",
           "hazard",
+          "hazard_severity",
+          "civil_protection_level",
+          "impact",
           "probability",
           "area",
           "triggers",
@@ -567,8 +627,40 @@
           "issued_at_utc": { "type": "string", "format": "date-time" },
           "valid_from_utc": { "type": "string", "format": "date-time" },
           "valid_to_utc": { "type": "string", "format": "date-time" },
-          "level": { "type": "string", "enum": ["informativo", "amarillo", "naranja", "rojo"] },
+          "level": {
+            "type": "string",
+            "enum": ["informativo", "amarillo", "naranja", "rojo"],
+            "description": "Legacy alias of civil_protection_level. New consumers must read the explicit fields."
+          },
           "hazard": { "type": "string", "enum": ["severe_wind", "torrential_rain", "compound"] },
+          "hazard_severity": {
+            "type": "string",
+            "enum": ["none", "minor", "moderate", "severe", "extreme"],
+            "description": "Meteorological hazard layer (DMC-style)."
+          },
+          "civil_protection_level": {
+            "type": "string",
+            "enum": ["informativo", "amarillo", "naranja", "rojo"],
+            "description": "Recommended action layer (SENAPRED-style); experimental, not a civil-protection declaration."
+          },
+          "impact": {
+            "type": "object",
+            "required": ["level", "expected", "basis", "indicators"],
+            "properties": {
+              "level": { "type": "string", "enum": ["low", "moderate", "high", "extreme"] },
+              "expected": { "type": "array", "items": { "type": "string" } },
+              "basis": { "type": "string", "description": "expert_defined_phase0_uncalibrated while in Phase 0." },
+              "indicators": {
+                "type": "object",
+                "properties": {
+                  "peak_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
+                  "wind_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
+                  "rain_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
+                  "raudal_pct": { "type": "integer", "minimum": 0, "maximum": 100 }
+                }
+              }
+            }
+          },
           "probability": { "type": "number", "minimum": 0, "maximum": 1 },
           "area": { "type": "object" },
           "triggers": { "type": "array", "minItems": 2, "items": { "type": "string" } },

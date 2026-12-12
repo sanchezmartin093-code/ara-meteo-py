@@ -232,6 +232,19 @@ selftest <- function() {
   stopifnot(fss_s$fss_20km >= fss_s$fss_10km,
             fss_s$fss_30km >= fss_s$fss_20km)
 
+  # Impact-stratified verification: by_impact_level must partition the rows
+  # without changing the per-band contingency counts.
+  idf <- data.frame(
+    event_id = c("e1", "e1", "e2", "e2"),
+    forecast_prob = c(0.9, 0.1, 0.8, 0.2),
+    observed = c(1, 0, 0, 1),
+    impact_level = c("high", "high", "low", "low")
+  )
+  ig <- by_group(idf, "impact_level", 0.5, 10)
+  stopifnot(setequal(names(ig), c("high", "low")))
+  stopifnot(ig$high$n == 2, ig$low$n == 2)
+  stopifnot(ig$high$hits == 1, ig$low$hits == 0, ig$low$misses == 1)
+
   cat("verification selftest: OK\n")
 }
 
@@ -259,6 +272,13 @@ main <- function() {
   }
   if (any(!df$observed %in% c(0, 1))) stop("observed must be 0/1")
   if (threshold < 0 || threshold > 1) stop("threshold must be in [0, 1]")
+  if ("impact_level" %in% names(df)) {
+    allowed_impact <- c("low", "moderate", "high", "extreme")
+    bad <- unique(df$impact_level[!is.na(df$impact_level) & !df$impact_level %in% allowed_impact])
+    if (length(bad)) {
+      stop("impact_level must be one of: ", paste(allowed_impact, collapse = ", "))
+    }
+  }
 
   report <- list(
     generated_utc = generated,
@@ -273,6 +293,12 @@ main <- function() {
     overall = metrics_block(df, threshold, B),
     by_regime = by_group(df, "regime", threshold, B),
     by_lead_window = by_group(df, "lead_window", threshold, B),
+    by_impact_level = if ("impact_level" %in% names(df)) {
+      by_group(df, "impact_level", threshold, B)
+    } else {
+      list(available = FALSE,
+           note = "no impact_level column; add it to stratify POD/FAR by expected impact")
+    },
     reliability = reliability_table(df$forecast_prob, df$observed),
     brier_decomposition = brier_decomposition(df$forecast_prob, df$observed),
     crps = {

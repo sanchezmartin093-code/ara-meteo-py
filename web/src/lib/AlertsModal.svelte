@@ -251,6 +251,71 @@
     };
   });
 
+  // Server alert for the selected department. This is the source of truth for
+  // the two-layer view: hazard severity, civil-protection level and the
+  // impact matrix. The local `preview` below only simulates user thresholds.
+  let serverAlert = $state(null);
+  let serverAlertState = $state("idle"); // idle | loading | ready | error
+
+  const SEVERITY_ES = {
+    none: "sin peligro",
+    minor: "menor",
+    moderate: "moderado",
+    severe: "severo",
+    extreme: "extremo",
+  };
+  const ACTION_ES = {
+    informativo: "informativo",
+    amarillo: "amarillo",
+    naranja: "naranja",
+    rojo: "rojo",
+    ninguno: "sin alerta",
+  };
+  const IMPACT_ES = {
+    low: "bajo",
+    moderate: "moderado",
+    high: "alto",
+    extreme: "extremo",
+  };
+  const severityLabel = (v) => SEVERITY_ES[v] ?? v ?? "—";
+  const actionLabel = (v) => ACTION_ES[v] ?? v ?? "—";
+  const impactLabel = (v) => IMPACT_ES[v] ?? v ?? "—";
+
+  $effect(() => {
+    const id = String(deptId).toUpperCase();
+    if (STATIC_MODE || typeof fetch !== "function") {
+      serverAlert = null;
+      serverAlertState = "idle";
+      return;
+    }
+    let cancelled = false;
+    serverAlert = null;
+    serverAlertState = "loading";
+    fetch(`/api/alerts.json?dept=${encodeURIComponent(id)}`, {
+      headers: { accept: "application/json" },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const alerts = Array.isArray(data?.alerts) ? data.alerts : [];
+        serverAlert =
+          alerts.find(
+            (a) => String(a?.area?.dept_id ?? "").toUpperCase() === id
+          ) ??
+          alerts[0] ??
+          null;
+        serverAlertState = "ready";
+      })
+      .catch(() => {
+        if (cancelled) return;
+        serverAlert = null;
+        serverAlertState = "error";
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
   async function savePreferences() {
     if (typeof localStorage !== "undefined") {
       localStorage.setItem("ara_alert_dept", deptId);
@@ -399,6 +464,51 @@
           </div>
         </div>
       </div>
+
+      {#if serverAlert}
+        <section class="al-impact" aria-label="Aviso del motor e impactos esperados">
+          <div class="al-prev-tag">
+            Motor Ára Alert · {dept.name}{serverAlert.shadow ? " · modo sombra" : ""} · experimental
+          </div>
+          <div class="al-impact-head">
+            <span>
+              Peligro meteorológico:
+              <strong>{severityLabel(serverAlert.hazard_severity)}</strong>
+            </span>
+            <span>
+              Protección civil:
+              <strong>{actionLabel(serverAlert.civil_protection_level ?? serverAlert.level)}</strong>
+            </span>
+          </div>
+          <div class="al-impact-level">
+            Impacto esperado:
+            <strong>{impactLabel(serverAlert.impact?.level)}</strong>
+          </div>
+          {#if serverAlert.impact?.expected?.length}
+            <ul class="al-impact-list">
+              {#each serverAlert.impact.expected as item}
+                <li>{item}</li>
+              {/each}
+            </ul>
+          {/if}
+          {#if serverAlert.impact?.basis === "expert_defined_phase0_uncalibrated"}
+            <small class="al-impact-note">
+              Matriz experta de Fase 0; todavía no calibrada con impactos observados.
+            </small>
+          {/if}
+        </section>
+      {:else if serverAlertState === "ready" && preview && preview.level !== "ninguno"}
+        <section class="al-impact al-impact-local" aria-label="Vista previa local de impacto">
+          <div class="al-prev-tag">Vista previa local · sin aviso del motor para {dept.name}</div>
+          <div>
+            Nivel de protección civil estimado:
+            <strong>{actionLabel(preview.level)}</strong>.
+          </div>
+          <small class="al-impact-note">
+            Los impactos esperados aparecen cuando el motor publica una alerta para tu departamento.
+          </small>
+        </section>
+      {/if}
 
       {#if preview}
         <section class="al-preview" class:al-none={preview.level === "ninguno"}>

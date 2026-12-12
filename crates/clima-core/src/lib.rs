@@ -907,7 +907,12 @@ fn add_impact_items(
 /// The matrix is expert-defined and deliberately conservative: it lists the impacts
 /// that are plausible at each band, not a forecast of damage. It is a Phase 0
 /// extension to the frozen SAP and does not alter its primary verification endpoint.
-pub fn assess_impacts(hazard: &str, wind_pct: u8, rain_pct: u8, raudal_pct: u8) -> ImpactAssessment {
+pub fn assess_impacts(
+    hazard: &str,
+    wind_pct: u8,
+    rain_pct: u8,
+    raudal_pct: u8,
+) -> ImpactAssessment {
     let _ = hazard; // kept for call-site clarity and future hazard-specific weighting
     let mut level = ImpactLevel::Low;
     let mut expected: Vec<String> = Vec::new();

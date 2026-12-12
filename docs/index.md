@@ -38,7 +38,10 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 
 ## Documentos
 
-- [Arquitectura del modelo](ARCHITECTURE_V1.html)
+- [Estado de capacidades (matriz de madurez)](CAPABILITY_MATURITY.html)
+- [Arquitectura del modelo (nota histórica)](ARCHITECTURE_V1.html)
+- [Dos capas: peligro meteorológico vs. nivel de protección civil](HAZARD_ACTION_LAYERS.html)
+- [Pronóstico basado en impactos (IBF)](IBF.html)
 - [Decisión de stack: Rust + Contabo + Cloudflare R2](STACK_RUST_CONTABO.html)
 - [Plan sin presupuesto y sin radar](ZERO_BUDGET_PLAN.html)
 - [Comparación con el servicio actual](CAPABILITY_COMPARISON.html)
@@ -51,6 +54,7 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 - [Constructor de datasets de verificación](VERIFICATION_DATASET.html)
 - [Monitoreo externo](MONITORING.html)
 - [ECMWF Open Data: sonda y estado](ECMWF_OPEN_DATA.html)
+- [Validación ECMWF contra estaciones](ECMWF_STATION_VALIDATION.html)
 - [Productos GOES-19 cuantitativos](GOES_PRODUCTS.html)
 - [Expediente congelado](CASE_FREEZE_2026-12-08.html)
 - [Plan de análisis (SAP)](SAP.html)
