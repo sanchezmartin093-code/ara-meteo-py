@@ -497,26 +497,65 @@ hourly rate; when the ECMWF unit is verified as mm the comparison is numerically
 still not a like-for-like accumulation comparison. The report does not change any alert
 threshold and is not connected to `clima-server`.
 
+### 6.5 0.1° tier (`--resolution 0p1`)
+
+The 0.1° IFS tier is split into `-sfc` and `-pl` files. `--fetch --resolution 0p1` reads
+**only** the `-sfc` split, because the fixed field set (`2t`, `10u`, `10v`, `msl`, `10fg`,
+`mucape`, `tp`) is entirely surface-level and the `-pl` split would only add pressure-level
+parameters that this mode does not ingest. The URL becomes:
+
+```text
+https://data.ecmwf.int/forecasts/<yyyymmdd>/<HH>z/ifs/0p1/oper/
+  <yyyymmdd><HH>0000-<step>h-oper-fc-sfc.index
+  <yyyymmdd><HH>0000-<step>h-oper-fc-sfc.grib2
+```
+
+What was verified on 2026-12-12T03:32Z (cycle 2026-12-11 18 UTC, lead 0 h):
+
+- The `-sfc` index contained all seven fetched parameters; `-pl` exists but was not read.
+- Seven GRIB messages were downloaded by byte range and decoded, each resampled to
+  27,225 cells.
+- The snapshot was `ecmwf_open_ifs_0p1_20261211T1800Z_000h.json`, with
+  `resolution: 0p1` in the JSON and manifest.
+- A 0.1° GRIB message is roughly 1.4–2.9 MB per field (global 0.1° grid), so a run costs
+  more than 0.25° but still far less than the full split file.
+
+Constraints:
+
+- `--model aifs --resolution 0p1` is a command-line error: AIFS has no 0.1° tier at this
+  endpoint (HTTP 404).
+- `--probe` does not handle 0.1° and rejects `--resolution 0p1`; it remains a 0.25°
+  inventory tool.
+- There is no merging of `-sfc` and `-pl`, no pressure-level field, and no claim that the
+  0.1° grid improves the product until it is validated against stations. 0.25° remains the
+  priority path and the default.
+- The 0.1° and 0.25° artifacts never collide: snapshot names include the resolution and
+  the latest file is `ecmwf_open_ifs_0p1_latest.json`.
+
 ## 7. Why it is not connected to `clima-server` yet
 
 1. **No GRIB ingestion in the Rust service.** `clima-server` consumes gridded JSON/CSV,
    not GRIB2. Decoding, unit handling and regridding currently live only in the R
    probe/fetch script.
-2. **Volume and cadence.** One step is 61–95 MB and a 00/12 UTC run has 0–144 h every 3 h
-   plus 150–360 h every 6 h. Downloading whole steps for both models is tens of GB per
-   day. A production design must fetch selected fields by byte range, cache them, and
-   define exactly which leads and levels are needed.
+2. **Volume and cadence.** One 0.25° step is 61–95 MB and a 00/12 UTC run has 0–144 h
+   every 3 h plus 150–360 h every 6 h. AIFS 0.25 is 6-hourly; IFS 0.1° is split and its
+   surface half is larger than the combined 0.25° step. Downloading whole steps is
+   impractical. A production design must fetch selected fields by byte range, cache them,
+   and define exactly which leads and levels are needed.
 3. **Field selection is not approved.** The alert engine needs 10 m wind, gusts, MSLP,
    precipitation and CAPE at specific leads. IFS provides them; AIFS does not provide
-   gusts or CAPE. A mixed IFS/AIFS strategy has not been validated.
+   gusts or CAPE. The script now records those gaps explicitly but a mixed IFS/AIFS
+   strategy has not been validated.
 4. **No bias or skill assessment against truth.** A model-to-model ECMWF-vs-GFS
    comparison now exists (section 6.4), but no comparison against DMH stations, METAR,
    GOES or radar has been done. The values decoded by GDAL (including the reported °C unit
    for `2t`) still need a reference check with ecCodes before being trusted.
-5. **Archive policy.** The endpoint is a rolling archive of roughly 12 runs. The `--fetch`
-   mode writes immutable per-cycle/lead snapshots with SHA-256 into a JSONL manifest and
-   now prunes to the `--keep-runs` newest cycles, but there is still no disk quota,
-   production recorder, off-host copy or monitoring for these files.
+5. **Archive policy.** The endpoint is a rolling archive of roughly 12 runs, regardless
+   of model or resolution. The `--fetch` mode writes immutable
+   per-model/resolution/cycle/lead snapshots with SHA-256 into a JSONL manifest and prunes
+   to the `--keep-runs` newest cycles, but there is still no disk quota, production
+   recorder, off-host copy or monitoring for these files. A shared archive directory makes
+   the retention window apply to shared cycles, not to each model independently.
 6. **Data contract and provenance.** There is no schema or `MANIFEST.json` entry for ECMWF
    fields; the local snapshot manifest is not the project's audit manifest, and the
    probe/fetch JSON is intentionally outside the data contract.
@@ -531,6 +570,12 @@ threshold and is not connected to `clima-server`.
       GDAL; record the unit conversion explicitly.
 - [ ] Select the minimum field set: `10u`, `10v`, `10fg`, `msl`, `tp`, `mucape` (IFS),
       plus the pressure levels needed by the diagnostics. Document every code and unit.
+- [ ] Decide the role of AIFS: it cannot supply `10fg` or `mucape`, and its 6-hourly steps
+      leave 3 h leads as `lead_missing`. A mixed IFS/AIFS policy needs an explicit
+      fallback rule before any alert use.
+- [ ] If 0.1° is adopted, define whether the `-pl` split is needed, merge it explicitly,
+      and validate the finer grid against stations. The current `--fetch` reads `-sfc`
+      only and must not be described as full 0.1° ingestion.
 - [ ] Fetch fields by byte range from the index, not whole steps; store the index and the
       byte ranges used for each run. (`--fetch` does this per lead and records offsets in
       each snapshot, but it still does not store a copy of the index file.)
@@ -553,22 +598,36 @@ threshold and is not connected to `clima-server`.
 Rscript -e 'invisible(parse("scripts/fetch_nwp_ecmwf_open.R"))'
 Rscript scripts/fetch_nwp_ecmwf_open.R --selftest
 Rscript scripts/fetch_nwp_ecmwf_open.R --probe --out /tmp/ecmwf_probe.json
-Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,3 --out /tmp/ecmwf_multi \
-  --archive-dir /tmp/ecmwf_multi_archive --keep-runs 8
-python3 -c "import json;d=json.load(open('/tmp/ecmwf_multi/ecmwf_open_latest.json'));print(d['status'],d['leads_available'],d['step_hours'],len(d['fields']['2t']['values']))"
-cat /tmp/ecmwf_multi_archive/ecmwf_open_manifest.jsonl
+Rscript scripts/fetch_nwp_ecmwf_open.R --probe --model aifs --out /tmp/ecmwf_probe_aifs.json
+
+# IFS 0.25 (legacy latest file name)
+Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --leads 0,12 --out /tmp/ecmwf_ifs \
+  --archive-dir /tmp/ecmwf_ifs_archive --keep-runs 8
+python3 -c "import json;d=json.load(open('/tmp/ecmwf_ifs/ecmwf_open_latest.json'));print(d['status'],d['model_key'],d['resolution'],d['leads_available'],d['fields']['10fg']['step'])"
+
+# AIFS 0.25: 10fg/mucape are null and 3 h is lead_missing (6-hourly model)
+Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --model aifs --leads 0,3 \
+  --out /tmp/ecmwf_aifs --archive-dir /tmp/ecmwf_aifs_archive
+python3 -c "import json;d=json.load(open('/tmp/ecmwf_aifs/ecmwf_open_aifs_0p25_latest.json'));print(d['status'],d['leads_available'],d['lead_results']['3h']['status'],d['fields']['10fg']['status'],d['fields']['10fg']['values'],d['fields']['mucape']['status'])"
+
+# IFS 0.1 surface split (IFS-only; -sfc, not -pl)
+Rscript scripts/fetch_nwp_ecmwf_open.R --fetch --resolution 0p1 --leads 0 \
+  --out /tmp/ecmwf_0p1 --archive-dir /tmp/ecmwf_0p1_archive
+python3 -c "import json;d=json.load(open('/tmp/ecmwf_0p1/ecmwf_open_ifs_0p1_latest.json'));print(d['status'],d['resolution'],d['index_url'])"
+
+cat /tmp/ecmwf_aifs_archive/ecmwf_open_manifest.jsonl
 Rscript scripts/fetch_nwp_ecmwf_open.R --bias --out /tmp/ecmwf_bias.json
 python3 -c "import json;d=json.load(open('/tmp/ecmwf_bias.json'));print(d['status'],d['leads_common'],d['fields']['tp']['by_lead'])"
 ```
 
-`--selftest` performs no network access and does not need `terra`; it also exercises lead
-parsing, step-aware field selection, SHA-256, snapshot immutability, retention/pruning
-(idempotence and current-cycle protection) and the bias statistics on synthetic
-165 × 165 arrays. `--probe`, `--fetch` and `--bias` need the artifacts on disk; `--probe`
-and `--fetch` also need outbound HTTPS to `data.ecmwf.int` and, to decode GRIB, `terra`
-with the GDAL GRIB driver. The expected output of the first Python command is
-`fetch_ok [0, 3] 3 27225`; a machine without the decoder prints `no_grib_decoder [] 3 0`
-instead and still exits 0.
+`--selftest` performs no network access and does not need `terra`; it exercises model and
+resolution parsing, the IFS/AIFS gap table, lead parsing (0–48 h), the identity
+lead-to-step mapping, step-aware field selection, SHA-256, snapshot naming/immutability,
+legacy-name recognition, retention/pruning (idempotence and current-cycle protection) and
+the bias statistics on synthetic 165 × 165 arrays. `--probe`, `--fetch` and `--bias` need
+the artifacts on disk; `--probe` and `--fetch` also need outbound HTTPS to
+`data.ecmwf.int` and, to decode GRIB, `terra` with the GDAL GRIB driver. A machine without
+the decoder prints `no_grib_decoder` and still exits 0.
 
 ## 10. Change log
 
@@ -594,3 +653,8 @@ instead and still exits 0.
   mean bias (ECMWF − GFS), MAE, RMSE, correlation and valid-cell counts. `tp` is compared
   only when its ECMWF unit is verified as mm; it is currently `not_comparable` because the
   unit remains `null`. The report is **model-to-model only**, not validation against truth.
+- 2026-12-12: `--model ifs|aifs` and `--resolution 0p25|0p1` added. AIFS 0.25 uses
+  `aifs-single/0p25/oper`, is 6-hourly and omits `10fg`, `mucape` and `tprate`; those
+  fields are `missing_in_index`/`null`, never derived from IFS. IFS 0.1 surface is read
+  from the `-sfc` split. Leads are validated 0–48 h without interpolation, snapshots and
+  manifest carry model/resolution, and legacy IFS 0.25 names remain readable.
