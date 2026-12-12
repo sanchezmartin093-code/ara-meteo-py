@@ -55,6 +55,8 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 - [Plantillas de mensajes (es/gn)](MESSAGE_TEMPLATES.html)
 - [Evaluación de impacto en privacidad (PIA)](PIA_TEMPLATE.html)
 - [Plantilla de MOU con la DMH](MOU_DMH_TEMPLATE.html)
+- [Accesibilidad e inclusión](ACCESSIBILITY.html)
+- [Flujo de revisión en guaraní](GUARANI_REVIEW.html)
 - [Checklist de congelamiento del SAP](SAP_FREEZE_CHECKLIST.html)
 - [Arquitectura de entrega de alertas](ALERT_DELIVERY_ARCHITECTURE.html)
 - [Verificación y reporte](https://www.ara-alert.com/verificacion/)
