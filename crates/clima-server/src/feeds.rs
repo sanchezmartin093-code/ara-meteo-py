@@ -336,14 +336,17 @@ pub fn evaluate_public_alerts(
             max_raudal
         );
 
-        let impact_action = match hazard {
+        let base_action = match hazard {
             "severe_wind" => {
                 "Asegurá objetos sueltos y evitá zonas arboladas o tendidos eléctricos."
             }
             "torrential_rain" => "Evitá cruces de arroyos y calles con historial de raudal.",
             _ => "Buscá resguardo seguro, evitá raudales y desconectá equipos sensibles.",
-        }
-        .to_string();
+        };
+        let impact_action = match impact.expected.first() {
+            Some(first) => format!("{base_action} Impacto esperado: {first}."),
+            None => base_action.to_string(),
+        };
         let why = format!(
             "GFS 0.25 + GOES-19 ABI/GLM + Superficie (viento {}%, lluvia {}%, raudal {}%)",
             max_wind, max_rain, max_raudal
@@ -356,6 +359,9 @@ pub fn evaluate_public_alerts(
             valid_to_utc: valid_to.clone(),
             level: level.to_string(),
             hazard: hazard.to_string(),
+            hazard_severity: hazard_severity.as_str().to_string(),
+            civil_protection_level: action.as_str().to_string(),
+            impact,
             probability: ((peak as f64) / 100.0).clamp(0.0, 1.0),
             area: AlertArea {
                 dept_id: dept.id.to_string(),
@@ -512,10 +518,12 @@ pub fn build_alerts_cap_xml(
         xml.push_str("  </info>\n");
     } else {
         for a in &alerts {
-            let severity = match a.level.as_str() {
-                "rojo" => "Extreme",
-                "naranja" => "Severe",
-                "amarillo" => "Moderate",
+            // CAP <severity> is the hazard layer; the civil-protection action level
+            // is exported separately as a CAP <parameter>.
+            let severity = match a.hazard_severity.as_str() {
+                "extreme" => "Extreme",
+                "severe" => "Severe",
+                "moderate" => "Moderate",
                 _ => "Minor",
             };
             let certainty = match a.confidence.as_str() {
@@ -596,6 +604,28 @@ pub fn build_alerts_cap_xml(
                 xml_escape(&format!("{} NO OFICIAL DMH-DINAC.", a.impact_action))
             ));
             xml.push_str("    <web>https://www.ara-alert.com</web>\n");
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:civil_protection_level</valueName><value>{}</value></parameter>\n",
+                xml_escape(&a.civil_protection_level)
+            ));
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:hazard_severity</valueName><value>{}</value></parameter>\n",
+                xml_escape(&a.hazard_severity)
+            ));
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:impact_level</valueName><value>{}</value></parameter>\n",
+                xml_escape(a.impact.level.as_str())
+            ));
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:impact_basis</valueName><value>{}</value></parameter>\n",
+                xml_escape(&a.impact.basis)
+            ));
+            if !a.impact.expected.is_empty() {
+                xml.push_str(&format!(
+                    "    <parameter><valueName>ARA:expected_impacts</valueName><value>{}</value></parameter>\n",
+                    xml_escape(&a.impact.expected.join("; "))
+                ));
+            }
             xml.push_str("    <area>\n");
             xml.push_str(&format!(
                 "      <areaDesc>{}, Paraguay</areaDesc>\n",
@@ -727,7 +757,7 @@ mod tests {
 
         let cap = build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), false);
         assert!(cap.contains("urn:oasis:names:tc:emergency:cap:1.2"));
-        assert!(cap.contains("<severity>Extreme</severity>"));
+        assert!(cap.contains("<severity>Severe</severity>"));
         assert!(cap.contains("<polygon>"));
         assert!(cap.contains("<instruction>"));
         assert!(cap.contains("<onset>"));

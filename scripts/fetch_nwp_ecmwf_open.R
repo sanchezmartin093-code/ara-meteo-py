@@ -67,7 +67,8 @@
 #   Rscript scripts/fetch_nwp_ecmwf_open.R --bias --out /tmp/ecmwf_bias.json
 #
 # Exit codes:
-#   0  probe/fetch finished (including "no GRIB support" and "no cycle found")
+#   0  probe/fetch/bias finished (including "no GRIB support", "no cycle found",
+#      a missing artifact and "no comparable fields")
 #   2  bad command line
 #   1  unexpected internal error
 
@@ -865,7 +866,7 @@ prune_archive <- function(archive_dir, keep_runs,
   to_delete <- snapshots[!keep_snap]
   if (length(to_delete)) {
     unlink(to_delete)
-    summary$deleted_snapshots <- basename(to_delete)
+    summary$deleted_snapshots <- basename(to_delete[!file.exists(to_delete)])
   }
 
   keep_line <- vapply(seq_along(man$lines), function(i) {
@@ -884,7 +885,7 @@ prune_archive <- function(archive_dir, keep_runs,
   }
 
   summary$snapshots_before <- length(snapshots)
-  summary$snapshots_deleted <- length(to_delete)
+  summary$snapshots_deleted <- length(summary$deleted_snapshots)
   summary$snapshots_after <- length(list.files(
     archive_dir,
     pattern = "^ecmwf_open_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$"
@@ -2073,6 +2074,13 @@ selftest <- function() {
   stopifnot(inherits(try(parse_keep_runs("0"), silent = TRUE), "try-error"))
   stopifnot(inherits(try(parse_keep_runs("-2"), silent = TRUE), "try-error"))
   stopifnot(inherits(try(parse_keep_runs("x"), silent = TRUE), "try-error"))
+
+  # Canonical cycle parsing must preserve the hour (as.POSIXct alone can drop
+  # the time from an ISO string with a trailing Z).
+  stopifnot(identical(canon_cycle("2026-12-10T06:00:00Z"), "2026-12-10T06:00:00Z"),
+            identical(canon_cycle("2026-12-10T18:00:00Z"), "2026-12-10T18:00:00Z"),
+            canon_cycle("2026-12-10T06:00:00Z") !=
+              canon_cycle("2026-12-10T18:00:00Z"))
 
   # Snapshot names map back to their cycle; malformed names are ignored.
   stopifnot(identical(snapshot_cycle("ecmwf_open_20261211T1800Z_003h.json"),

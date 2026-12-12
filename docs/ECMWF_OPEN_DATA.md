@@ -363,6 +363,9 @@ ignored. The report is written to `datos/outputs/ecmwf_bias_report.json` by defa
 Both models are already on the same national 165 × 165 grid, in row-major
 north-to-south order, with the bounding box `[-63.5, -28.5, -53.5, -19.0]` (W, S, E, N).
 No independent regridding is applied. Only leads present in both artifacts are compared.
+GFS values are used exactly as written by `fetch_nwp_gfs.R` (already rounded, and
+`qnh_hpa` falls back to 1013 hPa when PRMSL is missing there), so preprocessing
+differences are part of the reported disagreement.
 
 | ECMWF field | GFS field | GFS unit | Conversion before comparison | Gate |
 |---|---|---|---|---|
@@ -481,8 +484,8 @@ instead and still exits 0.
   and an append-only `ecmwf_open_manifest.jsonl` with SHA-256 were added. Missing leads
   and fields are recorded as `lead_missing`/`missing_in_index` and do not abort the run.
   Latest artifact now carries the highest available lead plus `leads_available` and
-  `lead_results`. Still 0.25° IFS only, still not bias-validated and still not connected
-  to `clima-server`.
+  `lead_results`. Still 0.25° IFS only, still not validated against observations and still
+  not connected to `clima-server`.
 - 2026-12-12: deterministic retention added (`--keep-runs`, default 8 cycles). After the
   current snapshots and manifest lines are appended, older cycles are pruned by
   `cycle_utc`; the current cycle is never removed, non-matching files are untouched and a

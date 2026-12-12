@@ -606,13 +606,28 @@ mod tests {
     use crate::subscribers::TelegramSubscriber;
 
     fn sample_alert(level: &str) -> PublicAlert {
+        use clima_core::{
+            assess_impacts, CivilProtectionLevel, HazardSeverity,
+        };
+        let peak = match level {
+            "rojo" => 90u8,
+            "naranja" => 75,
+            "amarillo" => 60,
+            _ => 40,
+        };
+        let impact = assess_impacts("severe_wind", peak, 10, 5);
+        let severity = HazardSeverity::from_peak_pct(peak);
+        let action = CivilProtectionLevel::from_impact(impact.level);
         PublicAlert {
             alert_id: "ara-20261211T2000Z-cen001".into(),
             issued_at_utc: "2026-12-11T20:00:00Z".into(),
             valid_from_utc: "2026-12-11T20:00:00Z".into(),
             valid_to_utc: "2026-12-11T23:00:00Z".into(),
-            level: level.into(),
+            level: action.as_str().into(),
             hazard: "severe_wind".into(),
+            hazard_severity: severity.as_str().into(),
+            civil_protection_level: action.as_str().into(),
+            impact,
             probability: 0.85,
             area: AlertArea {
                 dept_id: "CEN".into(),

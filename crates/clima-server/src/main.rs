@@ -12,16 +12,17 @@ mod surface;
 
 use archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
 use axum::{
-    extract::Query,
+    extract::{Path, Query},
     http::{header, HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{get, post},
     Json, Router,
 };
 use clima_core::{
-    compute_hazard_cell, compute_hourly_frame, detect_wake_low, evaluate_alert_rules,
-    urban_basin_weight, AlertPreferences, BBox, CapAlertPreview, CellInputs, GridSpec, HourlyFrame,
-    StationPressureObs, PARAGUAY_GRID_NX, PARAGUAY_GRID_NY,
+    assess_impacts, compute_hazard_cell, compute_hourly_frame, detect_wake_low,
+    evaluate_alert_rules, urban_basin_weight, AlertPreferences, BBox, CapAlertPreview, CellInputs,
+    CivilProtectionLevel, GridSpec, HazardSeverity, HourlyFrame, StationPressureObs,
+    PARAGUAY_GRID_NX, PARAGUAY_GRID_NY,
 };
 use ingest::{
     initial_goes_motion, initial_goes_numeric, initial_live_stations, initial_sources,
@@ -32,10 +33,10 @@ use rayon::prelude::*;
 use serde::Deserialize;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use surface::{LiveStationsSnapshot, PressureHistory};
 use tower_http::compression::CompressionLayer;
@@ -272,11 +273,17 @@ struct CitizenReport {
     approx_lat: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     approx_lon: Option<f64>,
-    verified_status: String, // "unverified_eswd_draft"
+    verified_status: String, // "unverified_eswd_draft" | "accepted_eswd"
+    #[serde(default = "default_moderation_status")]
+    moderation_status: String, // "pending" | "accepted" | "rejected"
 }
 
 fn default_severity() -> String {
     "moderado".into()
+}
+
+fn default_moderation_status() -> String {
+    "pending".into()
 }
 
 #[derive(Deserialize)]
@@ -292,12 +299,16 @@ struct NewReportReq {
     lat: Option<f64>,
     #[serde(default)]
     lon: Option<f64>,
+    /// Honeypot field: humans never fill it, simple bots do.
+    #[serde(default)]
+    website: String,
 }
 
 #[derive(Deserialize)]
 struct ReportsQuery {
     dept: Option<String>,
     format: Option<String>,
+    status: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -332,6 +343,140 @@ struct VerificationSummary {
     shadow_metrics: ShadowMetrics,
 }
 
+/// Rate-limit + dedup + anti-spam guard for the open citizen-report endpoint.
+///
+/// The endpoint is intentionally public, so abuse protection is a hard requirement:
+/// a flood of fake reports would poison the field-verification layer and the
+/// shadow-season archive. Limits are per client IP (behind the reverse proxy) plus
+/// a global ceiling, with a short duplicate window for copy/paste spam.
+#[derive(Clone)]
+struct ReportGuard {
+    per_ip: Arc<Mutex<HashMap<String, Vec<u64>>>>,
+    global: Arc<Mutex<Vec<u64>>>,
+    recent: Arc<Mutex<HashMap<String, u64>>>,
+    per_ip_limit: usize,
+    per_ip_window_sec: u64,
+    global_limit: usize,
+    global_window_sec: u64,
+    dedup_window_sec: u64,
+}
+
+impl ReportGuard {
+    fn from_env() -> Self {
+        fn num(key: &str, default: usize) -> usize {
+            std::env::var(key)
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .filter(|v| *v > 0)
+                .unwrap_or(default)
+        }
+        fn secs(key: &str, default: u64) -> u64 {
+            std::env::var(key)
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .filter(|v| *v > 0)
+                .unwrap_or(default)
+        }
+        Self {
+            per_ip: Arc::new(Mutex::new(HashMap::new())),
+            global: Arc::new(Mutex::new(Vec::new())),
+            recent: Arc::new(Mutex::new(HashMap::new())),
+            per_ip_limit: num("ARA_REPORTS_PER_IP", 4),
+            per_ip_window_sec: secs("ARA_REPORTS_PER_IP_WINDOW_SEC", 600),
+            global_limit: num("ARA_REPORTS_GLOBAL", 60),
+            global_window_sec: secs("ARA_REPORTS_GLOBAL_WINDOW_SEC", 60),
+            dedup_window_sec: secs("ARA_REPORTS_DEDUP_WINDOW_SEC", 900),
+        }
+    }
+
+    fn client_ip(headers: &HeaderMap) -> String {
+        for name in ["cf-connecting-ip", "x-real-ip", "x-forwarded-for"] {
+            if let Some(value) = headers.get(name).and_then(|v| v.to_str().ok()) {
+                let first = value.split(',').next().unwrap_or("").trim();
+                if !first.is_empty() {
+                    return first.to_string();
+                }
+            }
+        }
+        "unknown".to_string()
+    }
+
+    fn check(&self, ip: &str, now: u64) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+        {
+            let mut per_ip = self.per_ip.lock().unwrap_or_else(|e| e.into_inner());
+            if per_ip.len() > 4096 {
+                per_ip.retain(|_, v| {
+                    v.iter()
+                        .any(|t| now.saturating_sub(*t) < self.per_ip_window_sec)
+                });
+            }
+            let entry = per_ip.entry(ip.to_string()).or_default();
+            entry.retain(|t| now.saturating_sub(*t) < self.per_ip_window_sec);
+            if entry.len() >= self.per_ip_limit {
+                let oldest = *entry.first().unwrap_or(&now);
+                return Err(rate_limited(
+                    self.per_ip_window_sec.saturating_sub(now.saturating_sub(oldest)),
+                ));
+            }
+            entry.push(now);
+        }
+
+        let mut global = self.global.lock().unwrap_or_else(|e| e.into_inner());
+        global.retain(|t| now.saturating_sub(*t) < self.global_window_sec);
+        if global.len() >= self.global_limit {
+            let oldest = *global.first().unwrap_or(&now);
+            return Err(rate_limited(
+                self.global_window_sec.saturating_sub(now.saturating_sub(oldest)),
+            ));
+        }
+        global.push(now);
+        Ok(())
+    }
+
+    fn duplicate_key(
+        dept: &str,
+        hazard: &str,
+        note: &str,
+        lat: Option<f64>,
+        lon: Option<f64>,
+    ) -> String {
+        let normalized = note.split_whitespace().collect::<Vec<_>>().join(" ");
+        format!(
+            "{dept}|{hazard}|{}|{lat:?}|{lon:?}",
+            normalized.to_lowercase()
+        )
+    }
+
+    fn is_duplicate(&self, key: &str, now: u64) -> bool {
+        let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        recent.retain(|_, t| now.saturating_sub(*t) < self.dedup_window_sec);
+        matches!(recent.get(key), Some(t) if now.saturating_sub(*t) < self.dedup_window_sec)
+    }
+
+    fn remember(&self, key: String, now: u64) {
+        let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        recent.insert(key, now);
+    }
+}
+
+fn rate_limited(retry_after_sec: u64) -> (StatusCode, Json<serde_json::Value>) {
+    (
+        StatusCode::TOO_MANY_REQUESTS,
+        Json(serde_json::json!({
+            "ok": false,
+            "error": "rate_limited",
+            "retry_after_sec": retry_after_sec.max(1),
+        })),
+    )
+}
+
+fn bad_request(error: &str) -> (StatusCode, Json<serde_json::Value>) {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(serde_json::json!({ "ok": false, "error": error })),
+    )
+}
+
 #[derive(Clone)]
 struct AppState {
     payload: Arc<MvpPayload>,
@@ -343,6 +488,7 @@ struct AppState {
     goes_numeric: SharedGoesNumeric,
     goes_motion: SharedGoesMotion,
     reports: Arc<tokio::sync::RwLock<Vec<CitizenReport>>>,
+    reports_guard: ReportGuard,
     reverse_cache: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
     alert_tracker: Arc<tokio::sync::RwLock<notifier::AlertStateTracker>>,
     push_subs: Arc<tokio::sync::RwLock<Vec<notifier::WebPushSubscription>>>,
@@ -1520,13 +1666,20 @@ async fn dispatch_notifications(
 fn synthetic_test_alert() -> feeds::PublicAlert {
     let now_sec = current_epoch_secs();
     let issued = format_epoch_utc(now_sec);
+    let peak = 86u8;
+    let impact = assess_impacts("severe_wind", peak, 10, 5);
+    let severity = HazardSeverity::from_peak_pct(peak);
+    let action = CivilProtectionLevel::from_impact(impact.level);
     feeds::PublicAlert {
         alert_id: format!("ara-test-{}", compact_utc_stamp(now_sec)),
         issued_at_utc: issued.clone(),
         valid_from_utc: issued,
         valid_to_utc: format_epoch_utc(now_sec + 3600),
-        level: "amarillo".into(),
+        level: action.as_str().into(),
         hazard: "severe_wind".into(),
+        hazard_severity: severity.as_str().into(),
+        civil_protection_level: action.as_str().into(),
+        impact,
         probability: 0.85,
         area: feeds::AlertArea {
             dept_id: "CEN".into(),
@@ -1892,6 +2045,7 @@ async fn handle_telegram_callback(
                 approx_lat: None,
                 approx_lon: None,
                 verified_status: "telegram_field_confirm".into(),
+                moderation_status: "pending".into(),
             };
             if let Ok(bytes) = serde_json::to_vec(&rep) {
                 let fname = format!("rep_tg_{}_{}.json", rep.dept_id, compact_utc_stamp(now_sec));
@@ -2131,19 +2285,55 @@ fn round_coord_privacy(val: Option<f64>, min: f64, max: f64) -> Option<f64> {
 
 async fn submit_report(
     state: axum::extract::State<AppState>,
+    headers: HeaderMap,
     Json(req): Json<NewReportReq>,
-) -> Json<CitizenReport> {
+) -> Result<Json<CitizenReport>, (StatusCode, Json<serde_json::Value>)> {
+    // Honeypot: a filled hidden field is a bot signal; reject without hinting why.
+    if !req.website.trim().is_empty() {
+        return Err(bad_request("invalid_request"));
+    }
+
     let now_sec = current_epoch_secs();
+    let ip = ReportGuard::client_ip(&headers);
+    state.reports_guard.check(&ip, now_sec)?;
+
+    let dept_id: String = req
+        .dept_id
+        .trim()
+        .to_ascii_uppercase()
+        .chars()
+        .take(6)
+        .collect();
+    let hazard = sanitize_hazard(&req.hazard);
+    let note: String = req.note.trim().chars().take(160).collect();
+    if note.chars().count() < 3 {
+        return Err(bad_request("note_too_short"));
+    }
+    let approx_lat = round_coord_privacy(req.lat, -28.5, -19.0);
+    let approx_lon = round_coord_privacy(req.lon, -63.5, -53.5);
+
+    let dedup_key = ReportGuard::duplicate_key(&dept_id, &hazard, &note, approx_lat, approx_lon);
+    if state.reports_guard.is_duplicate(&dedup_key, now_sec) {
+        return Err((
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({
+                "ok": false,
+                "error": "duplicate_recent",
+                "message": "Reporte idéntico recibido hace menos de 15 minutos.",
+            })),
+        ));
+    }
+    state.reports_guard.remember(dedup_key.clone(), now_sec);
+
+    let mut hasher = Sha256::new();
+    hasher.update(dedup_key.as_bytes());
+    let digest = hasher.finalize();
+    let id_suffix = format!("{:02x}{:02x}{:02x}", digest[0], digest[1], digest[2]);
+
     let rep = CitizenReport {
-        id: format!("eswd-{}", compact_utc_stamp(now_sec)),
+        id: format!("eswd-{}-{}", compact_utc_stamp(now_sec), id_suffix),
         timestamp_utc: format_epoch_utc(now_sec),
-        dept_id: req
-            .dept_id
-            .trim()
-            .to_ascii_uppercase()
-            .chars()
-            .take(6)
-            .collect(),
+        dept_id,
         locality: req
             .locality
             .unwrap_or_default()
@@ -2151,12 +2341,13 @@ async fn submit_report(
             .chars()
             .take(64)
             .collect(),
-        hazard: sanitize_hazard(&req.hazard),
+        hazard,
         severity: sanitize_severity(req.severity.as_deref()),
-        note: req.note.trim().chars().take(160).collect(),
-        approx_lat: round_coord_privacy(req.lat, -28.5, -19.0),
-        approx_lon: round_coord_privacy(req.lon, -63.5, -53.5),
+        note,
+        approx_lat,
+        approx_lon,
         verified_status: "unverified_eswd_draft".into(),
+        moderation_status: "pending".into(),
     };
     if let Ok(bytes) = serde_json::to_vec(&rep) {
         let fname = format!("rep_{}_{}.json", rep.dept_id, compact_utc_stamp(now_sec));
@@ -2169,7 +2360,43 @@ async fn submit_report(
     if guard.len() > 100 {
         guard.truncate(100);
     }
-    Json(rep)
+    Ok(Json(rep))
+}
+
+#[derive(Deserialize)]
+struct ModerateReportReq {
+    status: String,
+}
+
+/// Authenticated moderation of a citizen report (`pending|accepted|rejected`).
+async fn moderate_report(
+    state: axum::extract::State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(req): Json<ModerateReportReq>,
+) -> Result<Json<CitizenReport>, (StatusCode, Json<serde_json::Value>)> {
+    admin_guard(&headers)?;
+    let status = match req.status.trim().to_ascii_lowercase().as_str() {
+        "pending" | "accepted" | "rejected" => req.status.trim().to_ascii_lowercase(),
+        _ => return Err(bad_request("invalid_moderation_status")),
+    };
+    let mut guard = state.reports.write().await;
+    let rep = guard
+        .iter_mut()
+        .find(|r| r.id == id)
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(serde_json::json!({ "ok": false, "error": "report_not_found" })),
+            )
+        })?;
+    rep.moderation_status = status.clone();
+    rep.verified_status = if status == "accepted" {
+        "accepted_eswd".into()
+    } else {
+        "unverified_eswd_draft".into()
+    };
+    Ok(Json(rep.clone()))
 }
 
 fn csv_escape(s: &str) -> String {
@@ -2183,8 +2410,31 @@ fn csv_escape(s: &str) -> String {
 
 async fn list_reports(
     state: axum::extract::State<AppState>,
+    headers: HeaderMap,
     Query(q): Query<ReportsQuery>,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
+    let is_admin = admin_guard(&headers).is_ok();
+    let status_filter = q
+        .status
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty());
+
+    match status_filter.as_deref() {
+        Some("rejected") | Some("all") if !is_admin => {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({
+                    "ok": false,
+                    "error": "admin_only",
+                    "message": "Los reportes rechazados o el historial completo requieren token de administración.",
+                })),
+            ));
+        }
+        Some("pending") | Some("accepted") | Some("rejected") | Some("all") | None => {}
+        Some(_) => return Err(bad_request("invalid_status")),
+    }
+
     let guard = state.reports.read().await;
     let dept_filter = q.dept.as_deref().map(|s| s.trim().to_ascii_uppercase());
     let filtered: Vec<CitizenReport> = guard
@@ -2193,17 +2443,22 @@ async fn list_reports(
             Some(d) if !d.is_empty() => r.dept_id.eq_ignore_ascii_case(d),
             _ => true,
         })
+        .filter(|r| match status_filter.as_deref() {
+            Some("all") => true,
+            Some(s) => r.moderation_status == s,
+            None => r.moderation_status != "rejected",
+        })
         .cloned()
         .collect();
 
     match q.format.as_deref() {
         Some("csv") => {
             let mut csv = String::from(
-                "id,timestamp_utc,dept_id,locality,hazard,severity,approx_lat,approx_lon,verified_status,note\n",
+                "id,timestamp_utc,dept_id,locality,hazard,severity,approx_lat,approx_lon,verified_status,moderation_status,note\n",
             );
             for r in &filtered {
                 csv.push_str(&format!(
-                    "{},{},{},{},{},{},{},{},{},{}\n",
+                    "{},{},{},{},{},{},{},{},{},{},{}\n",
                     csv_escape(&r.id),
                     csv_escape(&r.timestamp_utc),
                     csv_escape(&r.dept_id),
@@ -2213,15 +2468,16 @@ async fn list_reports(
                     r.approx_lat.map(|v| format!("{v:.2}")).unwrap_or_default(),
                     r.approx_lon.map(|v| format!("{v:.2}")).unwrap_or_default(),
                     csv_escape(&r.verified_status),
+                    csv_escape(&r.moderation_status),
                     csv_escape(&r.note),
                 ));
             }
-            (
+            Ok((
                 StatusCode::OK,
                 [(header::CONTENT_TYPE, "text/csv; charset=utf-8")],
                 csv,
             )
-                .into_response()
+                .into_response())
         }
         Some("geojson") => {
             let features: Vec<serde_json::Value> = filtered
@@ -2240,17 +2496,18 @@ async fn list_reports(
                             "severity": r.severity,
                             "note": r.note,
                             "verified_status": r.verified_status,
+                            "moderation_status": r.moderation_status,
                         }
                     }))
                 })
                 .collect();
-            Json(serde_json::json!({
+            Ok(Json(serde_json::json!({
                 "type": "FeatureCollection",
                 "features": features
             }))
-            .into_response()
+            .into_response())
         }
-        _ => Json(filtered).into_response(),
+        _ => Ok(Json(filtered).into_response()),
     }
 }
 
@@ -2662,6 +2919,7 @@ async fn main() {
         goes_numeric,
         goes_motion,
         reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+        reports_guard: ReportGuard::from_env(),
         reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         alert_tracker: Arc::new(tokio::sync::RwLock::new(
             notifier::AlertStateTracker::default(),
@@ -2713,6 +2971,7 @@ async fn main() {
         .route("/api/alerts/test", post(post_test_alert))
         .route("/api/telegram/webhook", post(telegram_webhook))
         .route("/api/reports", get(list_reports).post(submit_report))
+        .route("/api/reports/:id/moderate", post(moderate_report))
         .route("/api/verification", get(get_verification))
         .route("/api/verification/report", get(get_verification_report))
         .route("/api/reverse", get(reverse_geocode))
