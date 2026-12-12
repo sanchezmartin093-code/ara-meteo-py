@@ -196,6 +196,75 @@ pub async fn dispatch_telegram_if_configured(alert: &PublicAlert) -> bool {
     matches!(res, Ok(o) if o.status.success())
 }
 
+pub async fn dispatch_web_push_if_configured(
+    alert: &PublicAlert,
+    subs: &mut Vec<WebPushSubscription>,
+) -> usize {
+    let pub_key = std::env::var("VAPID_PUBLIC_KEY").unwrap_or_default();
+    let priv_key = std::env::var("VAPID_PRIVATE_KEY").unwrap_or_default();
+    if pub_key.trim().is_empty() || priv_key.trim().is_empty() || subs.is_empty() {
+        return 0;
+    }
+    let worker_path = std::env::var("ARA_PUSH_WORKER")
+        .unwrap_or_else(|_| "scripts/push_worker.mjs".into());
+
+    let push_payload = serde_json::json!({
+        "title": format!("Ára Alert · {} ({})", alert.area.dept_name, alert.level.to_ascii_uppercase()),
+        "body": format!("{} {}", alert.message.es, alert.impact_action),
+        "tag": format!("ara-{}-{}", alert.area.dept_id, alert.hazard),
+        "url": format!("/?dept={}", alert.area.dept_id),
+        "renotify": alert.level == "rojo" || alert.level == "naranja",
+    });
+
+    let mut sent = 0usize;
+    let mut keep = Vec::with_capacity(subs.len());
+
+    for sub in subs.drain(..) {
+        let stdin_json = serde_json::json!({
+            "subscription": sub,
+            "payload": push_payload,
+        })
+        .to_string();
+
+        let mut child = match Command::new("node")
+            .arg(&worker_path)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        {
+            Ok(c) => c,
+            Err(_) => {
+                keep.push(sub);
+                continue;
+            }
+        };
+
+        if let Some(mut stdin) = child.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            let _ = stdin.write_all(stdin_json.as_bytes()).await;
+        }
+
+        let mut gone = false;
+        if let Ok(out) = child.wait_with_output().await {
+            if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+                if v.get("ok").and_then(|x| x.as_bool()) == Some(true) {
+                    sent += 1;
+                }
+                if v.get("gone").and_then(|x| x.as_bool()) == Some(true) {
+                    gone = true;
+                }
+            }
+        }
+        if !gone {
+            keep.push(sub);
+        }
+    }
+
+    *subs = keep;
+    sent
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

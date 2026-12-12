@@ -73,7 +73,16 @@ npm run dev     # development server on port 8766
 npm run build   # production bundle into web/dist
 ```
 
-### 3. Reproducible Case Audit & Verification
+### 3. Production Push, Telegram & Community Stations
+```bash
+cp .env.example .env
+# Generate VAPID keys for encrypted Web Push (RFC 8291/8292) with zero npm deps:
+node scripts/push_worker.mjs --keygen
+```
+- **Community Barometers / PWS:** `POST /api/stations/contribute` accepts validated surface pressure, gust, and rain readings (`850–1050 hPa`, Paraguay bounds).
+- **Live Shadow Verification:** `GET /api/verification` computes real-time `hits`, `misses`, `false_alarms`, `POD`, `FAR`, and `CSI`.
+
+### 4. Reproducible Case Audit & Verification
 ```bash
 make check-env      # R, Python and package checks
 make analyze        # rebuild case tables, metrics and figures

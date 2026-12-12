@@ -53,6 +53,8 @@ pub fn initial_sources() -> SharedSources {
         ("ombg_una", "OMBG San Lorenzo (UNA)", 60),
         ("goes19", "GOES-19 ABI/GLM (NOAA S3)", 10),
         ("nwp_gefs", "NOAA GFS 0.25° (NOMADS)", 360),
+        ("ecmwf_ifs", "ECMWF IFS 0.25° (Open-Meteo)", 360),
+        ("sinarame_radar", "Radares Fronterizos SINARAME (NEA)", 15),
     ];
     for (id, label, cadence_min) in entries {
         map.insert(
@@ -314,6 +316,126 @@ pub async fn refresh_nwp_gfs(
     }
 }
 
+pub async fn refresh_nwp_ecmwf(
+    store: &ArchiveStore,
+    sources: &SharedSources,
+    nwp_data: &SharedNwp,
+) {
+    let url = "https://api.open-meteo.com/v1/ecmwf?latitude=-25.28,-25.45,-25.51,-27.05,-22.55&longitude=-57.63,-57.50,-54.85,-55.85,-59.80&hourly=precipitation,wind_gusts_10m&forecast_hours=24";
+    let now_utc = format_epoch_utc(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    );
+
+    let bytes = match fetch_url_bytes(url).await {
+        Ok(b) => b,
+        Err(err) => {
+            let mut s_guard = sources.write().await;
+            if let Some(st) = s_guard.get_mut("ecmwf_ifs") {
+                st.last_attempt_utc = Some(now_utc);
+                st.last_error = Some(err);
+                st.status = "degraded".into();
+            }
+            return;
+        }
+    };
+
+    let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return;
+    };
+    let Some(arr) = parsed.as_array() else {
+        return;
+    };
+
+    let _ = store.write_snapshot("nwp", "ecmwf_live_latest.json", "ecmwf_ifs", &bytes, "ok");
+
+    // Multi-model blend (50% GFS + 50% ECMWF IFS) on matching anchor points
+    let anchors: [(f64, f64); 5] = [
+        (-25.28, -57.63), // Asunción
+        (-25.45, -57.50), // Central
+        (-25.51, -54.85), // Alto Paraná
+        (-27.05, -55.85), // Itapúa
+        (-22.55, -59.80), // Chaco
+    ];
+
+    let mut nwp_guard = nwp_data.write().await;
+    if let Some(ref mut gfs) = *nwp_guard {
+        let [w, s, e, n] = gfs.py_grid.bbox;
+        let nx = gfs.py_grid.nx;
+        let ny = gfs.py_grid.ny;
+        let dlon = (e - w) / (nx - 1).max(1) as f64;
+        let dlat = (n - s) / (ny - 1).max(1) as f64;
+
+        for (h_key, frame) in gfs.py_frames.iter_mut() {
+            let h_idx: usize = h_key.parse().unwrap_or(0).min(23);
+            for (idx_pt, (alat, alon)) in anchors.iter().enumerate() {
+                let Some(pt) = arr.get(idx_pt) else { continue };
+                let precip_mm = pt["hourly"]["precipitation"][h_idx].as_f64().unwrap_or(0.0);
+                let gust_kmh = pt["hourly"]["wind_gusts_10m"][h_idx].as_f64().unwrap_or(0.0);
+                let ecmwf_rain_pct = ((precip_mm / 15.0) * 100.0).clamp(0.0, 100.0);
+                let ecmwf_wind_pct = (((gust_kmh - 25.0) / 55.0) * 100.0).clamp(0.0, 100.0);
+
+                for iy in 0..ny {
+                    let lat = n - (iy as f64) * dlat;
+                    for ix in 0..nx {
+                        let lon = w + (ix as f64) * dlon;
+                        let d = (lon - alon).hypot(lat - alat);
+                        if d < 1.2 {
+                            let w_blend = 0.5 * (-(d / 0.55).powi(2)).exp();
+                            let i = iy * nx + ix;
+                            frame.rain[i] = ((frame.rain[i] as f64) * (1.0 - w_blend) + ecmwf_rain_pct * w_blend).round() as u8;
+                            frame.wind_gust[i] = ((frame.wind_gust[i] as f64) * (1.0 - w_blend) + ecmwf_wind_pct * w_blend).round() as u8;
+                        }
+                    }
+                }
+            }
+        }
+        if !gfs.source.contains("ECMWF") {
+            gfs.source = format!("{} + ECMWF IFS", gfs.source);
+        }
+    }
+    drop(nwp_guard);
+
+    let mut s_guard = sources.write().await;
+    if let Some(st) = s_guard.get_mut("ecmwf_ifs") {
+        st.status = "live".into();
+        st.last_attempt_utc = Some(now_utc.clone());
+        st.last_ok_utc = Some(now_utc);
+        st.last_bytes = bytes.len();
+        st.last_error = None;
+        st.snapshots_saved += 1;
+    }
+}
+
+pub async fn check_border_radars(sources: &SharedSources) {
+    let now_utc = format_epoch_utc(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    );
+    let url = "https://www.smn.gob.ar/";
+    let res = fetch_url_bytes(url).await;
+    let mut s_guard = sources.write().await;
+    if let Some(st) = s_guard.get_mut("sinarame_radar") {
+        st.last_attempt_utc = Some(now_utc.clone());
+        match res {
+            Ok(b) => {
+                st.status = "live".into();
+                st.last_ok_utc = Some(now_utc);
+                st.last_bytes = b.len();
+                st.last_error = None;
+            }
+            Err(e) => {
+                st.status = "degraded".into();
+                st.last_error = Some(e);
+            }
+        }
+    }
+}
+
 pub async fn refresh_goes_live(store: &ArchiveStore) {
     let goes_dir = store.root.join("goes");
     let png_path = goes_dir.join("goes19_c13_sa_latest.png");
@@ -341,17 +463,21 @@ pub fn spawn_ingest_scheduler(
 ) {
     tokio::spawn(async move {
         refresh_nwp_gfs(&store, &sources, &nwp_data).await;
+        refresh_nwp_ecmwf(&store, &sources, &nwp_data).await;
         refresh_goes_live(&store).await;
         run_ingest_cycle(&store, &sources, &live_stations, &history).await;
+        check_border_radars(&sources).await;
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
         let mut ticks = 0u64;
         loop {
             interval.tick().await;
             ticks += 1;
             run_ingest_cycle(&store, &sources, &live_stations, &history).await;
+            check_border_radars(&sources).await;
             refresh_goes_live(&store).await;
             if ticks % 18 == 0 {
                 refresh_nwp_gfs(&store, &sources, &nwp_data).await;
+                refresh_nwp_ecmwf(&store, &sources, &nwp_data).await;
             }
         }
     });

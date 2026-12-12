@@ -191,6 +191,32 @@
     } catch { /* offline / static fallback */ }
     saveMsg = "Preferencias guardadas localmente (sin GPS en servidor · shadow_mode = true).";
   }
+
+  let helpKey = $state(null);
+  function toggleHelp(k) {
+    helpKey = helpKey === k ? null : k;
+  }
+
+  function applyPreset(mode) {
+    if (mode === "default") {
+      minWind = 70;
+      minRain = 75;
+      minRaudal = 60;
+      quietStart = 23;
+      quietEnd = 6;
+      saveMsg = "Perfil predeterminado aplicado (70% viento · 75% lluvia · 60% raudal).";
+    } else if (mode === "sensitive") {
+      minWind = 55;
+      minRain = 60;
+      minRaudal = 45;
+      saveMsg = "Perfil sensible aplicado (más anticipación, posibles más avisos).";
+    } else {
+      minWind = 85;
+      minRain = 85;
+      minRaudal = 80;
+      saveMsg = "Perfil solo extremo aplicado (únicamente eventos severos).";
+    }
+  }
 </script>
 
 {#if open}
@@ -207,6 +233,12 @@
       </header>
 
       <div class="al-form">
+        <div class="bm-tabs" style="margin-bottom: 0.4rem;">
+          <button class="bm-tab" type="button" onclick={() => applyPreset("default")}>⭐ Predeterminado</button>
+          <button class="bm-tab" type="button" onclick={() => applyPreset("sensitive")}>🛡 Sensible</button>
+          <button class="bm-tab" type="button" onclick={() => applyPreset("extreme")}>🔴 Solo extremo</button>
+        </div>
+
         <label class="al-row">
           <span>Departamento / Zona</span>
           <select bind:value={deptId}>
@@ -217,18 +249,45 @@
         </label>
 
         <label class="al-slider">
-          <div><span>💨 Avisar si Viento ≥</span><strong>{minWind}%</strong></div>
+          <div>
+            <span>
+              💨 Avisar si Viento ≥
+              <button type="button" class="bm-tab" style="padding:1px 6px;font-size:11px;margin-left:4px;" onclick={(e) => { e.preventDefault(); toggleHelp("wind"); }}>?</button>
+            </span>
+            <strong>{minWind}%</strong>
+          </div>
           <input type="range" min="30" max="95" step="5" bind:value={minWind} />
+          {#if helpKey === "wind"}
+            <small class="bm-sub" style="display:block;margin-top:4px;">Probabilidad de ráfagas fuertes (≥ 65–75 km/h). 70% es el equilibrio recomendado para evitar falsas alarmas.</small>
+          {/if}
         </label>
 
         <label class="al-slider">
-          <div><span>🌧 Avisar si Lluvia ≥</span><strong>{minRain}%</strong></div>
+          <div>
+            <span>
+              🌧 Avisar si Lluvia ≥
+              <button type="button" class="bm-tab" style="padding:1px 6px;font-size:11px;margin-left:4px;" onclick={(e) => { e.preventDefault(); toggleHelp("rain"); }}>?</button>
+            </span>
+            <strong>{minRain}%</strong>
+          </div>
           <input type="range" min="30" max="95" step="5" bind:value={minRain} />
+          {#if helpKey === "rain"}
+            <small class="bm-sub" style="display:block;margin-top:4px;">Probabilidad de lluvia intensa o tormenta eléctrica en tu departamento. 75% filtra lloviznas leves.</small>
+          {/if}
         </label>
 
         <label class="al-slider">
-          <div><span>🌊 Avisar si Raudal ≥</span><strong>{minRaudal}%</strong></div>
-          <input type="range" min="25" max="95" step="5" bind:value={minRaudal} />
+          <div>
+            <span>
+              🌊 Avisar si Raudal ≥
+              <button type="button" class="bm-tab" style="padding:1px 6px;font-size:11px;margin-left:4px;" onclick={(e) => { e.preventDefault(); toggleHelp("raudal"); }}>?</button>
+            </span>
+            <strong>{minRaudal}%</strong>
+          </div>
+          <input type="range" min="30" max="95" step="5" bind:value={minRaudal} />
+          {#if helpKey === "raudal"}
+            <small class="bm-sub" style="display:block;margin-top:4px;">Riesgo de acumulación rápida en calles y arroyos urbanos según lluvia acumulada previa. Recomendado: 60%.</small>
+          {/if}
         </label>
 
         <div class="al-quiet">

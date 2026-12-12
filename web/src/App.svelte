@@ -49,6 +49,10 @@
   let reportOpen = $state(false);
   let scienceOpen = $state(false);
   let searchOpen = $state(false);
+  let layersOpen = $state(false);
+  let drawerOpen = $state(false);
+  let weatherExplainOpen = $state(true);
+  let drawerScope = $state("NAT");
   let searchQuery = $state("");
   let remoteHits = $state([]);
   let locating = $state(false);
@@ -56,6 +60,62 @@
 
   const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
+
+  const drawerSummary = $derived.by(() => {
+    if (!mvpData) return null;
+    const sampleDept = (d) => {
+      const { grid, frame } = getBestGridForPoint(mvpData, activeHour, d.lon, d.lat);
+      return {
+        name: d.name,
+        rain: Math.round(sampleGridValue(frame.rain, grid, d.lon, d.lat) * 100),
+        wind: Math.round(sampleGridValue(frame.wind_gust, grid, d.lon, d.lat) * 100),
+        raudal: Math.round(sampleGridValue(frame.flash_flood, grid, d.lon, d.lat) * 100),
+      };
+    };
+
+    let rain = 0;
+    let wind = 0;
+    let raudal = 0;
+    let title = "Paraguay (Nivel Nacional)";
+    let peakDept = "";
+
+    if (drawerScope === "NAT") {
+      for (const d of PY_DEPARTMENTS) {
+        const s = sampleDept(d);
+        if (s.rain > rain) { rain = s.rain; peakDept = s.name; }
+        if (s.wind > wind) wind = s.wind;
+        if (s.raudal > raudal) raudal = s.raudal;
+      }
+    } else {
+      const d = PY_DEPARTMENTS.find((x) => x.id === drawerScope) || PY_DEPARTMENTS[1];
+      const s = sampleDept(d);
+      rain = s.rain;
+      wind = s.wind;
+      raudal = s.raudal;
+      title = `${d.name} (${d.region})`;
+    }
+
+    const peak = Math.max(rain, wind, raudal);
+    let headline = "Tiempo estable y sin riesgos mayores";
+    let simpleText = "No se esperan lluvias intensas ni ráfagas peligrosas en este horario.";
+    let badgeColor = "#22c55e";
+
+    if (peak >= 80) {
+      headline = "Tormenta fuerte y ráfagas posibles";
+      simpleText = peakDept
+        ? `Mayor actividad prevista cerca de ${peakDept}. Evitá circular por zonas con raudal y asegurá objetos sueltos.`
+        : "Alta probabilidad de lluvia intensa, viento fuerte o raudal. Buscá resguardo seguro.";
+      badgeColor = "#ef4444";
+    } else if (peak >= 55) {
+      headline = "Lluvias moderadas o viento en aumento";
+      simpleText = peakDept
+        ? `Núcleos de lluvia y ráfagas moderadas hacia ${peakDept}. Mantenete atento a actualizaciones.`
+        : "Probabilidad media de lluvias o ráfagas. Conviene revisar el pronóstico antes de salir.";
+      badgeColor = "#f59e0b";
+    }
+
+    return { title, rain, wind, raudal, headline, simpleText, badgeColor };
+  });
 
   const maxPct = $derived.by(() => {
     if (!mvpData) return 0;
@@ -569,15 +629,17 @@
       });
 
       // Live storm ETA trajectory vectors (Phase 2 cell tracking)
+      const friendlyStation = (s) =>
+        s.replace("SGAS", "Asunción").replace("SGES", "Ciudad del Este").replace("SARE", "Resistencia");
       const etaFeatures = (loaded.eta_vectors || []).flatMap((v) => [
         {
           type: "Feature",
-          properties: { label: v.eta_label },
+          properties: { label: friendlyStation(v.eta_label) },
           geometry: { type: "LineString", coordinates: [[v.lon0, v.lat0], [v.lon1, v.lat1]] },
         },
         {
           type: "Feature",
-          properties: { label: v.eta_label },
+          properties: { label: friendlyStation(v.eta_label) },
           geometry: { type: "Point", coordinates: [v.lon1, v.lat1] },
         },
       ]);
@@ -665,77 +727,165 @@
 <canvas id="wind-canvas" bind:this={windCanvas}></canvas>
 
 <header class="topbar">
-  <div class="brand-pill">
-    <div class="brand-dot">Á</div>
-    <div class="brand-text">
-      <span class="brand-title">Ára Alert <small class="fw-badge">BETA</small></span>
-      <span class="brand-sub">NO OFICIAL DMH</span>
-    </div>
-  </div>
-  <div class="topbar-actions">
-    <button class="bulletin-pill" onclick={() => (reportOpen = true)} aria-label="Reportar fenómeno">
-      📸
+  <div style="display:flex;align-items:center;pointer-events:auto;">
+    <button
+      class="circle-icon-btn"
+      onclick={() => (drawerOpen = !drawerOpen)}
+      aria-label="Abrir menú de Ára Alert"
+      title="Menú Ára Alert (Experimental · NO OFICIAL DMH)"
+    >
+      <img
+        src="/logo.jpg"
+        alt="Ára Alert"
+        style="width:100%;height:100%;border-radius:50%;object-fit:cover;"
+      />
     </button>
-    <button class="bulletin-pill" onclick={() => (scienceOpen = true)} aria-label="Verificación y 3G">
-      📊
-    </button>
-    <button class="bulletin-pill" onclick={() => (alertsOpen = true)} aria-label="Configurar alertas">
-      🔔
-    </button>
-    <button class="bulletin-pill" onclick={() => (bulletinOpen = true)} aria-label="Abrir boletín por departamento">
-      📋 <span class="btn-label">Boletín</span>
-    </button>
-    <div class="domain-pill">
-      <button class:active={domain === "focus_py"} onclick={() => switchDomain("focus_py")}>PY</button>
-      <button class:active={domain === "macro_sa"} onclick={() => switchDomain("macro_sa")}>SA</button>
-    </div>
   </div>
 </header>
 
-<div class="glance-chip">
-  <span class="sev-dot" style:background={sevDotColor}></span>
-  <span>
-    {#if geoError}
-      {geoError}
-    {:else}
-      {domain === "focus_py" ? "Paraguay" : "Sudamérica"} · {LAYER_META[layer].short} máx {maxPct}% (+{activeHour}h) · {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS Real" : "Demo"}
-    {/if}
-  </span>
-</div>
+{#if drawerOpen}
+  <div class="drawer-backdrop" onclick={() => (drawerOpen = false)} role="presentation"></div>
+  <aside class="side-drawer" aria-label="Menú principal">
+    <div class="drawer-head">
+      <div>
+        <strong style="font-size:15px;">Ára Alert</strong>
+        <div style="font-size:11px;color:#94a3b8;">Experimental · NO OFICIAL DMH</div>
+      </div>
+      <button class="sheet-close" onclick={() => (drawerOpen = false)} aria-label="Cerrar menú">✕</button>
+    </div>
 
-<nav class="layer-rail" aria-label="Capas meteorológicas">
-  <button class="rail-btn" class:active={layer === "rain"} onclick={() => (layer = "rain")}>
-    <span class="ico">🌧</span><span class="lbl">Lluvia</span>
+    <div class="drawer-acc">
+      <button class="drawer-acc-head" type="button" onclick={() => (weatherExplainOpen = !weatherExplainOpen)}>
+        <span>🌤 Estado del tiempo (+{activeHour}h)</span>
+        <span>{weatherExplainOpen ? "▾" : "▸"}</span>
+      </button>
+      {#if weatherExplainOpen && drawerSummary}
+        <div class="drawer-acc-body">
+          <select class="drawer-select" bind:value={drawerScope} aria-label="Seleccionar alcance">
+            <option value="NAT">🇵🇾 Paraguay (Nivel Nacional)</option>
+            {#each PY_DEPARTMENTS as d}
+              <option value={d.id}>{d.name} ({d.region})</option>
+            {/each}
+          </select>
+
+          <div style="display:flex;flex-wrap:wrap;gap:4px;" aria-label="Línea de tiempo por hora">
+            {#each forecastHours as fh, i}
+              <button
+                type="button"
+                class="bm-tab"
+                class:active={hourIdx === i}
+                style="padding:3px 7px;font-size:11px;"
+                onclick={() => (hourIdx = i)}
+              >
+                +{fh}h
+              </button>
+            {/each}
+          </div>
+
+          <div style="border-left:3px solid {drawerSummary.badgeColor};padding-left:8px;">
+            <strong style="color:{drawerSummary.badgeColor};display:block;">{drawerSummary.headline}</strong>
+            <span>{drawerSummary.simpleText}</span>
+          </div>
+
+          <div class="drawer-stat-row">
+            <div class="drawer-stat"><span>Lluvia</span><strong>{drawerSummary.rain}%</strong></div>
+            <div class="drawer-stat"><span>Viento</span><strong>{drawerSummary.wind}%</strong></div>
+            <div class="drawer-stat"><span>Raudal</span><strong>{drawerSummary.raudal}%</strong></div>
+          </div>
+
+          {#if drawerScope !== "NAT"}
+            <button
+              class="drawer-nav-btn"
+              type="button"
+              onclick={() => {
+                const d = PY_DEPARTMENTS.find((x) => x.id === drawerScope);
+                if (d) {
+                  pickLocation(d.lon, d.lat, `${d.name}, Paraguay`);
+                  drawerOpen = false;
+                }
+              }}
+            >
+              <span>📍 Ver {drawerSummary.title} en mapa</span>
+              <span>→</span>
+            </button>
+          {/if}
+
+          <button
+            class="bm-tab"
+            type="button"
+            style="width:100%;text-align:left;font-size:11.5px;opacity:0.85;"
+            onclick={() => { scienceOpen = true; drawerOpen = false; }}
+          >
+            📶 Modo texto 3G y detalles técnicos →
+          </button>
+        </div>
+      {/if}
+    </div>
+
+    <div class="drawer-section">
+      <button class="drawer-nav-btn" type="button" onclick={() => { alertsOpen = true; drawerOpen = false; }}>
+        <span>🔔 Configurar alertas</span>
+        <span>›</span>
+      </button>
+      <button class="drawer-nav-btn" type="button" onclick={() => { reportOpen = true; drawerOpen = false; }}>
+        <span>📸 Reporte ciudadano (ESWD)</span>
+        <span>›</span>
+      </button>
+      <button class="drawer-nav-btn" type="button" onclick={() => { bulletinOpen = true; drawerOpen = false; }}>
+        <span>📋 Boletín por Departamento</span>
+        <span>›</span>
+      </button>
+    </div>
+  </aside>
+{/if}
+
+<div class="left-layers-wrap">
+  <button
+    class="circle-icon-btn"
+    onclick={() => (layersOpen = !layersOpen)}
+    aria-label="Mostrar u ocultar capas meteorológicas"
+    title="Capas y herramientas"
+    style="font-size:17px;"
+  >
+    🎛
   </button>
-  <button class="rail-btn" class:active={layer === "storm"} onclick={() => (layer = "storm")}>
-    <span class="ico">⛈</span><span class="lbl">Torm</span>
-  </button>
-  <button class="rail-btn" class:active={layer === "wind_gust"} onclick={() => (layer = "wind_gust")}>
-    <span class="ico">💨</span><span class="lbl">Viento</span>
-  </button>
-  <button class="rail-btn" class:active={layer === "hail_proxy"} onclick={() => (layer = "hail_proxy")}>
-    <span class="ico">🧊</span><span class="lbl">Granizo</span>
-  </button>
-  <button class="rail-btn" class:active={layer === "flash_flood"} onclick={() => (layer = "flash_flood")}>
-    <span class="ico">🌊</span><span class="lbl">Raudal</span>
-  </button>
-  <div class="rail-sep"></div>
-  <button class="rail-btn" class:active={particlesEnabled} onclick={() => (particlesEnabled = !particlesEnabled)}>
-    <span class="ico">🌀</span><span class="lbl">Flujo</span>
-  </button>
-  <button class="rail-btn" class:active={satVisible} onclick={toggleSatellite} aria-label="Sat: satélite GOES-19 IR y rayos">
-    <span class="ico">🛰</span><span class="lbl">Sat</span>
-  </button>
-  <button class="rail-btn" class:active={stationsVisible} onclick={toggleStations}>
-    <span class="ico">📡</span><span class="lbl">Estac</span>
-  </button>
-  <button class="rail-btn" class:active={locating} onclick={locateUser} aria-label="Ubicar: buscar mi ubicación exacta">
-    <span class="ico">{locating ? "⏳" : "📍"}</span><span class="lbl">Ubicar</span>
-  </button>
-  <button class="rail-btn" class:active={searchOpen} onclick={() => (searchOpen = !searchOpen)} aria-label="Buscar ciudad o barrio">
-    <span class="ico">🔍</span><span class="lbl">Buscar</span>
-  </button>
-</nav>
+
+  {#if layersOpen}
+    <nav class="layer-rail" aria-label="Capas meteorológicas">
+      <button class="rail-btn" class:active={layer === "rain"} onclick={() => (layer = "rain")}>
+        <span class="ico">🌧</span><span class="lbl">Lluvia</span>
+      </button>
+      <button class="rail-btn" class:active={layer === "storm"} onclick={() => (layer = "storm")}>
+        <span class="ico">⛈</span><span class="lbl">Torm</span>
+      </button>
+      <button class="rail-btn" class:active={layer === "wind_gust"} onclick={() => (layer = "wind_gust")}>
+        <span class="ico">💨</span><span class="lbl">Viento</span>
+      </button>
+      <button class="rail-btn" class:active={layer === "hail_proxy"} onclick={() => (layer = "hail_proxy")}>
+        <span class="ico">🧊</span><span class="lbl">Granizo</span>
+      </button>
+      <button class="rail-btn" class:active={layer === "flash_flood"} onclick={() => (layer = "flash_flood")}>
+        <span class="ico">🌊</span><span class="lbl">Raudal</span>
+      </button>
+      <div class="rail-sep"></div>
+      <button class="rail-btn" class:active={particlesEnabled} onclick={() => (particlesEnabled = !particlesEnabled)}>
+        <span class="ico">🌀</span><span class="lbl">Flujo</span>
+      </button>
+      <button class="rail-btn" class:active={satVisible} onclick={toggleSatellite} aria-label="Sat: satélite GOES-19 IR y rayos">
+        <span class="ico">🛰</span><span class="lbl">Sat</span>
+      </button>
+      <button class="rail-btn" class:active={stationsVisible} onclick={toggleStations}>
+        <span class="ico">📡</span><span class="lbl">Estac</span>
+      </button>
+      <button class="rail-btn" class:active={locating} onclick={locateUser} aria-label="Ubicar: buscar mi ubicación exacta">
+        <span class="ico">{locating ? "⏳" : "📍"}</span><span class="lbl">Ubicar</span>
+      </button>
+      <button class="rail-btn" class:active={searchOpen} onclick={() => (searchOpen = !searchOpen)} aria-label="Buscar ciudad o barrio">
+        <span class="ico">🔍</span><span class="lbl">Buscar</span>
+      </button>
+    </nav>
+  {/if}
+</div>
 
 {#if searchOpen}
   <div class="search-float" role="dialog" aria-label="Buscar ciudad o barrio de Paraguay">

@@ -161,7 +161,9 @@
         <div>
           <h2>📋 Boletín por Departamento</h2>
           <p class="bm-sub">
-            Matriz sincronizada (Paraguay) ·
+            Basado en el reporte de Meteorología Paraguay (DMH) ·
+            Ref: {mvpData?.meta?.case_reference || "DMH-PY"} ·
+            Fecha: {mvpData?.meta?.generated_utc ? `${mvpData.meta.generated_utc.slice(0, 10)} ${formatAsuncionHour(mvpData.meta.generated_utc, 0)} PY` : "En vivo"} ·
             <a href="https://www.meteorologia.gov.py/boletin-especial/" target="_blank" rel="noopener noreferrer">
               Ver oficial DMH-DINAC ↗
             </a>

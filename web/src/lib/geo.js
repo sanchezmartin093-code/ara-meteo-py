@@ -124,23 +124,39 @@ export function renderGridToDataUrl(values, grid) {
   const yNorth = mercatorY(n);
   const ySouth = mercatorY(s);
 
-  offscreen.width = nx;
-  offscreen.height = ny;
-  const img = offCtx.createImageData(nx, ny);
+  // 2x bilinear upsampling in both X and Mercator-projected Y for smooth Windy-style fields
+  const scale = 2;
+  const outW = nx * scale;
+  const outH = ny * scale;
+  offscreen.width = outW;
+  offscreen.height = outH;
+  const img = offCtx.createImageData(outW, outH);
   const d = img.data;
 
-  for (let iy = 0; iy < ny; iy++) {
-    const my = yNorth - (iy / (ny - 1)) * (yNorth - ySouth);
+  for (let iy = 0; iy < outH; iy++) {
+    const my = yNorth - (iy / (outH - 1)) * (yNorth - ySouth);
     const lat = invMercatorY(my);
     const fy = ((n - lat) / (n - s)) * (ny - 1);
     const y0 = Math.max(0, Math.min(ny - 1, Math.floor(fy)));
     const y1 = Math.min(ny - 1, y0 + 1);
     const ty = fy - y0;
 
-    for (let ix = 0; ix < nx; ix++) {
-      const val = values[y0 * nx + ix] * (1 - ty) + values[y1 * nx + ix] * ty;
+    for (let ix = 0; ix < outW; ix++) {
+      const fx = (ix / (outW - 1)) * (nx - 1);
+      const x0 = Math.max(0, Math.min(nx - 1, Math.floor(fx)));
+      const x1 = Math.min(nx - 1, x0 + 1);
+      const tx = fx - x0;
+
+      const v00 = values[y0 * nx + x0];
+      const v10 = values[y0 * nx + x1];
+      const v01 = values[y1 * nx + x0];
+      const v11 = values[y1 * nx + x1];
+      const top = v00 * (1 - tx) + v10 * tx;
+      const bot = v01 * (1 - tx) + v11 * tx;
+      const val = top * (1 - ty) + bot * ty;
+
       const [r, g, b, a] = sampleRamp(val);
-      const o = (iy * nx + ix) * 4;
+      const o = (iy * outW + ix) * 4;
       d[o] = r;
       d[o + 1] = g;
       d[o + 2] = b;

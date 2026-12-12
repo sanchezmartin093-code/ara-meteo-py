@@ -290,6 +290,16 @@ struct AlertsFeedQuery {
 }
 
 #[derive(Serialize)]
+struct ShadowMetrics {
+    hits: usize,
+    misses: usize,
+    false_alarms: usize,
+    pod: Option<f64>,
+    far: Option<f64>,
+    csi: Option<f64>,
+}
+
+#[derive(Serialize)]
 struct VerificationSummary {
     protocol: &'static str,
     shadow_mode: bool,
@@ -299,6 +309,7 @@ struct VerificationSummary {
     wake_low_triggered: bool,
     archive_entries_recent: usize,
     citizen_reports_count: usize,
+    shadow_metrics: ShadowMetrics,
 }
 
 #[derive(Clone)]
@@ -654,6 +665,7 @@ struct DispatchSummary {
     evaluated_alerts: usize,
     dispatched_after_hysteresis: usize,
     telegram_sent: usize,
+    web_push_sent: usize,
 }
 
 async fn dispatch_notifications(
@@ -670,20 +682,138 @@ async fn dispatch_notifications(
     );
     let mut dispatched = 0usize;
     let mut tg_sent = 0usize;
+    let mut push_sent = 0usize;
     let mut tracker = state.alert_tracker.write().await;
+    let mut subs = state.push_subs.write().await;
     for a in &alerts {
         if tracker.should_notify(&a.area.dept_id, &a.level, now_sec) {
             dispatched += 1;
             if notifier::dispatch_telegram_if_configured(a).await {
                 tg_sent += 1;
             }
+            push_sent += notifier::dispatch_web_push_if_configured(a, &mut subs).await;
         }
     }
     Json(DispatchSummary {
         evaluated_alerts: alerts.len(),
         dispatched_after_hysteresis: dispatched,
         telegram_sent: tg_sent,
+        web_push_sent: push_sent,
     })
+}
+
+#[derive(Deserialize, Serialize)]
+struct CommunityStationReq {
+    station_id: String,
+    name: Option<String>,
+    department: Option<String>,
+    lat: f64,
+    lon: f64,
+    pressure_hpa: Option<f64>,
+    wind_gust_kmh: Option<f64>,
+    rain_mm_h: Option<f64>,
+}
+
+async fn contribute_station(
+    state: axum::extract::State<AppState>,
+    Json(req): Json<CommunityStationReq>,
+) -> impl IntoResponse {
+    if !req.lat.is_finite()
+        || !req.lon.is_finite()
+        || !(-28.5..=-19.0).contains(&req.lat)
+        || !(-63.5..=-53.5).contains(&req.lon)
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "ok": false, "error": "Coordinates outside Paraguay bounds" })),
+        );
+    }
+    if let Some(p) = req.pressure_hpa {
+        if !(850.0..=1050.0).contains(&p) {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "ok": false, "error": "pressure_hpa out of physical range (850..1050)" })),
+            );
+        }
+    }
+    if let Some(g) = req.wind_gust_kmh {
+        if !(0.0..=250.0).contains(&g) {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "ok": false, "error": "wind_gust_kmh out of physical range (0..250)" })),
+            );
+        }
+    }
+    if let Some(r) = req.rain_mm_h {
+        if !(0.0..=300.0).contains(&r) {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "ok": false, "error": "rain_mm_h out of physical range (0..300)" })),
+            );
+        }
+    }
+
+    let now_sec = current_epoch_secs();
+    let clean_id: String = req
+        .station_id
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(16)
+        .collect();
+    if clean_id.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "ok": false, "error": "station_id required" })),
+        );
+    }
+
+    let severity = if req.wind_gust_kmh.unwrap_or(0.0) >= 65.0 || req.rain_mm_h.unwrap_or(0.0) >= 25.0 {
+        "storm"
+    } else if req.rain_mm_h.unwrap_or(0.0) >= 1.0 {
+        "rain"
+    } else {
+        "normal"
+    };
+
+    let st = surface::LiveStation {
+        id: format!("PWS-{clean_id}"),
+        name: req.name.unwrap_or_else(|| format!("Comunitaria {clean_id}")).chars().take(48).collect(),
+        department: req.department.unwrap_or_else(|| "CEN".into()).chars().take(6).collect(),
+        source: "COMMUNITY_PWS".into(),
+        lat: (req.lat * 100.0).round() / 100.0,
+        lon: (req.lon * 100.0).round() / 100.0,
+        obs_local: format_epoch_utc(now_sec),
+        temp_c: None,
+        rh_pct: None,
+        qnh_hpa: req.pressure_hpa,
+        delta_p_hpa_h: None,
+        wind_kmh: None,
+        gust_kmh: req.wind_gust_kmh,
+        wind_dir_deg: None,
+        precip_mm: req.rain_mm_h,
+        wx: if severity == "storm" { Some("TSRA".into()) } else if severity == "rain" { Some("RA".into()) } else { None },
+        severity: severity.into(),
+    };
+
+    if let Ok(bytes) = serde_json::to_vec(&st) {
+        let fname = format!("pws_{}_{}.json", clean_id, compact_utc_stamp(now_sec));
+        let _ = state.store.write_snapshot("community_stations", &fname, "pws", &bytes, "ok");
+    }
+
+    let mut live = state.live_stations.write().await;
+    if let Some(existing) = live.stations.iter_mut().find(|s| s.id == st.id) {
+        *existing = st.clone();
+    } else {
+        live.stations.push(st.clone());
+    }
+    live.n_stations = live.stations.len();
+    live.n_storm_wx = live.stations.iter().filter(|s| s.severity == "storm").count();
+
+    (
+        StatusCode::CREATED,
+        Json(serde_json::json!({ "ok": true, "station": st })),
+    )
 }
 
 #[derive(Deserialize)]
@@ -1045,9 +1175,54 @@ async fn get_goes_glm_json(state: axum::extract::State<AppState>) -> impl IntoRe
 }
 
 async fn get_verification(state: axum::extract::State<AppState>) -> Json<VerificationSummary> {
+    let mvp = build_live_mvp(&state).await;
+    let now_sec = current_epoch_secs();
+    let active_alerts = feeds::evaluate_public_alerts(
+        &mvp.meta.py_grid,
+        &mvp.py_frames,
+        &mvp.meta.data_mode,
+        now_sec,
+        None,
+    );
     let live = state.live_stations.read().await;
     let reps = state.reports.read().await;
     let archive_recent = state.store.list_recent(200).len();
+
+    let alert_depts: std::collections::BTreeSet<String> = active_alerts
+        .iter()
+        .map(|a| a.area.dept_id.to_ascii_uppercase())
+        .collect();
+    let observed_depts: std::collections::BTreeSet<String> = reps
+        .iter()
+        .map(|r| r.dept_id.to_ascii_uppercase())
+        .chain(
+            live.stations
+                .iter()
+                .filter(|s| s.severity == "storm" || s.severity == "rain")
+                .map(|s| s.department.to_ascii_uppercase()),
+        )
+        .collect();
+
+    let hits = alert_depts.intersection(&observed_depts).count();
+    let misses = observed_depts.difference(&alert_depts).count();
+    let false_alarms = alert_depts.difference(&observed_depts).count();
+
+    let pod = if hits + misses > 0 {
+        Some((hits as f64) / ((hits + misses) as f64))
+    } else {
+        None
+    };
+    let far = if hits + false_alarms > 0 {
+        Some((false_alarms as f64) / ((hits + false_alarms) as f64))
+    } else {
+        None
+    };
+    let csi = if hits + misses + false_alarms > 0 {
+        Some((hits as f64) / ((hits + misses + false_alarms) as f64))
+    } else {
+        None
+    };
+
     Json(VerificationSummary {
         protocol: "VERIFICATION_PROTOCOL.md (pre-registered shadow season)",
         shadow_mode: true,
@@ -1065,6 +1240,14 @@ async fn get_verification(state: axum::extract::State<AppState>) -> Json<Verific
         wake_low_triggered: live.wake_low_triggered,
         archive_entries_recent: archive_recent,
         citizen_reports_count: reps.len(),
+        shadow_metrics: ShadowMetrics {
+            hits,
+            misses,
+            false_alarms,
+            pod,
+            far,
+            csi,
+        },
     })
 }
 
@@ -1108,6 +1291,32 @@ async fn main() {
         push_subs: Arc::new(tokio::sync::RwLock::new(Vec::new())),
     };
 
+    let auto_state = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(45)).await;
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
+        loop {
+            interval.tick().await;
+            let mvp = build_live_mvp(&auto_state).await;
+            let now_sec = current_epoch_secs();
+            let alerts = feeds::evaluate_public_alerts(
+                &mvp.meta.py_grid,
+                &mvp.py_frames,
+                &mvp.meta.data_mode,
+                now_sec,
+                None,
+            );
+            let mut tracker = auto_state.alert_tracker.write().await;
+            let mut subs = auto_state.push_subs.write().await;
+            for a in &alerts {
+                if tracker.should_notify(&a.area.dept_id, &a.level, now_sec) {
+                    let _ = notifier::dispatch_telegram_if_configured(a).await;
+                    let _ = notifier::dispatch_web_push_if_configured(a, &mut subs).await;
+                }
+            }
+        }
+    });
+
     let static_dir = PathBuf::from(std::env::var("ARA_WEB_DIR").unwrap_or_else(|_| "web/dist".into()));
 
     let app = Router::new()
@@ -1116,6 +1325,7 @@ async fn main() {
         .route("/api/sources", get(get_sources))
         .route("/api/archive", get(get_archive))
         .route("/api/stations/live", get(get_live_stations))
+        .route("/api/stations/contribute", post(contribute_station))
         .route("/api/ingest/now", post(trigger_ingest))
         .route("/api/alerts/preview", get(preview_alert))
         .route("/api/alerts.json", get(get_alerts_json))

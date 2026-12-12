@@ -1,0 +1,33 @@
+name: CI — Rust, Web PWA & Push Worker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run clima-core & clima-server tests
+        run: cargo test -p clima-core -p clima-server
+
+  web-and-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+      - name: Build Svelte 5 PWA
+        run: cd web && npm ci && npm run build
+      - name: Verify Web Push worker syntax & VAPID keygen
+        run: |
+          node --check scripts/push_worker.mjs
+          node scripts/push_worker.mjs --keygen > /dev/null
