@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.ara-alert/ara-alert",
+  "title": "Ára Alert",
+  "description": "Experimental nowcasting, alerts and verification API for Paraguay.",
+  "repository": {
+    "url": "https://github.com/sanchezmartin093-code/ara-meteo-py",
+    "source": "github"
+  },
+  "version": "0.2.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://www.ara-alert.com/mcp"
+    }
+  ]
+}
