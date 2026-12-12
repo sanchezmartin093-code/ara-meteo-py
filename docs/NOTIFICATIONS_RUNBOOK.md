@@ -148,24 +148,32 @@ A `401 Unauthorized` here usually means the bot token was revoked.
 Command list to paste into BotFather `/setcommands`:
 
 ```text
-start - Activar avisos y elegir departamento
-zona - Cambiar departamento o zona
-silencio - Configurar horas de silencio (por defecto 23-06)
-stop - Borrar preferencias y desuscribirse
-estado - Avisos activos, frescura de datos y estado del sistema
+start - Onboarding: zona, nivel y silencio (3 pasos)
+ahora - Estado actual de mi zona
+historial - Últimos cinco avisos
+zona - Cambiar departamento
+pausa - Silencio temporal (ej. /pausa 24)
+silencio - Horario de silencio (por defecto 23-06)
+estado - Suscripción y estado del sistema
+compartir - Compartir el mapa
+stop - Dar de baja
 ```
 
 | Command | Expected reply | Notes |
 |---|---|---|
-| `/start` | Welcome text + department keyboard + link to `www.ara-alert.com` | Creates/updates the subscriber record; no phone number requested. |
+| `/start` | Step 1/3: department keyboard | Then level (2/3) and quiet hours (3/3); ends with a "Probar aviso" button. |
+| `/ahora` | Current card or an explicit "sin alertas" with next update | Pull only; never sends an alert. |
+| `/historial` | Last five alerts (level, department, local time) | Metadata only, no content. |
 | `/zona` | Department picker (17 departments + Asunción) | Stores a department code, never coordinates. |
-| `/silencio` | Quiet-hours picker (default `23:00–06:00` America/Asuncion) | Rojo bypasses quiet hours; confirm the bypass in the reply. |
-| `/stop` | "Preferencias eliminadas. No recibirás más avisos." | Must delete the stored record and the push subscription for that chat. |
-| `/estado` | Current alert level per subscribed department, data freshness and channel status | Never invents numbers; values come from the API. |
+| `/pausa 24` | "Pausa 24 h" confirmation | Rojo bypasses the pause. |
+| `/silencio` | Quiet-hours picker (default `23:00–06:00` America/Asuncion) | Rojo bypasses quiet hours. |
+| `/stop` | "Avisos pausados" | Deactivates the record; `/start` reactivates. |
+| `/estado` | Subscription + system status | Never invents numbers; values come from the API. |
+| `/compartir` | Share link | Opens Telegram's share sheet. |
 
-Inline buttons on alert messages: **✅ Confirmo aquí** (`rep:<DEPT>:<hazard>`) and
-**🌤 Todo tranquilo** (`ok:<DEPT>`). Both feed the citizen-report store; they are not
-subscription commands.
+Inline buttons: **Mi zona**, **Ajustes**, **Historial**, **Compartir**, **Pausar 24 h**,
+**Zona**, **Nivel**, **Amenazas**, **Silencio**, **Resumen diario**, **Idioma**, **Audiencia**
+and **Probar aviso**. Alert messages add **✅ Confirmo**, **🌤 Tranquilo** and **📤 Compartir**.
 
 Implementation note (2026-12): the webhook route, `secret_token` check, the five commands and
 inline callbacks are implemented. `/start` creates the subscriber record, `/stop` deactivates

@@ -84,6 +84,9 @@ fn default_quiet_end() -> u8 {
 fn default_active() -> bool {
     true
 }
+fn default_audience() -> String {
+    "general".into()
+}
 
 /// Delivery preferences shared by every channel.
 pub trait DeliveryPrefs {
@@ -91,6 +94,9 @@ pub trait DeliveryPrefs {
     fn min_level(&self) -> &str;
     fn hazards(&self) -> &[String];
     fn quiet_hours(&self) -> (u8, u8);
+    fn muted_until_sec(&self) -> u64 {
+        0
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,6 +163,25 @@ pub struct TelegramSubscriber {
     pub created_at_sec: u64,
     #[serde(default = "default_active")]
     pub active: bool,
+    #[serde(default)]
+    pub muted_until_sec: u64,
+    #[serde(default)]
+    pub daily_summary: bool,
+    #[serde(default = "default_audience")]
+    pub audience: String,
+    #[serde(default)]
+    pub onboard_step: u8,
+    #[serde(default)]
+    pub history: Vec<AlertHistoryItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AlertHistoryItem {
+    pub alert_id: String,
+    pub level: String,
+    pub hazard: String,
+    pub dept_id: String,
+    pub sent_at_sec: u64,
 }
 
 impl DeliveryPrefs for TelegramSubscriber {
@@ -171,6 +196,9 @@ impl DeliveryPrefs for TelegramSubscriber {
     }
     fn quiet_hours(&self) -> (u8, u8) {
         (self.quiet_start_h, self.quiet_end_h)
+    }
+    fn muted_until_sec(&self) -> u64 {
+        self.muted_until_sec
     }
 }
 
@@ -187,6 +215,11 @@ impl TelegramSubscriber {
             quiet_end_h: default_quiet_end(),
             created_at_sec,
             active: true,
+            muted_until_sec: 0,
+            daily_summary: false,
+            audience: default_audience(),
+            onboard_step: 0,
+            history: Vec::new(),
         }
     }
 }
@@ -338,6 +371,19 @@ impl SubscriberStore {
         } else {
             db.telegram.push(sub);
         }
+        self.persist(&db)
+    }
+
+    /// Keep the last five alerts sent to a chat (no content, only metadata).
+    pub fn record_history(&self, chat_id: i64, item: AlertHistoryItem) -> bool {
+        let Ok(mut db) = self.db.lock() else {
+            return false;
+        };
+        let Some(sub) = db.telegram.iter_mut().find(|s| s.chat_id == chat_id) else {
+            return false;
+        };
+        sub.history.insert(0, item);
+        sub.history.truncate(5);
         self.persist(&db)
     }
 

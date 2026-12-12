@@ -77,6 +77,9 @@ pub fn should_deliver<P: DeliveryPrefs + ?Sized>(
     if rank >= 4 {
         return true;
     }
+    if sub.muted_until_sec() > utc_sec {
+        return false;
+    }
     let (start, end) = sub.quiet_hours();
     !in_quiet_hours(start, end, local_hour_asuncion(utc_sec))
 }
@@ -266,6 +269,18 @@ fn hazard_label(hazard: &str) -> &'static str {
 /// One message per chat and cycle: a digest of every alert that passed the
 /// hysteresis filter, instead of one message per department.
 pub fn build_telegram_digest(alerts: &[&PublicAlert], chat_id: &str) -> serde_json::Value {
+    build_telegram_digest_ctx(alerts, chat_id, None, 0, "es")
+}
+
+/// `audience_tip` is a short action tailored to the subscriber profile;
+/// `social` is the number of nearby citizen reports.
+pub fn build_telegram_digest_ctx(
+    alerts: &[&PublicAlert],
+    chat_id: &str,
+    audience_tip: Option<&str>,
+    social: usize,
+    lang: &str,
+) -> serde_json::Value {
     let mut sorted = alerts.to_vec();
     sorted.sort_by_key(|alert| std::cmp::Reverse(level_rank(&alert.level)));
     let top = sorted.first().copied();
@@ -305,16 +320,27 @@ pub fn build_telegram_digest(alerts: &[&PublicAlert], chat_id: &str) -> serde_js
     if sorted.len() == 1 {
         lines.push(String::new());
         lines.push("<b>Qué pasa</b>".into());
-        lines.push(format!("• {}", xml_escape(&sorted[0].message.es)));
+        let text = if lang == "gn" {
+            &sorted[0].message.gn
+        } else {
+            &sorted[0].message.es
+        };
+        lines.push(format!("• {}", xml_escape(text)));
     }
 
     if let Some(alert) = top {
         lines.push(String::new());
         lines.push("<b>Qué hacer</b>".into());
         lines.extend(sentence_bullets(&alert.impact_action, 3));
+        if let Some(tip) = audience_tip.filter(|tip| !tip.trim().is_empty()) {
+            lines.push(format!("• {}", xml_escape(tip)));
+        }
         lines.push(String::new());
         lines.push("<b>Por qué</b>".into());
         lines.push(format!("• {}", xml_escape(&alert.why)));
+        if social > 0 {
+            lines.push(format!("• {social} reporte(s) de vecinos"));
+        }
     }
     lines.push(String::new());
     lines.push("<i>Experimental</i>".into());
@@ -322,14 +348,37 @@ pub fn build_telegram_digest(alerts: &[&PublicAlert], chat_id: &str) -> serde_js
 
     let mut keyboard = Vec::new();
     if let Some(alert) = top {
-        let map_url = format!("https://www.ara-alert.com/?dept={}", alert.area.dept_id);
+        let map_url = format!(
+            "https://www.ara-alert.com/?dept={}&layer={}",
+            alert.area.dept_id, alert.hazard
+        );
         keyboard.push(vec![serde_json::json!({
-            "text": "🗺 Abrir mapa en vivo",
+            "text": "🗺 Abrir mapa",
             "url": map_url
         })]);
+        keyboard.push(vec![
+            serde_json::json!({
+                "text": "✅ Confirmo",
+                "callback_data": format!("rep:{}:{}", alert.area.dept_id, alert.hazard)
+            }),
+            serde_json::json!({
+                "text": "🌤 Tranquilo",
+                "callback_data": format!("ok:{}", alert.area.dept_id)
+            }),
+        ]);
+        keyboard.push(vec![
+            serde_json::json!({
+                "text": "📤 Compartir",
+                "url": share_url(&alert.area.dept_id)
+            }),
+            serde_json::json!({
+                "text": "🔕 Pausar 24 h",
+                "callback_data": "menu:snooze"
+            }),
+        ]);
     }
     keyboard.push(vec![serde_json::json!({
-        "text": "⚙️ Mis preferencias",
+        "text": "⚙️ Ajustes",
         "callback_data": "menu:start"
     })]);
 
@@ -344,10 +393,20 @@ pub fn build_telegram_digest(alerts: &[&PublicAlert], chat_id: &str) -> serde_js
 
 /// Send a single digest for a chat. Honours the kill switch.
 pub async fn dispatch_telegram_digest(chat_id: &str, alerts: &[&PublicAlert]) -> bool {
+    dispatch_telegram_digest_ctx(chat_id, alerts, None, 0, "es").await
+}
+
+pub async fn dispatch_telegram_digest_ctx(
+    chat_id: &str,
+    alerts: &[&PublicAlert],
+    audience_tip: Option<&str>,
+    social: usize,
+    lang: &str,
+) -> bool {
     if crate::runtime::kill_switch_active() || alerts.is_empty() || chat_id.trim().is_empty() {
         return false;
     }
-    let body = build_telegram_digest(alerts, chat_id.trim());
+    let body = build_telegram_digest_ctx(alerts, chat_id.trim(), audience_tip, social, lang);
     post_telegram_method("sendMessage", &body).await
 }
 
@@ -390,6 +449,10 @@ pub enum TelegramCommand {
     Silence(u8, u8),
     Stop,
     Status,
+    Now,
+    History,
+    Share,
+    Snooze(u32),
     Help,
 }
 
@@ -422,6 +485,17 @@ pub fn parse_telegram_command(text: &str) -> TelegramCommand {
         }
         "/stop" | "/baja" => TelegramCommand::Stop,
         "/estado" | "/status" => TelegramCommand::Status,
+        "/ahora" | "/now" => TelegramCommand::Now,
+        "/historial" | "/history" => TelegramCommand::History,
+        "/compartir" | "/share" => TelegramCommand::Share,
+        "/pausa" | "/snooze" => {
+            let hours = parts
+                .next()
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(24)
+                .clamp(1, 72);
+            TelegramCommand::Snooze(hours)
+        }
         _ => TelegramCommand::Help,
     }
 }
@@ -560,6 +634,47 @@ pub async fn send_telegram_text(
         body["reply_markup"] = markup;
     }
     post_telegram_method("sendMessage", &body).await
+}
+
+/// Edit an existing bot message (keeps the conversation clean).
+pub async fn edit_telegram_text(
+    chat_id: &str,
+    message_id: i64,
+    text: &str,
+    reply_markup: Option<serde_json::Value>,
+) -> bool {
+    let mut body = serde_json::json!({
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "text": truncate_chars(text, TELEGRAM_TEXT_LIMIT),
+        "parse_mode": "HTML",
+        "disable_web_page_preview": true,
+    });
+    if let Some(markup) = reply_markup {
+        body["reply_markup"] = markup;
+    }
+    post_telegram_method("editMessageText", &body).await
+}
+
+pub fn share_url(dept_id: &str) -> String {
+    let target = format!("https://www.ara-alert.com/?dept={dept_id}");
+    format!(
+        "https://t.me/share/url?url={}&text={}",
+        urlencode(&target),
+        urlencode("Mirá el nowcast de Ára Alert")
+    )
+}
+
+fn urlencode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// Acknowledge a callback query (stops the client spinner).

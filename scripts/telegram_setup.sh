@@ -43,10 +43,14 @@ curl -fsS -X POST "${API}/setWebhook" \
 echo "== setMyCommands =="
 curl -fsS -X POST "${API}/setMyCommands" \
   --data-urlencode 'commands=[
-    {"command":"start","description":"Suscribirme a mi departamento"},
+    {"command":"start","description":"Configurar zona y preferencias"},
+    {"command":"ahora","description":"Estado actual de mi zona"},
+    {"command":"historial","description":"Últimos avisos recibidos"},
     {"command":"zona","description":"Cambiar departamento (ej. /zona CEN)"},
+    {"command":"pausa","description":"Silencio temporal (ej. /pausa 24)"},
     {"command":"silencio","description":"Horario sin avisos (ej. /silencio 23 6)"},
     {"command":"estado","description":"Ver mi suscripción"},
+    {"command":"compartir","description":"Compartir el mapa"},
     {"command":"stop","description":"Dar de baja los avisos"}
   ]' \
   | jq '{ok, description}'
