@@ -9,7 +9,8 @@
 #
 #     * brightness temperature (BT) at 10.3 um (C13), in degrees Celsius;
 #     * split-window / water-vapour differences BTD(C08-C13) and BTD(C13-C15);
-#     * cloud-top cooling rate dBT/dt from the previous archived C13 grid;
+#     * cloud-top cooling rate dBT/dt from the previous archived C13 grid,
+#       computed on the stable ABI fixed grid before parallax displacement;
 #     * cloud-top parallax correction using the GOES-R PUG geostationary
 #       geometry (lon_0 = -75.2 deg, orbital radius H = 42 164 160 m,
 #       perspective height 35 786 023 m above the GRS80 ellipsoid);
@@ -977,10 +978,13 @@ glm_summary <- function(cli, template, bbox, frame_time = NULL) {
 
 find_previous_grid <- function(out_dir, current_scan, max_minutes) {
   files <- list.files(
-    out_dir, pattern = "^goes19_c13_bt_[0-9]{12,14}\\.tif$", full.names = TRUE
+    out_dir, pattern = "^goes19_c13_bt_apparent_[0-9]{12,14}\\.tif$",
+    full.names = TRUE
   )
   if (!length(files)) return(NULL)
-  stamps <- sub("^goes19_c13_bt_([0-9]{12,14})\\.tif$", "\\1", basename(files))
+  stamps <- sub(
+    "^goes19_c13_bt_apparent_([0-9]{12,14})\\.tif$", "\\1", basename(files)
+  )
   ts12 <- as.POSIXct(stamps, format = "%Y%m%d%H%M", tz = "UTC")
   ts14 <- as.POSIXct(stamps, format = "%Y%m%d%H%M%S", tz = "UTC")
   ts <- as.POSIXct(
@@ -1020,7 +1024,7 @@ read_grid <- function(path, template) {
 
 archive_grid <- function(r, out_dir, scan) {
   stamp <- format(scan, "%Y%m%d%H%M%S", tz = "UTC")
-  dest <- file.path(out_dir, sprintf("goes19_c13_bt_%s.tif", stamp))
+  dest <- file.path(out_dir, sprintf("goes19_c13_bt_apparent_%s.tif", stamp))
   if (file.exists(dest)) return(dest)
   tmp <- paste0(dest, ".tmp.tif")
   ok <- tryCatch({
@@ -1064,7 +1068,7 @@ make_figure <- function(path, bt_c, btd1, btd2, cooling, frame_label) {
     if (!is.null(cooling)) {
       terra::plot(
         cooling, col = grDevices::hcl.colors(50, "Blue-Red 3"),
-        axes = FALSE, main = "dBT/dt (K/min)"
+        axes = FALSE, main = "dBT/dt (K/min, apparent grid)"
       )
     } else if (!is.null(btd2)) {
       terra::plot(
@@ -1242,7 +1246,11 @@ main <- function(cli) {
     source = NULL,
     grid = NULL
   )
-  current_grid <- if (!is.null(bt13_corr)) bt13_corr else bt13_c
+  # dBT/dt is computed on the ABI fixed grid (apparent pixel coordinates).
+  # Applying the parallax displacement before differencing would mix real
+  # temperature change with horizontal advection of the cloud shield, so the
+  # temporal derivative deliberately uses the stable apparent grid.
+  current_grid <- bt13_c
   if (!is.null(current_grid)) {
     prev <- find_previous_grid(out_dir, frame_time, cli$max_cooling_minutes)
     if (is.null(prev)) {
@@ -1280,11 +1288,14 @@ main <- function(cli) {
   }
   cooling_info$grid <- if (is.null(current_grid)) {
     NULL
-  } else if (parallax_applied) {
-    "parallax_corrected"
   } else {
-    "apparent"
+    "apparent_fixed_grid"
   }
+  cooling_info$note <- paste(
+    "dBT/dt is computed on the ABI fixed grid before any parallax displacement,",
+    "so the derivative is not contaminated by horizontal advection of cloud",
+    "features between the two scans."
+  )
 
   # Statistics: corrected and apparent, so the effect of parallax is auditable.
   bt_corr_vals <- values_vec(bt13_corr)
@@ -1615,7 +1626,7 @@ run_selftest <- function() {
   # legacy 12-digit (minutes) archive names.
   td <- tempfile("goes_selftest_")
   dir.create(td)
-  file.create(file.path(td, "goes19_c13_bt_20261212015020.tif"))
+  file.create(file.path(td, "goes19_c13_bt_apparent_20261212015020.tif"))
   pv <- find_previous_grid(
     td, as.POSIXct("2026-12-12 02:00:20", tz = "UTC"), 30
   )
