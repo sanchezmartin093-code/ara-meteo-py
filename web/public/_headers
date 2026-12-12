@@ -36,6 +36,11 @@
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=86400
 
+/.well-known/mcp-registry-auth
+  ! Cache-Control
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-store
+
 /llms.txt
   Content-Type: text/plain; charset=utf-8
   Access-Control-Allow-Origin: *

@@ -117,6 +117,21 @@ Aggregators that only accept pull requests (for example
 `punkpeye/awesome-remote-mcp-servers`) must list the canonical endpoint
 `https://www.ara-alert.com/mcp` and the `🔓` (no auth) marker.
 
+### Submission log (2026-12-12)
+
+| Directory | Status | Notes |
+|---|---|---|
+| Official MCP Registry | **Published** | `com.ara-alert/ara-alert@0.2.0`, verified through the Registry API |
+| mcpservers.org | **Submitted** | Free review; remote endpoint and registry name supplied |
+| mcp.directory | **Submitted** | Review queue |
+| llmstxt.site | **Submitted** | `llms.txt` and `llms-full.txt` |
+| Glama | Pending | Listing is crawler-driven; `glama.json` declares the maintainer. Claiming requires an account |
+| PulseMCP | Pending | Submissions and listing changes are paused by the operator |
+| mcp.so | Not submitted | Automated submission is paid; free path requires an account |
+| directory.llmstxt.cloud | Not submitted | CAPTCHA and paid fast track |
+| Google Search Console | Pending | Requires the owner to sign in and submit `sitemap.xml` |
+| Bing / Yandex | **Notified** | IndexNow returned HTTP 200 for all 11 sitemap URLs |
+
 ### Cross-origin access
 
 `_headers` opens CORS for `/.well-known/*`, `/llms*.txt`, `/openapi.json`, `/schemas/*`
