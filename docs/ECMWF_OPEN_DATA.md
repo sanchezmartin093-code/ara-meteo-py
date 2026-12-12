@@ -250,15 +250,23 @@ What the mode does:
 
 ### 6.1 Snapshot naming and manifest
 
-Snapshot file: `ecmwf_open_<yyyymmddTHHMMZ>_<NNNh>.json`, for example
-`ecmwf_open_20261211T1800Z_003h.json`. Each snapshot repeats the per-lead contract
-(`cycle_utc`, `step_hours`, `fields`, `available_fields`, `missing_fields`, `index_url`,
-`terra`, `limitations`, `status`) so it can be audited without the latest artifact.
+Snapshot file:
+`ecmwf_open_<model>_<resolution>_<yyyymmddTHHMMZ>_<NNNh>.json`, for example
+`ecmwf_open_ifs_0p25_20261211T1800Z_003h.json` or
+`ecmwf_open_aifs_0p25_20261211T1800Z_000h.json`. The model/resolution prefix prevents
+IFS/AIFS and 0.25/0.1 from overwriting each other. Each snapshot repeats the per-lead
+contract (`model`, `model_key`, `model_path`, `resolution`, `cycle_utc`, `step_hours`,
+`fields`, `available_fields`, `missing_fields`, `index_url`, `terra`, `limitations`,
+`status`) so it can be audited without the latest artifact.
+
+Snapshots written by older versions use `ecmwf_open_<yyyymmddTHHMMZ>_<NNNh>.json` (no
+prefix). They are still recognised as **IFS 0.25** when reading, pruning or comparing, so
+existing archives remain usable.
 
 `ecmwf_open_manifest.jsonl` is append-only and records:
 
 ```text
-timestamp_utc, source, cycle_utc, lead_hours, rel_path, bytes,
+timestamp_utc, source, model, resolution, cycle_utc, lead_hours, rel_path, bytes,
 sha256, status (created | exists_unchanged), available_fields, missing_fields
 ```
 
@@ -274,11 +282,16 @@ archive required by the project.
 
 A "run" is one forecast cycle (not one lead). After the current run has appended its
 snapshots and manifest lines, `--keep-runs N` (default `8`) keeps the `N` newest cycles by
-`cycle_utc`. Every snapshot whose file name matches
-`ecmwf_open_<yyyymmddTHHMMZ>_<NNNh>.json` and whose cycle is older is deleted, and the
-manifest is rewritten keeping the lines of the retained cycles in their original order.
-The current run's cycle is always retained, even if its timestamp is older than the newest
-`N` (clock skew or a replayed archive).
+`cycle_utc`. Every snapshot whose file name matches either the prefixed or the legacy
+pattern above and whose cycle is older is deleted, and the manifest is rewritten keeping
+the lines of the retained cycles in their original order. The current run's cycle is
+always retained, even if its timestamp is older than the newest `N` (clock skew or a
+replayed archive).
+
+IFS and AIFS can share `--archive-dir`. Snapshots never collide because the model and
+resolution are part of the file name, but retention counts **shared cycles**: a run of one
+model can prune old cycles of the other. That is acceptable for a rolling cache; use
+separate `--archive-dir` paths if each model must have its own retention window.
 
 The rule is deliberately deterministic and conservative:
 
