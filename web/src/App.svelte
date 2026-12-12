@@ -41,6 +41,7 @@
   let pickerMarker = null;
   let playTimer = null;
   let styleTimer = null;
+  let pendingDomainView = null;
   let animFrameId = null;
   let firstFrame = true;
 
@@ -55,6 +56,7 @@
   let particlesEnabled = $state(true);
   let stationsVisible = $state(false);
   let satVisible = $state(false);
+  let satelliteRequested = false;
   let showFullField = $state(false);
   let glmMeta = $state(null);
   let pickedPoint = $state(null); // { lon, lat, label, station }
@@ -265,10 +267,13 @@
     }
   }
 
-  function setSatellite(visible) {
+  function setSatellite(visible, silent = false) {
+    satelliteRequested = visible;
     if (!map?.getLayer("goes19-ir-layer")) {
       satVisible = false;
-      if (visible) geoError = "Satélite GOES-19 no disponible en modo demo.";
+      if (visible && !silent) {
+        geoError = "Satélite GOES-19 aún no disponible; se activará al cargar la capa.";
+      }
       return;
     }
     satVisible = visible;
@@ -286,16 +291,26 @@
     setSatellite(!satVisible);
   }
 
-  function switchDomain(next) {
-    domain = next;
+  function applyDomainView(next) {
     if (!map) return;
     if (next === "focus_py") {
       map.flyTo({ center: [-57.6, -24.5], zoom: 4.9 });
     } else {
       map.flyTo({ center: [-59.0, -21.0], zoom: 2.7 });
       // Continental context: show GOES-19 IR + GLM when entering the macro view.
-      if (!satVisible) setSatellite(true);
+      if (!satVisible) setSatellite(true, true);
     }
+  }
+
+  function switchDomain(next) {
+    domain = next;
+    if (!map) {
+      // The user picked a domain before the map finished booting; apply the
+      // camera and satellite context once the style layers exist.
+      pendingDomainView = next;
+      return;
+    }
+    applyDomainView(next);
   }
 
   function togglePlay() {
@@ -583,6 +598,11 @@
           "circle-stroke-color": "#ffffff",
         },
       });
+      if (satelliteRequested) {
+        map.setLayoutProperty("goes19-ir-layer", "visibility", "visible");
+        map.setLayoutProperty("goes19-glm-layer", "visibility", "visible");
+        satVisible = true;
+      }
       }
 
       // Paraguay administrative boundaries (Natural Earth 10m/50m, public domain).
@@ -803,6 +823,12 @@
           selectPoint(lng, lat, nearestDeptLabel(lng, lat), null, true);
         });
         handlersBound = true;
+      }
+
+      if (pendingDomainView) {
+        const next = pendingDomainView;
+        pendingDomainView = null;
+        applyDomainView(next);
       }
 
       mvpData = loaded;
