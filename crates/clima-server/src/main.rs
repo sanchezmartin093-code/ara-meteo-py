@@ -1985,7 +1985,7 @@ fn normalize_lang(raw: Option<&str>) -> String {
 
 fn help_text() -> String {
     "🤖 <b>Ára Alert</b>\n\
-     <i>Experimental · NO OFICIAL DMH</i>\n\n\
+     <i>Experimental</i>\n\n\
      <b>Comandos</b>\n\
      • /start — elegir zona y nivel\n\
      • /zona CEN — cambiar depto\n\
@@ -2220,7 +2220,7 @@ async fn handle_telegram_message(
             notifier::send_telegram_text(
                 &chat,
                 &format!(
-                    "👋 <b>Ára Alert</b>\n<i>Experimental · NO OFICIAL DMH</i>\n\nTe aviso de:\n• Viento fuerte\n• Lluvia torrencial\n• Granizo y raudal\n\n<b>Zona:</b> {label}\n<b>Nivel:</b> desde amarillo\n\nElegí qué querés recibir 👇",
+                    "👋 <b>Ára Alert</b>\n<i>Experimental</i>\n\nTe aviso de:\n• Viento fuerte\n• Lluvia torrencial\n• Granizo y raudal\n\n<b>Zona:</b> {label}\n<b>Nivel:</b> desde amarillo\n\nElegí qué querés recibir 👇",
                 ),
                 Some(notifier::start_reply_markup()),
             )
@@ -2325,7 +2325,7 @@ async fn handle_telegram_message(
                 tracker.by_dept.get(&dept).map(|state| state.level.clone())
             };
             let text = format!(
-                "📊 <b>Estado</b>\n\n• <b>Modo:</b> {}\n• <b>Zona:</b> {} ({})\n• <b>Suscripción:</b> {}\n• <b>Nivel actual:</b> {}\n• <b>Push:</b> {}\n• <b>Telegram:</b> {} ({} activos)\n\n<i>Experimental · NO OFICIAL DMH</i>",
+                "📊 <b>Estado</b>\n\n• <b>Modo:</b> {}\n• <b>Zona:</b> {} ({})\n• <b>Suscripción:</b> {}\n• <b>Nivel actual:</b> {}\n• <b>Push:</b> {}\n• <b>Telegram:</b> {} ({} activos)\n\n<i>Experimental</i>",
                 if runtime::shadow_mode() { "sombra" } else { "público" },
                 subscribers::dept_label(&dept),
                 dept,

@@ -202,14 +202,14 @@ pub fn build_telegram_payload(alert: &PublicAlert, chat_id: &str) -> serde_json:
     let actions = sentence_bullets(&alert.impact_action, 3).join("\n");
     let text = format!(
         "<b>{badge}</b>\n<i>{dept} · {hazard}</i>\n\n\
-         <b>Dónde y cuándo</b>\n• Hasta {until} UTC\n\n\
+         <b>Dónde y cuándo</b>\n• Hasta {until}\n\n\
          <b>Qué pasa</b>\n• {what}\n\n\
          <b>Qué hacer</b>\n{actions}\n\n\
          <b>Por qué</b>\n• {why}\n\n\
-         <i>Experimental · NO OFICIAL DMH</i>",
+         <i>Experimental</i>",
         dept = xml_escape(&alert.area.dept_name),
         hazard = hazard_label(&alert.hazard),
-        until = short_utc(&alert.valid_to_utc),
+        until = short_local(&alert.valid_to_utc),
         what = xml_escape(&alert.message.es),
         why = xml_escape(&alert.why),
     );
@@ -237,10 +237,19 @@ pub fn build_telegram_payload(alert: &PublicAlert, chat_id: &str) -> serde_json:
     })
 }
 
-fn short_utc(iso: &str) -> String {
-    iso.get(11..16)
-        .map(|hhmm| format!("{hhmm}Z"))
-        .unwrap_or_else(|| iso.to_string())
+fn short_local(iso: &str) -> String {
+    let hhmm = iso.get(11..16).unwrap_or("");
+    let mut parts = hhmm.split(':');
+    let hour = parts.next().and_then(|v| v.parse::<i32>().ok());
+    let minute = parts.next().and_then(|v| v.parse::<i32>().ok());
+    match (hour, minute) {
+        (Some(h), Some(m)) => {
+            // Paraguay is fixed UTC-3 (no DST since 2024).
+            let total = (h * 60 + m - 180).rem_euclid(24 * 60);
+            format!("{:02}:{:02} Hs", total / 60, total % 60)
+        }
+        _ => iso.to_string(),
+    }
 }
 
 fn hazard_label(hazard: &str) -> &'static str {
@@ -283,10 +292,10 @@ pub fn build_telegram_digest(alerts: &[&PublicAlert], chat_id: &str) -> serde_js
     lines.push("<b>Dónde y cuándo</b>".into());
     for alert in sorted.iter().take(6) {
         lines.push(format!(
-            "• <b>{}</b> — {} · hasta {} UTC",
+            "• <b>{}</b> — {} · hasta {}",
             xml_escape(&alert.area.dept_name),
             hazard_label(&alert.hazard),
-            short_utc(&alert.valid_to_utc)
+            short_local(&alert.valid_to_utc)
         ));
     }
     if sorted.len() > 6 {
@@ -308,7 +317,7 @@ pub fn build_telegram_digest(alerts: &[&PublicAlert], chat_id: &str) -> serde_js
         lines.push(format!("• {}", xml_escape(&alert.why)));
     }
     lines.push(String::new());
-    lines.push("<i>Experimental · NO OFICIAL DMH</i>".into());
+    lines.push("<i>Experimental</i>".into());
     let text = truncate_chars(&lines.join("\n"), TELEGRAM_TEXT_LIMIT);
 
     let mut keyboard = Vec::new();
@@ -975,5 +984,12 @@ mod tests {
         assert!(raw.contains("menu:level:naranja"));
         assert!(raw.contains("menu:quiet"));
         assert!(raw.contains("menu:status"));
+    }
+
+    #[test]
+    fn local_time_is_utc_minus_three() {
+        assert_eq!(short_local("2026-12-11T23:00:00Z"), "20:00 Hs");
+        assert_eq!(short_local("2026-12-12T02:30:00Z"), "23:30 Hs");
+        assert_eq!(short_local("2026-12-12T03:00:00Z"), "00:00 Hs");
     }
 }
