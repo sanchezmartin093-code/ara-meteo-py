@@ -33,12 +33,26 @@ understand and cite.
 | `web/public/_redirects` | Forces `ara-alert.com/*` → `www.ara-alert.com/*` (Cloudflare Pages) |
 | `web/public/_headers` | Security headers and long-lived caching for hashed assets (Cloudflare Pages) |
 | `web/public/favicon.ico` | Legacy favicon fallback (48×48) |
+| `web/functions/api/[[path]].js` | Pages Function: proxies `/api/*` to `ARA_API_ORIGIN` or serves demo CAP/RSS/JSON feeds |
 | `web/public/og-image.png` | 1200×630 social card |
 | `web/public/icon*.png`, `icon.svg`, `apple-touch-icon.png` | Favicon and PWA icons |
 | `web/public/site.css` | Shared stylesheet for static pages |
 | `web/public/manifest.webmanifest` | PWA metadata, icons and shortcuts |
 | `web/src/App.svelte` | Visible links to the content pages plus an `sr-only` `<h1>` and project links |
 | `scripts/verify_seo.py` | Reproducible SEO/GEO gate (`make seo`) |
+
+## API and feeds
+
+`web/functions/api/[[path]].js` handles `/api/*` on Cloudflare Pages:
+
+- If `ARA_API_ORIGIN` is set, every request is proxied to the Rust `clima-server`
+  (live GFS/GOES/CAP/RSS/JSON).
+- Otherwise, it returns valid demo/shadow responses: `mvp_hourly.json`, `sources`,
+  `stations/live`, `goes/glm.json`, `verification`, `alerts.json`, `alerts.rss`,
+  `alerts.cap.xml`, `reports`, `search` and `reverse`. No `/api/*` 404s.
+
+The UI stays on local demo data because the Pages build uses `VITE_STATIC_MODE=true`.
+To use live data in the UI, set `ARA_API_ORIGIN` and build with `VITE_STATIC_MODE=false`.
 
 ## Why static pages
 

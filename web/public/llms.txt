@@ -51,6 +51,14 @@ El 8 de diciembre de 2026 un sistema severo dañó Asunción y Central con vient
 - La disponibilidad es de mejor esfuerzo, sin SLA ni guardia 24/7.
 - En una emergencia, seguí las instrucciones de la DMH-DINAC y de la Secretaría de Emergencia Nacional (SEN).
 
+## Feeds de alertas
+
+- [Alertas JSON](https://www.ara-alert.com/api/alerts.json): estado actual, `shadow_mode` y lista de alertas.
+- [RSS 2.0](https://www.ara-alert.com/api/alerts.rss): suscripción simple para lectores de feeds.
+- [CAP 1.2](https://www.ara-alert.com/api/alerts.cap.xml): interoperabilidad CAP; variante GSM-7 para celular con `?mode=cb`.
+
+Los feeds son experimentales y operan en *shadow mode*; puede no haber alertas activas. La autoridad oficial es la DMH-DINAC.
+
 ## Enlaces
 
 - Repositorio: https://github.com/sanchezmartin093-code/ara-meteo-py

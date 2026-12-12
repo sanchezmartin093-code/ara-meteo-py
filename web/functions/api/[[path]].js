@@ -1,0 +1,171 @@
+/**
+ * Cloudflare Pages Function for /api/*
+ *
+ * If `ARA_API_ORIGIN` is configured, every /api/* request is proxied to the Rust
+ * `clima-server` (live GFS/GOES/feeds). Without it, the function serves valid
+ * demo/shadow responses so the public Pages deployment has no 404s and the
+ * CAP/RSS/JSON feeds remain machine-readable.
+ */
+
+const JSON_HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "public, max-age=300",
+};
+
+const json = (data, status = 200, extra = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
+
+const text = (body, contentType, status = 200) =>
+  new Response(body, { status, headers: { "content-type": contentType, "cache-control": "public, max-age=300" } });
+
+const xmlEscape = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+
+function capXml(now) {
+  const sent = now.toISOString().replace(/\.\d{3}Z$/, "+00:00");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>ara-alert-feed-demo-${now.getTime()}</identifier>
+  <sender>alerts@ara-alert.com</sender>
+  <sent>${xmlEscape(sent)}</sent>
+  <status>Test</status>
+  <msgType>Alert</msgType>
+  <scope>Public</scope>
+  <note>Experimental shadow-mode nowcasting by Ara Alert (Martin Sanchez). NOT an official DMH warning.</note>
+  <info>
+    <language>es-PY</language>
+    <category>Met</category>
+    <event>Monitoreo Meteorologico</event>
+    <urgency>Future</urgency>
+    <severity>Minor</severity>
+    <certainty>Possible</certainty>
+    <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>
+    <headline>Sin alertas activas sobre umbral en Paraguay</headline>
+    <description>Demo estatica de Pages. Autoridad oficial: DMH-DINAC. Configura ARA_API_ORIGIN para datos en vivo.</description>
+    <web>https://www.ara-alert.com</web>
+    <area><areaDesc>Paraguay</areaDesc></area>
+  </info>
+</alert>`;
+}
+
+function rssXml(now, site) {
+  const date = now.toUTCString();
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Ara Alert - Alertas (shadow mode)</title>
+    <link>${xmlEscape(site)}</link>
+    <description>Feed experimental de alertas. NO OFICIAL DMH-DINAC.</description>
+    <language>es-PY</language>
+    <lastBuildDate>${date}</lastBuildDate>
+    <item>
+      <title>Sin alertas activas (demo)</title>
+      <link>${xmlEscape(site)}</link>
+      <guid isPermaLink="false">ara-alert-demo-${now.getTime()}</guid>
+      <description>Demo estatica de Pages. Autoridad oficial: DMH-DINAC.</description>
+      <pubDate>${date}</pubDate>
+    </item>
+  </channel>
+</rss>`;
+}
+
+function alertsJson(now) {
+  return {
+    schema: "https://www.ara-alert.com/schemas/alert.schema.json",
+    product: "Ara Alert (www.ara-alert.com)",
+    license: "Code AGPL-3.0-or-later; case archive CC BY 4.0",
+    author: "Martin Sanchez",
+    official_authority: "DMH-DINAC (Paraguay)",
+    disclaimer: "Experimental shadow-mode feed. NOT an official DMH warning.",
+    shadow_mode: true,
+    generated_utc: now.toISOString(),
+    data_mode: "demo_fallback",
+    alerts_count: 0,
+    alerts: [],
+  };
+}
+
+async function demo(request, url, env) {
+  const path = url.pathname;
+  const now = new Date();
+  const site = "https://www.ara-alert.com";
+
+  if (path === "/api/mvp_hourly.json") {
+    try {
+      const asset = await env.ASSETS.fetch(new URL("/data/mvp_hourly.json", url));
+      if (asset.ok) return asset;
+    } catch { /* no asset binding */ }
+    return json({ error: "demo_data_missing" }, 503);
+  }
+
+  if (path === "/api/sources") {
+    return json([
+      { id: "goes19", status: "archive" },
+      { id: "dmh_emas", status: "archive" },
+      { id: "metar", status: "archive" },
+      { id: "ombg_una", status: "archive" },
+      { id: "nwp", status: "archive" },
+    ]);
+  }
+
+  if (path === "/api/stations/live") return json({ stations: [] });
+  if (path === "/api/goes/glm.json") return json({ flashes: [] });
+  if (path === "/api/goes/c13.png") return new Response("Not available in demo mode", { status: 404 });
+
+  if (path === "/api/verification") {
+    return json({
+      protocol: "VERIFICATION_PROTOCOL.md",
+      shadow_mode: true,
+      targets: { pod_min: 0.6, far_max: 0.4 },
+      live_stations_count: 0,
+      live_storm_reports: 0,
+      wake_low_triggered: false,
+      archive_entries_recent: 13,
+      citizen_reports_count: 0,
+      shadow_metrics: { note: "demo_fallback" },
+    });
+  }
+
+  if (path === "/api/alerts.json") return json(alertsJson(now));
+  if (path === "/api/alerts.rss") return text(rssXml(now, site), "application/rss+xml; charset=utf-8");
+  if (path === "/api/alerts.cap.xml") return text(capXml(now), "application/cap+xml; charset=utf-8");
+  if (path === "/api/alerts/preview") return json({ alerts: [], shadow_mode: true, data_mode: "demo_fallback" });
+  if (path === "/api/alerts/subscribe" && request.method === "POST") {
+    return json({ ok: false, note: "Demo mode: subscriptions require the API server." }, 503);
+  }
+
+  if (path === "/api/reports") {
+    if (request.method === "GET") return json([]);
+    return json({ ok: false, note: "Demo mode: reports require the API server." }, 503);
+  }
+
+  if (path === "/api/reverse") return json({ label: null, source: "demo" });
+  if (path === "/api/search") return json([]);
+  if (path === "/api/push/vapid-key") return json({ configured: false });
+  if (path === "/api/archive") return json([]);
+
+  return json({ error: "not_available", mode: "demo_fallback" }, 404);
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+
+  // Proxy to the Rust API when configured (live GFS/GOES/CAP/RSS/JSON).
+  if (env.ARA_API_ORIGIN) {
+    const target = new URL(url.pathname + url.search, env.ARA_API_ORIGIN);
+    const headers = new Headers(request.headers);
+    headers.delete("host");
+    headers.delete("content-length");
+    const init = { method: request.method, headers, redirect: "follow" };
+    if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
+    return fetch(target.toString(), init);
+  }
+
+  return demo(request, url, env);
+}

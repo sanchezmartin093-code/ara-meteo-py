@@ -25,6 +25,8 @@ __pycache__/
 target/
 web/dist/
 web/node_modules/
+web/.wrangler/
+.wrangler/
 result
 result-*
 datos/archive/
