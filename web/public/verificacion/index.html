@@ -253,9 +253,6 @@
         set("report-note", (r.mock ? "Datos sintéticos de demostración. " : "") +
           `Modelo ${r.model_version || "—"} · generado ${r.generated_utc || "—"} · ` +
           (o.descriptive_only ? "< 30 eventos: solo descriptivo." : "Muestra suficiente por estrato."));
-        $("report-note").innerHTML = (r.mock ? "<strong>Datos sintéticos de demostración.</strong> " : "") +
-          `Modelo ${r.model_version || "—"} · generado ${r.generated_utc || "—"} · ` +
-          (o.descriptive_only ? "&lt; 30 eventos: solo descriptivo." : "Muestra suficiente por estrato.");
 
         const c = o.ci || {};
         $("ci-body").innerHTML = [
