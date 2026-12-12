@@ -86,14 +86,15 @@ def main() -> int:
     # Status page.
     status, _, body = fetch(base + "/estado/", args.timeout)
     check("estado_status", status == 200, f"HTTP {status}")
-    check("estado_content", "Estado del servicio" in body.decode("utf-8", "replace"), "missing title")
+    estado_html = body.decode("utf-8", "replace")
+    check("estado_content", "Estado del servicio" in estado_html, "title present" if "Estado del servicio" in estado_html else "missing title")
 
     # SEO files.
     status, headers, body = fetch(base + "/robots.txt", args.timeout)
     robots = body.decode("utf-8", "replace")
     check("robots_status", status == 200 and "text/plain" in hget(headers, "content-type"), f"HTTP {status} {hget(headers, 'content-type')}")
-    check("robots_sitemap", "Sitemap: https://www.ara-alert.com/sitemap.xml" in robots, "missing sitemap")
-    check("robots_assets", "Disallow: /assets" not in robots, "blocks assets")
+    check("robots_sitemap", "Sitemap: https://www.ara-alert.com/sitemap.xml" in robots, "sitemap declared" if "Sitemap: https://www.ara-alert.com/sitemap.xml" in robots else "missing sitemap")
+    check("robots_assets", "Disallow: /assets" not in robots, "assets allowed" if "Disallow: /assets" not in robots else "blocks assets")
 
     status, headers, body = fetch(base + "/sitemap.xml", args.timeout)
     check("sitemap_status", status == 200 and "xml" in hget(headers, "content-type"), f"HTTP {status} {hget(headers, 'content-type')}")
@@ -107,7 +108,7 @@ def main() -> int:
     status, headers, body = fetch(base + "/llms.txt", args.timeout)
     llms = body.decode("utf-8", "replace")
     check("llms_status", status == 200 and "text/plain" in hget(headers, "content-type"), f"HTTP {status} {hget(headers, 'content-type')}")
-    check("llms_content", llms.startswith("# Ára Alert"), "missing heading")
+    check("llms_content", llms.startswith("# Ára Alert"), "heading present" if llms.startswith("# Ára Alert") else "missing heading")
 
     # API and feeds.
     status, headers, body = fetch(base + "/api/health", args.timeout)
