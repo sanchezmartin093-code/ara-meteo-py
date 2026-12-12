@@ -100,6 +100,31 @@ make hindcast-full
 make hindcast-test
 ```
 
+Decode downloaded GRIB into a snapshot explicitly (the runner does this too):
+
+```bash
+Rscript scripts/hindcast_snapshot.R \
+  --grib-dir datos/hindcast/raw/<event>/gfs \
+  --cycle-utc 2026-12-09T00:00:00Z \
+  --out datos/hindcast/snapshots/mvp_<event>.json \
+  --leads 0,1,3,6,18
+```
+
+Grow the catalog from METAR/SPECI (station-verified; impacts stay blank until
+curated):
+
+```bash
+python3 scripts/hindcast_candidates_from_metar.py \
+  --start 2025-10-01 --end 2026-03-31 \
+  --stations SGAS,SGES,SARP \
+  --out datos/hindcast/generated_events.csv \
+  --merge-into datos/hindcast/events.csv
+
+# Mass hindcast: one nearest GFS lead per event (~20 MB/event), then decode.
+python3 scripts/hindcast_fetch.py --lead-mode nearest --download-gfs
+python3 scripts/hindcast_run.py --skip-fetch
+```
+
 Direct use:
 
 ```bash
@@ -161,20 +186,42 @@ That is the field set the hazard core consumes, not every level in the GRIB file
 - Reconstruct a multi-season station archive automatically. The catalog is curated.
 - Replace the frozen SAP or claim skill from a small sample.
 
-## 8. Next step: historical NWP snapshots
+## 8. Historical NWP snapshots (implemented)
 
-To turn a catalog row into a forecast row for an old event, the hindcast needs a
-snapshot. The recommended path:
+`hindcast_fetch.py --download-gfs` downloads the selected GFS byte ranges.
+`hindcast_snapshot.R` decodes them with `terra`, reuses `extract_frame()` from
+`fetch_nwp_gfs.R` (the same hazard definitions as the live pipeline) and writes an
+`mvp_*.json` snapshot with `meta.generated_utc`, `meta.grid`/`py_grid` and
+`frames`/`py_frames`. `hindcast_run.py` performs this step automatically for every
+event directory that contains GRIB files.
 
-1. Use `hindcast_fetch.py --download-gfs` to download the selected GRIB messages.
-2. Decode them into the `HourlyFrame` contract (`wind_gust`, `rain`, `storm`,
-   `hail_proxy`, `flash_flood`, plus physical fields).
-3. Run `compute_hazard_cell` (Rust) or the R equivalent on the archived grid.
-4. Write an `mvp_*.json` snapshot with `meta.generated_utc`, `meta.grid`/`py_grid`
-   and `frames`/`py_frames`.
-5. Re-run `make hindcast`.
+What this first implementation does:
 
-Until then, the hindcast verifies only events for which a snapshot already exists.
+- one GFS cycle per event, with the requested leads (`0,1,3,6,18` by default);
+- a frame valid near the observation is paired by the dataset builder;
+- missing leads and decode failures are recorded in `meta.skipped_leads`.
+
+Remaining scaling work:
+
+- fetch **multiple cycles** per event so the 2–6 h and 6–18 h windows are covered
+  for arbitrary event times, not only the lead whose valid time happens to match;
+- add more stations and seasons to the catalog;
+- curate impact labels for the station-verified events.
+
+### 8.1 First real result: 8 December 2026
+
+The first decoded hindcast used GFS cycle `2026-12-09T00:00:00Z`, lead 1 h, and the
+two station observations:
+
+| Station | Forecast P(gust ≥70 km/h) | Observed | Window |
+|---|---|---|---|
+| SGAS | 0.02 | 1 | 30–120 min |
+| SGES | 0.04 | 0 | 30–120 min |
+
+Result: **POD 0.00, CSI 0.00, Brier 0.481, BSS −0.924** (one event, descriptive
+only). The GFS-only field missed the wake-low. That is a useful negative result: it
+is the evidence for keeping the pressure/wake-low branch and the dense barometer
+network in the product, rather than replacing them with deterministic GFS gusts.
 
 ## 9. Scientific guardrails
 
@@ -190,6 +237,10 @@ Until then, the hindcast verifies only events for which a snapshot already exist
 - No radar: wind and hail remain proxies; the truth is station and impact based.
 - Impact records have ascertainment bias toward urban, media-covered events.
 - METAR/SPECI is point truth at the airport, not a spatial field.
-- Historical GFS decoding is not implemented yet.
+- One GFS cycle per event covers only the lead whose valid time matches the
+  observation; multi-cycle coverage is the next scaling step.
+- The ASOS archive rate-limits bursts; the generator retries with backoff and is
+  intentionally slow. A full multi-season scan takes time.
 - The current catalog is small by design; it must grow to a multi-season set before
-  any skill claim.
+  any skill claim. Station-verified rows without an impact label count for hazard
+  verification, not for impact-stratified metrics.

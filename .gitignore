@@ -31,6 +31,8 @@ result
 result-*
 datos/archive/
 datos/hindcast/raw/
+datos/hindcast/snapshots/
+datos/hindcast/generated_events.csv
 datos/hindcast/observations.csv
 datos/hindcast/catalog_audit.json
 datos/hindcast/verification_dataset.csv

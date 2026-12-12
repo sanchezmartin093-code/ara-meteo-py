@@ -42,7 +42,7 @@ ASOS_URL = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
 USER_AGENT = "ara-alert-hindcast/0.1 (+https://www.ara-alert.com; experimental)"
 GOES_TIME_RE = re.compile(r"_s(\d{4})(\d{3})(\d{2})(\d{2})(\d{2})")
 GFS_FIELDS = re.compile(
-    r"(PRATE|CAPE|CIN|GUST|PRMSL|UGRD|VGRD|TMP|HGT|PWAT|RH|TCDC|APCP)",
+    r"(PRATE|CAPE|CIN|GUST|PRMSL|UGRD|VGRD|TMP|HGT|PWAT|RH|SOILW|TCDC|APCP)",
     re.IGNORECASE,
 )
 
@@ -159,13 +159,25 @@ def gfs_cycle(event_dt: datetime) -> tuple[datetime, int]:
     return cycle, lead
 
 
-def gfs_index_url(event_dt: datetime) -> tuple[str, datetime, int]:
-    cycle, lead = gfs_cycle(event_dt)
-    url = (
+def gfs_index_url_for(cycle: datetime, lead: int) -> str:
+    return (
         f"{GFS_BUCKET}/gfs.{cycle:%Y%m%d}/{cycle:%H}/atmos/"
         f"gfs.t{cycle:%H}z.pgrb2.0p25.f{lead:03d}.idx"
     )
-    return url, cycle, lead
+
+
+def gfs_index_url(event_dt: datetime) -> tuple[str, datetime, int]:
+    cycle, lead = gfs_cycle(event_dt)
+    return gfs_index_url_for(cycle, lead), cycle, lead
+
+
+def requested_leads(event_dt: datetime, args) -> tuple[datetime, list[int]]:
+    """Return the cycle and the leads to fetch for one event."""
+    cycle, _ = gfs_cycle(event_dt)
+    if getattr(args, "lead_mode", "list") == "nearest":
+        lead = int(round((event_dt - cycle).total_seconds() / 3600.0))
+        return cycle, [max(0, min(120, lead))]
+    return cycle, list(args.leads)
 
 
 def is_gfs_field_selected(field: str, level: str) -> bool:
@@ -179,13 +191,23 @@ def is_gfs_field_selected(field: str, level: str) -> bool:
     if f in {"CAPE", "CIN"}:
         return "surface" in lvl or "180-0" in lvl or "255-0" in lvl
     if f in {"UGRD", "VGRD"}:
-        return any(f"{p} mb" in lvl for p in (850, 700, 500, 300))
-    if f in {"TMP", "HGT"}:
+        return "10 m above ground" in lvl or any(
+            f"{p} mb" in lvl for p in (850, 700, 500, 300)
+        )
+    if f == "TMP":
+        return "2 m above ground" in lvl or any(
+            f"{p} mb" in lvl for p in (850, 700, 500)
+        )
+    if f == "HGT":
         return any(f"{p} mb" in lvl for p in (850, 700, 500))
     if f == "PWAT":
         return "entire atmosphere" in lvl or "column" in lvl or "atmos" in lvl
     if f == "RH":
-        return "700 mb" in lvl
+        return "2 m above ground" in lvl or any(
+            f"{p} mb" in lvl for p in (850, 700, 500)
+        )
+    if f == "SOILW":
+        return "0-0.1" in lvl or "0-0.1 m" in lvl
     return False
 
 
@@ -258,8 +280,17 @@ def fetch_event(event: dict, out_dir: Path, args) -> dict:
             "prefix": goes_prefix("GLM-L2-LCFA", event_dt),
             "status": "planned",
         }
+        cycle, leads = requested_leads(event_dt, args)
         manifest["sources"]["gfs"] = {
-            "index_url": gfs_index_url(event_dt)[0],
+            "cycle_utc": cycle.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "leads": [
+                {
+                    "lead_hours": lead,
+                    "index_url": gfs_index_url_for(cycle, lead),
+                    "status": "planned",
+                }
+                for lead in leads
+            ],
             "status": "planned",
         }
         (event_dir / "manifest.json").write_text(
@@ -302,45 +333,71 @@ def fetch_event(event: dict, out_dir: Path, args) -> dict:
             manifest["sources"][name] = {"prefix": prefix, "status": "error", "error": str(exc)}
         time.sleep(0.2)
 
-    # GFS index metadata (small). Byte-range GRIB download is opt-in.
+    # GFS index metadata for every requested lead (small). Byte-range GRIB
+    # download is opt-in because one event can be hundreds of MB.
     try:
-        url, cycle, lead = gfs_index_url(event_dt)
-        text = http_get(url).decode("utf-8", errors="replace")
-        records = parse_gfs_idx(text)
-        selected = [r for r in records if r["selected"]]
-        entry = {
+        cycle, leads = requested_leads(event_dt, args)
+        gfs_dir = event_dir / "gfs"
+        gfs_dir.mkdir(parents=True, exist_ok=True)
+        lead_entries = []
+        for lead in leads:
+            url = gfs_index_url_for(cycle, lead)
+            entry = {"lead_hours": lead, "index_url": url, "status": "planned"}
+            try:
+                text = http_get(url).decode("utf-8", errors="replace")
+                records = parse_gfs_idx(text)
+                selected = [r for r in records if r["selected"]]
+                entry.update(
+                    {
+                        "n_records": len(records),
+                        "selected_fields": [
+                            {
+                                "field": r["field"],
+                                "level": r["level"],
+                                "offset": r["offset"],
+                                "length": r["length"],
+                            }
+                            for r in selected
+                        ],
+                        "status": "listed",
+                    }
+                )
+                (gfs_dir / f"index_f{lead:03d}.txt").write_text(text, encoding="utf-8")
+                if args.download_gfs:
+                    grib = gfs_dir / f"gfs_f{lead:03d}_selected.grib2"
+                    with grib.open("wb") as fh:
+                        for record in selected:
+                            if record["length"] is None:
+                                continue
+                            req = urllib.request.Request(
+                                url.rsplit(".idx", 1)[0],
+                                headers={
+                                    "User-Agent": USER_AGENT,
+                                    "Range": (
+                                        f'bytes={record["offset"]}-'
+                                        f'{record["offset"] + record["length"] - 1}'
+                                    ),
+                                },
+                            )
+                            with urllib.request.urlopen(req, timeout=90) as response:
+                                fh.write(response.read())
+                    entry["grib_path"] = str(grib)
+                    entry["grib_sha256"] = sha256_file(grib)
+                    entry["status"] = "downloaded_selected_ranges"
+            except Exception as exc:
+                entry.update({"status": "error", "error": str(exc)})
+            lead_entries.append(entry)
+            time.sleep(0.2)
+        statuses = {e["status"] for e in lead_entries}
+        manifest["sources"]["gfs"] = {
             "cycle_utc": cycle.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "lead_hours": lead,
-            "index_url": url,
-            "n_records": len(records),
-            "selected_fields": [
-                {"field": r["field"], "level": r["level"], "offset": r["offset"], "length": r["length"]}
-                for r in selected
-            ],
-            "status": "listed",
+            "leads": lead_entries,
+            "status": (
+                "error"
+                if "error" in statuses
+                else ("downloaded_selected_ranges" if args.download_gfs else "listed")
+            ),
         }
-        (event_dir / "gfs").mkdir(parents=True, exist_ok=True)
-        (event_dir / "gfs" / "index.txt").write_text(text, encoding="utf-8")
-        if args.download_gfs:
-            # Download only the selected byte ranges; decoding is a separate step.
-            grib = event_dir / "gfs" / f"gfs_f{lead:03d}_selected.grib2"
-            with grib.open("wb") as fh:
-                for record in selected:
-                    if record["length"] is None:
-                        continue
-                    req = urllib.request.Request(
-                        f"{url.rsplit('.idx', 1)[0]}",
-                        headers={
-                            "User-Agent": USER_AGENT,
-                            "Range": f'bytes={record["offset"]}-{record["offset"] + record["length"] - 1}',
-                        },
-                    )
-                    with urllib.request.urlopen(req, timeout=90) as response:
-                        fh.write(response.read())
-            entry["grib_path"] = str(grib)
-            entry["grib_sha256"] = sha256_file(grib)
-            entry["status"] = "downloaded_selected_ranges"
-        manifest["sources"]["gfs"] = entry
     except Exception as exc:
         manifest["sources"]["gfs"] = {"status": "error", "error": str(exc)}
 
@@ -454,7 +511,7 @@ def selftest() -> int:
             "1:0:d=2026120900:PRATE:surface:anl:",
             "2:120:d=2026120900:GUST:surface:anl:",
             "3:240:d=2026120900:UGRD:850 mb:anl:",
-            "4:360:d=2026120900:UGRD:10 m above ground:anl:",
+            "4:360:d=2026120900:UGRD:80 m above ground:anl:",
         ]
     )
     records = parse_gfs_idx(idx)
@@ -476,10 +533,30 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--download-goes", action="store_true")
+    parser.add_argument(
+        "--lead-mode",
+        choices=["list", "nearest"],
+        default="list",
+        help="'list' uses --leads; 'nearest' picks the hourly lead closest to the event",
+    )
+    parser.add_argument(
+        "--leads",
+        default="0,1,3,6,18",
+        help="Comma-separated GFS forecast leads to index/download (default 0,1,3,6,18)",
+    )
     parser.add_argument("--download-gfs", action="store_true")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
+    args.leads = sorted(
+        {
+            int(part)
+            for part in str(args.leads).split(",")
+            if part.strip().isdigit() and int(part) >= 0
+        }
+    )
+    if not args.leads:
+        parser.error("--leads must contain at least one non-negative integer")
     if args.selftest:
         return selftest()
     return run(args.catalog, args.out_dir, args)

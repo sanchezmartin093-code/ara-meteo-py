@@ -72,7 +72,7 @@ hindcast-fetch:
 	python3 scripts/hindcast_fetch.py --catalog datos/hindcast/events.csv --out-dir datos/hindcast/raw
 
 hindcast-dataset: hindcast-catalog
-	Rscript scripts/build_verification_dataset.R --snapshots-dir datos/archive/snapshots --observations datos/hindcast/observations.csv --field wind_gust --out datos/hindcast/verification_dataset.csv --audit-out datos/hindcast/verification_dataset_audit.json
+	Rscript scripts/build_verification_dataset.R --snapshots-dir datos/hindcast/snapshots --observations datos/hindcast/observations.csv --field wind_gust --out datos/hindcast/verification_dataset.csv --audit-out datos/hindcast/verification_dataset_audit.json
 
 hindcast-verify: hindcast-dataset
 	Rscript scripts/verify_forecasts.R --input datos/hindcast/verification_dataset.csv --threshold 0.5 --boot 1000 --out datos/hindcast/verification_report.json

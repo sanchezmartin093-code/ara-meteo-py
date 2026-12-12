@@ -25,6 +25,7 @@ import argparse
 import csv
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -68,18 +69,67 @@ def run_step(cmd: list[str], cwd: Path) -> dict:
     return {"command": cmd, "returncode": proc.returncode}
 
 
+def build_gfs_snapshots(raw_dir: Path, snapshots_dir: Path) -> list[dict]:
+    """Decode downloaded GFS GRIB files into mvp_*.json snapshots."""
+    steps: list[dict] = []
+    if not raw_dir.exists():
+        return steps
+    snapshots_dir.mkdir(parents=True, exist_ok=True)
+    for event_dir in sorted(p for p in raw_dir.iterdir() if p.is_dir()):
+        manifest_path = event_dir / "manifest.json"
+        if not manifest_path.exists():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        cycle = (manifest.get("sources", {}).get("gfs", {}) or {}).get("cycle_utc")
+        gribs = sorted((event_dir / "gfs").glob("gfs_f*_selected.grib2"))
+        if not cycle or not gribs:
+            continue
+        leads = []
+        for path in gribs:
+            match = re.search(r"_f(\d{3})_", path.name)
+            if match:
+                leads.append(int(match.group(1)))
+        if not leads:
+            continue
+        out = snapshots_dir / f"mvp_{event_dir.name}.json"
+        steps.append(
+            run_step(
+                [
+                    "Rscript",
+                    str(ROOT / "scripts" / "hindcast_snapshot.R"),
+                    "--grib-dir",
+                    str(event_dir / "gfs"),
+                    "--cycle-utc",
+                    cycle,
+                    "--out",
+                    str(out),
+                    "--leads",
+                    ",".join(str(h) for h in sorted(set(leads))),
+                ],
+                ROOT,
+            )
+        )
+    return steps
+
+
 def pipeline(
     catalog: Path,
     out_dir: Path,
-    snapshots_dir: Path,
+    snapshots_dir: Path | None,
     field: str,
     threshold: float,
     bootstrap: int,
     skip_fetch: bool,
     dry_run_fetch: bool,
     limit: int,
+    build_snapshots: bool = True,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
+    if snapshots_dir is None:
+        snapshots_dir = out_dir / "snapshots"
     observations = out_dir / "observations.csv"
     catalog_audit = out_dir / "catalog_audit.json"
     dataset = out_dir / "verification_dataset.csv"
@@ -147,6 +197,8 @@ def pipeline(
             if limit:
                 fetch_cmd.extend(["--limit", str(limit)])
             steps.append(run_step(fetch_cmd, ROOT))
+            if build_snapshots:
+                steps.extend(build_gfs_snapshots(out_dir / "raw", snapshots_dir))
 
         steps.append(
             run_step(
@@ -255,13 +307,17 @@ def main() -> int:
     parser.add_argument("--catalog", type=Path, default=ROOT / "datos/hindcast/events.csv")
     parser.add_argument("--out-dir", type=Path, default=ROOT / "datos/hindcast")
     parser.add_argument(
-        "--snapshots-dir", type=Path, default=ROOT / "datos/archive/snapshots"
+        "--snapshots-dir",
+        type=Path,
+        default=None,
+        help="Snapshot directory (default: <out-dir>/snapshots)",
     )
     parser.add_argument("--field", default="wind_gust")
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--boot", type=int, default=1000)
     parser.add_argument("--skip-fetch", action="store_true")
     parser.add_argument("--dry-run-fetch", action="store_true")
+    parser.add_argument("--no-build-snapshots", action="store_true")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
@@ -278,6 +334,7 @@ def main() -> int:
             skip_fetch=args.skip_fetch,
             dry_run_fetch=args.dry_run_fetch,
             limit=args.limit,
+            build_snapshots=not args.no_build_snapshots,
         )
     except RuntimeError as exc:
         print(f"hindcast failed: {exc}", file=sys.stderr)

@@ -528,8 +528,12 @@ main <- function() {
   cat(sprintf("GFS %s (%s) written to %s\n", chosen$iso, paste(hours, collapse = ","), out_json))
 }
 
-if (has_flag("--selftest")) {
-  run_selftest()
-} else {
-  main()
+# `source()` this file to reuse `extract_frame()` without launching a NOMADS
+# download. `Rscript scripts/fetch_nwp_gfs.R` still runs normally.
+if (sys.nframe() == 0) {
+  if (has_flag("--selftest")) {
+    run_selftest()
+  } else {
+    main()
+  }
 }
