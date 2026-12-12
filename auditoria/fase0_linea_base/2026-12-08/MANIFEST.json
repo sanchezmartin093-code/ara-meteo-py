@@ -1,8 +1,8 @@
 {
   "case": "2026-12-08_temporal_ASU",
-  "product": "Ára Alert (araalert.com)",
+  "product": "Ára Alert (www.ara-alert.com)",
   "repository": "ara-meteo-py",
-  "generated_utc": "2026-12-11T23:09:36Z",
+  "generated_utc": "2026-12-12T00:02:04Z",
   "timezone_local": "America/Asuncion (UTC-3)",
   "files": [
     {
@@ -23,7 +23,7 @@
     {
       "path": "auditoria/fase0_linea_base/2026-12-08/derivados/metricas_clave.json",
       "bytes": 949,
-      "sha256": "f4f832b3f880646c559ccc9648b568cd250fe5cbeca3b0b68fd55ea274ab9ae1"
+      "sha256": "f3cc7f4b8f5976e949f49810a2af93ed900c2c7dc60dfb99bac1962dc4fb0b99"
     },
     {
       "path": "auditoria/fase0_linea_base/2026-12-08/derivados/sgas_pressure_tendency.csv",
@@ -74,13 +74,13 @@
   "figures": [
     {
       "path": "entregables/fuentes/figuras/goes19_c13_20261209_0050.svg",
-      "bytes": 114884,
-      "sha256": "03994816ab7823d8ed1686a2d65e0a5022a2d9b37cc23bec0355cebe2043934d"
+      "bytes": 114889,
+      "sha256": "027f0a60071c5c016d54ad5e812b80e0ea988a13f9466d78915ae1b1b8122c8d"
     },
     {
       "path": "entregables/fuentes/figuras/png/goes19_c13_20261209_0050.png",
-      "bytes": 115075,
-      "sha256": "109e2b8b4a831f2d7cd38b19ff92bfba044a73fb9ca07dd190926fa5d5396f9a"
+      "bytes": 115452,
+      "sha256": "7db5e0de8279f7cc591859480c460b2419926216472879fbbb9d4668505b4d47"
     },
     {
       "path": "entregables/fuentes/figuras/png/sgas_pressure_wind_20261208.png",
