@@ -51,6 +51,13 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 - [Costos](COST_MODEL.html)
 - [Preguntas abiertas](OPEN_QUESTIONS.html)
 - [Revisión del plan](PLAN_REVIEW.html)
+- [Runbook operativo y kill switch](RUNBOOK.html)
+- [Plantillas de mensajes (es/gn)](MESSAGE_TEMPLATES.html)
+- [Evaluación de impacto en privacidad (PIA)](PIA_TEMPLATE.html)
+- [Plantilla de MOU con la DMH](MOU_DMH_TEMPLATE.html)
+- [Checklist de congelamiento del SAP](SAP_FREEZE_CHECKLIST.html)
+- [Arquitectura de entrega de alertas](ALERT_DELIVERY_ARCHITECTURE.html)
+- [Estado del servicio en vivo](https://www.ara-alert.com/estado/)
 - [Protocolo operativo (es)](es/PROTOCOLO_OPERATIVO.html)
 - [Resumen ejecutivo (es)](es/RESUMEN_EJECUTIVO.html)
 

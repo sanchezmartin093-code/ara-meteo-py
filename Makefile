@@ -4,12 +4,12 @@ export LC_ALL=C.UTF-8
 PROJ := $(CURDIR)
 CASE := auditoria/fase0_linea_base/2026-12-08
 
-.PHONY: all check-env freeze analyze manifest hashes test seo indexnow audit clean help
+.PHONY: all check-env freeze analyze manifest hashes test seo indexnow healthcheck verify audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes test seo indexnow audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes test seo indexnow healthcheck verify audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -41,7 +41,14 @@ seo:
 indexnow:
 	python3 scripts/indexnow.py
 
-audit: check-env test hashes seo
+healthcheck:
+	python3 scripts/healthcheck.py
+
+verify:
+	Rscript scripts/verify_forecasts.R --selftest
+	Rscript scripts/verify_forecasts.R --input tests/datos_mock/forecasts_mock.csv --threshold 0.5 --boot 200 --out datos/outputs/verification_report.json
+
+audit: check-env test hashes seo verify
 	@echo "audit: ok"
 
 clean:
