@@ -32,6 +32,7 @@
   let autoOpen = $state(false);
 
   const isOpen = $derived(open || autoOpen);
+  const telegramChannelUrl = "https://t.me/ara_alert_py";
   const telegramBotUrl = $derived(`https://t.me/alert_ara_bot?start=dept_${deptId}`);
 
   function detectIosNeedsInstall() {
@@ -572,6 +573,16 @@
           aria-label={`Recibí avisos por Telegram para ${dept.name} (abre Telegram)`}
         >
           ✈️ Recibí avisos por Telegram
+        </a>
+        <a
+          class="bm-tab"
+          style="justify-content:center;text-decoration:none;"
+          href={telegramChannelUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Canal público de Telegram (abre Telegram)"
+        >
+          📣 Canal público · @ara_alert_py
         </a>
         <small class="bm-sub">
           El bot abre con tu departamento: {dept.name}. No pedimos tu número ni tu ubicación exacta.
