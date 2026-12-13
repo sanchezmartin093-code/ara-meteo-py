@@ -484,7 +484,7 @@ pub async fn run_ingest_cycle(
     }
 
     // Persist the rolling rain archive after every cycle. It is small (one
-    // sample per station per 10 min for 72 h) and lets a restart keep the
+    // sample per station per 10 min for 120 h) and lets a restart keep the
     // observed antecedent instead of starting dry.
     let rain = rain_history.read().await;
     persist_rain_history(store, &rain);
@@ -1504,9 +1504,14 @@ mod tests {
         persist_rain_history(&store, &rain);
         let loaded = load_rain_history(&store, t);
         assert_eq!(loaded.total_24h("CEN01", t), Some(7.5));
-        // 80 h later the sample is outside the 72 h retention and is pruned.
-        let old = load_rain_history(&store, t + 80 * 3_600);
-        assert!(old.total_24h("CEN01", t + 80 * 3_600).is_none());
+        // 80 h later the sample is inside the 120 h retention but outside the
+        // 24 h sum window: it is kept and must not be counted as rain today.
+        let kept = load_rain_history(&store, t + 80 * 3_600);
+        assert_eq!(kept.samples_5d("CEN01", t + 80 * 3_600), 1);
+        assert!(kept.total_24h("CEN01", t + 80 * 3_600).is_none());
+        // 130 h later it is outside the retention and is pruned.
+        let old = load_rain_history(&store, t + 130 * 3_600);
+        assert_eq!(old.samples_5d("CEN01", t + 130 * 3_600), 0);
         std::fs::remove_dir_all(root).ok();
     }
 

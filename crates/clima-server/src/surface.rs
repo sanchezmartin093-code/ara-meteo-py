@@ -274,7 +274,7 @@ impl RainHistory {
         }
     }
 
-    /// Drop samples older than 72 h and empty stations. Called after loading a
+    /// Drop samples older than 120 h and empty stations. Called after loading a
     /// persisted archive so a file from a previous season cannot leak into the
     /// current antecedent.
     pub fn prune(&mut self, now_epoch: u64) {
