@@ -27,7 +27,7 @@
   let sources = $state([]);
   let liveSnapshot = $state(null);
   let domain = $state("macro_sa");
-  let layer = $state("rain");
+  let layer = $state("threat");
   let hourIdx = $state(0);
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);

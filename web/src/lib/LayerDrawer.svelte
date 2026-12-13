@@ -4,7 +4,7 @@
   let {
     layersOpen = $bindable(false),
     domain = "macro_sa",
-    layer = $bindable("rain"),
+    layer = $bindable("threat"),
     showFullField = $bindable(false),
     particlesEnabled = $bindable(true),
     satVisible = false,
