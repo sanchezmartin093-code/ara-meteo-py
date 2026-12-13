@@ -141,12 +141,19 @@ async function demo(request, url, env) {
   if (path === "/api/health") {
     return json({
       status: "ok",
-      mode: "demo_fallback",
+      service: "ara-alert-mvp",
+      runtime: "cloudflare-pages-demo",
       shadow_mode: true,
       kill_switch: false,
+      official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
+      macro_bbox: { west: -82.0, south: -56.0, east: -34.0, north: 13.0 },
+      paraguay_bbox: { west: -63.5, south: -28.5, east: -53.5, north: -19.0 },
+      wake_low_demo_triggered: false,
+      archive_dir: "demo",
       archive_entries: 0,
       archive_bytes: 0,
       archive_last_utc: null,
+      mode: "demo_fallback",
       radar: "out_of_service",
       generated_utc: now.toISOString(),
       checks: { app: "ok", api: "demo", feeds: "ok", archive: "demo" },
@@ -155,29 +162,67 @@ async function demo(request, url, env) {
 
   if (path === "/api/sources") {
     return json([
-      { id: "goes19", status: "archive" },
-      { id: "dmh_emas", status: "archive" },
-      { id: "metar", status: "archive" },
-      { id: "ombg_una", status: "archive" },
-      { id: "nwp", status: "archive" },
+      { id: "dmh_emas", label: "DMH EMAs (Paraguay)", cadence_min: 10, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
+      { id: "metar", label: "METAR / SPECI", cadence_min: 30, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
+      { id: "ombg_una", label: "OMBG UNA", cadence_min: 10, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
+      { id: "goes19", label: "GOES-19 ABI/GLM", cadence_min: 10, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
+      { id: "nwp_gfs", label: "NOAA GFS 0.25°", cadence_min: 360, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
     ]);
   }
 
-  if (path === "/api/stations/live") return json({ stations: [] });
-  if (path === "/api/goes/glm.json") return json({ flashes: [] });
+  if (path === "/api/stations/live") {
+    return json({
+      updated_utc: "",
+      n_stations: 0,
+      n_storm_wx: 0,
+      wake_low_triggered: false,
+      wake_low_status: "insufficient_data",
+      pressure_network_expected: 0,
+      pressure_network_active: 0,
+      stations: [],
+    });
+  }
+  if (path === "/api/goes/glm.json") return json({ flashes: [], n_flashes: 0 });
   if (path === "/api/goes/c13.png") return new Response("Not available in demo mode", { status: 404 });
+  if (path === "/api/goes/products.json") {
+    return json({ status: "pending", note: "No quantitative GOES products yet." });
+  }
+  if (path === "/api/goes/numeric.json") {
+    return json({ status: "pending", note: "No quantitative GOES numeric grid yet." });
+  }
+  if (path === "/api/goes/motion.json") {
+    return json({ status: "pending", note: "No optical-flow motion artifact yet." });
+  }
+  if (path === "/api/nwp/ecmwf.json") {
+    return json({ status: "pending", note: "No ECMWF Open Data artifact yet." });
+  }
 
   if (path === "/api/verification") {
     return json({
-      protocol: "VERIFICATION_PROTOCOL.md",
+      protocol: "VERIFICATION_PROTOCOL.md (pre-registered shadow season)",
       shadow_mode: true,
-      targets: { pod_min: 0.6, far_max: 0.4 },
+      targets: {
+        pod_min: 0.6,
+        far_max: 0.3,
+        lead_time_min: { organised_mcs: 60, wake_low: 45, isolated_cell: 30 },
+      },
       live_stations_count: 0,
       live_storm_reports: 0,
       wake_low_triggered: false,
-      archive_entries_recent: 13,
+      wake_low_status: "insufficient_data",
+      pressure_network_active: 0,
+      pressure_network_expected: 0,
+      archive_entries_recent: 0,
       citizen_reports_count: 0,
-      shadow_metrics: { note: "demo_fallback" },
+      shadow_metrics: {
+        hits: 0,
+        misses: 0,
+        false_alarms: 0,
+        pod: null,
+        far: null,
+        csi: null,
+        note: "demo_fallback",
+      },
     });
   }
 
@@ -192,9 +237,39 @@ async function demo(request, url, env) {
   if (path === "/api/alerts.json") return json(alertsJson(now));
   if (path === "/api/alerts.rss") return text(rssXml(now, site), "application/rss+xml; charset=utf-8");
   if (path === "/api/alerts.cap.xml") return text(capXml(now), "application/cap+xml; charset=utf-8");
-  if (path === "/api/alerts/preview") return json({ alerts: [], shadow_mode: true, data_mode: "demo_fallback" });
+  if (path === "/api/alerts/preview") {
+    return json({
+      level: "ninguno",
+      phenomenon: "Sin alerta activa",
+      department: "Central",
+      eta_window: "+0h · Ahora",
+      action_text: "Seguí los avisos oficiales de DMH-DINAC.",
+      headline: "Sin alerta activa (demo)",
+      disclaimer: "NO OFICIAL — La autoridad competente en Paraguay es la DMH-DINAC.",
+      shadow_only: true,
+      would_dispatch: false,
+      suppressed_reason: "demo_fallback",
+      alerts: [],
+      shadow_mode: true,
+      data_mode: "demo_fallback",
+    });
+  }
   if (path === "/api/alerts/subscribe" && request.method === "POST") {
     return json({ ok: false, note: "Demo mode: subscriptions require the API server." }, 503);
+  }
+
+  if (path === "/api/notifications/status") {
+    return json({
+      shadow_mode: true,
+      cap_cell_broadcast_ready: true,
+      telegram_configured: false,
+      web_push_vapid_configured: false,
+      web_push_subscribers_session: 0,
+      push_total: 0,
+      telegram_total: 0,
+      last_dispatch_utc: null,
+      tracked_departments: {},
+    });
   }
 
   if (path === "/api/reports") {
@@ -202,9 +277,9 @@ async function demo(request, url, env) {
     return json({ ok: false, note: "Demo mode: reports require the API server." }, 503);
   }
 
-  if (path === "/api/reverse") return json({ label: null, source: "demo" });
+  if (path === "/api/reverse") return json({ label: "", cached: true });
   if (path === "/api/search") return json([]);
-  if (path === "/api/push/vapid-key") return json({ configured: false });
+  if (path === "/api/push/vapid-key") return json({ configured: false, public_key: null, shadow_mode: true });
   if (path === "/api/archive") return json([]);
   if (path === "/api/archive/verify") {
     return json({ checked: 0, missing_files: 0, size_mismatch: 0, hash_mismatch: 0, without_hash: 0, ok: true, note: "demo_fallback" });
@@ -325,6 +400,11 @@ export async function onRequest(context) {
     const responseHeaders = new Headers(upstream.headers);
     for (const [key, value] of Object.entries(CORS_HEADERS)) responseHeaders.set(key, value);
     if (!responseHeaders.has("link")) responseHeaders.set("link", DISCOVERY_LINK);
+    // The IR frame changes every 10 minutes; a 4 h edge/browser cache would
+    // keep a stale (or blank) frame after a producer fix.
+    if (url.pathname === "/api/goes/c13.png") {
+      responseHeaders.set("cache-control", "public, max-age=300");
+    }
     return new Response(upstream.body, {
       status: upstream.status,
       statusText: upstream.statusText,
