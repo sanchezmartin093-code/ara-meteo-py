@@ -47,6 +47,9 @@ pub struct LiveStation {
     /// 5-day antecedent precipitation index (0.9 daily decay). `None` until
     /// enough archive history exists.
     pub api5_mm: Option<f64>,
+    /// Hours spanned by the archived samples that feed `api5_mm` (max 120).
+    /// Lets clients state how mature the index is instead of guessing.
+    pub api5_hours: Option<f64>,
     pub wx: Option<String>, // e.g. "TSRA", "TS", "RA"
     pub severity: String,   // "normal" | "rain" | "storm"
 }
@@ -302,8 +305,28 @@ impl RainHistory {
         q.iter().filter(|s| s.epoch >= cutoff).count()
     }
 
+    /// Hours spanned by the samples inside the 5-day window. `None` when the
+    /// station has no archived sample.
+    pub fn coverage_hours_5d(&self, id: &str, now_epoch: u64) -> Option<f64> {
+        let q = self.series.get(id)?;
+        let cutoff = now_epoch.saturating_sub(5 * 24 * 3_600);
+        let mut first = None;
+        let mut last = None;
+        for sample in q.iter().filter(|sample| sample.epoch >= cutoff) {
+            first.get_or_insert(sample.epoch);
+            last = Some(sample.epoch);
+        }
+        match (first, last) {
+            (Some(start), Some(end)) => {
+                Some((((end - start) as f64 / 3_600.0) * 10.0).round() / 10.0)
+            }
+            _ => None,
+        }
+    }
+
     /// Five-day antecedent precipitation index with 0.9 daily decay.
-    /// Requires at least 24 h of samples before exposing a value.
+    /// Requires at least 144 samples (~24 h of 10-min observations) before
+    /// exposing a value.
     pub fn api5(&self, id: &str, now_epoch: u64) -> Option<f64> {
         let q = self.series.get(id)?;
         let cutoff = now_epoch.saturating_sub(5 * 24 * 3_600);
@@ -513,6 +536,7 @@ pub fn parse_dmh_emas(
             None
         };
         let api5_mm = rain.api5(code, epoch_sec);
+        let api5_hours = rain.coverage_hours_5d(code, epoch_sec);
         let wind_ms = val_f64(obs, &["velocidad_viento", "valor"]);
         let wind_kmh = wind_ms.map(|w| (w * 3.6 * 10.0).round() / 10.0);
         let wind_dir_deg = val_f64(obs, &["direccion_viento", "valor"]);
@@ -552,6 +576,7 @@ pub fn parse_dmh_emas(
             precip_mm,
             rain_24h_mm,
             api5_mm,
+            api5_hours,
             wx: None,
             severity: severity.into(),
         });
@@ -692,6 +717,7 @@ pub fn parse_metar_raw(
             precip_mm: None,
             rain_24h_mm: None,
             api5_mm: None,
+            api5_hours: None,
             wx,
             severity: severity.into(),
         });
@@ -839,10 +865,13 @@ mod tests {
         let api5 = rain.api5("CEN01", t).expect("api5");
         assert!(api5 > 0.0 && api5 < 144.0, "unexpected api5 {api5}");
         assert!(rain.samples_5d("CEN01", t) >= 144);
+        let hours = rain.coverage_hours_5d("CEN01", t).expect("coverage");
+        assert!(hours > 23.0 && hours <= 24.0, "unexpected coverage {hours}");
         // Too little history must not expose a value.
         let mut short = RainHistory::default();
         short.record("CEN01", t, 1.0);
         assert!(short.api5("CEN01", t).is_none());
+        assert_eq!(short.coverage_hours_5d("CEN01", t), Some(0.0));
     }
 
     #[test]

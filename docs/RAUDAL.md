@@ -98,7 +98,11 @@ calibrated probabilities.
   accumulation. The hazard pass takes the larger of the station total (nearest
   station within 60 km) and the soil-moisture equivalent. The archive is persisted
   atomically to `datos/archive/surface/rain_history.json` after every cycle and
-  reloaded on startup; samples older than 120 h are pruned on load.
+  reloaded on startup; samples older than 120 h are pruned on load. The same
+  archive exposes `api5_mm`, a 5-day antecedent precipitation index with 0.9
+  daily decay, after a station has at least 144 archived 10-min samples (24 h).
+  The index is part of `/api/stations/live` once the VPS runs the current image;
+  see [`DEPLOY_VPS.md`](DEPLOY_VPS.md).
 
 Static grid commands:
 

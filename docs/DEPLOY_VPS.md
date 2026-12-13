@@ -1,0 +1,91 @@
+# Deploying the Rust backend on the VPS
+
+`https://api.ara-alert.com` is served by the `ara-alert-api` container on the
+Contabo VPS (`vmi3505766`). The PWA is served by Cloudflare Pages; the JSON API,
+the reports endpoint and the archive live in this container.
+
+## 1. How the image is built
+
+| Step | Where | Trigger |
+| :--- | :--- | :--- |
+| Nix build (`clima-server`, web, push worker) and `docker push ghcr.io/.../ara-alert:latest` | `.github/workflows/nix-build.yml` | push to `main` touching `crates/**`, `web/**`, `Cargo.*`, `flake.*` |
+| Static PWA deploy | `.github/workflows/deploy-cloudflare.yml` | push to `main` touching `web/**` |
+
+The image is **not** pulled automatically. A code change reaches production only
+after the container is recreated.
+
+## 2. How to deploy
+
+```bash
+make deploy-vps-dry   # prints the container plan and env variable names
+make deploy-vps       # pulls the image, recreates the container, health-checks it
+```
+
+Both wrap `scripts/redeploy_vps.sh`:
+
+```bash
+bash scripts/redeploy_vps.sh
+ARA_VPS_HOST=root@other-host bash scripts/redeploy_vps.sh
+bash scripts/redeploy_vps.sh --image ghcr.io/sanchezmartin093-code/ara-alert:latest
+```
+
+The script:
+
+1. pulls `ara-alert:latest` from GHCR,
+2. reads the running container and reuses its **network mode, bind mounts, restart
+   policy and environment** (env values are never printed, only names),
+3. stops the current container, renames it to `ara-alert-api-prev` and starts the
+   new image,
+4. waits for `/health`, checks that `/api/stations/live` carries `api5_mm`, and
+5. on failure restarts the previous container and exits non-zero.
+
+Rollback after a successful deploy: the previous image stays tagged locally as
+`ara-alert:rollback`.
+
+## 3. Runtime contract
+
+| Item | Value |
+| :--- | :--- |
+| Container | `ara-alert-api` |
+| Network | `host` |
+| Port | `8766` |
+| Persistent bind | `/var/lib/ara-alert` → `/var/lib/ara-alert` |
+| Archive root | `/var/lib/ara-alert/archive` |
+| Subscribers | `/var/lib/ara-alert/subscribers.json` |
+| Rain archive | `/var/lib/ara-alert/archive/surface/rain_history.json` |
+| Restart policy | `unless-stopped` |
+
+## 4. Verifying a deploy
+
+```bash
+curl -s https://api.ara-alert.com/health | jq
+curl -s https://api.ara-alert.com/api/stations/live \
+  | jq '{n: .n_stations,
+         api5: [.stations[].api5_mm] | map(select(. != null)) | length,
+         max_hours: [.stations[].api5_hours] | map(select(. != null)) | max}'
+```
+
+`api5_mm` is part of the payload as soon as the new image runs. Its **value** is
+`null` until a station has accumulated at least 144 archived 10-minute samples
+(24 h). The archive retention is 120 h, so the field fills in on its own; nothing
+else needs to be restarted.
+
+## 5. What this deploy activated
+
+- `api5_mm` (5-day antecedent precipitation index, 0.9 daily decay) on every
+  station in `/api/stations/live`, plus `api5_hours` (archive span behind it).
+- 120 h rain archive retention, persisted to `rain_history.json` after each
+  ingest cycle and reloaded on startup.
+
+The frontend already interpolates `api5_mm` by IDW and adjusts curve numbers by
+AMC; until the index has 24 h of history it falls back to `rain_24h_mm` with
+`api5_status = "fallback_24h"`.
+
+## 6. Notes and limits
+
+- The container has no compose file; its definition is the container itself.
+  `redeploy_vps.sh` treats the running container as the source of truth.
+- `ARA_WEB_DIR` points inside the image, so the API host also serves whichever web
+  build shipped with that image. Cloudflare Pages remains the public site.
+- Do not run the script with a `latest` image older than the code you expect:
+  check `gh run list --workflow=nix-build.yml --limit 3` first.

@@ -119,6 +119,7 @@ export function interpolateRain(stations, lon, lat, options = {}) {
   let api5WeightSum = 0;
   let rain24Weighted = 0;
   let rain24WeightSum = 0;
+  let api5Hours = null;
   let nearest = null;
   let nearestDistance = Infinity;
   let used = 0;
@@ -155,6 +156,10 @@ export function interpolateRain(stations, lon, lat, options = {}) {
       rain24Weighted += rain24 * weight;
       rain24WeightSum += weight;
     }
+    const coverage = Number(station.api5_hours);
+    if (Number.isFinite(coverage)) {
+      api5Hours = Math.max(api5Hours ?? 0, coverage);
+    }
   }
 
   const rain10 = weightSum > 0 ? rainSum / weightSum : 0;
@@ -163,6 +168,7 @@ export function interpolateRain(stations, lon, lat, options = {}) {
     rain_mm_h: rain10 * 6,
     api5_mm: api5WeightSum > 0 ? api5Weighted / api5WeightSum : null,
     rain_24h_mm: rain24WeightSum > 0 ? rain24Weighted / rain24WeightSum : null,
+    api5_hours: api5Hours,
     nearest_station: nearest?.id || null,
     nearest_distance_km: Number.isFinite(nearestDistance) ? nearestDistance * 111 : null,
     stations_used: used,
@@ -223,6 +229,7 @@ export function applyPilotKernel(features, options = {}) {
       stale_filtered: observed.stale_filtered,
       api5_mm: Number.isFinite(api5) ? Math.round(api5 * 10) / 10 : null,
       api5_status: api5Status,
+      api5_hours: Number.isFinite(observed.api5_hours) ? observed.api5_hours : null,
       api5_source: api5Status === "api5" ? "5-day archive" : api5Status === "fallback_24h" ? "24 h fallback" : "none",
       cn_ajustado: Math.round(cn * 10) / 10,
       nowcast_p_cold: Math.round(pCold * 100),

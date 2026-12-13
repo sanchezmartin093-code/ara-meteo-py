@@ -76,8 +76,12 @@ an alert in this layer.
   accumulation and multiplies by six. Confirm the accumulation interval with DMH.
 - Stations older than 60 minutes are excluded from the IDW; the popup shows how
   many stations were used and how many were filtered.
-- API5 is exposed only after at least 24 h of archived 10-min samples; until then
-  the segment keeps the base CN and reports `insufficient_history`.
+- API5 is exposed only after at least 144 archived 10-min samples (~24 h), i.e.
+  about 24 h after the 120 h archive starts on a fresh deployment. Until then the
+  kernel uses `rain_24h_mm` as a labelled proxy (`api5_status = "fallback_24h"`)
+  or the base CN (`insufficient_history`). The station payload also carries
+  `api5_hours`, the span of archive the index covers, so the popup can show how
+  mature the index is instead of just “no data”.
 - Population is a modelled allocation from INE 2022 barrio totals to blocks and
   segments; it is not a census count per segment.
 - CN is a building-footprint imperviousness proxy, not a calibrated land-cover

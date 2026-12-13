@@ -951,7 +951,8 @@
           población {Math.round(Number(pickedPoint.station.population) || 0)} ·
           CN {pickedPoint.station.cn ?? "—"} (ajustado {pickedPoint.station.cn_ajustado ?? "—"}) ·
           API5 {pickedPoint.station.api5_mm ?? "sin historial"} mm
-          ({pickedPoint.station.api5_source || pickedPoint.station.api5_status || "sin dato"}) ·
+          ({pickedPoint.station.api5_source || pickedPoint.station.api5_status || "sin dato"}
+          {pickedPoint.station.api5_hours != null ? `· ${pickedPoint.station.api5_hours} h` : ""}) ·
           estaciones {pickedPoint.station.stations_used ?? 0} ·
           HAND {pickedPoint.station.hand_m ?? "—"} m ·
           TWI {pickedPoint.station.twi ?? "—"} ·

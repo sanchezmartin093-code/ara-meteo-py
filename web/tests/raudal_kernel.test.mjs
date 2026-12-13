@@ -46,7 +46,7 @@ test("h*v maps to a 0-100 screening index", () => {
 test("IDW filters stale stations and interpolates API5", () => {
   const nowMs = Date.parse("2026-12-13T15:00:00Z");
   const fresh = {
-    id: "A", lon: -57.60, lat: -25.28, precip_mm: 8, api5_mm: 20,
+    id: "A", lon: -57.60, lat: -25.28, precip_mm: 8, api5_mm: 20, api5_hours: 26,
     obs_local: "2026-12-13T14:55:00-0300",
   };
   const stale = {
@@ -58,6 +58,7 @@ test("IDW filters stale stations and interpolates API5", () => {
   assert.equal(result.stale_filtered, 1);
   assert.equal(result.rain_mm_h, 48);
   assert.equal(result.api5_mm, 20);
+  assert.equal(result.api5_hours, 26);
 });
 
 test("API5 adjusts CN for dry and wet antecedent conditions", () => {

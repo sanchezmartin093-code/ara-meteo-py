@@ -1396,6 +1396,7 @@ async fn contribute_station(
         precip_mm: req.rain_mm_h,
         rain_24h_mm: None,
         api5_mm: None,
+        api5_hours: None,
         wx: if severity == "storm" {
             Some("TSRA".into())
         } else if severity == "rain" {

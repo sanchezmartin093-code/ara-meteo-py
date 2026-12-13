@@ -206,6 +206,7 @@ The public, Spanish-language version of the regional comparison is served at
 | `auditoria/fase0_linea_base/2026-12-08/` | Frozen case file: METAR/SPECI, OMBG, GOES-19 ABI/GLM, impact record |
 | `docs/` | Scientific analysis plan (`SAP.md`), verification protocol, cost model, legal/ethics governance |
 | `docs/SEO_GEO.md` | Canonical host, static content, `llms.txt`, structured data and deployment checks |
+| `docs/DEPLOY_VPS.md` | GHCR image, container contract and `make deploy-vps` for the Rust API |
 | `scripts/` | Data freeze, parsing, analysis, and manifest scripts |
 
 ---
