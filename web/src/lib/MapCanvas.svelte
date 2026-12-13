@@ -9,6 +9,7 @@
     renderGridToDataUrl,
     extractThreatContoursGeoJSON,
   } from "./geo.js";
+  import { applyPilotKernel } from "./raudalKernel.js";
   import { PY_DEPARTMENTS } from "./departments.js";
 
   const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
@@ -232,31 +233,19 @@
     map.triggerRepaint();
   }
 
-  function currentRaudalField() {
-    if (nowcast?.grid && Array.isArray(nowcast.values)) {
-      return { grid: nowcast.grid, values: nowcast.values, source: "nowcast" };
-    }
-    if (!data) return null;
-    const { grid, frame } = getRenderGridForDomain(data, activeHour, domain);
-    return { grid, values: frame.flash_flood, source: `+${activeHour}h` };
+  function nowcastAt(lon, lat) {
+    if (!nowcast?.grid || !Array.isArray(nowcast.values)) return 0;
+    return sampleGridValue(nowcast.values, nowcast.grid, lon, lat);
   }
 
   function refreshPilotDynamic() {
     if (!map || !pilotData || !map.getSource("raudal-pilot")) return;
-    const field = currentRaudalField();
-    if (!field) return;
-    for (const feature of pilotData.features || []) {
-      const coords = feature.geometry?.coordinates || [];
-      if (coords.length < 2) continue;
-      const lon = (coords[0][0] + coords[coords.length - 1][0]) / 2;
-      const lat = (coords[0][1] + coords[coords.length - 1][1]) / 2;
-      const value = sampleGridValue(field.values, field.grid, lon, lat) * 100;
-      feature.properties = {
-        ...(feature.properties || {}),
-        dynamic_risk: Math.round(Number.isFinite(value) ? value : 0),
-        dynamic_source: field.source,
-      };
-    }
+    applyPilotKernel(pilotData.features, {
+      stations: liveSnapshot?.stations || [],
+      nowcastAt,
+      nowcastWeightMmH: 20,
+      durationMin: 60,
+    });
     map.getSource("raudal-pilot").setData(pilotData);
   }
 
@@ -799,6 +788,7 @@
     void domain;
     void data;
     void nowcast;
+    void liveSnapshot;
     void showFullField;
     void layersReady;
     updateMapFrame();

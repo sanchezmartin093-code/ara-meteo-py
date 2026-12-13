@@ -1,0 +1,154 @@
+// Street-level raudal diagnostic kernel.
+//
+// This is a JavaScript port of the Raudales_AMA_PY NRCS + rational + Manning
+// screening kernel. It is deliberately simple and transparent: it converts an
+// observed or nowcast rain rate into street depth, velocity and h*v. It is not
+// a 2D hydraulic model and it does not claim calibrated probabilities.
+
+const MANNING_N = 0.016;
+const MAX_DEPTH_M = 2.0;
+const MIN_SLOPE = 0.001;
+
+export function clamp01(value) {
+  return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+}
+
+export function nrcsRunoffMm(pMm, cn) {
+  const p = Math.max(0, Number(pMm) || 0);
+  const curve = Math.min(100, Math.max(1, Number(cn) || 1));
+  const s = 25400 / curve - 254;
+  const ia = 0.2 * s;
+  if (p <= ia) return 0;
+  return Math.min(p, ((p - ia) ** 2) / (p + 0.8 * s));
+}
+
+export function runoffCoefficient(pMm, cn) {
+  const p = Math.max(0, Number(pMm) || 0);
+  return p > 0 ? nrcsRunoffMm(p, cn) / p : 0;
+}
+
+export function manningFlow(depth, width, slope, n = MANNING_N) {
+  const h = Math.max(0, depth);
+  const w = Math.max(0.1, width);
+  const area = w * h;
+  const radius = area / (w + 2 * h);
+  return (1 / n) * area * radius ** (2 / 3) * Math.sqrt(Math.max(slope, MIN_SLOPE));
+}
+
+export function manningDepth(q, width, slope, n = MANNING_N, maxDepth = MAX_DEPTH_M) {
+  const flow = Number(q) || 0;
+  if (flow <= 0) return 0;
+  let lo = 1e-9;
+  let hi = maxDepth;
+  if (manningFlow(hi, width, slope, n) <= flow) return maxDepth;
+  for (let i = 0; i < 32; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (manningFlow(mid, width, slope, n) < flow) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * Compute street depth, velocity and h*v for one segment.
+ *
+ * @param {object} segment static segment properties
+ * @param {number} rainMmH effective rain rate (mm/h)
+ * @param {number} durationMin storm duration (min)
+ * @param {number} drainageM3s local drainage capacity (m3/s)
+ */
+export function streetHazard(segment, rainMmH, durationMin = 60, drainageM3s = 0) {
+  const intensity = Math.max(0, Number(rainMmH) || 0);
+  const duration = Math.max(1, Number(durationMin) || 60);
+  const pMm = intensity * duration / 60;
+  const cn = Math.min(100, Math.max(30, Number(segment.cn) || 80));
+  const areaHa = Math.max(0.01, Number(segment.area_aportante_ha) || 0.01);
+  const width = Math.max(1, Number(segment.ancho_m) || 6);
+  const slopePct = Math.max(0.1, Number(segment.pendiente_pct) || 1);
+  const coefficient = runoffCoefficient(pMm, cn);
+  const qRain = 0.002778 * coefficient * intensity * areaHa;
+  const qStreet = Math.max(0, qRain - Math.max(0, Number(drainageM3s) || 0));
+  const depth = manningDepth(qStreet, width, slopePct / 100);
+  const velocity = depth > 0 ? qStreet / (width * depth) : 0;
+  return {
+    rain_mm_h: Math.round(intensity * 10) / 10,
+    depth_m: Math.round(depth * 1000) / 1000,
+    velocity_ms: Math.round(velocity * 100) / 100,
+    hv: Math.round(depth * velocity * 1000) / 1000,
+  };
+}
+
+/**
+ * Map h*v to a 0–100 display index. 0.5 m2/s (the lethal class floor) maps to
+ * 100; the value is a screening index, not a probability.
+ */
+export function hazardIndexFromHv(hv) {
+  return Math.round(clamp01((Number(hv) || 0) / 0.5) * 100);
+}
+
+export function nearestRain(stations, lon, lat) {
+  let best = null;
+  let bestDistance = Infinity;
+  for (const station of stations || []) {
+    const slon = Number(station.lon);
+    const slat = Number(station.lat);
+    if (!Number.isFinite(slon) || !Number.isFinite(slat)) continue;
+    const rain = Number(station.precip_mm);
+    if (!Number.isFinite(rain)) continue;
+    const distance = (slon - lon) ** 2 + (slat - lat) ** 2;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = station;
+    }
+  }
+  return best
+    ? {
+        station_id: best.id,
+        rain_10min_mm: Number(best.precip_mm) || 0,
+        rain_mm_h: (Number(best.precip_mm) || 0) * 6,
+        distance_deg: Math.sqrt(bestDistance),
+      }
+    : { station_id: null, rain_10min_mm: 0, rain_mm_h: 0, distance_deg: null };
+}
+
+/**
+ * Apply the kernel to a GeoJSON FeatureCollection. `nowcastAt(lon, lat)` returns
+ * a 0–1 cold-cloud probability; it is blended as a bounded intensity proxy, not
+ * treated as a rain gauge.
+ */
+export function applyPilotKernel(features, options = {}) {
+  const stations = options.stations || [];
+  const nowcastAt = options.nowcastAt || (() => 0);
+  const nowcastWeightMmH = Number(options.nowcastWeightMmH) || 20;
+  const durationMin = Number(options.durationMin) || 60;
+
+  for (const feature of features || []) {
+    const coordinates = feature.geometry?.coordinates || [];
+    if (coordinates.length < 2) continue;
+    const lon = (coordinates[0][0] + coordinates[coordinates.length - 1][0]) / 2;
+    const lat = (coordinates[0][1] + coordinates[coordinates.length - 1][1]) / 2;
+    const observed = nearestRain(stations, lon, lat);
+    const pCold = clamp01(nowcastAt(lon, lat));
+    const nowcastRain = pCold * nowcastWeightMmH;
+    const effectiveRain = Math.max(observed.rain_mm_h, nowcastRain);
+    const hazard = streetHazard(feature.properties || {}, effectiveRain, durationMin);
+    feature.properties = {
+      ...(feature.properties || {}),
+      observed_rain_mm_h: Math.round(observed.rain_mm_h * 10) / 10,
+      observed_rain_station: observed.station_id,
+      nowcast_p_cold: Math.round(pCold * 100),
+      effective_rain_mm_h: Math.round(effectiveRain * 10) / 10,
+      depth_m: hazard.depth_m,
+      velocity_ms: hazard.velocity_ms,
+      hv: hazard.hv,
+      dynamic_risk: hazardIndexFromHv(hazard.hv),
+      dynamic_source:
+        effectiveRain > 0
+          ? observed.rain_mm_h >= nowcastRain
+            ? "DMH observed"
+            : "GOES/nowcast"
+          : "sin señal",
+    };
+  }
+  return features;
+}

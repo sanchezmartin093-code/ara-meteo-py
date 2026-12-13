@@ -26,17 +26,26 @@ The same GeoJSON files are copied to `web/public/data/` for the static PWA:
 The layers are shown only when the active hazard layer is **Raudal**
 (`flash_flood`):
 
-- street segments: line colour and width track the **current raudal field**
-  sampled at the segment midpoint; population and CN remain in the popup;
+- street segments: line colour and width track a **street-level 1D diagnostic**
+  computed from observed DMH rain and the 10-minute nowcast; population and CN
+  remain in the popup;
 - SEN points: red circles;
 - facilities: purple (education), pink (health), yellow (energy);
 - citizen reports: orange (raudal), violet (hail), blue (wind) when the live
   reports API is available.
 
-The street layer is updated when the user changes the forecast hour or the
-10-minute nowcast field. This is **street sampling of the coarse field**, not a
-physical downscaling: the coarse cell still has ~6 km resolution and the segment
-inherits its value.
+The street layer is recomputed when the observed station snapshot or the
+10-minute nowcast changes. The kernel is the Raudales_AMA_PY NRCS + rational +
+Manning chain:
+
+```text
+nearest DMH 10-min rain × 6 -> mm/h
+max(observed, nowcast p_cold × 20 mm/h) -> effective rain
+NRCS CN runoff -> rational peak -> local street Manning depth/velocity -> h×v
+```
+
+It is a **1D screening kernel**, not a 2D hydraulic model. It uses the local
+corridor area, so it does not route the full basin through the street.
 
 Street and facility layers use a minimum zoom so the national view stays clean.
 Clicking a feature opens the existing point panel with its attributes and a
@@ -59,8 +68,11 @@ an alert in this layer.
 
 - The street layer is a **diagnostic** product of the Mburicaó pilot; it is not
   used by the national `flash_flood` grid.
-- The dynamic colour is the coarse `flash_flood` value sampled at the segment
-  midpoint. It is not a street-scale hydraulic simulation.
+- The dynamic colour comes from a 1D street kernel forced by DMH rain and the
+  nowcast probability. It is not a 2D hydraulic simulation and it does not
+  calibrate depth/velocity against observations.
+- The DMH feed exposes the last station value; the kernel treats it as a 10-min
+  accumulation and multiplies by six. Confirm the accumulation interval with DMH.
 - Population is a modelled allocation from INE 2022 barrio totals to blocks and
   segments; it is not a census count per segment.
 - CN is a building-footprint imperviousness proxy, not a calibrated land-cover

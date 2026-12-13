@@ -25,6 +25,8 @@
 
   let playTimer = null;
   let reportsTimer = null;
+  let stationsTimer = null;
+  let nowcastTimer = null;
   let recentReports = $state([]);
 
   // Svelte 5 Runes reactive state
@@ -490,7 +492,18 @@
     }
 
     if (!STATIC_MODE) {
+      const loadStations = async () => {
+        try {
+          const res = await fetch("/api/stations/live");
+          if (res.ok) liveSnapshot = await res.json();
+        } catch {
+          /* keep the last snapshot */
+        }
+      };
+      loadStations();
+      stationsTimer = setInterval(loadStations, 300000);
       ensureNowcast(false);
+      nowcastTimer = setInterval(() => loadNowcast(), 600000);
       const loadReports = async () => {
         try {
           const res = await fetch("/api/reports?format=geojson");
@@ -510,6 +523,8 @@
   onDestroy(() => {
     if (playTimer) clearInterval(playTimer);
     if (reportsTimer) clearInterval(reportsTimer);
+    if (stationsTimer) clearInterval(stationsTimer);
+    if (nowcastTimer) clearInterval(nowcastTimer);
   });
 </script>
 
@@ -938,6 +953,10 @@
           escuelas {pickedPoint.station.schools ?? 0}, salud {pickedPoint.station.health ?? 0},
           subestaciones {pickedPoint.station.substations ?? 0}.
           Riesgo dinámico actual: {pickedPoint.station.dynamic_risk ?? 0}% ({pickedPoint.station.dynamic_source || "sin dato"}).
+          Lluvia efectiva {pickedPoint.station.effective_rain_mm_h ?? 0} mm/h
+          (DMH {pickedPoint.station.observed_rain_mm_h ?? 0} mm/h · nowcast {pickedPoint.station.nowcast_p_cold ?? 0}%).
+          h {pickedPoint.station.depth_m ?? 0} m · v {pickedPoint.station.velocity_ms ?? 0} m/s ·
+          h×v {pickedPoint.station.hv ?? 0} m²/s.
         </div>
       {/if}
 

@@ -3,7 +3,7 @@
   "private": false,
   "version": "0.2.0",
   "license": "AGPL-3.0-or-later",
-  "author": "Martín Sánchez <sanchez.martin093@gmail.com>",
+  "author": "Mart\u00edn S\u00e1nchez <sanchez.martin093@gmail.com>",
   "homepage": "https://www.ara-alert.com",
   "repository": {
     "type": "git",
@@ -14,7 +14,8 @@
     "dev": "vite --port 8766",
     "build": "vite build",
     "preview": "vite preview --port 8766",
-    "test:contract": "node --test tests/contract.test.mjs"
+    "test:contract": "node --test tests/contract.test.mjs",
+    "test:raudal": "node --test tests/raudal_kernel.test.mjs"
   },
   "dependencies": {
     "maplibre-gl": "^4.7.1"
