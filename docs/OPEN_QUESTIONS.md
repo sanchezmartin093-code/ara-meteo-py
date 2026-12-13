@@ -127,6 +127,15 @@ them changes the frozen SAP or `shadow_mode`.
 | 2026-12-13 | First sectors | open (default raudales + mobility + power grid) | — |
 | 2026-12-13 | Subbasin scope | open (default Asunción/Gran Asunción first) | — |
 | 2026-12-13 | CAP certainty | open (default keep confidence mapping) | — |
+| 2026-12-13 | Phase 0 catalog | Built 73 verification cells + 6 provisional anchors from existing sources; anchors are not polygons | agent |
+| 2026-12-13 | Phase 0 dataset | Added verification_cell_id and chronological event split (20 train / 7 validation / 8 test) with leakage checks | agent |
+| 2026-12-13 | Phase 0 baseline | Frozen hindcast baseline (35 rows/33 events, POD 0/FAR 1); explicitly not a skill claim | agent |
+| 2026-12-13 | Phase 1 inputs | Multisensor QC / sensor_mask artifact; GOES/GLM/NWP/surface freshness explicit, not wired to alerts | agent |
+| 2026-12-13 | Phase 1 nowcast | Deterministic C13/GLM advection with steering/optical motion and physical gates; fail-closed, no skill claim | agent |
+| 2026-12-13 | Phase 1 ablation | Two-case C13 ablation: optical MAE 3.69 vs persistence 4.28 °C; descriptive only, no skill claim | agent |
+| 2026-12-13 | Phase 2 ensemble | 10-member motion-perturbation ensemble with p10/p50/p90 and cold-cloud exceedance; uncalibrated | agent |
+| 2026-12-13 | Ensemble verification | Two-case CRPS 3.33 °C, Brier 0.026, U-shaped rank histogram; underdispersive, no calibration claim | agent |
+| 2026-12-13 | Ensemble correction | Provisional k=4 spread inflation: CRPS 2.94, Brier 0.0227, rank flatter; in-sample, not calibration | agent |
 | — | Fiscal sponsor | open | — |
 | — | Primary metric | open | — |
 | — | Barometer hosts | open | — |

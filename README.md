@@ -111,6 +111,13 @@ make check-env      # R, Python and package checks
 make analyze        # rebuild case tables, metrics and figures
 make nwp            # fetch NOAA GFS physical fields
 make gefs           # fetch NOAA GEFS ensemble probabilities
+make catalog        # versioned 10 km verification cells + subbasin anchors
+make baseline       # freeze the descriptive hindcast baseline
+make nowcast-inputs # multisensor QC, sensor mask and derived inputs
+make deterministic-nowcast # advect C13/GLM fields (fail-closed)
+make nowcast-ablation # small-sample C13 advection ablation
+make short-range-ensemble # uncalibrated 0-60 min motion ensemble
+make ensemble-verify # CRPS, Brier/reliability and rank histogram
 make audit          # tests + hash verification
 ```
 
@@ -155,6 +162,13 @@ in the `api-contract` job.
 | [`docs/VERIFICATION_PROTOCOL.md`](docs/VERIFICATION_PROTOCOL.md) | POD/FAR/CSI/Brier definitions and shadow-season protocol |
 | [`docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md`](docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md) | Claim-by-claim check of an external radar-free nowcasting roadmap, and what was applied |
 | [`docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md`](docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md) | Verified evolution roadmap: physics-informed nowcast, probabilistic engine and sectoral impact, with corrections, phases and gates |
+| [`docs/NOWCAST_INPUTS.md`](docs/NOWCAST_INPUTS.md) | Multisensor QC, freshness thresholds, explicit sensor mask and derived steering/cooling/lightning/pressure inputs |
+| [`docs/DETERMINISTIC_NOWCAST.md`](docs/DETERMINISTIC_NOWCAST.md) | Deterministic C13/GLM advection, motion selection and physical gates; fail-closed prototype |
+| [`docs/NOWCAST_ABLATION.md`](docs/NOWCAST_ABLATION.md) | Small-sample C13 advection ablation: persistence vs fixed NE vs optical, with FSS/MAE and explicit caveats |
+| [`docs/SHORT_RANGE_ENSEMBLE.md`](docs/SHORT_RANGE_ENSEMBLE.md) | Uncalibrated 10-member motion-perturbation ensemble with p10/p50/p90 and cold-cloud exceedance |
+| [`docs/ENSEMBLE_VERIFICATION.md`](docs/ENSEMBLE_VERIFICATION.md) | CRPS, Brier/reliability and rank histogram; two-case underdispersion finding and provisional k=4 correction |
+| [`docs/VERIFICATION_CATALOG.md`](docs/VERIFICATION_CATALOG.md) | Versioned 10 km verification cells, stable identifiers and six provisional subbasin anchors |
+| [`docs/BASELINE_REPORT.md`](docs/BASELINE_REPORT.md) | Frozen hindcast baseline, explicitly descriptive and not a skill claim |
 | [`docs/SHADOW_SEASON.md`](docs/SHADOW_SEASON.md) | 10-min compact archive, coverage audit and end-of-season gate |
 | [`docs/INDEPENDENT_TRUTH.md`](docs/INDEPENDENT_TRUTH.md) | IMERG Final, SINARAME recorder and DMH EMA truth |
 | [`docs/PUBLIC_ALERT_GATE.md`](docs/PUBLIC_ALERT_GATE.md) | Readiness checklist and fail-closed public-alert guard |

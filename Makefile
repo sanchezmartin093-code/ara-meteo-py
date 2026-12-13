@@ -3,16 +3,17 @@ export LC_ALL=C.UTF-8
 
 PROJ := $(CURDIR)
 CASE := auditoria/fase0_linea_base/2026-12-08
+NOW_UTC ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -71,7 +72,7 @@ hindcast-catalog:
 hindcast-fetch:
 	python3 scripts/hindcast_fetch.py --catalog datos/hindcast/events.csv --out-dir datos/hindcast/raw
 
-hindcast-dataset: hindcast-catalog
+hindcast-dataset: hindcast-catalog catalog
 	Rscript scripts/build_verification_dataset.R --snapshots-dir datos/hindcast/snapshots --observations datos/hindcast/observations.csv --field wind_gust --out datos/hindcast/verification_dataset.csv --audit-out datos/hindcast/verification_dataset_audit.json
 
 hindcast-verify: hindcast-dataset
@@ -100,6 +101,48 @@ raudal-static-test:
 
 raudal-static:
 	Rscript scripts/build_raudal_susceptibility.R --fetch
+
+catalog-test:
+	python3 scripts/build_verification_catalog.py --selftest
+
+catalog:
+	python3 scripts/build_verification_catalog.py
+
+baseline-test:
+	python3 scripts/build_baseline_report.py --selftest
+
+baseline: catalog
+	python3 scripts/build_baseline_report.py
+
+nowcast-inputs-test:
+	python3 scripts/build_nowcast_inputs.py --selftest
+
+nowcast-inputs:
+	python3 scripts/build_nowcast_inputs.py --now-utc "$(NOW_UTC)"
+
+deterministic-nowcast-test:
+	python3 scripts/build_deterministic_nowcast.py --selftest
+
+deterministic-nowcast: nowcast-inputs
+	python3 scripts/build_deterministic_nowcast.py
+
+nowcast-ablation-test:
+	Rscript scripts/evaluate_nowcast_ablation.R --selftest
+
+nowcast-ablation:
+	Rscript scripts/evaluate_nowcast_ablation.R
+
+short-range-ensemble-test:
+	python3 scripts/build_short_range_ensemble.py --selftest
+
+short-range-ensemble: nowcast-inputs
+	python3 scripts/build_short_range_ensemble.py
+
+ensemble-verify-test:
+	Rscript scripts/verify_short_range_ensemble.R --selftest
+
+ensemble-verify:
+	Rscript scripts/verify_short_range_ensemble.R
 
 ema-units-test:
 	python3 scripts/check_ema_units.py --selftest
@@ -223,7 +266,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test ema-units-test shadow-status-test governance-test imerg-test sinarame-test wrf-test wrf-nwp-test hindcast-test monitor-test
+audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test catalog-test baseline-test nowcast-inputs-test deterministic-nowcast-test nowcast-ablation-test short-range-ensemble-test ensemble-verify-test ema-units-test shadow-status-test governance-test imerg-test sinarame-test wrf-test wrf-nwp-test hindcast-test monitor-test
 	@echo "audit: ok"
 
 clean:

@@ -440,7 +440,35 @@ recommended default is listed first.
 - links from `README.md` and `docs/index.md`;
 - the five pending decisions in `docs/OPEN_QUESTIONS.md`;
 - planned rows and a review-log entry in `docs/CAPABILITY_MATURITY.md`;
-- a pointer from `docs/PRODUCT_PLAN.md` so the two roadmaps do not diverge.
+- a pointer from `docs/PRODUCT_PLAN.md` so the two roadmaps do not diverge;
+- **Phase 0 Step 1:** a versioned 10 km verification-cell catalogue with
+  76 targets → 73 cells and six provisional subbasin anchors
+  (`docs/VERIFICATION_CATALOG.md`, `make catalog`);
+- **Phase 0 Step 2:** the verification dataset now attaches
+  `verification_cell_id` to all 35 hindcast rows and assigns a chronological
+  event-level `split` (20 train / 7 validation / 8 test) with explicit leakage
+  checks (`docs/VERIFICATION_DATASET.md`);
+- **Phase 0 Step 3:** a frozen, descriptive hindcast baseline
+  (`docs/BASELINE_REPORT.md`, `make baseline`) with 35 rows / 33 events,
+  POD 0 and FAR 1 at 0.50, explicitly not a skill claim;
+- **Phase 1 Step 4:** a multisensor QC / `sensor_mask` artifact
+  (`docs/NOWCAST_INPUTS.md`, `make nowcast-inputs`) with explicit freshness,
+  degradation flags and derived steering/cooling/GLM/pressure features. It is
+  not wired to alerts and does not change `shadow_mode`;
+- **Phase 1 Step 5:** a deterministic advection nowcast prototype
+  (`docs/DETERMINISTIC_NOWCAST.md`, `make deterministic-nowcast`) that blends
+  steering and optical motion, advects C13/GLM fields and fails closed when the
+  C13 mask or motion is unusable. A two-case C13 ablation
+  (`docs/NOWCAST_ABLATION.md`, `make nowcast-ablation`) shows a small optical
+  improvement over persistence, but it is descriptive and not a skill claim;
+- **Phase 2 Step 7 (first version):** a 10-member motion-perturbation ensemble
+  (`docs/SHORT_RANGE_ENSEMBLE.md`, `make short-range-ensemble`) with p10/p50/p90
+  and cold-cloud exceedance. It is explicitly uncalibrated and reads no truth.
+  A two-case verification (`docs/ENSEMBLE_VERIFICATION.md`,
+  `make ensemble-verify`) shows CRPS 3.33 °C, Brier 0.026 and a U-shaped rank
+  histogram: the ensemble is underdispersive. A provisional k=4 spread
+  inflation lowers CRPS to 2.94 and flattens the rank histogram, but it is
+  in-sample and is **not** a calibration claim.
 
 **Deliberately not applied:**
 
