@@ -4,6 +4,7 @@
   let {
     mvpData = null,
     layer = "rain",
+    windMode = "speed",
     forecastHours = [],
     hourIdx = $bindable(0),
     isPlaying = false,
@@ -20,6 +21,9 @@
   let legendHelpOpen = $state(false);
 
   const hasMinutes = $derived(nowcastLeads.length > 0);
+  const activeMeta = $derived(
+    layer === "wind_gust" && windMode === "speed" ? LAYER_META.wind_speed : LAYER_META[layer]
+  );
   const activeMinute = $derived(
     nowcastLeads[Math.min(minuteIdx, Math.max(0, nowcastLeads.length - 1))] ?? null
   );
@@ -104,7 +108,7 @@
         <span>
           {minuteMode
             ? "Ensamble de movimiento (0–60 min) · probabilidad de nube fría"
-            : LAYER_META[layer].full}
+            : activeMeta.full}
         </span>
         <small class="slider-sub">
           {minuteMode
@@ -155,7 +159,7 @@
       {/each}
       <span class="bm-sub" style="margin:0;font-size:10px;">No es una probabilidad calibrada.</span>
     {:else}
-      {#each LAYER_META[layer].cuts as cut}
+      {#each activeMeta.cuts as cut}
         <span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;" title={cut.meaning}>
           <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;"></i>
           {cut.label}
@@ -175,7 +179,7 @@
   {#if legendHelpOpen && !minuteMode}
     <div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.94);border:1px solid var(--border);display:grid;gap:4px;font-size:11px;color:#cbd5e1;">
       <div class="legend-help-head">
-        <strong style="color:#f8fafc;">{LAYER_META[layer].full}</strong>
+        <strong style="color:#f8fafc;">{activeMeta.full}</strong>
         <button
           class="legend-help-close"
           type="button"
@@ -186,7 +190,7 @@
           ✕
         </button>
       </div>
-      {#each LAYER_META[layer].cuts as cut}
+      {#each activeMeta.cuts as cut}
         <div style="display:flex;align-items:flex-start;gap:6px;">
           <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;margin-top:4px;flex-shrink:0;"></i>
           <span><strong style="color:#f8fafc;">{cut.label}:</strong> {cut.meaning}</span>

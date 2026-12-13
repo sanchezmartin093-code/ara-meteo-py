@@ -61,6 +61,7 @@
   let minuteMode = $state(false);
   let minuteIdx = $state(0);
   let raudalPointsVisible = $state(false);
+  let windMode = $state("speed");
 
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
@@ -121,7 +122,8 @@
       ),
     };
   });
-  const nowcastOverlay = $derived(minuteMode ? nowcastField : null);
+  const windSpeedMode = $derived(layer === "wind_gust" && windMode === "speed");
+  const nowcastOverlay = $derived(minuteMode && !windSpeedMode ? nowcastField : null);
   const nowcastPoint = $derived(
     pickedPoint
       ? { lon: pickedPoint.lon, lat: pickedPoint.lat, label: pickedPoint.label }
@@ -151,6 +153,9 @@
     void layer;
     void domain;
     minuteMode = false;
+  });
+  $effect(() => {
+    if (windSpeedMode) minuteMode = false;
   });
 
   async function loadNowcast() {
@@ -568,6 +573,7 @@
   data={mvpData}
   nowcast={nowcastOverlay}
   raudalNowcast={nowcastField}
+  {windMode}
   {domain}
   {layer}
   {activeHour}
@@ -824,8 +830,9 @@
   bind:layer
   bind:showFullField
   bind:raudalPointsVisible
+  bind:windMode
   bind:particlesEnabled
-  etaVectors={mvpData?.eta_vectors || []}
+  etaVectors={(mvpData?.eta_vectors || []).filter((v) => mvpData?.meta?.data_mode === "demo_fallback" || v.motion_source !== "demo")}
   {satVisible}
   {satAvailable}
   {stationsVisible}
@@ -1119,6 +1126,7 @@
   {isPlaying}
   {dataBadge}
   {nowcastLeads}
+  {windMode}
   nowcastStatus={nowcastStatus}
   onRequestNowcast={() => ensureNowcast(true)}
   bind:minuteMode

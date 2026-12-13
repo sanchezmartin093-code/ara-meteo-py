@@ -1,7 +1,10 @@
 <script>
+  import { LAYER_META } from "./geo.js";
+
   let satLegendOpen = $state(true);
   let raudalLegendOpen = $state(true);
   let stormLegendOpen = $state(true);
+  let windLegendOpen = $state(true);
   const STATION_NAMES = {
     SGAS: "Asunción",
     SGES: "Ciudad del Este",
@@ -17,6 +20,7 @@
     layer = $bindable("threat"),
     showFullField = $bindable(false),
     raudalPointsVisible = $bindable(false),
+    windMode = $bindable("speed"),
     particlesEnabled = $bindable(true),
     satVisible = false,
     satAvailable = false,
@@ -192,6 +196,61 @@
           </div>
         {/if}
       </aside>
+      {#if layer === "wind_gust"}
+        <aside class="sat-legend wind-legend" aria-label="Leyenda de viento">
+          <button
+            class="sat-legend-head"
+            type="button"
+            onclick={() => (windLegendOpen = !windLegendOpen)}
+            aria-expanded={windLegendOpen}
+          >
+            <span class="sat-legend-title">💨 Viento</span>
+            <span class="sat-legend-sub">velocidad o probabilidad</span>
+            <span class="sat-chev" aria-hidden="true">{windLegendOpen ? "▾" : "▸"}</span>
+          </button>
+          {#if windLegendOpen}
+            <div class="sat-legend-body">
+              <div class="bm-tabs" style="margin-bottom:6px;">
+                <button
+                  class="bm-tab"
+                  class:active={windMode === "speed"}
+                  type="button"
+                  onclick={() => (windMode = "speed")}
+                >
+                  Velocidad km/h
+                </button>
+                <button
+                  class="bm-tab"
+                  class:active={windMode !== "speed"}
+                  type="button"
+                  onclick={() => (windMode = "prob")}
+                >
+                  Prob. ≥70%
+                </button>
+              </div>
+              {#if windMode === "speed"}
+                <ul class="sat-rows">
+                  {#each LAYER_META.wind_speed.cuts as cut}
+                    <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
+                  {/each}
+                </ul>
+                <p class="sat-note">
+                  Ráfaga GFS 0.25° en km/h. No calibrada, no es un aviso.
+                </p>
+              {:else}
+                <ul class="sat-rows">
+                  {#each LAYER_META.wind_gust.cuts as cut}
+                    <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
+                  {/each}
+                </ul>
+                <p class="sat-note">
+                  Probabilidad de ráfaga ≥70 km/h. Los porcentajes no son km/h.
+                </p>
+              {/if}
+            </div>
+          {/if}
+        </aside>
+      {/if}
     {#if layer === "flash_flood"}
       <aside class="sat-legend raudal-legend" aria-label="Leyenda del piloto de raudal">
         <button

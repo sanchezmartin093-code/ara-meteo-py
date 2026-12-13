@@ -31,6 +31,7 @@
     raudalNowcast = null,
     domain = "macro_sa",
     layer = "rain",
+    windMode = "speed",
     activeHour = 0,
     showFullField = false,
     raudalPointsVisible = false,
@@ -145,16 +146,16 @@
       return;
     }
     const { grid, values } = currentGridValues();
+    const mode = rasterMode();
     const [w, s, e, n] = grid.bbox;
     const update = map.getSource("hazard-raster").updateImage({
-      url: renderGridToDataUrl(values, grid, { fullField: showFullField }),
+      url: renderGridToDataUrl(values, grid, { fullField: showFullField, mode }),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
     update?.catch?.(() => {});
-    if (nowcast?.grid) {
-      // Minute mode is a probability field, not an alert: clear the alert
-      // contour layer instead of reusing it with a different meaning.
+    if (nowcast?.grid || mode === "speed") {
+      // Probability overlays and physical speed fields are not alert contours.
       map.getSource("alert-polygons")?.setData({ type: "FeatureCollection", features: [] });
     } else {
       map.getSource("alert-polygons")?.setData(extractThreatContoursGeoJSON(values, grid));
@@ -162,7 +163,13 @@
   }
 
   function valuesForLayer(frame, layerKey, grid) {
-    return layerKey === "threat" ? hazardIndex(frame, grid) : frame[layerKey];
+    if (layerKey === "threat") return hazardIndex(frame, grid);
+    if (layerKey === "wind_gust" && windMode === "speed") return frame.gust_kmh || frame.wind_gust;
+    return frame[layerKey];
+  }
+
+  function rasterMode() {
+    return layer === "wind_gust" && windMode === "speed" ? "speed" : "hazard";
   }
 
   /**
@@ -284,13 +291,14 @@
     layersReady = false;
     map.resize();
     const { grid, values } = currentGridValues();
+    const mode = rasterMode();
     const [w, s, e, n] = grid.bbox;
     const styleLayers = map.getStyle().layers || [];
     const firstLabel = styleLayers.find((l) => l.type === "symbol")?.id;
 
     map.addSource("hazard-raster", {
       type: "image",
-      url: renderGridToDataUrl(values, grid, { fullField: showFullField }),
+      url: renderGridToDataUrl(values, grid, { fullField: showFullField, mode }),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     map.addLayer(
@@ -362,7 +370,7 @@
 
     map.addSource("alert-polygons", {
       type: "geojson",
-      data: nowcast?.grid
+      data: nowcast?.grid || mode === "speed"
         ? { type: "FeatureCollection", features: [] }
         : extractThreatContoursGeoJSON(values, grid),
     });
@@ -917,6 +925,7 @@
   $effect(() => {
     void activeHour;
     void layer;
+    void windMode;
     void domain;
     void data;
     void nowcast;

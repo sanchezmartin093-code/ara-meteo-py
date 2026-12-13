@@ -39,6 +39,17 @@ export const LAYER_META = {
       { color: "#ef4444", label: "≥75% Muy alta", meaning: "Probabilidad muy alta de ráfagas ≥70 km/h; riesgo de árboles y techos." },
     ],
   },
+  wind_speed: {
+    short: "Viento",
+    full: "Viento — ráfaga GFS (km/h)",
+    cuts: [
+      { color: "#440154", label: "0–20 km/h", meaning: "Ráfaga débil; sin impacto esperado." },
+      { color: "#3b528b", label: "20–40 km/h", meaning: "Ráfaga moderada; mueve objetos sueltos y ramas pequeñas." },
+      { color: "#21918c", label: "40–60 km/h", meaning: "Ráfaga fuerte; ramas en movimiento y dificultad para caminar." },
+      { color: "#5ec962", label: "60–80 km/h", meaning: "Ráfaga dañina; ramas, árboles jóvenes y cortes puntuales." },
+      { color: "#fde725", label: "≥80 km/h", meaning: "Ráfaga muy dañina; árboles, techos y red eléctrica." },
+    ],
+  },
   hail_proxy: {
     short: "Granizo*",
     full: "Granizo — potencial (proxy sin radar)",
@@ -183,6 +194,34 @@ function sampleRamp(val0to100) {
   return [192, 38, 211, 245];
 }
 
+// Sequential, colour-blind-safe ramp for physical gust speed (km/h).
+const SPEED_RAMP = [
+  [0,   68,   1,  84,   0],
+  [5,   68,   1,  84, 100],
+  [20,  59,  82, 139, 170],
+  [40,  33, 145, 140, 195],
+  [60,  94, 201,  98, 215],
+  [80, 253, 231,  37, 232],
+  [120,255, 255, 200, 245],
+];
+
+function sampleSpeedRamp(kmh) {
+  const v = Math.max(0, Math.min(120, Number(kmh) || 0));
+  for (let i = 0; i < SPEED_RAMP.length - 1; i++) {
+    const a = SPEED_RAMP[i], b = SPEED_RAMP[i + 1];
+    if (v <= b[0]) {
+      const t = (v - a[0]) / Math.max(1e-6, b[0] - a[0]);
+      return [
+        Math.round(a[1] + (b[1] - a[1]) * t),
+        Math.round(a[2] + (b[2] - a[2]) * t),
+        Math.round(a[3] + (b[3] - a[3]) * t),
+        Math.round(a[4] + (b[4] - a[4]) * t),
+      ];
+    }
+  }
+  return [255, 255, 200, 245];
+}
+
 function mercatorY(latDeg) {
   const rad = (latDeg * Math.PI) / 180;
   return Math.log(Math.tan(Math.PI / 4 + rad / 2));
@@ -234,7 +273,7 @@ export function renderGridToDataUrl(values, grid, options = {}) {
       const bot = v01 * (1 - tx) + v11 * tx;
       const val = top * (1 - ty) + bot * ty;
 
-      const [r, g, b, a] = sampleRamp(val);
+      const [r, g, b, a] = options.mode === "speed" ? sampleSpeedRamp(val) : sampleRamp(val);
       // "Campo completo" reveals low-value cells with a faint tint instead of
       // hiding everything below the color threshold. Zero cells stay clear.
       const alpha = fullField && val > 0 ? Math.max(a, 42) : a;

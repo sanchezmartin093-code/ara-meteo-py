@@ -107,3 +107,4 @@ A capability moves to **Shadow-verified** only when:
 | 2026-12-13 | Shadow audit now uses the snapshot issue time (filename), not the NWP cycle; adds non-live fraction |
 | 2026-12-13 | PWA: sectoral cards in alerts, ASOS/ensemble/shadow sections in the science panel, `/api/nowcast/shadow-status` |
 | 2026-12-13 | PWA: GEFS vs motion-ensemble labels, unified demo/pending notes, composite follows the active domain (South America) |
+| 2026-12-13 | PWA: wind speed (km/h) vs P(≥70 km/h) toggle; storm-vector help card |

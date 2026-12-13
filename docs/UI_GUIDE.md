@@ -13,7 +13,7 @@ shown in the left drawer.
 | **Amen.** | `threat` | Conservative composite: maximum of the five hazard fields over the active domain (South America by default, Paraguay when focused). Screening index, **not a probability**. | rain, storm, wind gust, hail proxy, raudal |
 | **Lluvia** | `rain` | GEFS probability of rain ≥ 1 mm/h (31 members), rendered as a 0–100 index. Does **not** measure convection. | GEFS/GFS/ECMWF/WRF, antecedent rain |
 | **Convec.** | `storm` | Probability of organised convection. Does **not** measure rain amount. | CAPE/CIN, 0–6 km shear, ensemble rain, GOES/GLM cold tops, BTD and cooling |
-| **Viento** | `wind_gust` | Probability of gusts ≥ 70 km/h. It is not the expected wind speed. | GEFS gust ensemble |
+| **Viento** | `wind_gust` | Two modes: **GFS gust speed (km/h)** or **P(gust ≥ 70 km/h)**. The probability is not a wind speed. | GFS 10 m gust, GEFS gust ensemble |
 | **Granizo** | `hail_proxy` | Hail potential proxy without radar. | CAPE, shear, lapse rate, freezing level, storm probability |
 | **Raudal** | `flash_flood` | Urban flash-flood risk index. | rain, P30, antecedent rain, urban basin weight, WRF |
 | **Flujo** | particles | Wind-flow particles. | wind field |
@@ -67,6 +67,20 @@ The app opens on **Amenaza**:
   so they are not confused with the minute field.
 - If the API artifacts are absent, **Minutos** stays disabled and the panel
   shows an explicit pending state.
+
+### Wind: speed vs probability
+
+The **Viento** layer has a local toggle:
+
+- **Velocidad km/h** (default): continuous GFS 10 m gust speed, 0–120 km/h,
+  with a colour-blind-safe sequential scale. This is a physical speed, not a
+  probability.
+- **Prob. ≥70%**: the GEFS probability that the gust reaches 70 km/h. The
+  30–54, 55–74 and ≥75 figures are **percentages**, not km/h.
+
+The speed view is descriptive and uncalibrated. It does not change the alert
+threshold (70 km/h) used by the engine, CAP and verification. The probability
+view remains the product layer tied to those alerts.
 
 ### Naming: two different “ensembles”
 
@@ -156,6 +170,8 @@ panel.
 - Added the sectoral impact cards to the alert panel and the ASOS / ensemble /
   shadow-season sections to the science panel. All are descriptive, with no
   skill or calibration claim.
+- Added a **Velocidad km/h / Prob. ≥70%** toggle inside the Viento layer, plus a
+  permanent storm-vector help card and stacked legends.
 
 ## 7. Files
 
