@@ -461,6 +461,66 @@
     </div>
 
     <div class="drawer-acc">
+      <button
+        class="drawer-acc-head"
+        type="button"
+        onclick={() => (tutorialOpen = !tutorialOpen)}
+        aria-expanded={tutorialOpen}
+      >
+        <span>🎓 Tutorial rápido</span>
+        <span>{tutorialOpen ? "▾" : "▸"}</span>
+      </button>
+      {#if tutorialOpen}
+        <div class="drawer-acc-body">
+          <ol class="tutorial-steps">
+            <li>
+              <strong>Elegí la capa.</strong> Amenaza resume el máximo de lluvia, convección,
+              viento, granizo y raudal. Si está alto, abrí la capa específica para ver qué lo
+              impulsa.
+            </li>
+            <li>
+              <strong>Lluvia vs Convección.</strong> Lluvia es probabilidad de lluvia;
+              Convección es probabilidad de tormenta organizada. No son lo mismo.
+            </li>
+            <li>
+              <strong>Movete en el tiempo.</strong> La barra +0h…+24h cambia el pronóstico.
+              El satélite muestra la nube actual, no el paso temporal.
+            </li>
+            <li>
+              <strong>Tocá el mapa.</strong> Abrí el panel del punto: probabilidades,
+              meteograma y acciones sugeridas.
+            </li>
+            <li>
+              <strong>Sat.</strong> GOES-19: azul = nubes medias; amarillo/naranja =
+              convección; rojo = topes fríos; puntos = rayos. La leyenda está en el panel de
+              capas.
+            </li>
+            <li>
+              <strong>Alertas.</strong> Configurá tu departamento y umbrales. En modo sombra
+              no se envían avisos públicos.
+            </li>
+          </ol>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button
+              class="bm-tab"
+              type="button"
+              onclick={() => {
+                drawerOpen = false;
+                layersOpen = true;
+              }}
+            >
+              Abrir capas
+            </button>
+            <button class="bm-tab" type="button" onclick={dismissTutorial}>
+              Entendido
+            </button>
+          </div>
+        </div>
+      {/if}
+    </div>
+
+
+    <div class="drawer-acc">
       <button class="drawer-acc-head" type="button" onclick={() => (weatherExplainOpen = !weatherExplainOpen)}>
         <span>🌤 Estado del tiempo (+{activeHour}h)</span>
         <span>{weatherExplainOpen ? "▾" : "▸"}</span>
@@ -524,65 +584,6 @@
           >
             📶 Modo texto 3G y detalles técnicos →
           </button>
-        </div>
-      {/if}
-    </div>
-
-    <div class="drawer-acc">
-      <button
-        class="drawer-acc-head"
-        type="button"
-        onclick={() => (tutorialOpen = !tutorialOpen)}
-        aria-expanded={tutorialOpen}
-      >
-        <span>🎓 Tutorial rápido</span>
-        <span>{tutorialOpen ? "▾" : "▸"}</span>
-      </button>
-      {#if tutorialOpen}
-        <div class="drawer-acc-body">
-          <ol class="tutorial-steps">
-            <li>
-              <strong>Elegí la capa.</strong> Amenaza resume el máximo de lluvia, convección,
-              viento, granizo y raudal. Si está alto, abrí la capa específica para ver qué lo
-              impulsa.
-            </li>
-            <li>
-              <strong>Lluvia vs Convección.</strong> Lluvia es probabilidad de lluvia;
-              Convección es probabilidad de tormenta organizada. No son lo mismo.
-            </li>
-            <li>
-              <strong>Movete en el tiempo.</strong> La barra +0h…+24h cambia el pronóstico.
-              El satélite muestra la nube actual, no el paso temporal.
-            </li>
-            <li>
-              <strong>Tocá el mapa.</strong> Abrí el panel del punto: probabilidades,
-              meteograma y acciones sugeridas.
-            </li>
-            <li>
-              <strong>Sat.</strong> GOES-19: azul = nubes medias; amarillo/naranja =
-              convección; rojo = topes fríos; puntos = rayos. La leyenda está en el panel de
-              capas.
-            </li>
-            <li>
-              <strong>Alertas.</strong> Configurá tu departamento y umbrales. En modo sombra
-              no se envían avisos públicos.
-            </li>
-          </ol>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button
-              class="bm-tab"
-              type="button"
-              onclick={() => {
-                drawerOpen = false;
-                layersOpen = true;
-              }}
-            >
-              Abrir capas
-            </button>
-            <button class="bm-tab" type="button" onclick={dismissTutorial}>
-              Entendido
-            </button>
-          </div>
         </div>
       {/if}
     </div>
