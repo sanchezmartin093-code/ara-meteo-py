@@ -2,15 +2,11 @@
   "protocolVersion": "0.3.0",
   "name": "Ára Alert",
   "description": "Open, experimental nowcasting and early-warning data service for severe storms, damaging wind, hail and torrential rain in Asunción, Departamento Central and Paraguay. Shadow mode: it does not issue public warnings. Not an official DMH-DINAC service.",
-  "url": "https://www.ara-alert.com/mcp",
+  "url": "https://www.ara-alert.com/a2a",
   "preferredTransport": "HTTP+JSON",
   "additionalInterfaces": [
     {
-      "url": "https://www.ara-alert.com/mcp",
-      "transport": "HTTP+JSON"
-    },
-    {
-      "url": "https://www.ara-alert.com/api",
+      "url": "https://www.ara-alert.com/a2a",
       "transport": "HTTP+JSON"
     }
   ],
