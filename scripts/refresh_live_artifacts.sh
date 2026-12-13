@@ -53,6 +53,22 @@ case "${MODE}" in
       --fetch --leads 0,3,6 \
       --out /archive/nwp/ecmwf_open_latest.json \
       --archive-dir /archive/nwp/ecmwf_open
+
+    # WRF-SMN only publishes 00/12Z cycles. Fetch it only when GFS is on one of
+    # those cycles; otherwise the server correctly rejects the cycle mismatch.
+    gfs_cycle_hour="$(python3 - "${ARCHIVE}/nwp/gfs_live_latest.json" <<'PY'
+import json, sys
+try:
+    print(json.load(open(sys.argv[1]))["cycle_utc"][11:13])
+except Exception:
+    pass
+PY
+)"
+    if [[ "${gfs_cycle_hour}" == "00" || "${gfs_cycle_hour}" == "12" ]]; then
+      run_r Rscript scripts/fetch_wrf_smn.R \
+        --fetch --lead 3 \
+        --out /archive/nwp/wrf_smn_latest.json
+    fi
     ;;
   all)
     "${0}" goes-live
