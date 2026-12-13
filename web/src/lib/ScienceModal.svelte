@@ -57,6 +57,10 @@
 
       {#if STATIC_MODE}
         <p class="bm-sub" style="margin:0.2rem 0;">Modo demo: la verificación en vivo requiere el servidor API.</p>
+      {:else if mvpData?.meta?.data_mode === "demo_fallback"}
+        <div class="al-demo-warn" role="note">
+          ⚠ Datos de demostración: los valores del modo 3G no son operativos hasta que haya GFS live.
+        </div>
       {/if}
 
       {#if verif}

@@ -172,6 +172,12 @@
         <button class="sheet-close" onclick={onClose} aria-label="Cerrar boletín">✕</button>
       </header>
 
+      {#if mvpData?.meta?.data_mode === "demo_fallback"}
+        <div class="al-demo-warn" role="note">
+          ⚠ Datos de demostración: no usar como boletín operativo hasta que haya GFS live.
+        </div>
+      {/if}
+
       {#if pinnedRow}
         <section class="bm-pinned" style="border-left: 4px solid {severityColor(pinnedRow.peak.val)}">
           <div class="bm-pin-top">
@@ -204,7 +210,7 @@
             <div class="bm-spec-row">
               <span>🎯 <strong>Matriz Impacto (UK Met):</strong></span>
               <span class="bm-tag" style="border-color: {impactMatrixBadge(pinnedRow).col}">
-                {impactMatrixBadge(pinnedRow).text}
+                {impactMatrixBadge(pinnedRow).text}{mvpData?.meta?.data_mode === "demo_fallback" ? " · demo" : ""}
               </span>
             </div>
           </div>

@@ -87,10 +87,20 @@
       y las instrucciones de la SEN.
     </div>
 
+    <div class="notice" id="notif-warning" role="alert" hidden>
+      <strong>Atención:</strong> el servidor de notificaciones no reporta modo sombra.
+      Los avisos experimentales podrían enviarse por canales públicos; verificá el
+      estado antes de confiar en ellos.
+    </div>
+
     <div class="status-grid" aria-live="polite">
       <div class="status-card">
         <span class="k">Modo de datos</span>
         <span class="v" id="data-mode">Demo (sin datos en vivo)</span>
+      </div>
+      <div class="status-card">
+        <span class="k">Notificaciones</span>
+        <span class="v" id="notif-mode">Sombra (sin envíos)</span>
       </div>
       <div class="status-card">
         <span class="k">Última actualización</span>
@@ -226,6 +236,17 @@
           return new Date(iso).toLocaleString("es-PY", { timeZone: "America/Asuncion" }) + " PY";
         } catch { return iso || "—"; }
       };
+
+      fetch("/api/notifications/status", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((n) => {
+          if (!n) return;
+          const live = n.shadow_mode === false;
+          set("notif-mode", live ? "Envíos públicos habilitados" : "Sombra (sin envíos)");
+          const warning = document.getElementById("notif-warning");
+          if (warning) warning.hidden = !live;
+        })
+        .catch(() => {});
 
       fetch("/api/health", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
