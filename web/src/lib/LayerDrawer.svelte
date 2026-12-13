@@ -7,6 +7,7 @@
   let rainLegendOpen = $state(!smallScreen);
   let raudalLegendOpen = $state(!smallScreen);
   let satLegendOpen = $state(!smallScreen);
+  let scienceLegendOpen = $state(false);
 
 
   let {
@@ -134,7 +135,7 @@
 
     <div class="legend-stack">
       {#if layer === "rain"}
-        <aside class="sat-legend" aria-label="Leyenda de lluvia">
+        <aside class="sat-legend" class:collapsed={!rainLegendOpen} aria-label="Leyenda de lluvia">
           <button
             class="sat-legend-head"
             type="button"
@@ -161,21 +162,21 @@
                   <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
                 {/each}
               </ul>
-              <p class="sat-note">P(lluvia ≥1 mm/h). Los porcentajes no son mm/h.</p>
+              <p class="sat-note">P(≥1 mm/h). % ≠ mm/h.</p>
             {:else}
               <ul class="sat-rows">
                 {#each LAYER_META.rain_rate.cuts as cut}
                   <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
                 {/each}
               </ul>
-              <p class="sat-note">Color = severidad; etiqueta = mm/h. GFS 0.25°, no calibrada.</p>
+              <p class="sat-note">GFS 0.25° · mm/h · no calibrada.</p>
             {/if}
           </div>
           {/if}
         </aside>
       {/if}
       {#if layer === "storm"}
-        <aside class="sat-legend" aria-label="Leyenda de convección">
+        <aside class="sat-legend" class:collapsed={!stormLegendOpen} aria-label="Leyenda de convección">
           <button
             class="sat-legend-head"
             type="button"
@@ -202,21 +203,21 @@
                   <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
                 {/each}
               </ul>
-              <p class="sat-note">Probabilidad de tormenta organizada.</p>
+              <p class="sat-note">Tormenta organizada.</p>
             {:else}
               <ul class="sat-rows">
                 {#each LAYER_META.storm_cape.cuts as cut}
                   <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
                 {/each}
               </ul>
-              <p class="sat-note">CAPE = ambiente convectivo; no es intensidad de tormenta. No calibrado.</p>
+              <p class="sat-note">Ambiente, no intensidad. No calibrado.</p>
             {/if}
           </div>
           {/if}
         </aside>
       {/if}
       {#if layer === "wind_gust"}
-        <aside class="sat-legend wind-legend" aria-label="Leyenda de viento">
+        <aside class="sat-legend wind-legend" class:collapsed={!windLegendOpen} aria-label="Leyenda de viento">
           <button
             class="sat-legend-head"
             type="button"
@@ -253,26 +254,21 @@
                     <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
                   {/each}
                 </ul>
-                <p class="sat-note">
-                  Color = severidad; etiqueta = km/h. Ráfaga GFS 0.25°,
-                  no calibrada, no es un aviso.
-                </p>
+                <p class="sat-note">GFS · km/h · no calibrada.</p>
               {:else}
                 <ul class="sat-rows">
                   {#each LAYER_META.wind_gust.cuts as cut}
                     <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
                   {/each}
                 </ul>
-                <p class="sat-note">
-                  Probabilidad de ráfaga ≥70 km/h. Los porcentajes no son km/h.
-                </p>
+                <p class="sat-note">P(≥70 km/h). % ≠ km/h.</p>
               {/if}
             </div>
           {/if}
         </aside>
       {/if}
     {#if layer === "flash_flood"}
-      <aside class="sat-legend raudal-legend" aria-label="Leyenda del piloto de raudal">
+      <aside class="sat-legend raudal-legend" class:collapsed={!raudalLegendOpen} aria-label="Leyenda del piloto de raudal">
         <button
           class="sat-legend-head"
           type="button"
@@ -327,11 +323,7 @@
                   <li><i class="dot" style="background:#facc15;box-shadow:none"></i> Energía</li>
                 </ul>
               {/if}
-              <p class="sat-note">
-                Las <strong>líneas</strong> son calles y su color es el riesgo calculado.
-                Los <strong>puntos</strong> son lugares de referencia, no niveles de riesgo.
-                Diagnóstico 1D, no calibrado; azul tenue = sin señal, no es agua ni aviso.
-              </p>
+              <p class="sat-note">Diagnóstico 1D, no calibrado. No es un aviso.</p>
             {:else}
               <div class="legend-group-title">Profundidad de calle</div>
               <ul class="sat-rows">
@@ -339,17 +331,37 @@
                   <li><i class="line-swatch" style={`background:${cut.color}`}></i> {cut.label}</li>
                 {/each}
               </ul>
-              <p class="sat-note">
-                Solo piloto Mburicaó. Color = severidad; etiqueta = metros.
-                Diagnóstico 1D, no es un modelo hidráulico ni un aviso.
-              </p>
+              <p class="sat-note">Solo piloto Mburicaó. No es modelo hidráulico.</p>
             {/if}
           </div>
         {/if}
       </aside>
     {/if}
+    <aside class="sat-legend" class:collapsed={!scienceLegendOpen} aria-label="Nota científica">
+      <button
+        class="sat-legend-head"
+        type="button"
+        onclick={() => (scienceLegendOpen = !scienceLegendOpen)}
+        aria-expanded={scienceLegendOpen}
+      >
+        <span class="sat-legend-title">ⓘ Nota científica</span>
+        <span class="sat-legend-sub">límites de los datos</span>
+        <span class="sat-chev" aria-hidden="true">{scienceLegendOpen ? "▾" : "▸"}</span>
+      </button>
+      {#if scienceLegendOpen}
+        <div class="sat-legend-body">
+          <ul class="sat-rows">
+            <li>Lluvia, viento y CAPE: GFS determinístico, no calibrado.</li>
+            <li>CAPE = ambiente convectivo, no intensidad de tormenta.</li>
+            <li>Raudal: diagnóstico 1D del piloto Mburicaó.</li>
+            <li>Granizo: potencial; no hay tamaño físico.</li>
+            <li>No cambia alertas ni emite avisos.</li>
+          </ul>
+        </div>
+      {/if}
+    </aside>
     {#if satVisible}
-      <aside class="sat-legend" aria-label="Leyenda del satélite GOES-19">
+      <aside class="sat-legend" class:collapsed={!satLegendOpen} aria-label="Leyenda del satélite GOES-19">
         <button
           class="sat-legend-head"
           type="button"

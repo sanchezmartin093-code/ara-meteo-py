@@ -1807,3 +1807,23 @@ input[type="range"] {
   font-size: 11px;
   cursor: pointer;
 }
+
+.legend-stack { align-items: flex-end; }
+.legend-stack .sat-legend { width: 196px; padding: 8px 9px; }
+.sat-legend.collapsed {
+  width: auto;
+  max-width: 190px;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+.sat-legend.collapsed .sat-legend-sub { display: none; }
+.sat-legend.collapsed .sat-legend-head {
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "title chev";
+}
+.sat-legend.collapsed .sat-legend-title { font-size: 10px; }
+.sat-legend.collapsed .sat-chev { font-size: 10px; }
+@media (max-width: 640px) {
+  .legend-stack .sat-legend { width: 168px; padding: 6px 8px; font-size: 9.5px; }
+  .sat-legend.collapsed { max-width: 160px; }
+}
