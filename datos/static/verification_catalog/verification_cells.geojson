@@ -1,0 +1,3446 @@
+{
+  "features": [
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -58.217868,
+              -20.27322
+            ],
+            [
+              -58.122132,
+              -20.27322
+            ],
+            [
+              -58.122132,
+              -20.18278
+            ],
+            [
+              -58.217868,
+              -20.18278
+            ],
+            [
+              -58.217868,
+              -20.27322
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 87,
+        "grid_row": 21,
+        "lat": -20.228,
+        "lon": -58.17,
+        "names": [
+          "Bahía Negra, Alto Paraguay"
+        ],
+        "primary_target_id": "district:APY-BNE",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:APY-BNE"
+        ],
+        "verification_cell_id": "vc10km_S20.228_W58.170"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -59.097999,
+              -20.69522
+            ],
+            [
+              -59.002001,
+              -20.69522
+            ],
+            [
+              -59.002001,
+              -20.60478
+            ],
+            [
+              -59.097999,
+              -20.60478
+            ],
+            [
+              -59.097999,
+              -20.69522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 73,
+        "grid_row": 28,
+        "lat": -20.65,
+        "lon": -59.05,
+        "names": [
+          "Alto Paraguay"
+        ],
+        "primary_target_id": "dept:APY",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:APY"
+        ],
+        "verification_cell_id": "vc10km_S20.650_W59.050"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.922123,
+              -21.08322
+            ],
+            [
+              -57.825877,
+              -21.08322
+            ],
+            [
+              -57.825877,
+              -20.99278
+            ],
+            [
+              -57.922123,
+              -20.99278
+            ],
+            [
+              -57.922123,
+              -21.08322
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 92,
+        "grid_row": 35,
+        "lat": -21.038,
+        "lon": -57.874,
+        "names": [
+          "Fuerte Olimpo, Alto Paraguay"
+        ],
+        "primary_target_id": "district:APY-FOL",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:APY-FOL"
+        ],
+        "verification_cell_id": "vc10km_S21.038_W57.874"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -60.661453,
+              -22.07422
+            ],
+            [
+              -60.564547,
+              -22.07422
+            ],
+            [
+              -60.564547,
+              -21.98378
+            ],
+            [
+              -60.661453,
+              -21.98378
+            ],
+            [
+              -60.661453,
+              -22.07422
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 47,
+        "grid_row": 52,
+        "lat": -22.029,
+        "lon": -60.613,
+        "names": [
+          "Mcal. Estigarribia, Boquerón"
+        ],
+        "primary_target_id": "district:BOQ-MES",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:BOQ-MES"
+        ],
+        "verification_cell_id": "vc10km_S22.029_W60.613"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -60.848529,
+              -22.29522
+            ],
+            [
+              -60.751471,
+              -22.29522
+            ],
+            [
+              -60.751471,
+              -22.20478
+            ],
+            [
+              -60.848529,
+              -22.20478
+            ],
+            [
+              -60.848529,
+              -22.29522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 44,
+        "grid_row": 56,
+        "lat": -22.25,
+        "lon": -60.8,
+        "names": [
+          "Boquerón"
+        ],
+        "primary_target_id": "dept:BOQ",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:BOQ"
+        ],
+        "verification_cell_id": "vc10km_S22.250_W60.800"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -60.07956,
+              -22.38422
+            ],
+            [
+              -59.98244,
+              -22.38422
+            ],
+            [
+              -59.98244,
+              -22.29378
+            ],
+            [
+              -60.07956,
+              -22.29378
+            ],
+            [
+              -60.07956,
+              -22.38422
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 57,
+        "grid_row": 58,
+        "lat": -22.339,
+        "lon": -60.031,
+        "names": [
+          "Filadelfia, Boquerón"
+        ],
+        "primary_target_id": "district:BOQ-FIL",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:BOQ-FIL"
+        ],
+        "verification_cell_id": "vc10km_S22.339_W60.031"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -59.892575,
+              -22.42822
+            ],
+            [
+              -59.795425,
+              -22.42822
+            ],
+            [
+              -59.795425,
+              -22.33778
+            ],
+            [
+              -59.892575,
+              -22.33778
+            ],
+            [
+              -59.892575,
+              -22.42822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 60,
+        "grid_row": 58,
+        "lat": -22.383,
+        "lon": -59.844,
+        "names": [
+          "Loma Plata, Boquerón"
+        ],
+        "primary_target_id": "district:BOQ-LPL",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:BOQ-LPL"
+        ],
+        "verification_cell_id": "vc10km_S22.383_W59.844"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.781633,
+              -22.59222
+            ],
+            [
+              -55.684367,
+              -22.59222
+            ],
+            [
+              -55.684367,
+              -22.50178
+            ],
+            [
+              -55.781633,
+              -22.50178
+            ],
+            [
+              -55.781633,
+              -22.59222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 127,
+        "grid_row": 61,
+        "lat": -22.547,
+        "lon": -55.733,
+        "names": [
+          "Pedro Juan Caballero, Amambay"
+        ],
+        "primary_target_id": "district:AMA-PJC",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:AMA-PJC"
+        ],
+        "verification_cell_id": "vc10km_S22.547_W55.733"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.998705,
+              -22.79522
+            ],
+            [
+              -55.901295,
+              -22.79522
+            ],
+            [
+              -55.901295,
+              -22.70478
+            ],
+            [
+              -55.998705,
+              -22.70478
+            ],
+            [
+              -55.998705,
+              -22.79522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 124,
+        "grid_row": 65,
+        "lat": -22.75,
+        "lon": -55.95,
+        "names": [
+          "Amambay"
+        ],
+        "primary_target_id": "dept:AMA",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:AMA"
+        ],
+        "verification_cell_id": "vc10km_S22.750_W55.950"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.248849,
+              -23.19522
+            ],
+            [
+              -57.151151,
+              -23.19522
+            ],
+            [
+              -57.151151,
+              -23.10478
+            ],
+            [
+              -57.248849,
+              -23.10478
+            ],
+            [
+              -57.248849,
+              -23.19522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 103,
+        "grid_row": 72,
+        "lat": -23.15,
+        "lon": -57.2,
+        "names": [
+          "Concepción"
+        ],
+        "primary_target_id": "dept:CON",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:CON"
+        ],
+        "verification_cell_id": "vc10km_S23.150_W57.200"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.10892,
+              -23.38822
+            ],
+            [
+              -57.01108,
+              -23.38822
+            ],
+            [
+              -57.01108,
+              -23.29778
+            ],
+            [
+              -57.10892,
+              -23.29778
+            ],
+            [
+              -57.10892,
+              -23.38822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 106,
+        "grid_row": 75,
+        "lat": -23.343,
+        "lon": -57.06,
+        "names": [
+          "Horqueta, Concepción"
+        ],
+        "primary_target_id": "district:CON-HOR",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CON-HOR"
+        ],
+        "verification_cell_id": "vc10km_S23.343_W57.060"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.480943,
+              -23.45122
+            ],
+            [
+              -57.383057,
+              -23.45122
+            ],
+            [
+              -57.383057,
+              -23.36078
+            ],
+            [
+              -57.480943,
+              -23.36078
+            ],
+            [
+              -57.480943,
+              -23.45122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 100,
+        "grid_row": 76,
+        "lat": -23.406,
+        "lon": -57.432,
+        "names": [
+          "Concepción, Concepción"
+        ],
+        "primary_target_id": "district:CON-CON",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CON-CON"
+        ],
+        "verification_cell_id": "vc10km_S23.406_W57.432"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -58.84909,
+              -23.84522
+            ],
+            [
+              -58.75091,
+              -23.84522
+            ],
+            [
+              -58.75091,
+              -23.75478
+            ],
+            [
+              -58.84909,
+              -23.75478
+            ],
+            [
+              -58.84909,
+              -23.84522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 77,
+        "grid_row": 83,
+        "lat": -23.8,
+        "lon": -58.8,
+        "names": [
+          "Pdte. Hayes"
+        ],
+        "primary_target_id": "dept:PHA",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:PHA"
+        ],
+        "verification_cell_id": "vc10km_S23.800_W58.800"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -54.35619,
+              -24.10822
+            ],
+            [
+              -54.25781,
+              -24.10822
+            ],
+            [
+              -54.25781,
+              -24.01778
+            ],
+            [
+              -54.35619,
+              -24.01778
+            ],
+            [
+              -54.35619,
+              -24.10822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 151,
+        "grid_row": 87,
+        "lat": -24.063,
+        "lon": -54.307,
+        "names": [
+          "Salto del Guairá, Canindeyú"
+        ],
+        "primary_target_id": "district:CAN-SDG",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CAN-SDG"
+        ],
+        "verification_cell_id": "vc10km_S24.063_W54.307"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.799224,
+              -24.19522
+            ],
+            [
+              -56.700776,
+              -24.19522
+            ],
+            [
+              -56.700776,
+              -24.10478
+            ],
+            [
+              -56.799224,
+              -24.10478
+            ],
+            [
+              -56.799224,
+              -24.19522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 111,
+        "grid_row": 89,
+        "lat": -24.15,
+        "lon": -56.75,
+        "names": [
+          "San Pedro"
+        ],
+        "primary_target_id": "dept:SPE",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:SPE"
+        ],
+        "verification_cell_id": "vc10km_S24.150_W56.750"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.149243,
+              -24.24522
+            ],
+            [
+              -55.050757,
+              -24.24522
+            ],
+            [
+              -55.050757,
+              -24.15478
+            ],
+            [
+              -55.149243,
+              -24.15478
+            ],
+            [
+              -55.149243,
+              -24.24522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 138,
+        "grid_row": 90,
+        "lat": -24.2,
+        "lon": -55.1,
+        "names": [
+          "Canindeyú"
+        ],
+        "primary_target_id": "dept:CAN",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:CAN"
+        ],
+        "verification_cell_id": "vc10km_S24.200_W55.100"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.741349,
+              -24.51722
+            ],
+            [
+              -55.642651,
+              -24.51722
+            ],
+            [
+              -55.642651,
+              -24.42678
+            ],
+            [
+              -55.741349,
+              -24.42678
+            ],
+            [
+              -55.741349,
+              -24.51722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 128,
+        "grid_row": 94,
+        "lat": -24.472,
+        "lon": -55.692,
+        "names": [
+          "Curuguaty, Canindeyú"
+        ],
+        "primary_target_id": "district:CAN-CUR",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CAN-CUR"
+        ],
+        "verification_cell_id": "vc10km_S24.472_W55.692"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.489424,
+              -24.70822
+            ],
+            [
+              -56.390576,
+              -24.70822
+            ],
+            [
+              -56.390576,
+              -24.61778
+            ],
+            [
+              -56.489424,
+              -24.61778
+            ],
+            [
+              -56.489424,
+              -24.70822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 116,
+        "grid_row": 98,
+        "lat": -24.663,
+        "lon": -56.44,
+        "names": [
+          "San Estanislao (Santaní), San Pedro"
+        ],
+        "primary_target_id": "district:SPE-SAN",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:SPE-SAN"
+        ],
+        "verification_cell_id": "vc10km_S24.663_W56.440"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.572596,
+              -25.13822
+            ],
+            [
+              -57.473404,
+              -25.13822
+            ],
+            [
+              -57.473404,
+              -25.04778
+            ],
+            [
+              -57.572596,
+              -25.04778
+            ],
+            [
+              -57.572596,
+              -25.13822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 105,
+        "lat": -25.093,
+        "lon": -57.523,
+        "names": [
+          "Villa Hayes, Pdte. Hayes"
+        ],
+        "primary_target_id": "district:PHA-VHA",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:PHA-VHA"
+        ],
+        "verification_cell_id": "vc10km_S25.093_W57.523"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.535626,
+              -25.21222
+            ],
+            [
+              -57.436374,
+              -25.21222
+            ],
+            [
+              -57.436374,
+              -25.12178
+            ],
+            [
+              -57.535626,
+              -25.12178
+            ],
+            [
+              -57.535626,
+              -25.21222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 99,
+        "grid_row": 106,
+        "lat": -25.167,
+        "lon": -57.486,
+        "names": [
+          "Limpio, Central"
+        ],
+        "primary_target_id": "district:CEN-LIM",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-LIM"
+        ],
+        "verification_cell_id": "vc10km_S25.167_W57.486"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.581644,
+              -25.25422
+            ],
+            [
+              -57.482356,
+              -25.25422
+            ],
+            [
+              -57.482356,
+              -25.16378
+            ],
+            [
+              -57.581644,
+              -25.16378
+            ],
+            [
+              -57.581644,
+              -25.25422
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 107,
+        "lat": -25.209,
+        "lon": -57.532,
+        "names": [
+          "Mariano Roque Alonso, Central"
+        ],
+        "primary_target_id": "district:CEN-MRA",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-MRA"
+        ],
+        "verification_cell_id": "vc10km_S25.209_W57.532"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.099652,
+              -25.27522
+            ],
+            [
+              -57.000348,
+              -25.27522
+            ],
+            [
+              -57.000348,
+              -25.18478
+            ],
+            [
+              -57.099652,
+              -25.18478
+            ],
+            [
+              -57.099652,
+              -25.27522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 106,
+        "grid_row": 108,
+        "lat": -25.23,
+        "lon": -57.05,
+        "names": [
+          "Cordillera"
+        ],
+        "primary_target_id": "dept:COR",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:COR"
+        ],
+        "verification_cell_id": "vc10km_S25.230_W57.050"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.568656,
+              -25.28522
+            ],
+            [
+              -57.469344,
+              -25.28522
+            ],
+            [
+              -57.469344,
+              -25.19478
+            ],
+            [
+              -57.568656,
+              -25.19478
+            ],
+            [
+              -57.568656,
+              -25.28522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 108,
+        "lat": -25.24,
+        "lon": -57.519,
+        "names": [
+          "Silvio Pettirossi (Luque)"
+        ],
+        "primary_target_id": "station:SGAS",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGAS"
+        ],
+        "verification_cell_id": "vc10km_S25.240_W57.519"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.623661,
+              -25.29722
+            ],
+            [
+              -57.524339,
+              -25.29722
+            ],
+            [
+              -57.524339,
+              -25.20678
+            ],
+            [
+              -57.623661,
+              -25.20678
+            ],
+            [
+              -57.623661,
+              -25.29722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 97,
+        "grid_row": 108,
+        "lat": -25.252,
+        "lon": -57.574,
+        "names": [
+          "Asunción — Trinidad / Botánico"
+        ],
+        "primary_target_id": "district:ASU-TRI",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:ASU-TRI"
+        ],
+        "verification_cell_id": "vc10km_S25.252_W57.574"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.536667,
+              -25.31122
+            ],
+            [
+              -57.437333,
+              -25.31122
+            ],
+            [
+              -57.437333,
+              -25.22078
+            ],
+            [
+              -57.536667,
+              -25.22078
+            ],
+            [
+              -57.536667,
+              -25.31122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 99,
+        "grid_row": 108,
+        "lat": -25.266,
+        "lon": -57.487,
+        "names": [
+          "Luque (Aeropuerto / Centro), Central"
+        ],
+        "primary_target_id": "district:CEN-LUQ",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-LUQ"
+        ],
+        "verification_cell_id": "vc10km_S25.266_W57.487"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.661669,
+              -25.31622
+            ],
+            [
+              -57.562331,
+              -25.31622
+            ],
+            [
+              -57.562331,
+              -25.22578
+            ],
+            [
+              -57.661669,
+              -25.22578
+            ],
+            [
+              -57.661669,
+              -25.31622
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 97,
+        "grid_row": 108,
+        "lat": -25.271,
+        "lon": -57.612,
+        "names": [
+          "Av. Artigas / Costanera"
+        ],
+        "primary_target_id": "subbasin:R4",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R4"
+        ],
+        "verification_cell_id": "vc10km_S25.271_W57.612"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.596671,
+              -25.32122
+            ],
+            [
+              -57.497329,
+              -25.32122
+            ],
+            [
+              -57.497329,
+              -25.23078
+            ],
+            [
+              -57.596671,
+              -25.23078
+            ],
+            [
+              -57.596671,
+              -25.32122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 108,
+        "lat": -25.276,
+        "lon": -57.547,
+        "names": [
+          "Arroyo Itay / Mme. Lynch"
+        ],
+        "primary_target_id": "subbasin:R2",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R2"
+        ],
+        "verification_cell_id": "vc10km_S25.276_W57.547"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.618671,
+              -25.32122
+            ],
+            [
+              -57.519329,
+              -25.32122
+            ],
+            [
+              -57.519329,
+              -25.23078
+            ],
+            [
+              -57.618671,
+              -25.23078
+            ],
+            [
+              -57.618671,
+              -25.32122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 97,
+        "grid_row": 108,
+        "lat": -25.276,
+        "lon": -57.569,
+        "names": [
+          "Asunción — Carmelitas / Aviadores"
+        ],
+        "primary_target_id": "district:ASU-CAR",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:ASU-CAR"
+        ],
+        "verification_cell_id": "vc10km_S25.276_W57.569"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.684673,
+              -25.32722
+            ],
+            [
+              -57.585327,
+              -25.32722
+            ],
+            [
+              -57.585327,
+              -25.23678
+            ],
+            [
+              -57.684673,
+              -25.23678
+            ],
+            [
+              -57.684673,
+              -25.32722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 96,
+        "grid_row": 108,
+        "lat": -25.282,
+        "lon": -57.635,
+        "names": [
+          "Asunción",
+          "Asunción — Microcentro / Costanera"
+        ],
+        "primary_target_id": "dept:ASU",
+        "roles": [
+          "department",
+          "district"
+        ],
+        "target_ids": [
+          "dept:ASU",
+          "district:ASU-CEN"
+        ],
+        "verification_cell_id": "vc10km_S25.282_W57.635"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.707675,
+              -25.33022
+            ],
+            [
+              -57.608325,
+              -25.33022
+            ],
+            [
+              -57.608325,
+              -25.23978
+            ],
+            [
+              -57.707675,
+              -25.23978
+            ],
+            [
+              -57.707675,
+              -25.33022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 96,
+        "grid_row": 108,
+        "lat": -25.285,
+        "lon": -57.658,
+        "names": [
+          "Asunción — Sajonia / Carlos A. López"
+        ],
+        "primary_target_id": "district:ASU-SAJ",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:ASU-SAJ"
+        ],
+        "verification_cell_id": "vc10km_S25.285_W57.658"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.651675,
+              -25.33122
+            ],
+            [
+              -57.552325,
+              -25.33122
+            ],
+            [
+              -57.552325,
+              -25.24078
+            ],
+            [
+              -57.651675,
+              -25.24078
+            ],
+            [
+              -57.651675,
+              -25.33122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 97,
+        "grid_row": 109,
+        "lat": -25.286,
+        "lon": -57.602,
+        "names": [
+          "Arroyo Mburicaó / Av. España"
+        ],
+        "primary_target_id": "subbasin:R1",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R1"
+        ],
+        "verification_cell_id": "vc10km_S25.286_W57.602"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.630676,
+              -25.33322
+            ],
+            [
+              -57.531324,
+              -25.33322
+            ],
+            [
+              -57.531324,
+              -25.24278
+            ],
+            [
+              -57.630676,
+              -25.24278
+            ],
+            [
+              -57.630676,
+              -25.33322
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 97,
+        "grid_row": 109,
+        "lat": -25.288,
+        "lon": -57.581,
+        "names": [
+          "Asunción — Villa Morra / Av. España"
+        ],
+        "primary_target_id": "district:ASU-VMO",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:ASU-VMO"
+        ],
+        "verification_cell_id": "vc10km_S25.288_W57.581"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.949681,
+              -25.34522
+            ],
+            [
+              -55.850319,
+              -25.34522
+            ],
+            [
+              -55.850319,
+              -25.25478
+            ],
+            [
+              -55.949681,
+              -25.25478
+            ],
+            [
+              -55.949681,
+              -25.34522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 125,
+        "grid_row": 109,
+        "lat": -25.3,
+        "lon": -55.9,
+        "names": [
+          "Caaguazú"
+        ],
+        "primary_target_id": "dept:CAA",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:CAA"
+        ],
+        "verification_cell_id": "vc10km_S25.300_W55.900"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.624684,
+              -25.35322
+            ],
+            [
+              -57.525316,
+              -25.35322
+            ],
+            [
+              -57.525316,
+              -25.26278
+            ],
+            [
+              -57.624684,
+              -25.26278
+            ],
+            [
+              -57.624684,
+              -25.35322
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 97,
+        "grid_row": 109,
+        "lat": -25.308,
+        "lon": -57.575,
+        "names": [
+          "Asunción — Av. Eusebio Ayala / Boggiani",
+          "Av. Eusebio Ayala / Boggiani"
+        ],
+        "primary_target_id": "district:ASU-EAY",
+        "roles": [
+          "district",
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "district:ASU-EAY",
+          "subbasin:R3"
+        ],
+        "verification_cell_id": "vc10km_S25.308_W57.575"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.433686,
+              -25.35722
+            ],
+            [
+              -57.334314,
+              -25.35722
+            ],
+            [
+              -57.334314,
+              -25.26678
+            ],
+            [
+              -57.433686,
+              -25.26678
+            ],
+            [
+              -57.433686,
+              -25.35722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 100,
+        "grid_row": 109,
+        "lat": -25.312,
+        "lon": -57.384,
+        "names": [
+          "Areguá, Central"
+        ],
+        "primary_target_id": "district:CEN-ARE",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-ARE"
+        ],
+        "verification_cell_id": "vc10km_S25.312_W57.384"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.600688,
+              -25.36322
+            ],
+            [
+              -57.501312,
+              -25.36322
+            ],
+            [
+              -57.501312,
+              -25.27278
+            ],
+            [
+              -57.600688,
+              -25.27278
+            ],
+            [
+              -57.600688,
+              -25.36322
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 109,
+        "lat": -25.318,
+        "lon": -57.551,
+        "names": [
+          "Fernando de la Mora, Central"
+        ],
+        "primary_target_id": "district:CEN-FDM",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-FDM"
+        ],
+        "verification_cell_id": "vc10km_S25.318_W57.551"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.565695,
+              -25.38022
+            ],
+            [
+              -57.466305,
+              -25.38022
+            ],
+            [
+              -57.466305,
+              -25.28978
+            ],
+            [
+              -57.565695,
+              -25.28978
+            ],
+            [
+              -57.565695,
+              -25.38022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 109,
+        "lat": -25.335,
+        "lon": -57.516,
+        "names": [
+          "San Lorenzo (UNA)"
+        ],
+        "primary_target_id": "station:OMBG",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:OMBG"
+        ],
+        "verification_cell_id": "vc10km_S25.335_W57.516"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.558697,
+              -25.38522
+            ],
+            [
+              -57.459303,
+              -25.38522
+            ],
+            [
+              -57.459303,
+              -25.29478
+            ],
+            [
+              -57.558697,
+              -25.29478
+            ],
+            [
+              -57.558697,
+              -25.38522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 109,
+        "lat": -25.34,
+        "lon": -57.509,
+        "names": [
+          "San Lorenzo (UNA / Centro), Central"
+        ],
+        "primary_target_id": "district:CEN-SLO",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-SLO"
+        ],
+        "verification_cell_id": "vc10km_S25.340_W57.509"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.564698,
+              -25.38622
+            ],
+            [
+              -57.465302,
+              -25.38622
+            ],
+            [
+              -57.465302,
+              -25.29578
+            ],
+            [
+              -57.564698,
+              -25.29578
+            ],
+            [
+              -57.564698,
+              -25.38622
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 109,
+        "lat": -25.341,
+        "lon": -57.515,
+        "names": [
+          "San Lorenzo / Mcal. Estigarribia"
+        ],
+        "primary_target_id": "subbasin:R6",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R6"
+        ],
+        "verification_cell_id": "vc10km_S25.341_W57.515"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.673699,
+              -25.38922
+            ],
+            [
+              -57.574301,
+              -25.38922
+            ],
+            [
+              -57.574301,
+              -25.29878
+            ],
+            [
+              -57.673699,
+              -25.29878
+            ],
+            [
+              -57.673699,
+              -25.38922
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 96,
+        "grid_row": 110,
+        "lat": -25.344,
+        "lon": -57.624,
+        "names": [
+          "Lambaré (Cacique Lambaré), Central",
+          "Lambaré / Cacique Lambaré"
+        ],
+        "primary_target_id": "district:CEN-LAM",
+        "roles": [
+          "district",
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "district:CEN-LAM",
+          "subbasin:R5"
+        ],
+        "verification_cell_id": "vc10km_S25.344_W57.624"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.494703,
+              -25.40022
+            ],
+            [
+              -57.395297,
+              -25.40022
+            ],
+            [
+              -57.395297,
+              -25.30978
+            ],
+            [
+              -57.494703,
+              -25.30978
+            ],
+            [
+              -57.494703,
+              -25.40022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 99,
+        "grid_row": 110,
+        "lat": -25.355,
+        "lon": -57.445,
+        "names": [
+          "Capiatá, Central"
+        ],
+        "primary_target_id": "district:CEN-CAP",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-CAP"
+        ],
+        "verification_cell_id": "vc10km_S25.355_W57.445"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.642708,
+              -25.41222
+            ],
+            [
+              -57.543292,
+              -25.41222
+            ],
+            [
+              -57.543292,
+              -25.32178
+            ],
+            [
+              -57.642708,
+              -25.32178
+            ],
+            [
+              -57.642708,
+              -25.41222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 97,
+        "grid_row": 110,
+        "lat": -25.367,
+        "lon": -57.593,
+        "names": [
+          "Villa Elisa, Central"
+        ],
+        "primary_target_id": "district:CEN-VEL",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-VEL"
+        ],
+        "verification_cell_id": "vc10km_S25.367_W57.593"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.191716,
+              -25.43122
+            ],
+            [
+              -57.092284,
+              -25.43122
+            ],
+            [
+              -57.092284,
+              -25.34078
+            ],
+            [
+              -57.191716,
+              -25.34078
+            ],
+            [
+              -57.191716,
+              -25.43122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 104,
+        "grid_row": 110,
+        "lat": -25.386,
+        "lon": -57.142,
+        "names": [
+          "Caacupé, Cordillera"
+        ],
+        "primary_target_id": "district:COR-CAA",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:COR-CAA"
+        ],
+        "verification_cell_id": "vc10km_S25.386_W57.142"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.403717,
+              -25.43322
+            ],
+            [
+              -57.304283,
+              -25.43322
+            ],
+            [
+              -57.304283,
+              -25.34278
+            ],
+            [
+              -57.403717,
+              -25.34278
+            ],
+            [
+              -57.403717,
+              -25.43322
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 101,
+        "grid_row": 110,
+        "lat": -25.388,
+        "lon": -57.354,
+        "names": [
+          "Itauguá, Central"
+        ],
+        "primary_target_id": "district:CEN-ITA",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-ITA"
+        ],
+        "verification_cell_id": "vc10km_S25.388_W57.354"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.584719,
+              -25.43922
+            ],
+            [
+              -57.485281,
+              -25.43922
+            ],
+            [
+              -57.485281,
+              -25.34878
+            ],
+            [
+              -57.584719,
+              -25.34878
+            ],
+            [
+              -57.584719,
+              -25.43922
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 110,
+        "lat": -25.394,
+        "lon": -57.535,
+        "names": [
+          "Ñemby, Central"
+        ],
+        "primary_target_id": "district:CEN-NEM",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-NEM"
+        ],
+        "verification_cell_id": "vc10km_S25.394_W57.535"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -54.689724,
+              -25.45022
+            ],
+            [
+              -54.590276,
+              -25.45022
+            ],
+            [
+              -54.590276,
+              -25.35978
+            ],
+            [
+              -54.689724,
+              -25.35978
+            ],
+            [
+              -54.689724,
+              -25.45022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 145,
+        "grid_row": 111,
+        "lat": -25.405,
+        "lon": -54.64,
+        "names": [
+          "Hernandarias, Alto Paraná"
+        ],
+        "primary_target_id": "district:APA-HER",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:APA-HER"
+        ],
+        "verification_cell_id": "vc10km_S25.405_W54.640"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.333725,
+              -25.45222
+            ],
+            [
+              -57.234275,
+              -25.45222
+            ],
+            [
+              -57.234275,
+              -25.36178
+            ],
+            [
+              -57.333725,
+              -25.36178
+            ],
+            [
+              -57.333725,
+              -25.45222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 102,
+        "grid_row": 111,
+        "lat": -25.407,
+        "lon": -57.284,
+        "names": [
+          "Ypacaraí, Central"
+        ],
+        "primary_target_id": "district:CEN-YPA",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-YPA"
+        ],
+        "verification_cell_id": "vc10km_S25.407_W57.284"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.48974,
+              -25.48922
+            ],
+            [
+              -56.39026,
+              -25.48922
+            ],
+            [
+              -56.39026,
+              -25.39878
+            ],
+            [
+              -56.48974,
+              -25.39878
+            ],
+            [
+              -56.48974,
+              -25.48922
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 116,
+        "grid_row": 111,
+        "lat": -25.444,
+        "lon": -56.44,
+        "names": [
+          "Coronel Oviedo, Caaguazú"
+        ],
+        "primary_target_id": "district:CAA-COV",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CAA-COV"
+        ],
+        "verification_cell_id": "vc10km_S25.444_W56.440"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -54.899743,
+              -25.49522
+            ],
+            [
+              -54.800257,
+              -25.49522
+            ],
+            [
+              -54.800257,
+              -25.40478
+            ],
+            [
+              -54.899743,
+              -25.40478
+            ],
+            [
+              -54.899743,
+              -25.49522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 142,
+        "grid_row": 111,
+        "lat": -25.45,
+        "lon": -54.85,
+        "names": [
+          "Alto Paraná"
+        ],
+        "primary_target_id": "dept:APA",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:APA"
+        ],
+        "verification_cell_id": "vc10km_S25.450_W54.850"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.549743,
+              -25.49522
+            ],
+            [
+              -57.450257,
+              -25.49522
+            ],
+            [
+              -57.450257,
+              -25.40478
+            ],
+            [
+              -57.549743,
+              -25.40478
+            ],
+            [
+              -57.549743,
+              -25.49522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 111,
+        "lat": -25.45,
+        "lon": -57.5,
+        "names": [
+          "Central"
+        ],
+        "primary_target_id": "dept:CEN",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:CEN"
+        ],
+        "verification_cell_id": "vc10km_S25.450_W57.500"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -54.892745,
+              -25.50022
+            ],
+            [
+              -54.793255,
+              -25.50022
+            ],
+            [
+              -54.793255,
+              -25.40978
+            ],
+            [
+              -54.892745,
+              -25.40978
+            ],
+            [
+              -54.892745,
+              -25.50022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 142,
+        "grid_row": 111,
+        "lat": -25.455,
+        "lon": -54.843,
+        "names": [
+          "SGES"
+        ],
+        "primary_target_id": "station:SGES",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGES"
+        ],
+        "verification_cell_id": "vc10km_S25.455_W54.843"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.066749,
+              -25.51022
+            ],
+            [
+              -55.967251,
+              -25.51022
+            ],
+            [
+              -55.967251,
+              -25.41978
+            ],
+            [
+              -56.066749,
+              -25.41978
+            ],
+            [
+              -56.066749,
+              -25.51022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 123,
+        "grid_row": 112,
+        "lat": -25.465,
+        "lon": -56.017,
+        "names": [
+          "Caaguazú, Caaguazú"
+        ],
+        "primary_target_id": "district:CAA-CAA",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CAA-CAA"
+        ],
+        "verification_cell_id": "vc10km_S25.465_W56.017"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -54.809761,
+              -25.54022
+            ],
+            [
+              -54.710239,
+              -25.54022
+            ],
+            [
+              -54.710239,
+              -25.44978
+            ],
+            [
+              -54.809761,
+              -25.44978
+            ],
+            [
+              -54.809761,
+              -25.54022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 143,
+        "grid_row": 112,
+        "lat": -25.495,
+        "lon": -54.76,
+        "names": [
+          "Minga Guazú, Alto Paraná"
+        ],
+        "primary_target_id": "district:APA-MGU",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:APA-MGU"
+        ],
+        "verification_cell_id": "vc10km_S25.495_W54.760"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.416764,
+              -25.54722
+            ],
+            [
+              -57.317236,
+              -25.54722
+            ],
+            [
+              -57.317236,
+              -25.45678
+            ],
+            [
+              -57.416764,
+              -25.45678
+            ],
+            [
+              -57.416764,
+              -25.54722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 101,
+        "grid_row": 112,
+        "lat": -25.502,
+        "lon": -57.367,
+        "names": [
+          "Itá, Central"
+        ],
+        "primary_target_id": "district:CEN-IT",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-IT"
+        ],
+        "verification_cell_id": "vc10km_S25.502_W57.367"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.614767,
+              -25.55322
+            ],
+            [
+              -57.515233,
+              -25.55322
+            ],
+            [
+              -57.515233,
+              -25.46278
+            ],
+            [
+              -57.614767,
+              -25.46278
+            ],
+            [
+              -57.614767,
+              -25.55322
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 97,
+        "grid_row": 112,
+        "lat": -25.508,
+        "lon": -57.565,
+        "names": [
+          "Villeta, Central"
+        ],
+        "primary_target_id": "district:CEN-VIL",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CEN-VIL"
+        ],
+        "verification_cell_id": "vc10km_S25.508_W57.565"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -54.660767,
+              -25.55522
+            ],
+            [
+              -54.561233,
+              -25.55522
+            ],
+            [
+              -54.561233,
+              -25.46478
+            ],
+            [
+              -54.660767,
+              -25.46478
+            ],
+            [
+              -54.660767,
+              -25.55522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 146,
+        "grid_row": 112,
+        "lat": -25.51,
+        "lon": -54.611,
+        "names": [
+          "Ciudad del Este, Alto Paraná"
+        ],
+        "primary_target_id": "district:APA-CDE",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:APA-CDE"
+        ],
+        "verification_cell_id": "vc10km_S25.510_W54.611"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -54.660789,
+              -25.60822
+            ],
+            [
+              -54.561211,
+              -25.60822
+            ],
+            [
+              -54.561211,
+              -25.51778
+            ],
+            [
+              -54.660789,
+              -25.51778
+            ],
+            [
+              -54.660789,
+              -25.60822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 146,
+        "grid_row": 113,
+        "lat": -25.563,
+        "lon": -54.611,
+        "names": [
+          "Presidente Franco, Alto Paraná"
+        ],
+        "primary_target_id": "district:APA-PFR",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:APA-PFR"
+        ],
+        "verification_cell_id": "vc10km_S25.563_W54.611"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.196814,
+              -25.66622
+            ],
+            [
+              -57.097186,
+              -25.66622
+            ],
+            [
+              -57.097186,
+              -25.57578
+            ],
+            [
+              -57.196814,
+              -25.57578
+            ],
+            [
+              -57.196814,
+              -25.66622
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 104,
+        "grid_row": 114,
+        "lat": -25.621,
+        "lon": -57.147,
+        "names": [
+          "Paraguarí, Paraguarí"
+        ],
+        "primary_target_id": "district:PAR-PAR",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:PAR-PAR"
+        ],
+        "verification_cell_id": "vc10km_S25.621_W57.147"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.484867,
+              -25.79422
+            ],
+            [
+              -56.385133,
+              -25.79422
+            ],
+            [
+              -56.385133,
+              -25.70378
+            ],
+            [
+              -56.484867,
+              -25.70378
+            ],
+            [
+              -56.484867,
+              -25.79422
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 116,
+        "grid_row": 117,
+        "lat": -25.749,
+        "lon": -56.435,
+        "names": [
+          "Villarrica, Guairá"
+        ],
+        "primary_target_id": "district:GUA-VRI",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:GUA-VRI"
+        ],
+        "verification_cell_id": "vc10km_S25.749_W56.435"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.142885,
+              -25.83722
+            ],
+            [
+              -55.043115,
+              -25.83722
+            ],
+            [
+              -55.043115,
+              -25.74678
+            ],
+            [
+              -55.142885,
+              -25.74678
+            ],
+            [
+              -55.142885,
+              -25.83722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 138,
+        "grid_row": 117,
+        "lat": -25.792,
+        "lon": -55.093,
+        "names": [
+          "Santa Rita, Alto Paraná"
+        ],
+        "primary_target_id": "district:APA-SRI",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:APA-SRI"
+        ],
+        "verification_cell_id": "vc10km_S25.792_W55.093"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.299889,
+              -25.84522
+            ],
+            [
+              -56.200111,
+              -25.84522
+            ],
+            [
+              -56.200111,
+              -25.75478
+            ],
+            [
+              -56.299889,
+              -25.75478
+            ],
+            [
+              -56.299889,
+              -25.84522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 119,
+        "grid_row": 117,
+        "lat": -25.8,
+        "lon": -56.25,
+        "names": [
+          "Guairá"
+        ],
+        "primary_target_id": "dept:GUA",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:GUA"
+        ],
+        "verification_cell_id": "vc10km_S25.800_W56.250"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.199952,
+              -25.99522
+            ],
+            [
+              -57.100048,
+              -25.99522
+            ],
+            [
+              -57.100048,
+              -25.90478
+            ],
+            [
+              -57.199952,
+              -25.90478
+            ],
+            [
+              -57.199952,
+              -25.99522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 104,
+        "grid_row": 120,
+        "lat": -25.95,
+        "lon": -57.15,
+        "names": [
+          "Paraguarí"
+        ],
+        "primary_target_id": "dept:PAR",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:PAR"
+        ],
+        "verification_cell_id": "vc10km_S25.950_W57.150"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.421057,
+              -26.24122
+            ],
+            [
+              -56.320943,
+              -26.24122
+            ],
+            [
+              -56.320943,
+              -26.15078
+            ],
+            [
+              -56.421057,
+              -26.15078
+            ],
+            [
+              -56.421057,
+              -26.24122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 117,
+        "grid_row": 124,
+        "lat": -26.196,
+        "lon": -56.371,
+        "names": [
+          "Caazapá, Caazapá"
+        ],
+        "primary_target_id": "district:CAZ-CAZ",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:CAZ-CAZ"
+        ],
+        "verification_cell_id": "vc10km_S26.196_W56.371"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.150123,
+              -26.39522
+            ],
+            [
+              -56.049877,
+              -26.39522
+            ],
+            [
+              -56.049877,
+              -26.30478
+            ],
+            [
+              -56.150123,
+              -26.30478
+            ],
+            [
+              -56.150123,
+              -26.39522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 121,
+        "grid_row": 127,
+        "lat": -26.35,
+        "lon": -56.1,
+        "names": [
+          "Caazapá"
+        ],
+        "primary_target_id": "dept:CAZ",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:CAZ"
+        ],
+        "verification_cell_id": "vc10km_S26.350_W56.100"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -58.000343,
+              -26.89522
+            ],
+            [
+              -57.899657,
+              -26.89522
+            ],
+            [
+              -57.899657,
+              -26.80478
+            ],
+            [
+              -58.000343,
+              -26.80478
+            ],
+            [
+              -58.000343,
+              -26.89522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 91,
+        "grid_row": 136,
+        "lat": -26.85,
+        "lon": -57.95,
+        "names": [
+          "Ñeembucú"
+        ],
+        "primary_target_id": "dept:NEE",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:NEE"
+        ],
+        "verification_cell_id": "vc10km_S26.850_W57.950"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -58.356351,
+              -26.91322
+            ],
+            [
+              -58.255649,
+              -26.91322
+            ],
+            [
+              -58.255649,
+              -26.82278
+            ],
+            [
+              -58.356351,
+              -26.82278
+            ],
+            [
+              -58.356351,
+              -26.91322
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 85,
+        "grid_row": 136,
+        "lat": -26.868,
+        "lon": -58.306,
+        "names": [
+          "Pilar, Ñeembucú"
+        ],
+        "primary_target_id": "district:NEE-PIL",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:NEE-PIL"
+        ],
+        "verification_cell_id": "vc10km_S26.868_W58.306"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.072359,
+              -26.93022
+            ],
+            [
+              -56.971641,
+              -26.93022
+            ],
+            [
+              -56.971641,
+              -26.83978
+            ],
+            [
+              -57.072359,
+              -26.83978
+            ],
+            [
+              -57.072359,
+              -26.93022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 106,
+        "grid_row": 136,
+        "lat": -26.885,
+        "lon": -57.022,
+        "names": [
+          "San Ignacio / San Juan, Misiones"
+        ],
+        "primary_target_id": "district:MIS-SIG",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:MIS-SIG"
+        ],
+        "verification_cell_id": "vc10km_S26.885_W57.022"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.100388,
+              -26.99522
+            ],
+            [
+              -56.999612,
+              -26.99522
+            ],
+            [
+              -56.999612,
+              -26.90478
+            ],
+            [
+              -57.100388,
+              -26.90478
+            ],
+            [
+              -57.100388,
+              -26.99522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 106,
+        "grid_row": 137,
+        "lat": -26.95,
+        "lon": -57.05,
+        "names": [
+          "Misiones"
+        ],
+        "primary_target_id": "dept:MIS",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:MIS"
+        ],
+        "verification_cell_id": "vc10km_S26.950_W57.050"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.900432,
+              -27.09522
+            ],
+            [
+              -55.799568,
+              -27.09522
+            ],
+            [
+              -55.799568,
+              -27.00478
+            ],
+            [
+              -55.900432,
+              -27.00478
+            ],
+            [
+              -55.900432,
+              -27.09522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 125,
+        "grid_row": 139,
+        "lat": -27.05,
+        "lon": -55.85,
+        "names": [
+          "Itapúa"
+        ],
+        "primary_target_id": "dept:ITA",
+        "roles": [
+          "department"
+        ],
+        "target_ids": [
+          "dept:ITA"
+        ],
+        "verification_cell_id": "vc10km_S27.050_W55.850"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.691444,
+              -27.12022
+            ],
+            [
+              -55.590556,
+              -27.12022
+            ],
+            [
+              -55.590556,
+              -27.02978
+            ],
+            [
+              -55.691444,
+              -27.02978
+            ],
+            [
+              -55.691444,
+              -27.12022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 129,
+        "grid_row": 139,
+        "lat": -27.075,
+        "lon": -55.641,
+        "names": [
+          "Cambyretá / Hohenau, Itapúa"
+        ],
+        "primary_target_id": "district:ITA-CAM",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:ITA-CAM"
+        ],
+        "verification_cell_id": "vc10km_S27.075_W55.641"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.916559,
+              -27.37522
+            ],
+            [
+              -55.815441,
+              -27.37522
+            ],
+            [
+              -55.815441,
+              -27.28478
+            ],
+            [
+              -55.916559,
+              -27.28478
+            ],
+            [
+              -55.916559,
+              -27.37522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 125,
+        "grid_row": 144,
+        "lat": -27.33,
+        "lon": -55.866,
+        "names": [
+          "Encarnación, Itapúa"
+        ],
+        "primary_target_id": "district:ITA-ENC",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:ITA-ENC"
+        ],
+        "verification_cell_id": "vc10km_S27.330_W55.866"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.021585,
+              -27.43122
+            ],
+            [
+              -55.920415,
+              -27.43122
+            ],
+            [
+              -55.920415,
+              -27.34078
+            ],
+            [
+              -56.021585,
+              -27.34078
+            ],
+            [
+              -56.021585,
+              -27.43122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 123,
+        "grid_row": 145,
+        "lat": -27.386,
+        "lon": -55.971,
+        "names": [
+          "SARP"
+        ],
+        "primary_target_id": "station:SARP",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SARP"
+        ],
+        "verification_cell_id": "vc10km_S27.386_W55.971"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -56.897585,
+              -27.43122
+            ],
+            [
+              -56.796415,
+              -27.43122
+            ],
+            [
+              -56.796415,
+              -27.34078
+            ],
+            [
+              -56.897585,
+              -27.34078
+            ],
+            [
+              -56.897585,
+              -27.43122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 109,
+        "grid_row": 145,
+        "lat": -27.386,
+        "lon": -56.847,
+        "names": [
+          "Ayolas, Misiones"
+        ],
+        "primary_target_id": "district:MIS-AYO",
+        "roles": [
+          "district"
+        ],
+        "target_ids": [
+          "district:MIS-AYO"
+        ],
+        "verification_cell_id": "vc10km_S27.386_W56.847"
+      },
+      "type": "Feature"
+    }
+  ],
+  "name": "ara_alert_verification_cells_10km",
+  "type": "FeatureCollection"
+}

@@ -16,11 +16,15 @@ Read this together with `docs/SAP.md` (sections 2–3, 7–9), `docs/VERIFICATIO
 
 ## 1. Why this file exists
 
-`scripts/verify_forecasts.R` expects one row per event × lead window:
+`scripts/verify_forecasts.R` requires one row per event × lead window:
 
 ```text
 event_id, regime, lead_window, forecast_prob, observed
 ```
+
+The builder additionally writes `impact_level`, `verification_cell_id` and
+`split`. The verification harness ignores the extra columns; they make the input
+traceable to the 10 km catalog and to a chronological event-level partition.
 
 The operational archive stores something different: forecast **snapshots**
 (`datos/archive/snapshots/mvp_*.json`) with gridded probability fields for several
@@ -38,8 +42,10 @@ The central rule is **no invented truth**:
 
 > **Current state of the repository:** there is no curated multi-season station
 > observation archive and the snapshot fields are MVP/experimental. Running the
-> builder on the current archive with no real observations yields an empty table.
-> That is the honest result, not a verification.
+> builder on the operational `datos/archive/snapshots` without a real observation
+> archive yields an empty table. The separate hindcast catalogue
+> (`datos/hindcast/`) is a descriptive 33-event baseline, not the operational
+> archive and not a verification result.
 
 ---
 
@@ -99,6 +105,21 @@ definitions in `docs/SAP.md` §2, and be documented.
 Duplicate records with the same `station_id` and `observed_at_utc` are rejected as
 `duplicate_observation` after the first occurrence; keeping both would double-count
 the same truth in the bootstrap.
+
+### 2.3 Verification catalog
+
+`--catalog` points to the generated 10 km catalog
+(`datos/static/verification_catalog/verification_cells.csv` by default). The
+builder attaches `verification_cell_id` to every row using:
+
+1. an exact `station:<id>` match in the catalog's `target_ids`;
+2. otherwise, the containing 10 km box with the closest centre;
+3. otherwise, an empty value.
+
+It never invents an identifier. If the catalog is absent, the build still runs,
+but `verification_cell_id` is empty and the audit records
+`inputs.catalog.status = not_available`. The catalog and its limitations are
+documented in [`VERIFICATION_CATALOG.md`](VERIFICATION_CATALOG.md).
 
 ---
 
@@ -172,22 +193,42 @@ than correlated rows. Two stations observing the same hour and regime also share
 event; that is intentional at this stage and should be revisited if the archive
 supports a stricter event clustering.
 
+### 3.4 Event-level chronological split
+
+The builder assigns `split = train|validation|test` by **event time**, not by
+row or by random minute:
+
+- distinct event times are sorted;
+- the first 60% go to `train`, the next 20% to `validation`, the last 20% to
+  `test`;
+- rows sharing the same event time always share a split;
+- with fewer than three distinct event times, all rows go to `train` and the
+  audit reports `insufficient_data`.
+
+The fractions are configurable with `--train-fraction` and
+`--validation-fraction`. This is a reproducibility aid, **not** a substitute for
+the frozen SAP, prospective shadow mode or a formal pre-registration. The audit
+checks that no event or timestamp appears in more than one split and that the
+train block strictly precedes validation, which strictly precedes test.
+
 ---
 
 ## 4. Output
 
 ### 4.1 Verification CSV
 
-Exactly the columns consumed by `verify_forecasts.R`, in this order:
+The harness columns plus the traceability columns, in this order:
 
 ```csv
-event_id,regime,lead_window,forecast_prob,observed,impact_level
+event_id,regime,lead_window,forecast_prob,observed,impact_level,verification_cell_id,split
 ```
 
 - comma separator, dot decimal, UTF-8 without BOM;
 - header unquoted, character fields quoted with doubled quotes when needed;
 - `forecast_prob` in `[0, 1]`; `observed` in `{0, 1}`;
 - `impact_level` is optional: `low|moderate|high|extreme` or empty;
+- `verification_cell_id` is the catalog ID or empty;
+- `split` is `train`, `validation`, `test` or empty;
 - deterministic row order: observation time, station, lead-window order;
 - an empty build writes the header only.
 
@@ -210,8 +251,10 @@ Written to `--audit-out` (default
 | `mock` | `true` for `--selftest`, `--mock`, or paths containing `mock`. |
 | `inputs.snapshots` | File count, loaded/failed count, per-file SHA-256, issue time, grid source, frames, combined hash. |
 | `inputs.observations` | Path, SHA-256, bytes, row count, columns. |
-| `parameters` | Field, gap, rounding, default regime, lead windows, pairing rule. |
-| `counts` | Observations, rows, events, positives/negatives, rows per window/regime/impact level, skip counts. |
+| `inputs.catalog` | Catalog path, SHA-256, row count, `loaded`/`not_available`. |
+| `parameters` | Field, gap, rounding, default regime, lead windows, pairing rule, catalog join, split rule. |
+| `counts` | Observations, rows, events, positives/negatives, rows with/without a cell ID, rows per window/regime/impact level/split, skip counts. |
+| `splits` | Chronological rule, unique event times, per-split rows/events/date range, leakage checks. |
 | `skips[]` | Observations that produced **no** row, with reasons. |
 | `outputs.csv` | Path, SHA-256, bytes, row count. |
 | `provenance` | Script name/SHA-256, R version, platform. |
@@ -259,6 +302,9 @@ Snapshot-level failures are recorded in `inputs.snapshots.files[]`:
 | `--max-gap-min` | `30` | Absolute tolerance between frame valid time and observation time. |
 | `--event-round-min` | `60` | Event-time rounding for `event_id`. |
 | `--default-regime` | `unknown` | Regime used when the observation CSV omits it. |
+| `--catalog` | `datos/static/verification_catalog/verification_cells.csv` | 10 km catalog used to attach `verification_cell_id`. |
+| `--train-fraction` | `0.6` | Fraction of distinct event times assigned to `train`. |
+| `--validation-fraction` | `0.2` | Fraction assigned to `validation`; the rest is `test`. |
 | `--generated-utc` | current UTC | Fixed timestamp for reproducible builds. |
 | `--mock` | off | Force `mock: true` in the audit. |
 | `--selftest` | off | Build synthetic snapshots/observations in `tempdir()` and assert sampling, gap, future-snapshot, missing-cell, invalid-value, duplicate and CSV/JSON behaviour. |
@@ -287,6 +333,7 @@ Real build, once a quality-controlled observation archive exists:
 Rscript scripts/build_verification_dataset.R \
   --snapshots-dir datos/archive/snapshots \
   --observations datos/processed/station_observations.csv \
+  --catalog datos/static/verification_catalog/verification_cells.csv \
   --field wind_gust \
   --out datos/outputs/verification_dataset_w1.csv \
   --audit-out datos/outputs/verification_dataset_w1_audit.json
@@ -321,13 +368,14 @@ fewer than 30 events, or a high skip count are substantive limitations, not deta
    the SAP `insufficient_data` philosophy: absence of evidence is not evidence of no
    event.
 5. **It does not use future information.** Frames issued after the observation are
-   discarded; the temporal split and SAP freeze still govern which period may be
-   examined.
+   discarded. The chronological `split` is a reproducibility aid; the frozen SAP
+   and prospective shadow mode still govern which period may be examined.
 6. **It does not alter the SAP, thresholds, `config.yml` or the Makefile.** It only
    writes the CSV and audit JSON paths given on the command line.
-7. **Nearest-cell sampling is deliberate.** It matches the 10 km verification cell
-   and avoids manufacturing precision from a ~6 km display grid. Spatial FSS needs
-   additional `x_km`/`y_km` columns, which this builder does not emit.
+7. **The 10 km link is a catalog join, not a new grid.** The forecast is still
+   sampled at the nearest ~6 km display-grid cell; the catalog supplies the 10 km
+   verification identity and geometry. Spatial FSS needs additional `x_km`/`y_km`
+   columns, which this builder does not emit.
 
 Once the observation archive and the frozen SAP exist, the audit JSON plus the
 verification report form the reproducible chain: snapshots + observations →

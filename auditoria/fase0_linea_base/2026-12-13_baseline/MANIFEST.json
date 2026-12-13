@@ -1,0 +1,98 @@
+{
+  "baseline_id": "hindcast-2026-12-12",
+  "caveats": [
+    "This is a hindcast baseline over the archived event catalogue, not a shadow-season verification.",
+    "The forecast field is the archived MVP hazard grid; it is not a claim about the current operational rule engine at alert time.",
+    "Truth is opportunistic METAR/ASOS and curated impact evidence; there is no radar truth.",
+    "FSS and CRPS are unavailable because the dataset has no spatial or ensemble columns.",
+    "The baseline must not be published as a skill claim; it is a reference point for the pre-registered shadow season."
+  ],
+  "copies": {
+    "verification_dataset_audit_json": {
+      "path": "auditoria/fase0_linea_base/2026-12-13_baseline/verification_dataset_audit.json",
+      "sha256": "1a4a3cb9d778a5a3d0b623830259536affffd915d9fd06f1699351af782ca534"
+    },
+    "verification_dataset_csv": {
+      "path": "auditoria/fase0_linea_base/2026-12-13_baseline/verification_dataset.csv",
+      "rows": 35,
+      "sha256": "d1242d581db5d086c68b8eee1683f91e153d40d2078817f7fde2a89b0c4ab64f"
+    },
+    "verification_report_json": {
+      "path": "auditoria/fase0_linea_base/2026-12-13_baseline/verification_report.json",
+      "sha256": "3b9572d7e46b724183953b18a1693925ec75e9da81a4e42aa727c399860b18b8"
+    }
+  },
+  "counts": {
+    "correct_negatives": 14,
+    "events": 33,
+    "false_alarms": 1,
+    "hits": 0,
+    "misses": 20,
+    "negatives": 15,
+    "positives": 20,
+    "rows": 35
+  },
+  "generated_utc": "2026-12-13T10:11:16Z",
+  "is_skill_claim": false,
+  "metrics": {
+    "bias": 0.05,
+    "brier": 0.3946,
+    "brier_skill": -0.6114,
+    "csi": 0,
+    "far": 1,
+    "pod": 0
+  },
+  "partition": {
+    "by_split": {
+      "test": {
+        "events": 7,
+        "first_utc": "2026-02-19T19:00:00Z",
+        "last_utc": "2026-12-09T00:00:00Z",
+        "rows": 8
+      },
+      "train": {
+        "events": 19,
+        "first_utc": "2024-10-02T12:00:00Z",
+        "last_utc": "2025-11-16T17:00:00Z",
+        "rows": 20
+      },
+      "validation": {
+        "events": 7,
+        "first_utc": "2025-11-16T18:00:00Z",
+        "last_utc": "2026-01-29T18:00:00Z",
+        "rows": 7
+      }
+    },
+    "leakage": {
+      "event_in_multiple_splits": false,
+      "timestamp_in_multiple_splits": false,
+      "train_strictly_before_validation": true,
+      "validation_strictly_before_test": true
+    },
+    "n_rows": 35,
+    "rows_with_verification_cell_id": 35,
+    "rows_without_verification_cell_id": 0,
+    "rule": "chronological event-time blocks: 60% train, 20% validation, 20% test; tied timestamps share a split",
+    "status": "ok"
+  },
+  "schema": "ara-alert/baseline-freeze/v1",
+  "source": {
+    "catalog": {
+      "path": "datos/static/verification_catalog/catalog_manifest.json",
+      "sha256": "1cbfe10b0e78733aed2fe838b79cd42e59aa927b703d226b89b21cb4c3626c77"
+    },
+    "dataset": {
+      "path": "datos/hindcast/verification_dataset.csv",
+      "sha256": "d1242d581db5d086c68b8eee1683f91e153d40d2078817f7fde2a89b0c4ab64f"
+    },
+    "dataset_audit": {
+      "path": "datos/hindcast/verification_dataset_audit.json",
+      "sha256": "1a4a3cb9d778a5a3d0b623830259536affffd915d9fd06f1699351af782ca534"
+    },
+    "report": {
+      "path": "datos/hindcast/verification_report.json",
+      "sha256": "3b9572d7e46b724183953b18a1693925ec75e9da81a4e42aa727c399860b18b8"
+    }
+  },
+  "status": "hindcast_descriptive_baseline"
+}

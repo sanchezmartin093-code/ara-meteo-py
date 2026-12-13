@@ -1,0 +1,114 @@
+{
+  "features": [
+    {
+      "geometry": {
+        "coordinates": [
+          -57.602,
+          -25.286
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Arroyo Mburicaó / Av. España",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R1",
+        "verification_cell_id": "vc10km_S25.286_W57.602"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.547,
+          -25.276
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Arroyo Itay / Mme. Lynch",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R2",
+        "verification_cell_id": "vc10km_S25.276_W57.547"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.575,
+          -25.308
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Av. Eusebio Ayala / Boggiani",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R3",
+        "verification_cell_id": "vc10km_S25.308_W57.575"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.612,
+          -25.271
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Av. Artigas / Costanera",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R4",
+        "verification_cell_id": "vc10km_S25.271_W57.612"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.624,
+          -25.344
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Lambaré / Cacique Lambaré",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R5",
+        "verification_cell_id": "vc10km_S25.344_W57.624"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.515,
+          -25.341
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "San Lorenzo / Mcal. Estigarribia",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R6",
+        "verification_cell_id": "vc10km_S25.341_W57.515"
+      },
+      "type": "Feature"
+    }
+  ],
+  "name": "ara_alert_subbasin_anchors",
+  "type": "FeatureCollection"
+}

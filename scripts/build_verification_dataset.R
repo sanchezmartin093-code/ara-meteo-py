@@ -29,6 +29,8 @@ suppressPackageStartupMessages({
 LEAD_WINDOWS <- c("0-30min", "30-120min", "2-6h", "6-18h")
 HAZARD_FIELDS <- c("storm", "wind_gust", "rain", "hail_proxy", "flash_flood")
 SCHEMA_ID <- "ara-alert/verification-dataset/v1"
+CATALOG_DEFAULT <- "datos/static/verification_catalog/verification_cells.csv"
+SPLIT_LEVELS <- c("train", "validation", "test")
 
 # ---------------------------------------------------------------------------
 # CLI helpers
@@ -364,6 +366,220 @@ read_observations <- function(path) {
 }
 
 # ---------------------------------------------------------------------------
+# Verification catalog join and event-level split
+# ---------------------------------------------------------------------------
+
+read_catalog <- function(path) {
+  if (is.null(path) || !nzchar(path) || !file.exists(path)) return(NULL)
+  df <- tryCatch(
+    read.csv(path, stringsAsFactors = FALSE, check.names = FALSE,
+             fileEncoding = "UTF-8"),
+    error = function(e) stop("Cannot read verification catalog: ",
+                             conditionMessage(e), call. = FALSE)
+  )
+  if (ncol(df) > 0) names(df)[1] <- sub("^\ufeff", "", names(df)[1])
+  required <- c(
+    "verification_cell_id", "target_ids", "box_west", "box_south",
+    "box_east", "box_north", "lat", "lon"
+  )
+  missing <- setdiff(required, names(df))
+  if (length(missing)) {
+    stop("Verification catalog is missing columns: ",
+         paste(missing, collapse = ", "), call. = FALSE)
+  }
+  for (col in c("box_west", "box_south", "box_east", "box_north", "lat", "lon")) {
+    df[[col]] <- suppressWarnings(as.numeric(df[[col]]))
+  }
+  df
+}
+
+catalog_cell_for <- function(station_id, lat, lon, catalog) {
+  if (is.null(catalog) || !nrow(catalog)) return(NA_character_)
+  if (!is.finite(lat) || !is.finite(lon)) return(NA_character_)
+
+  # Prefer an exact station target. This is stable even when several 10 km
+  # boxes overlap around a city.
+  if (!is.na(station_id) && nzchar(station_id)) {
+    wanted <- paste0("station:", station_id)
+    hit <- vapply(
+      strsplit(as.character(catalog$target_ids), ";", fixed = TRUE),
+      function(parts) wanted %in% parts,
+      logical(1)
+    )
+    if (any(hit)) {
+      return(as.character(catalog$verification_cell_id[which(hit)[1]]))
+    }
+  }
+
+  # Fallback for a station that is not in the target list: the containing box
+  # with the closest centre. No invented cell is returned outside all boxes.
+  inside <- which(
+    lon >= catalog$box_west & lon <= catalog$box_east &
+      lat >= catalog$box_south & lat <= catalog$box_north
+  )
+  if (length(inside)) {
+    d <- (catalog$lon[inside] - lon)^2 + (catalog$lat[inside] - lat)^2
+    return(as.character(catalog$verification_cell_id[inside[which.min(d)]]))
+  }
+  NA_character_
+}
+
+assign_catalog <- function(obs, catalog) {
+  obs$verification_cell_id <- NA_character_
+  if (is.null(catalog) || !nrow(catalog)) return(obs)
+  obs$verification_cell_id <- vapply(
+    seq_len(nrow(obs)),
+    function(i) catalog_cell_for(obs$station_id[i], obs$lat[i], obs$lon[i], catalog),
+    character(1)
+  )
+  obs
+}
+
+assign_event_splits <- function(times, train_fraction = 0.6,
+                                validation_fraction = 0.2) {
+  keys <- ifelse(
+    is.na(times), NA_character_,
+    format(times, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  )
+  unique_keys <- sort(unique(keys[!is.na(keys)]))
+  n <- length(unique_keys)
+
+  if (n == 0) {
+    return(list(
+      split = rep(NA_character_, length(times)),
+      unique_event_times = 0L,
+      rule = "no valid event times"
+    ))
+  }
+
+  if (n < 3) {
+    # Not enough distinct event times to form three chronological blocks.
+    # Keep everything in train and let the audit say why.
+    splits <- rep("train", n)
+    rule <- "fewer than three distinct event times; all rows assigned to train"
+  } else {
+    n_train <- max(1L, floor(train_fraction * n))
+    n_validation <- max(
+      1L,
+      floor((train_fraction + validation_fraction) * n) - n_train
+    )
+    if (n_train + n_validation >= n) {
+      n_validation <- max(1L, n - n_train - 1L)
+    }
+    if (n_train + n_validation >= n) {
+      n_train <- max(1L, n - n_validation - 1L)
+    }
+    splits <- c(
+      rep("train", n_train),
+      rep("validation", n_validation),
+      rep("test", n - n_train - n_validation)
+    )
+    rule <- sprintf(
+      "chronological event-time blocks: %.0f%% train, %.0f%% validation, %.0f%% test; tied timestamps share a split",
+      100 * train_fraction,
+      100 * validation_fraction,
+      100 * (1 - train_fraction - validation_fraction)
+    )
+  }
+
+  map <- setNames(splits, unique_keys)
+  list(
+    split = unname(map[keys]),
+    unique_event_times = n,
+    rule = rule
+  )
+}
+
+split_audit <- function(rows, split_info, train_fraction, validation_fraction) {
+  if (!nrow(rows)) {
+    return(list(
+      rule = split_info$rule,
+      unique_event_times = split_info$unique_event_times,
+      train_fraction = train_fraction,
+      validation_fraction = validation_fraction,
+      status = "empty",
+      by_split = setNames(lapply(SPLIT_LEVELS, function(s) {
+          list(rows = 0L, events = 0L, first_utc = NA_character_,
+               last_utc = NA_character_)
+        }), SPLIT_LEVELS),
+      leakage = list(
+        event_in_multiple_splits = FALSE,
+        timestamp_in_multiple_splits = FALSE,
+        train_strictly_before_validation = NA,
+        validation_strictly_before_test = NA
+      )
+    ))
+  }
+
+  by_split <- setNames(lapply(SPLIT_LEVELS, function(s) {
+    idx <- !is.na(rows$split) & rows$split == s
+    if (!any(idx)) {
+      return(list(rows = 0L, events = 0L, first_utc = NA_character_,
+                  last_utc = NA_character_))
+    }
+    times <- rows$.event_time[idx]
+    list(
+      rows = as.integer(sum(idx)),
+      events = as.integer(length(unique(rows$event_id[idx]))),
+      first_utc = format(
+        as.POSIXct(min(times), origin = "1970-01-01", tz = "UTC"),
+        "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"
+      ),
+      last_utc = format(
+        as.POSIXct(max(times), origin = "1970-01-01", tz = "UTC"),
+        "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"
+      )
+    )
+  }), SPLIT_LEVELS)
+
+  event_split <- unique(rows[!is.na(rows$split), c("event_id", "split")])
+  timestamp_split <- unique(rows[!is.na(rows$split), c(".event_time", "split")])
+  event_in_multiple <- any(duplicated(event_split$event_id))
+  timestamp_in_multiple <- any(duplicated(timestamp_split$.event_time))
+
+  train_times <- rows$.event_time[!is.na(rows$split) & rows$split == "train"]
+  validation_times <- rows$.event_time[
+    !is.na(rows$split) & rows$split == "validation"
+  ]
+  test_times <- rows$.event_time[!is.na(rows$split) & rows$split == "test"]
+
+  train_before_validation <- if (length(train_times) && length(validation_times)) {
+    max(train_times) < min(validation_times)
+  } else {
+    NA
+  }
+  validation_before_test <- if (length(validation_times) && length(test_times)) {
+    max(validation_times) < min(test_times)
+  } else {
+    NA
+  }
+
+  list(
+    rule = split_info$rule,
+    unique_event_times = split_info$unique_event_times,
+    train_fraction = train_fraction,
+    validation_fraction = validation_fraction,
+    status = if (!event_in_multiple && !timestamp_in_multiple &&
+                 isTRUE(train_before_validation) &&
+                 isTRUE(validation_before_test)) {
+      "ok"
+    } else if (split_info$unique_event_times < 3 ||
+               any(vapply(by_split, function(x) x$rows == 0L, logical(1)))) {
+      "insufficient_data"
+    } else {
+      "failed"
+    },
+    by_split = by_split,
+    leakage = list(
+      event_in_multiple_splits = event_in_multiple,
+      timestamp_in_multiple_splits = timestamp_in_multiple,
+      train_strictly_before_validation = train_before_validation,
+      validation_strictly_before_test = validation_before_test
+    )
+  )
+}
+
+# ---------------------------------------------------------------------------
 # Sampling and dataset construction
 # ---------------------------------------------------------------------------
 
@@ -567,7 +783,18 @@ build_rows <- function(obs, snaps, field, max_gap_min, event_round_min,
             } else {
               NA_character_
             },
+            verification_cell_id = if ("verification_cell_id" %in% names(row)) {
+              row$verification_cell_id
+            } else {
+              NA_character_
+            },
+            split = if ("split" %in% names(row)) {
+              row$split
+            } else {
+              NA_character_
+            },
             .time = as.numeric(t_obs),
+            .event_time = as.numeric(event_time),
             .station = row$station_id,
             .window_order = match(window, LEAD_WINDOWS),
             .obs_row = row$row,
@@ -606,9 +833,10 @@ build_rows <- function(obs, snaps, field, max_gap_min, event_round_min,
       event_id = character(0), regime = character(0),
       lead_window = character(0), forecast_prob = numeric(0),
       observed = integer(0), impact_level = character(0),
-      .time = numeric(0), .station = character(0),
-      .window_order = integer(0), .obs_row = integer(0),
-      stringsAsFactors = FALSE
+      verification_cell_id = character(0), split = character(0),
+      .time = numeric(0), .event_time = numeric(0),
+      .station = character(0), .window_order = integer(0),
+      .obs_row = integer(0), stringsAsFactors = FALSE
     )
   }
 
@@ -627,6 +855,7 @@ build_rows <- function(obs, snaps, field, max_gap_min, event_round_min,
 
 write_dataset_csv <- function(rows, path) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  n <- nrow(rows)
   out <- data.frame(
     event_id = rows$event_id,
     regime = rows$regime,
@@ -634,6 +863,16 @@ write_dataset_csv <- function(rows, path) {
     forecast_prob = rows$forecast_prob,
     observed = as.integer(rows$observed),
     impact_level = rows$impact_level,
+    verification_cell_id = if ("verification_cell_id" %in% names(rows)) {
+      rows$verification_cell_id
+    } else {
+      rep(NA_character_, n)
+    },
+    split = if ("split" %in% names(rows)) {
+      rows$split
+    } else {
+      rep(NA_character_, n)
+    },
     stringsAsFactors = FALSE
   )
   # Write the header unquoted and the fields RFC 4180-style: comma separator,
@@ -641,7 +880,10 @@ write_dataset_csv <- function(rows, path) {
   # label containing a comma cannot break the record.
   con <- file(path, open = "wb")
   on.exit(close(con), add = TRUE)
-  writeLines("event_id,regime,lead_window,forecast_prob,observed,impact_level", con)
+  writeLines(
+    "event_id,regime,lead_window,forecast_prob,observed,impact_level,verification_cell_id,split",
+    con
+  )
   if (nrow(out) > 0) {
     write.table(
       out, file = con, sep = ",", dec = ".", quote = TRUE,
@@ -661,8 +903,22 @@ table_to_list <- function(x) {
 
 build_dataset <- function(snapshots_dir, observations_path, field,
                           max_gap_min, event_round_min, default_regime,
+                          catalog_path = CATALOG_DEFAULT,
+                          train_fraction = 0.6, validation_fraction = 0.2,
                           out_csv, out_audit, generated_utc, mock = FALSE) {
   obs <- read_observations(observations_path)
+  catalog <- read_catalog(catalog_path)
+  if (is.null(catalog)) {
+    warning("Verification catalog not found at ", catalog_path,
+            "; verification_cell_id will be NA", call. = FALSE)
+  }
+  obs <- assign_catalog(obs, catalog)
+  obs$event_time <- round_down_utc(obs$time, event_round_min)
+  split_info <- assign_event_splits(
+    obs$event_time, train_fraction = train_fraction,
+    validation_fraction = validation_fraction
+  )
+  obs$split <- split_info$split
   snapshots <- load_snapshots(snapshots_dir, field)
   built <- build_rows(obs, snapshots$ok, field, max_gap_min, event_round_min,
                       default_regime)
@@ -703,6 +959,18 @@ build_dataset <- function(snapshots_dir, observations_path, field,
   } else {
     list()
   }
+
+  rows_with_cell <- if (n_rows && "verification_cell_id" %in% names(rows)) {
+    as.integer(sum(!is.na(rows$verification_cell_id)))
+  } else {
+    0L
+  }
+  rows_without_cell <- as.integer(n_rows - rows_with_cell)
+  obs_with_cell <- as.integer(sum(!is.na(obs$verification_cell_id)))
+  obs_without_cell <- as.integer(nrow(obs) - obs_with_cell)
+  split_stats <- split_audit(
+    rows, split_info, train_fraction, validation_fraction
+  )
 
   status <- if (n_rows > 0) "ok" else "empty"
   sufficiency <- if (n_rows > 0 && n_events >= 30 &&
@@ -746,7 +1014,13 @@ build_dataset <- function(snapshots_dir, observations_path, field,
         sha256 = sha256_file(observations_path),
         bytes = unname(file.size(observations_path)),
         n_rows = nrow(obs),
-        columns = names(obs)[!names(obs) %in% c("row", "time")]
+        columns = names(obs)[!names(obs) %in% c("row", "time", "event_time", "split")]
+      ),
+      catalog = list(
+        path = catalog_path,
+        sha256 = if (is.null(catalog)) NA_character_ else sha256_file(catalog_path),
+        n_rows = if (is.null(catalog)) 0L else nrow(catalog),
+        status = if (is.null(catalog)) "not_available" else "loaded"
       )
     ),
     parameters = list(
@@ -756,7 +1030,9 @@ build_dataset <- function(snapshots_dir, observations_path, field,
       default_regime = default_regime,
       lead_windows = LEAD_WINDOWS,
       pairing = "frame_valid_time_within_gap; snapshot issued at or before observation",
-      grid_sampling = "nearest cell, no interpolation, py_frames preferred when valid"
+      grid_sampling = "nearest cell, no interpolation, py_frames preferred when valid",
+      catalog_join = "station target first, then nearest containing 10 km box; no invented cell",
+      split = split_info$rule
     ),
     counts = list(
       n_observations = nrow(obs),
@@ -768,12 +1044,18 @@ build_dataset <- function(snapshots_dir, observations_path, field,
       n_negative_rows = n_negative_rows,
       n_events_with_observed_event = n_events_positive,
       future_candidates_dropped = built$future_dropped,
+      rows_with_verification_cell_id = rows_with_cell,
+      rows_without_verification_cell_id = rows_without_cell,
+      observations_with_verification_cell_id = obs_with_cell,
+      observations_without_verification_cell_id = obs_without_cell,
       rows_by_lead_window = by_window,
       rows_by_regime = table_to_list(rows$regime),
       rows_by_impact_level = by_impact,
+      rows_by_split = table_to_list(rows$split),
       skips_by_reason = built$skip_reasons,
       window_failures_by_reason = built$window_failures
     ),
+    splits = split_stats,
     skips = built$skips,
     outputs = list(
       csv = list(
@@ -797,6 +1079,8 @@ build_dataset <- function(snapshots_dir, observations_path, field,
       "The probability is a quantised MVP field sampled at the station cell; it is not a calibrated product.",
       "Snapshots are matched by frame valid time, not by an independent forecast issue log; the tolerance is declared.",
       "A station observation is used as binary truth only when observed is exactly 0 or 1.",
+      "The chronological split is a reproducibility aid, not a substitute for the frozen SAP or a prospective shadow season.",
+      "A missing catalog cell leaves verification_cell_id empty; it is never filled with a guessed identifier.",
       "This dataset is an input to verification, not a verification result."
     )
   )
@@ -888,6 +1172,20 @@ selftest <- function() {
   obs_path <- file.path(root, "observations.csv")
   write.csv(obs, obs_path, row.names = FALSE, quote = TRUE)
 
+  catalog <- data.frame(
+    verification_cell_id = "vc10km_S25.000_W55.000",
+    target_ids = paste(
+      "station:ST01", "station:ST02", "station:ST05",
+      "station:ST06", "station:ST07", sep = ";"
+    ),
+    box_west = -55.05, box_south = -25.05,
+    box_east = -54.95, box_north = -24.95,
+    lat = -25, lon = -55,
+    stringsAsFactors = FALSE
+  )
+  catalog_path <- file.path(root, "catalog.csv")
+  write.csv(catalog, catalog_path, row.names = FALSE, quote = TRUE)
+
   csv_path <- file.path(root, "output", "verification_dataset.csv")
   audit_path <- file.path(root, "output", "verification_dataset_audit.json")
 
@@ -898,6 +1196,7 @@ selftest <- function() {
     max_gap_min = 30,
     event_round_min = 60,
     default_regime = "unknown",
+    catalog_path = catalog_path,
     out_csv = csv_path,
     out_audit = audit_path,
     generated_utc = "2026-01-01T00:00:00Z",
@@ -913,6 +1212,8 @@ selftest <- function() {
   stopifnot(all(rows$lead_window %in% LEAD_WINDOWS))
   stopifnot(all(rows$forecast_prob >= 0 & rows$forecast_prob <= 1))
   stopifnot(all(rows$observed %in% c(0L, 1L)))
+  stopifnot(all(rows$verification_cell_id == "vc10km_S25.000_W55.000"))
+  stopifnot(all(rows$split == "train"))
 
   first_obs <- rows[rows$.station == "ST01", , drop = FALSE]
   stopifnot(nrow(first_obs) == 4)
@@ -949,17 +1250,29 @@ selftest <- function() {
   stopifnot(a$is_verification_result == FALSE)
   stopifnot(nchar(a$outputs$csv$sha256) == 64)
   stopifnot(nchar(a$inputs$observations$sha256) == 64)
+  stopifnot(nchar(a$inputs$catalog$sha256) == 64)
+  stopifnot(a$inputs$catalog$status == "loaded")
+  stopifnot(a$counts$rows_with_verification_cell_id == 5)
+  stopifnot(a$counts$rows_without_verification_cell_id == 0)
+  stopifnot(a$splits$unique_event_times == 6)
+  stopifnot(a$splits$status == "insufficient_data")
+  stopifnot(a$splits$leakage$event_in_multiple_splits == FALSE)
+  stopifnot(a$splits$leakage$timestamp_in_multiple_splits == FALSE)
   stopifnot(a$inputs$snapshots$n_loaded == 8)
 
   # The CSV is parseable, has exactly the harness columns and no BOM.
   hdr <- readLines(csv_path, n = 1)
-  stopifnot(identical(hdr, "event_id,regime,lead_window,forecast_prob,observed,impact_level"))
+  stopifnot(identical(
+    hdr,
+    "event_id,regime,lead_window,forecast_prob,observed,impact_level,verification_cell_id,split"
+  ))
   raw <- readBin(csv_path, "raw", 3)
   stopifnot(!identical(as.integer(raw), c(0xEF, 0xBB, 0xBF)))
   csv <- read.csv(csv_path, stringsAsFactors = FALSE)
   stopifnot(identical(names(csv),
                       c("event_id", "regime", "lead_window",
-                        "forecast_prob", "observed", "impact_level")))
+                        "forecast_prob", "observed", "impact_level",
+                        "verification_cell_id", "split")))
   stopifnot(nrow(csv) == 5)
   stopifnot(all(csv$forecast_prob >= 0 & csv$forecast_prob <= 1))
   stopifnot(all(csv$observed %in% c(0, 1)))
@@ -1016,6 +1329,20 @@ main <- function() {
     stop("--event-round-min must be >= 1 minute", call. = FALSE)
   }
   default_regime <- arg_value("--default-regime", "unknown")
+  catalog_path <- arg_value("--catalog", CATALOG_DEFAULT)
+  train_fraction <- suppressWarnings(as.numeric(arg_value("--train-fraction", "0.6")))
+  validation_fraction <- suppressWarnings(
+    as.numeric(arg_value("--validation-fraction", "0.2"))
+  )
+  if (!is.finite(train_fraction) || train_fraction <= 0 || train_fraction >= 1) {
+    stop("--train-fraction must be in (0, 1)", call. = FALSE)
+  }
+  if (!is.finite(validation_fraction) ||
+      validation_fraction < 0 || validation_fraction >= 1 ||
+      train_fraction + validation_fraction >= 1) {
+    stop("--validation-fraction must be >= 0 and train + validation < 1",
+         call. = FALSE)
+  }
   out_csv <- arg_value("--out", "datos/outputs/verification_dataset.csv")
   out_audit <- arg_value("--audit-out",
                          "datos/outputs/verification_dataset_audit.json")
@@ -1034,6 +1361,9 @@ main <- function() {
     max_gap_min = max_gap_min,
     event_round_min = event_round_min,
     default_regime = default_regime,
+    catalog_path = catalog_path,
+    train_fraction = train_fraction,
+    validation_fraction = validation_fraction,
     out_csv = out_csv,
     out_audit = out_audit,
     generated_utc = generated_utc,
@@ -1048,6 +1378,19 @@ main <- function() {
     a$counts$n_skipped_observations
   ))
   cat(sprintf("status: %s | sufficiency: %s\n", a$status, a$sufficiency))
+  cat(sprintf(
+    "catalog: %s | rows with cell id: %d/%d\n",
+    a$inputs$catalog$status,
+    a$counts$rows_with_verification_cell_id,
+    a$counts$n_rows
+  ))
+  cat(sprintf(
+    "split: train %d | validation %d | test %d (status %s)\n",
+    a$splits$by_split$train$rows,
+    a$splits$by_split$validation$rows,
+    a$splits$by_split$test$rows,
+    a$splits$status
+  ))
   if (a$status == "empty") {
     cat("note: empty dataset; no truth was invented. See skips in the audit JSON.\n")
   } else if (a$sufficiency == "insufficient_data") {

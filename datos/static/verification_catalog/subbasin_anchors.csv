@@ -1,0 +1,7 @@
+subbasin_id,name,lon,lat,verification_cell_id,geometry_type,status,source,notes
+R1,Arroyo Mburicaó / Av. España,-57.602000,-25.286000,vc10km_S25.286_W57.602,anchor_point,provisional_anchor_not_hydrological_polygon,web/src/lib/geo.js,Public raudal anchor; replace with a DEM/hydrography polygon before areal subbasin claims.
+R2,Arroyo Itay / Mme. Lynch,-57.547000,-25.276000,vc10km_S25.276_W57.547,anchor_point,provisional_anchor_not_hydrological_polygon,web/src/lib/geo.js,Public raudal anchor; replace with a DEM/hydrography polygon before areal subbasin claims.
+R3,Av. Eusebio Ayala / Boggiani,-57.575000,-25.308000,vc10km_S25.308_W57.575,anchor_point,provisional_anchor_not_hydrological_polygon,web/src/lib/geo.js,Public raudal anchor; replace with a DEM/hydrography polygon before areal subbasin claims.
+R4,Av. Artigas / Costanera,-57.612000,-25.271000,vc10km_S25.271_W57.612,anchor_point,provisional_anchor_not_hydrological_polygon,web/src/lib/geo.js,Public raudal anchor; replace with a DEM/hydrography polygon before areal subbasin claims.
+R5,Lambaré / Cacique Lambaré,-57.624000,-25.344000,vc10km_S25.344_W57.624,anchor_point,provisional_anchor_not_hydrological_polygon,web/src/lib/geo.js,Public raudal anchor; replace with a DEM/hydrography polygon before areal subbasin claims.
+R6,San Lorenzo / Mcal. Estigarribia,-57.515000,-25.341000,vc10km_S25.341_W57.515,anchor_point,provisional_anchor_not_hydrological_polygon,web/src/lib/geo.js,Public raudal anchor; replace with a DEM/hydrography polygon before areal subbasin claims.

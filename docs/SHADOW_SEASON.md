@@ -57,6 +57,10 @@ populated; it is **not** a completed season.
 `make shadow-check` is the end-of-season gate. It is intentionally **not** part
 of `make audit` until the season is complete; `make shadow-status-test` is.
 
+The frozen hindcast baseline in `docs/BASELINE_REPORT.md` is a descriptive
+reference, not G2 evidence. It covers 33 catalogued events, produced no hits at
+the 0.50 threshold and must not be presented as a shadow-season result.
+
 ## 4. What counts as a failed season
 
 - Coverage below 90% or a demo fraction above 10%.

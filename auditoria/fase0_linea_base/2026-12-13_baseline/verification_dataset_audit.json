@@ -1,0 +1,448 @@
+{
+  "schema": "ara-alert/verification-dataset/v1",
+  "generated_utc": "2026-12-13T10:09:12Z",
+  "status": "ok",
+  "sufficiency": "ok",
+  "is_verification_result": false,
+  "mock": false,
+  "note": "This file describes the construction of the verification input only. It is not a skill assessment. Run scripts/verify_forecasts.R on the CSV to obtain metrics; fewer than 30 events are descriptive only (SAP §9).",
+  "inputs": {
+    "snapshots_dir": "datos/hindcast/snapshots",
+    "snapshots": {
+      "n_files": 35,
+      "n_loaded": 35,
+      "n_failed": 0,
+      "combined_sha256": "9016f66733283cd3d0c1e7c9b234cf519e234275044d5fab490341fb95f4074a",
+      "files": [
+        {
+          "file": "mvp_2026-12-08-wake-low-SGAS.json",
+          "sha256": "9e9ed1538fbabd5950d6e7142c3da67c00c620e1c1ddd881f0d76fee57d5ab2c",
+          "bytes": 19271595,
+          "status": "ok",
+          "issue_utc": "2026-12-09T00:00:00Z",
+          "grid_source": "py_frames",
+          "frames": [0, 1, 3, 6, 18]
+        },
+        {
+          "file": "mvp_2026-12-08-wake-low-SGES.json",
+          "sha256": "cc65b406191f9711ea2cd853d759ddda68352f4a4e95aae07f47b12f4e3dabe6",
+          "bytes": 3867134,
+          "status": "ok",
+          "issue_utc": "2026-12-09T00:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 1
+        },
+        {
+          "file": "mvp_asos-neg-SARP-20250327T1842Z.json",
+          "sha256": "279371139093153d4bb80e0b462d875faf8275567b3ef565d78615da948d8ff5",
+          "bytes": 3772777,
+          "status": "ok",
+          "issue_utc": "2025-03-27T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 1
+        },
+        {
+          "file": "mvp_asos-neg-SARP-20260323T1830Z.json",
+          "sha256": "807c7e33ca77d40c35ac69c5bb62eecc0ea10abc999a61a92c706c73c4071b65",
+          "bytes": 3858610,
+          "status": "ok",
+          "issue_utc": "2026-03-23T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20241002T1200Z.json",
+          "sha256": "fa1d5568358d7c74ef88e691b49f6494915666870544ac78118247d067562e24",
+          "bytes": 4070144,
+          "status": "ok",
+          "issue_utc": "2024-10-02T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20241225T1800Z.json",
+          "sha256": "8eae8420d6cdcdeadf5191b72e97a228e3a35f78b0787352000f241f71be1cc3",
+          "bytes": 3862697,
+          "status": "ok",
+          "issue_utc": "2024-12-25T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20250120T1800Z.json",
+          "sha256": "2a6909b6759ff5fa36f32a15d6936dd18e9e2d646acfcf93188469449badaab0",
+          "bytes": 3943847,
+          "status": "ok",
+          "issue_utc": "2025-01-20T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20251028T1800Z.json",
+          "sha256": "c7de51a9fede0b9e3ca0fff4b31d93496cf2a5fb4afcf41479f47f481f5c7281",
+          "bytes": 3830381,
+          "status": "ok",
+          "issue_utc": "2025-10-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20251107T1230Z.json",
+          "sha256": "cd5345bfa9c75241d1a6c7ed28f004f595aa954b771bc0eee58cad237cd187d3",
+          "bytes": 3856663,
+          "status": "ok",
+          "issue_utc": "2025-11-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20251210T1800Z.json",
+          "sha256": "c5a66221579238fdbfb7361d7a08062d8543248c36c7d6cb9f68267b81f8f43d",
+          "bytes": 3847393,
+          "status": "ok",
+          "issue_utc": "2025-12-10T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20241015T1838Z.json",
+          "sha256": "df7a6f7d8b012e3edabdbd44b9f35076fad33285eacaa7d4db3a0e06b30aa129",
+          "bytes": 3900610,
+          "status": "ok",
+          "issue_utc": "2024-10-15T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 1
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20251005T1200Z.json",
+          "sha256": "3af6bfd7ce1026333103bd703b74b0cca3521392951176b5ed6c18996278ccd0",
+          "bytes": 3896463,
+          "status": "ok",
+          "issue_utc": "2025-10-05T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20251107T1200Z.json",
+          "sha256": "cd5345bfa9c75241d1a6c7ed28f004f595aa954b771bc0eee58cad237cd187d3",
+          "bytes": 3856663,
+          "status": "ok",
+          "issue_utc": "2025-11-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20251207T1840Z.json",
+          "sha256": "2a883d212f2d844ed25f19cb030a9517930c0b8162801241fbf99df5a2481ba7",
+          "bytes": 3766619,
+          "status": "ok",
+          "issue_utc": "2025-12-07T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 1
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20260129T1815Z.json",
+          "sha256": "46ecaa7ea5a6459a345fad2ea1ec06a588a00c49ab5fa6209a84b26ef5108fe0",
+          "bytes": 3811498,
+          "status": "ok",
+          "issue_utc": "2026-01-29T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20260316T1830Z.json",
+          "sha256": "732335371140598ee27cd1bfd5b43967ba68c7a0f8743f0a6d26874f8ac2b0c1",
+          "bytes": 3749119,
+          "status": "ok",
+          "issue_utc": "2026-03-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SARP-20241107T1240Z.json",
+          "sha256": "f081c1462b6ccef85b5761bf23ce73b152d1e3c2b0a81686004435888c5b4f6e",
+          "bytes": 3888050,
+          "status": "ok",
+          "issue_utc": "2024-11-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 1
+        },
+        {
+          "file": "mvp_asos-SARP-20250124T2215Z.json",
+          "sha256": "289ce8076b64b783b2556019a76789c7b23b6193c9bab9fb66a84a7d01b8f364",
+          "bytes": 3910030,
+          "status": "ok",
+          "issue_utc": "2025-01-24T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 4
+        },
+        {
+          "file": "mvp_asos-SARP-20250307T0008Z.json",
+          "sha256": "4ebfefadc68213fc0aa02b6e94e09eb80d89d4ae1590a2882410a50d7422dc52",
+          "bytes": 3799636,
+          "status": "ok",
+          "issue_utc": "2025-03-07T00:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SARP-20251107T1500Z.json",
+          "sha256": "daef717635288a60578674ca14eaaa8107178e5e8efc0ecaa613beebdcb391a8",
+          "bytes": 3862962,
+          "status": "ok",
+          "issue_utc": "2025-11-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARP-20251116T1740Z.json",
+          "sha256": "eaba6471108158cf49b4b7a8e3fbba19024db7178de0fb4f8b933d9d39b604e6",
+          "bytes": 3863709,
+          "status": "ok",
+          "issue_utc": "2025-11-16T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 6
+        },
+        {
+          "file": "mvp_asos-SARP-20251130T1900Z.json",
+          "sha256": "6046e9862424b4d62e882188d21e9b3a3f7d284c7ad3f9ba94e452f31b325c49",
+          "bytes": 3807023,
+          "status": "ok",
+          "issue_utc": "2025-11-30T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 1
+        },
+        {
+          "file": "mvp_asos-SARP-20260128T2128Z.json",
+          "sha256": "233abdb96f02efaf92a5719df0871ed0ea991d9e3e188ae1d3529b7617c328ab",
+          "bytes": 3820236,
+          "status": "ok",
+          "issue_utc": "2026-01-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARP-20260219T1935Z.json",
+          "sha256": "f9a377b39490ae4eb99e2b49b87c6257daf5838e1296d4c9432b935777f970f2",
+          "bytes": 3845628,
+          "status": "ok",
+          "issue_utc": "2026-02-19T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 2
+        },
+        {
+          "file": "mvp_asos-SGAS-20241128T1605Z.json",
+          "sha256": "6abd5c41b1ab40d6292833167db1bbbd992fc48d2ab684df49a5929183b0f2c2",
+          "bytes": 3826358,
+          "status": "ok",
+          "issue_utc": "2024-11-28T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 4
+        },
+        {
+          "file": "mvp_asos-SGAS-20250217T2000Z.json",
+          "sha256": "5a16ed16be20ba95a1f19a742bc70e7e5d2f36391715de4eb6e58c8c1b4324f0",
+          "bytes": 3821019,
+          "status": "ok",
+          "issue_utc": "2025-02-17T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 2
+        },
+        {
+          "file": "mvp_asos-SGAS-20251116T1841Z.json",
+          "sha256": "efdccffdd88ef683593e53b9004a618f0073978491537a23861916f1cb740b93",
+          "bytes": 3861668,
+          "status": "ok",
+          "issue_utc": "2025-11-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 1
+        },
+        {
+          "file": "mvp_asos-SGAS-20260304T1816Z.json",
+          "sha256": "73af91e9ce34047e3814845f10b69a48434cb3701929d31f628a2321c72b0c8b",
+          "bytes": 3905338,
+          "status": "ok",
+          "issue_utc": "2026-03-04T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SGAS-20260306T1902Z.json",
+          "sha256": "c43b1099f29a8b5de336fc623940a36f65ce571577e84a3d045e0cedfa78b924",
+          "bytes": 3860721,
+          "status": "ok",
+          "issue_utc": "2026-03-06T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 1
+        },
+        {
+          "file": "mvp_asos-SGAS-20260316T2205Z.json",
+          "sha256": "f492d755c7751481797aff26817cfa721a4250d6db8536137bb54d6cb15e3970",
+          "bytes": 3728279,
+          "status": "ok",
+          "issue_utc": "2026-03-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 4
+        },
+        {
+          "file": "mvp_asos-SGES-20241128T1900Z.json",
+          "sha256": "feccdb46e25a5d5c4c5ab88fc0a5096eb9187afa36c83f0c93137c07192ae23b",
+          "bytes": 3828899,
+          "status": "ok",
+          "issue_utc": "2024-11-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 1
+        },
+        {
+          "file": "mvp_asos-SGES-20250207T0200Z.json",
+          "sha256": "b1a7f4ffaa8ba904b13b3e05a11469f4d21eca9640f05275f1425c72af2a761d",
+          "bytes": 3813454,
+          "status": "ok",
+          "issue_utc": "2025-02-07T00:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 2
+        },
+        {
+          "file": "mvp_asos-SGES-20250207T0450Z.json",
+          "sha256": "e187f48d7162c1bcdf808643a0416c37c6124659315240e47f84b97d0ec54830",
+          "bytes": 3770859,
+          "status": "ok",
+          "issue_utc": "2025-02-07T00:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 5
+        },
+        {
+          "file": "mvp_asos-SGES-20251116T1622Z.json",
+          "sha256": "f3cbe69074f953227356e40bc90b6ff74903b0dbe8413bf5712e0a57a704c814",
+          "bytes": 3866899,
+          "status": "ok",
+          "issue_utc": "2025-11-16T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 4
+        },
+        {
+          "file": "mvp_asos-SGES-20251116T2205Z.json",
+          "sha256": "9db72c46756a44f14b72676e0bddcc0d0abb2af3c2337032c6ea568b562187f7",
+          "bytes": 3845265,
+          "status": "ok",
+          "issue_utc": "2025-11-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 4
+        }
+      ]
+    },
+    "observations": {
+      "path": "datos/hindcast/observations.csv",
+      "sha256": "ce302cc8a1de4089dbe078a6d64fd7e0543a778b0e8a5abd2dbe382a645084f8",
+      "bytes": 3365,
+      "n_rows": 35,
+      "columns": ["station_id", "observed_at_utc", "lat", "lon", "observed", "regime", "quality_flag", "impact_level", "verification_cell_id"]
+    },
+    "catalog": {
+      "path": "datos/static/verification_catalog/verification_cells.csv",
+      "sha256": "b2a0dde3caf60c3414be1c298ea5aba0617dfadcb9cbd34a32e3d9b0f43891f8",
+      "n_rows": 73,
+      "status": "loaded"
+    }
+  },
+  "parameters": {
+    "field": "wind_gust",
+    "max_gap_min": 30,
+    "event_round_min": 60,
+    "default_regime": "unknown",
+    "lead_windows": ["0-30min", "30-120min", "2-6h", "6-18h"],
+    "pairing": "frame_valid_time_within_gap; snapshot issued at or before observation",
+    "grid_sampling": "nearest cell, no interpolation, py_frames preferred when valid",
+    "catalog_join": "station target first, then nearest containing 10 km box; no invented cell",
+    "split": "chronological event-time blocks: 60% train, 20% validation, 20% test; tied timestamps share a split"
+  },
+  "counts": {
+    "n_observations": 35,
+    "n_observations_with_rows": 35,
+    "n_skipped_observations": 0,
+    "n_rows": 35,
+    "n_events": 33,
+    "n_positive_rows": 20,
+    "n_negative_rows": 15,
+    "n_events_with_observed_event": 20,
+    "future_candidates_dropped": 0,
+    "rows_with_verification_cell_id": 35,
+    "rows_without_verification_cell_id": 0,
+    "observations_with_verification_cell_id": 35,
+    "observations_without_verification_cell_id": 0,
+    "rows_by_lead_window": {
+      "0-30min": 13,
+      "30-120min": 10,
+      "2-6h": 11,
+      "6-18h": 1
+    },
+    "rows_by_regime": {
+      "convective_wind": 33,
+      "wake_low": 2
+    },
+    "rows_by_impact_level": {
+      "1": 19,
+      "extreme": 1,
+      "low": 15
+    },
+    "rows_by_split": {
+      "test": 8,
+      "train": 20,
+      "validation": 7
+    },
+    "skips_by_reason": [],
+    "window_failures_by_reason": []
+  },
+  "splits": {
+    "rule": "chronological event-time blocks: 60% train, 20% validation, 20% test; tied timestamps share a split",
+    "unique_event_times": 33,
+    "train_fraction": 0.6,
+    "validation_fraction": 0.2,
+    "status": "ok",
+    "by_split": {
+      "train": {
+        "rows": 20,
+        "events": 19,
+        "first_utc": "2024-10-02T12:00:00Z",
+        "last_utc": "2025-11-16T17:00:00Z"
+      },
+      "validation": {
+        "rows": 7,
+        "events": 7,
+        "first_utc": "2025-11-16T18:00:00Z",
+        "last_utc": "2026-01-29T18:00:00Z"
+      },
+      "test": {
+        "rows": 8,
+        "events": 7,
+        "first_utc": "2026-02-19T19:00:00Z",
+        "last_utc": "2026-12-09T00:00:00Z"
+      }
+    },
+    "leakage": {
+      "event_in_multiple_splits": false,
+      "timestamp_in_multiple_splits": false,
+      "train_strictly_before_validation": true,
+      "validation_strictly_before_test": true
+    }
+  },
+  "skips": [],
+  "outputs": {
+    "csv": {
+      "path": "datos/hindcast/verification_dataset.csv",
+      "sha256": "d1242d581db5d086c68b8eee1683f91e153d40d2078817f7fde2a89b0c4ab64f",
+      "bytes": 3895,
+      "n_rows": 35
+    },
+    "audit": {
+      "path": "datos/hindcast/verification_dataset_audit.json"
+    }
+  },
+  "provenance": {
+    "script": "build_verification_dataset.R",
+    "script_sha256": "88043003dcff0bd27ae34e548d9819a690f1586382fc32349d56cd2231ea099b",
+    "r_version": "R version 4.6.2 (2026-10-29)",
+    "platform": "aarch64-apple-darwin27.0.0"
+  },
+  "limitations": ["Absence of archived snapshots or station observations yields an empty table, not a negative result.", "The probability is a quantised MVP field sampled at the station cell; it is not a calibrated product.", "Snapshots are matched by frame valid time, not by an independent forecast issue log; the tolerance is declared.", "A station observation is used as binary truth only when observed is exactly 0 or 1.", "The chronological split is a reproducibility aid, not a substitute for the frozen SAP or a prospective shadow season.", "A missing catalog cell leaves verification_cell_id empty; it is never filled with a guessed identifier.", "This dataset is an input to verification, not a verification result."]
+}

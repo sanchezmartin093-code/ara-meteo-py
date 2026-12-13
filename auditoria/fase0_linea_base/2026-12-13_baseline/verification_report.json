@@ -1,0 +1,293 @@
+{
+  "generated_utc": "2026-12-13T10:09:17Z",
+  "input": "datos/hindcast/verification_dataset.csv",
+  "threshold": 0.5,
+  "bootstrap": 1000,
+  "model_version": null,
+  "mock": false,
+  "note": {},
+  "n_rows": 35,
+  "n_events": 33,
+  "overall": {
+    "n": 35,
+    "events": 33,
+    "hits": 0,
+    "false_alarms": 1,
+    "misses": 20,
+    "correct_negatives": 14,
+    "pod": 0,
+    "far": 1,
+    "csi": 0,
+    "bias": 0.05,
+    "brier": 0.3946,
+    "brier_skill": -0.6114,
+    "descriptive_only": false,
+    "ci": {
+      "pod": [0, 0],
+      "far": [1, 1],
+      "csi": [0, 0],
+      "bias": [0, 0.1875],
+      "brier": [0.2755, 0.5136],
+      "brier_skill": [-1.581, -0.1446]
+    }
+  },
+  "by_regime": {
+    "convective_wind": {
+      "n": 33,
+      "events": 32,
+      "hits": 0,
+      "false_alarms": 1,
+      "misses": 19,
+      "correct_negatives": 13,
+      "pod": 0,
+      "far": 1,
+      "csi": 0,
+      "bias": 0.0526,
+      "brier": 0.3894,
+      "brier_skill": -0.5941,
+      "descriptive_only": false,
+      "ci": {
+        "pod": [0, 0],
+        "far": [1, 1],
+        "csi": [0, 0],
+        "bias": [0, 0.2003],
+        "brier": [0.2721, 0.5089],
+        "brier_skill": [-1.6188, -0.1344]
+      }
+    },
+    "wake_low": {
+      "n": 2,
+      "events": 1,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 1,
+      "correct_negatives": 1,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 0.481,
+      "brier_skill": -0.924,
+      "descriptive_only": true,
+      "ci": {}
+    }
+  },
+  "by_lead_window": {
+    "0-30min": {
+      "n": 13,
+      "events": 12,
+      "hits": 0,
+      "false_alarms": 1,
+      "misses": 2,
+      "correct_negatives": 10,
+      "pod": 0,
+      "far": 1,
+      "csi": 0,
+      "bias": 0.5,
+      "brier": 0.1597,
+      "brier_skill": -0.2269,
+      "descriptive_only": true,
+      "ci": {
+        "pod": [0, 0],
+        "far": [1, 1],
+        "csi": [0, 0],
+        "bias": [0, 3],
+        "brier": [0.0556, 0.3098],
+        "brier_skill": [-1.398, 0.3253]
+      }
+    },
+    "2-6h": {
+      "n": 11,
+      "events": 11,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 11,
+      "correct_negatives": 0,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 0.6778,
+      "brier_skill": null,
+      "descriptive_only": true,
+      "ci": {
+        "pod": [0, 0],
+        "far": [null, null],
+        "csi": [0, 0],
+        "bias": [0, 0],
+        "brier": [0.5513, 0.8039],
+        "brier_skill": [null, null]
+      }
+    },
+    "30-120min": {
+      "n": 10,
+      "events": 9,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 6,
+      "correct_negatives": 4,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 0.3844,
+      "brier_skill": -0.6015,
+      "descriptive_only": true,
+      "ci": {
+        "pod": [0, 0],
+        "far": [null, null],
+        "csi": [0, 0],
+        "bias": [0, 0],
+        "brier": [0.1833, 0.5699],
+        "brier_skill": [-3.9748, 0.2189]
+      }
+    },
+    "6-18h": {
+      "n": 1,
+      "events": 1,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 1,
+      "correct_negatives": 0,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 0.4356,
+      "brier_skill": null,
+      "descriptive_only": true,
+      "ci": {}
+    }
+  },
+  "by_impact_level": {
+    "extreme": {
+      "n": 1,
+      "events": 1,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 1,
+      "correct_negatives": 0,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 0.9604,
+      "brier_skill": null,
+      "descriptive_only": true,
+      "ci": {}
+    },
+    "low": {
+      "n": 15,
+      "events": 14,
+      "hits": 0,
+      "false_alarms": 1,
+      "misses": 0,
+      "correct_negatives": 14,
+      "pod": null,
+      "far": 1,
+      "csi": 0,
+      "bias": null,
+      "brier": 0.0617,
+      "brier_skill": null,
+      "descriptive_only": true,
+      "ci": {
+        "pod": [null, null],
+        "far": [1, 1],
+        "csi": [0, 0],
+        "bias": [null, null],
+        "brier": [0.0256, 0.1134],
+        "brier_skill": [null, null]
+      }
+    }
+  },
+  "reliability": [
+    {
+      "bin": "[0,0.1]",
+      "n": 13,
+      "mean_prob": 0.0477,
+      "obs_freq": 0.6154
+    },
+    {
+      "bin": "(0.1,0.2]",
+      "n": 4,
+      "mean_prob": 0.1475,
+      "obs_freq": 0.25
+    },
+    {
+      "bin": "(0.2,0.3]",
+      "n": 8,
+      "mean_prob": 0.2612,
+      "obs_freq": 0.5
+    },
+    {
+      "bin": "(0.3,0.4]",
+      "n": 6,
+      "mean_prob": 0.34,
+      "obs_freq": 0.6667
+    },
+    {
+      "bin": "(0.4,0.5]",
+      "n": 3,
+      "mean_prob": 0.4467,
+      "obs_freq": 1
+    },
+    {
+      "bin": "(0.5,0.6]",
+      "n": 1,
+      "mean_prob": 0.59,
+      "obs_freq": 0
+    }
+  ],
+  "brier_decomposition": {
+    "reliability": 0.1884,
+    "resolution": 0.0403,
+    "uncertainty": 0.2449,
+    "brier": 0.393,
+    "bins": [
+      {
+        "bin": "[0,0.1]",
+        "n": 13,
+        "mean_prob": 0.0477,
+        "obs_freq": 0.6154
+      },
+      {
+        "bin": "(0.1,0.2]",
+        "n": 4,
+        "mean_prob": 0.1475,
+        "obs_freq": 0.25
+      },
+      {
+        "bin": "(0.2,0.3]",
+        "n": 8,
+        "mean_prob": 0.2612,
+        "obs_freq": 0.5
+      },
+      {
+        "bin": "(0.3,0.4]",
+        "n": 6,
+        "mean_prob": 0.34,
+        "obs_freq": 0.6667
+      },
+      {
+        "bin": "(0.4,0.5]",
+        "n": 3,
+        "mean_prob": 0.4467,
+        "obs_freq": 1
+      },
+      {
+        "bin": "(0.5,0.6]",
+        "n": 1,
+        "mean_prob": 0.59,
+        "obs_freq": 0
+      }
+    ]
+  },
+  "crps": {
+    "available": false,
+    "note": "no ens_* and observed_value columns"
+  },
+  "fss": {
+    "available": false,
+    "note": "no x_km/y_km columns"
+  }
+}

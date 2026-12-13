@@ -1,0 +1,85 @@
+{
+  "catalog_id": "ara-alert-verification-catalog-v1",
+  "counts": {
+    "subbasin_anchors": 6,
+    "targets": 76,
+    "verification_cells": 73
+  },
+  "generated_utc": "2026-12-13T10:11:16Z",
+  "grid": {
+    "bbox": [
+      -63.5,
+      -28.5,
+      -53.5,
+      -19.0
+    ],
+    "display_cell_km_lat": 6.405,
+    "display_cell_km_lon_at_25S": 6.152,
+    "dlat": 0.057926829,
+    "dlon": 0.06097561,
+    "nx": 165,
+    "ny": 165,
+    "row_order": "north to south; column order west to east"
+  },
+  "id_rules": {
+    "subbasin": "R1..R6 (public raudal anchors)",
+    "verification_cell": "vc10km_<N|S><abs(lat):.3f>_<E|W><abs(lon):.3f>"
+  },
+  "limitations": [
+    "A verification cell is a 10 km x 10 km box for scoring, not a storm polygon or a display grid cell.",
+    "The forecast sample is the nearest 165 x 165 grid cell (~6 km); the catalog does not interpolate.",
+    "The six subbasin entries are public raudal anchor points, not hydrological polygons; areal subbasin claims require a DEM/hydrography layer.",
+    "Department and district coordinates come from the web target list and are approximate labels, not administrative centroids.",
+    "Nearby named targets can share one 10 km cell; target_ids preserves all aliases."
+  ],
+  "outputs": {
+    "subbasin_anchors_csv": {
+      "path": "datos/static/verification_catalog/subbasin_anchors.csv",
+      "rows": 6,
+      "sha256": "46cf69976c3a0d38eaf7ed4a53480248dc4fe4960c897a9f24b37f80b4b378a9"
+    },
+    "subbasin_anchors_geojson": {
+      "features": 6,
+      "path": "datos/static/verification_catalog/subbasin_anchors.geojson",
+      "sha256": "40b003a01ddd47f3e943c0d50e6412b64dd92d8e21028237642cd3389e469f9f"
+    },
+    "verification_cells_csv": {
+      "path": "datos/static/verification_catalog/verification_cells.csv",
+      "rows": 73,
+      "sha256": "b2a0dde3caf60c3414be1c298ea5aba0617dfadcb9cbd34a32e3d9b0f43891f8"
+    },
+    "verification_cells_geojson": {
+      "features": 73,
+      "path": "datos/static/verification_catalog/verification_cells.geojson",
+      "sha256": "d33927cae6f55057d85cf0665e89411e5e5e88a61ac4fa4b04c687813ae4359e"
+    }
+  },
+  "schema": "ara-alert/verification-catalog/v1",
+  "sources": [
+    {
+      "path": "config.yml",
+      "role": "grid and bbox",
+      "sha256": "c8730ece723ec24983f36381a749614e320f84854f48cab32a5fbe2b1dd9fa59"
+    },
+    {
+      "path": "web/src/lib/departments.js",
+      "role": "department and district targets",
+      "sha256": "cd9fabb9ac412f81b969ffdf384df73ee8c416d5156cb0009d54e02c9a4ee0e8"
+    },
+    {
+      "path": "web/src/lib/geo.js",
+      "role": "raudal anchors",
+      "sha256": "ba3ea399c0c4c1c7b0bca3fef50c10715df9edb17e2c1cc1b0f9051fedba9038"
+    },
+    {
+      "path": "datos/pws/stations.csv",
+      "role": "reference stations",
+      "sha256": "9a869169a79ea4f72626346e3d20495581976fb318aad6ee80c4c1be00b7483d"
+    },
+    {
+      "path": "datos/hindcast/events.csv",
+      "role": "station coordinates from the event catalogue",
+      "sha256": "7130136295277a9298d8080c6b09114b7d28ca189c3395e5f6d536ddd90f829f"
+    }
+  ]
+}
