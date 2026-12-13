@@ -222,7 +222,10 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: calc(100vh - 460px);
+}
+
+.layer-rail.sheet-open {
+  max-height: calc(100vh - 480px);
   overflow-y: auto;
   padding-right: 2px;
   scrollbar-width: thin;

@@ -1088,7 +1088,7 @@
         🌎 Sudamérica
       </button>
     </div>
-    <nav class="layer-rail" aria-label="Capas meteorológicas">
+    <nav class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
       <button
         class="rail-btn"
         class:active={layer === "rain"}
@@ -1105,7 +1105,7 @@
         aria-label="Capa de tormentas y convección"
         title="Tormenta"
       >
-        <span class="ico">⛈</span><span class="lbl">Tormenta</span>
+        <span class="ico">⛈</span><span class="lbl">Torm</span>
       </button>
       <button
         class="rail-btn"
