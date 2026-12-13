@@ -134,21 +134,25 @@
         </button>
         {#if raudalLegendOpen}
           <div class="sat-legend-body">
+            <div class="legend-group-title">Calles · riesgo</div>
             <ul class="sat-rows">
-              <li><i class="sw" style="background:#38bdf8"></i> Calle sin señal (tenue)</li>
-              <li><i class="sw" style="background:#eab308"></i> Precaución</li>
-              <li><i class="sw" style="background:#f97316"></i> Alto</li>
-              <li><i class="sw" style="background:#ef4444"></i> Crítico</li>
+              <li><i class="line-swatch" style="background:#38bdf8"></i> Sin señal (azul tenue)</li>
+              <li><i class="line-swatch" style="background:#eab308"></i> Precaución</li>
+              <li><i class="line-swatch" style="background:#f97316"></i> Alto</li>
+              <li><i class="line-swatch" style="background:#ef4444"></i> Crítico</li>
             </ul>
+            <div class="legend-group-title">Puntos · qué son</div>
             <ul class="sat-rows">
               <li><i class="dot" style="background:#ef4444;box-shadow:none"></i> Punto crítico SEN</li>
-              <li><i class="dot" style="background:#a78bfa;box-shadow:none"></i> Educación</li>
-              <li><i class="dot" style="background:#f472b6;box-shadow:none"></i> Salud</li>
+              <li><i class="dot" style="background:#a78bfa;box-shadow:none"></i> Escuela / facultad</li>
+              <li><i class="dot" style="background:#f472b6;box-shadow:none"></i> Hospital / salud</li>
               <li><i class="dot" style="background:#facc15;box-shadow:none"></i> Energía</li>
-              <li><i class="dot" style="background:#f59e0b;box-shadow:none"></i> Ancla de raudal</li>
+              <li><i class="dot" style="background:#f59e0b;box-shadow:none"></i> Ancla histórica de raudal</li>
             </ul>
             <p class="sat-note">
-              Diagnóstico 1D, no calibrado. Azul tenue = sin señal; no es agua ni aviso.
+              Las <strong>líneas</strong> son calles y su color es el riesgo calculado.
+              Los <strong>puntos</strong> son lugares de referencia, no niveles de riesgo.
+              Diagnóstico 1D, no calibrado; azul tenue = sin señal, no es agua ni aviso.
               Pasá el cursor sobre calles y puntos para ver qué son.
             </p>
           </div>

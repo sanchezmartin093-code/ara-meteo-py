@@ -1721,3 +1721,20 @@ input[type="range"] {
 .ara-hover .maplibregl-popup-content strong { color: #f8fafc; }
 .ara-hover .maplibregl-popup-content span { color: #cbd5e1; }
 .ara-hover .maplibregl-popup-tip { border-top-color: rgba(15, 23, 42, 0.96); }
+
+/* Raudal legend groups */
+.legend-group-title {
+  margin: 9px 0 1px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.line-swatch {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
