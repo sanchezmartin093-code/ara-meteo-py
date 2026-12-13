@@ -143,5 +143,29 @@
         <span class="ico">📡</span><span class="lbl">Estac</span>
       </button>
     </nav>
+
+    {#if satVisible}
+      <aside class="sat-legend" aria-label="Leyenda del satélite GOES-19">
+        <div class="sat-legend-head">
+          <strong>🛰 IR GOES-19</strong>
+          <span>cima de nubes</span>
+        </div>
+        <div class="sat-bar" aria-hidden="true"></div>
+        <div class="sat-ticks" aria-hidden="true">
+          <span>−15 °C</span>
+          <span>−35</span>
+          <span>−52</span>
+          <span>−68</span>
+        </div>
+        <ul class="sat-rows">
+          <li><i class="sw sw-blue"></i> Nubes medias</li>
+          <li><i class="sw sw-yellow"></i> Convección</li>
+          <li><i class="sw sw-red"></i> Topes fríos</li>
+          <li><i class="sw sw-magenta"></i> Overshooting</li>
+          <li><i class="dot"></i> Rayo GLM (2 min)</li>
+        </ul>
+        <p class="sat-note">No es lluvia ni radar. Imagen actual ~10 min.</p>
+      </aside>
+    {/if}
   {/if}
 </div>
