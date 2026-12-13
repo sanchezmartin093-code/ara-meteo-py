@@ -111,6 +111,13 @@
             ? "Experimental · no calibrado · solo movimiento"
             : `${dataBadge} · generado ${formatAsuncionHour(mvpData?.meta?.generated_utc, 0)} PY`}
         </small>
+        {#if nowcastStatus === "loading"}
+          <small class="slider-sub" style="color:#38bdf8;">Cargando nowcast de corto plazo…</small>
+        {:else if nowcastStatus === "pending"}
+          <small class="slider-sub" style="color:#f59e0b;">
+            Nowcast de corto plazo no disponible en este servidor.
+          </small>
+        {/if}
       </div>
       <input
         type="range"
