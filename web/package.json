@@ -13,7 +13,8 @@
   "scripts": {
     "dev": "vite --port 8766",
     "build": "vite build",
-    "preview": "vite preview --port 8766"
+    "preview": "vite preview --port 8766",
+    "test:contract": "node --test tests/contract.test.mjs"
   },
   "dependencies": {
     "maplibre-gl": "^4.7.1"

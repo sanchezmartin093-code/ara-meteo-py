@@ -443,6 +443,7 @@ impl SubscriberStore {
     }
 
     /// Active Telegram subscribers that should receive `(dept, level, hazard)`.
+    #[cfg(test)]
     pub fn matching_telegram(
         &self,
         dept_id: &str,

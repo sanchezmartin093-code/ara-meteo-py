@@ -1,12 +1,14 @@
 <script>
   import { onMount, onDestroy } from "svelte";
-  import maplibregl from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
+
+  // MapLibre is ~800 kB: load it asynchronously so the shell (search, drawer,
+  // text summary) paints before the map engine is parsed on mobile.
+  let maplibregl = null;
   import {
     LAYER_META,
     PY_RAUDAL_HOTSPOTS,
     classifyWatchWarning,
-    formatAsuncionHour,
     getBestGridForPoint,
     getRenderGridForDomain,
     severityColor,
@@ -19,6 +21,9 @@
   import AlertsModal from "./lib/AlertsModal.svelte";
   import ReportModal from "./lib/ReportModal.svelte";
   import ScienceModal from "./lib/ScienceModal.svelte";
+  import TimelineBar from "./lib/TimelineBar.svelte";
+  import LocationSearch from "./lib/LocationSearch.svelte";
+  import LayerDrawer from "./lib/LayerDrawer.svelte";
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
   import { STATIC_MODE } from "./lib/mode.js";
 
@@ -75,14 +80,9 @@
   let weatherExplainOpen = $state(true);
   let infoMenuOpen = $state(true);
 
-  let legendHelpOpen = $state(false);
   let drawerScope = $state("NAT");
   let searchQuery = $state("");
   let searchExpanded = $state(false);
-  let searchInput = $state(null);
-  $effect(() => {
-    if (searchExpanded) searchInput?.focus();
-  });
   let remoteHits = $state([]);
   let locating = $state(false);
   let geoError = $state("");
@@ -193,11 +193,6 @@
     if (!q) return [];
     return PY_DISTRICTS.filter((d) => d.label.toLowerCase().includes(q)).slice(0, 6);
   });
-
-  function expandSearch() {
-    searchExpanded = true;
-    queueMicrotask(() => searchInput?.focus());
-  }
 
   async function runRemoteSearch() {
     if (STATIC_MODE) return;
@@ -542,6 +537,7 @@
       loaded = await dataRes.json();
     }
 
+    maplibregl = (await import("maplibre-gl")).default;
     map = new maplibregl.Map({
       container: mapContainer,
       style: MAP_STYLE_URL,
@@ -1077,220 +1073,32 @@
   </aside>
 {/if}
 
-<div class="left-layers-wrap">
-  <button
-    class="circle-icon-btn"
-    onclick={() => (layersOpen = !layersOpen)}
-    aria-label="Mostrar u ocultar capas meteorológicas"
-    title="Capas y herramientas"
-  >
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <polygon points="12 2 2 7 12 12 22 7 12 2" />
-      <polyline points="2 17 12 22 22 17" />
-      <polyline points="2 12 12 17 22 12" />
-    </svg>
-  </button>
+<LayerDrawer
+  bind:layersOpen
+  {domain}
+  bind:layer
+  bind:showFullField
+  bind:particlesEnabled
+  {satVisible}
+  {satAvailable}
+  {stationsVisible}
+  {sheetOpen}
+  onSwitchDomain={switchDomain}
+  onToggleSatellite={toggleSatellite}
+  onToggleStations={toggleStations}
+/>
 
-  {#if layersOpen}
-    <div class="domain-toggle" role="group" aria-label="Alcance del mapa">
-      <button
-        class="domain-btn"
-        class:active={domain === "focus_py"}
-        onclick={() => switchDomain("focus_py")}
-        title="Grilla fina de Paraguay (165×165)"
-      >
-        🇵🇾 Paraguay
-      </button>
-      <button
-        class="domain-btn"
-        class:active={domain === "macro_sa"}
-        onclick={() => switchDomain("macro_sa")}
-        title="Grilla regional de Sudamérica (96×138)"
-      >
-        🌎 Sudamérica
-      </button>
-    </div>
-    <nav class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
-      <button
-        class="rail-btn"
-        class:active={layer === "rain"}
-        onclick={() => (layer = "rain")}
-        aria-label="Capa de lluvia intensa"
-        title="Lluvia intensa"
-      >
-        <span class="ico">🌧</span><span class="lbl">Lluvia</span>
-      </button>
-      <button
-        class="rail-btn"
-        class:active={layer === "storm"}
-        onclick={() => (layer = "storm")}
-        aria-label="Capa de tormentas y convección"
-        title="Tormenta"
-      >
-        <span class="ico">⛈</span><span class="lbl">Torm</span>
-      </button>
-      <button
-        class="rail-btn"
-        class:active={layer === "wind_gust"}
-        onclick={() => (layer = "wind_gust")}
-        aria-label="Capa de ráfagas de viento"
-        title="Viento / ráfagas"
-      >
-        <span class="ico">💨</span><span class="lbl">Viento</span>
-      </button>
-      <button
-        class="rail-btn"
-        class:active={layer === "hail_proxy"}
-        onclick={() => (layer = "hail_proxy")}
-        aria-label="Capa de potencial de granizo"
-        title="Granizo (proxy sin radar)"
-      >
-        <span class="ico">🧊</span><span class="lbl">Granizo</span>
-      </button>
-      <button
-        class="rail-btn"
-        class:active={layer === "flash_flood"}
-        onclick={() => (layer = "flash_flood")}
-        aria-label="Capa de riesgo de raudal"
-        title="Raudal urbano"
-      >
-        <span class="ico">🌊</span><span class="lbl">Raudal</span>
-      </button>
-      <button
-        class="rail-btn"
-        class:active={showFullField}
-        onclick={() => (showFullField = !showFullField)}
-        aria-label="Mostrar u ocultar los valores bajos del campo"
-        title="Mostrar también los valores bajos del campo, no solo los que superan el umbral"
-      >
-        <span class="ico">▦</span><span class="lbl">Campo</span>
-      </button>
-      <div class="rail-sep"></div>
-      <button
-        class="rail-btn"
-        class:active={particlesEnabled}
-        onclick={() => (particlesEnabled = !particlesEnabled)}
-        aria-label="Mostrar u ocultar flujo de viento"
-        title="Flujo de viento"
-      >
-        <span class="ico">🌀</span><span class="lbl">Flujo</span>
-      </button>
-      <button
-        class="rail-btn"
-        class:active={satVisible}
-        onclick={toggleSatellite}
-        disabled={!satAvailable}
-        aria-label={satAvailable ? "Satélite GOES-19 IR y rayos GLM" : "Satélite no disponible"}
-        title={satAvailable ? "Satélite GOES-19 IR + rayos GLM" : "El servidor no expone IR ni GLM"}
-      >
-        <span class="ico">🛰</span><span class="lbl">Sat</span>
-      </button>
-      <button
-        class="rail-btn"
-        class:active={stationsVisible}
-        onclick={toggleStations}
-        aria-label="Mostrar u ocultar estaciones"
-        title="Estaciones de superficie"
-      >
-        <span class="ico">📡</span><span class="lbl">Estac</span>
-      </button>
-    </nav>
-  {/if}
-</div>
 
-{#if !searchExpanded}
-  <button
-    class="search-fab"
-    onclick={expandSearch}
-    aria-label="Buscar ciudad o barrio"
-    title="Buscar"
-  >
-    <svg
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <line x1="16.5" y1="16.5" x2="21" y2="21" />
-    </svg>
-  </button>
-{:else}
-  <div
-    class="top-search"
-    role="search"
-    aria-label="Buscar ciudad o barrio"
-    onfocusout={(e) => {
-      if (!e.currentTarget.contains(e.relatedTarget)) searchExpanded = false;
-    }}
-  >
-    <div class="top-search-row">
-      <svg
-        viewBox="0 0 24 24"
-        width="17"
-        height="17"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        aria-hidden="true"
-      >
-        <circle cx="11" cy="11" r="7" />
-        <line x1="16.5" y1="16.5" x2="21" y2="21" />
-      </svg>
-      <input
-        bind:this={searchInput}
-        type="search"
-        placeholder="Buscar ciudad o barrio…"
-        bind:value={searchQuery}
-        onkeydown={(e) => {
-          if (e.key === "Enter") runRemoteSearch();
-          if (e.key === "Escape") searchExpanded = false;
-        }}
-        aria-label="Buscar ciudad o barrio"
-      />
-      <button
-        class="top-search-clear"
-        type="button"
-        onclick={() => {
-          if (searchQuery) {
-            searchQuery = "";
-            remoteHits = [];
-          } else {
-            searchExpanded = false;
-          }
-        }}
-        aria-label={searchQuery ? "Limpiar búsqueda" : "Cerrar búsqueda"}
-      >
-        ✕
-      </button>
-    </div>
-    {#if localSearchHits.length || remoteHits.length}
-      <div class="top-search-hits">
-        {#each localSearchHits as hit}
-          <button class="search-hit" onclick={() => jumpToPlace(hit)}>📍 {hit.label}</button>
-        {/each}
-        {#each remoteHits as hit}
-          <button class="search-hit remote" onclick={() => jumpToPlace(hit)}>🌐 {hit.label}</button>
-        {/each}
-      </div>
-    {/if}
-  </div>
-{/if}
+
+<LocationSearch
+  bind:searchExpanded
+  bind:searchQuery
+  {remoteHits}
+  {localSearchHits}
+  onRunSearch={runRemoteSearch}
+  onJump={jumpToPlace}
+  onClearRemote={() => (remoteHits = [])}
+/>
 
 <button
   class="locate-fab"
@@ -1468,66 +1276,12 @@
   onClose={() => (scienceOpen = false)}
 />
 
-<footer class="timeline-dock">
-  <div class="dock-row">
-    <button class="play-fab" onclick={togglePlay} aria-label="Reproducir animación">
-      {isPlaying ? "⏸" : "▶"}
-    </button>
-    <div class="slider-wrap">
-      <div class="slider-meta">
-        <strong>
-          +{activeHour}h · {formatAsuncionHour(mvpData?.meta?.generated_utc, activeHour)} PY
-        </strong>
-        <span>{LAYER_META[layer].full}</span>
-        <small class="slider-sub">
-          {dataBadge} · generado {formatAsuncionHour(mvpData?.meta?.generated_utc, 0)} PY
-        </small>
-      </div>
-      <input type="range" min="0" max={forecastHours.length - 1} step="1" bind:value={hourIdx} aria-label="Hora del pronóstico" />
-      <div class="ticks">
-        {#each forecastHours as h}
-          <span>+{h}h</span>
-        {/each}
-      </div>
-    </div>
-  </div>
-  <div class="legend-strip" style="flex-wrap:wrap;gap:6px;align-items:center;">
-    {#each LAYER_META[layer].cuts as cut}
-      <span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;" title={cut.meaning}>
-        <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;"></i>
-        {cut.label}
-      </span>
-    {/each}
-    <button
-      type="button"
-      class="bm-tab"
-      style="padding:1px 6px;font-size:10px;"
-      onclick={() => (legendHelpOpen = !legendHelpOpen)}
-      aria-label="Explicar niveles de la leyenda"
-    >
-      {legendHelpOpen ? "Ocultar ?" : "¿Qué significa?"}
-    </button>
-  </div>
-  {#if legendHelpOpen}
-    <div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.94);border:1px solid var(--border);display:grid;gap:4px;font-size:11px;color:#cbd5e1;">
-      <div class="legend-help-head">
-        <strong style="color:#f8fafc;">{LAYER_META[layer].full}</strong>
-        <button
-          class="legend-help-close"
-          type="button"
-          onclick={() => (legendHelpOpen = false)}
-          aria-label="Cerrar explicación de la leyenda"
-          title="Cerrar"
-        >
-          ✕
-        </button>
-      </div>
-      {#each LAYER_META[layer].cuts as cut}
-        <div style="display:flex;align-items:flex-start;gap:6px;">
-          <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;margin-top:4px;flex-shrink:0;"></i>
-          <span><strong style="color:#f8fafc;">{cut.label}:</strong> {cut.meaning}</span>
-        </div>
-      {/each}
-    </div>
-  {/if}
-</footer>
+<TimelineBar
+  {mvpData}
+  {layer}
+  {forecastHours}
+  bind:hourIdx
+  {isPlaying}
+  {dataBadge}
+  onTogglePlay={togglePlay}
+/>

@@ -152,27 +152,57 @@ function demoPayload(tool, now) {
   if (tool === "get_health")
     return {
       status: "ok",
-      mode: "demo_fallback",
+      service: "ara-alert-mvp",
+      runtime: "cloudflare-pages-demo",
       shadow_mode: true,
       kill_switch: false,
+      official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
+      macro_bbox: { west: -82.0, south: -56.0, east: -34.0, north: 13.0 },
+      paraguay_bbox: { west: -63.5, south: -28.5, east: -53.5, north: -19.0 },
+      wake_low_demo_triggered: false,
+      archive_dir: "demo",
+      archive_entries: 0,
+      archive_bytes: 0,
+      archive_last_utc: null,
+      mode: "demo_fallback",
       radar: "out_of_service",
       generated_utc: now.toISOString(),
       checks: { app: "ok", api: "demo", feeds: "ok", archive: "demo" },
     };
   if (tool === "get_verification")
     return {
-      protocol: "VERIFICATION_PROTOCOL.md",
+      protocol: "VERIFICATION_PROTOCOL.md (pre-registered shadow season)",
       shadow_mode: true,
-      targets: { pod_min: 0.6, far_max: 0.4 },
-      shadow_metrics: { note: "demo_fallback" },
+      targets: {
+        pod_min: 0.6,
+        far_max: 0.3,
+        lead_time_min: { organised_mcs: 60, wake_low: 45, isolated_cell: 30 },
+      },
+      live_stations_count: 0,
+      live_storm_reports: 0,
+      wake_low_triggered: false,
+      wake_low_status: "insufficient_data",
+      pressure_network_active: 0,
+      pressure_network_expected: 0,
+      archive_entries_recent: 0,
+      citizen_reports_count: 0,
+      shadow_metrics: {
+        hits: 0,
+        misses: 0,
+        false_alarms: 0,
+        pod: null,
+        far: null,
+        csi: null,
+        note: "demo_fallback",
+      },
     };
   if (tool === "get_data_sources")
     return [
-      { id: "goes19", status: "archive" },
-      { id: "dmh_emas", status: "archive" },
-      { id: "metar", status: "archive" },
-      { id: "ombg_una", status: "archive" },
-      { id: "nwp", status: "archive" },
+      { id: "dmh_emas", label: "DMH EMAs (Paraguay)", cadence_min: 10, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
+      { id: "metar", label: "METAR / SPECI", cadence_min: 30, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
+      { id: "ombg_una", label: "OMBG UNA", cadence_min: 10, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
+      { id: "goes19", label: "GOES-19 ABI/GLM", cadence_min: 10, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
+      { id: "nwp_gfs", label: "NOAA GFS 0.25°", cadence_min: 360, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
     ];
   return null;
 }
@@ -248,6 +278,7 @@ async function callTool(context, name, args) {
     }
   } catch (error) {
     if (demo !== null) {
+      if (Array.isArray(demo)) return textContent(demo);
       return textContent({ ...demo, upstream_error: String(error.message || error) });
     }
     if (name === "get_nowcast_hourly") {

@@ -114,6 +114,26 @@ make gefs           # fetch NOAA GEFS ensemble probabilities
 make audit          # tests + hash verification
 ```
 
+### 5. Split the API from the ingest worker (recommended in production)
+```bash
+# Public server: no Rscript spawned, reads validated artifacts only.
+ARA_INGEST_SCRIPTS=0 ./target/release/clima-server
+
+# Worker: cron every 10 min, or `--loop` for a long-lived process.
+clima-ingest --once
+```
+See [`docs/INGEST_WORKER.md`](docs/INGEST_WORKER.md). All outbound HTTP now uses
+one pooled `reqwest` client; no endpoint shells out to `curl`.
+
+### 6. API contract tests
+```bash
+node --test web/tests/contract.test.mjs                       # Cloudflare fallback
+BASE_URL=http://127.0.0.1:8766 node --test web/tests/contract.test.mjs  # live Rust API
+```
+The same assertions run against the Pages Function demo and `clima-server`, so a
+field added to one side cannot silently disappear from the other. CI runs both
+in the `api-contract` job.
+
 ---
 
 ## Documentation
@@ -134,6 +154,12 @@ make audit          # tests + hash verification
 | [`docs/SAP.md`](docs/SAP.md) | Pre-registered statistical analysis plan and verification gates |
 | [`docs/VERIFICATION_PROTOCOL.md`](docs/VERIFICATION_PROTOCOL.md) | POD/FAR/CSI/Brier definitions and shadow-season protocol |
 | [`docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md`](docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md) | Claim-by-claim check of an external radar-free nowcasting roadmap, and what was applied |
+| [`docs/SHADOW_SEASON.md`](docs/SHADOW_SEASON.md) | 10-min compact archive, coverage audit and end-of-season gate |
+| [`docs/INDEPENDENT_TRUTH.md`](docs/INDEPENDENT_TRUTH.md) | IMERG Final, SINARAME recorder and DMH EMA truth |
+| [`docs/PUBLIC_ALERT_GATE.md`](docs/PUBLIC_ALERT_GATE.md) | Readiness checklist and fail-closed public-alert guard |
+| [`docs/DATA_REQUEST_DMH.md`](docs/DATA_REQUEST_DMH.md) | Formal Ley 5282 request for EMAs/CAP/radar history |
+| [`docs/SLO.md`](docs/SLO.md) | Best-effort service objectives and measurement |
+| [`docs/PRIVACY_DATA_FLOW.md`](docs/PRIVACY_DATA_FLOW.md) | Data inventory, retention and privacy risks |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Operations, kill switch and degraded modes |
 | [`docs/GOVERNANCE_LEGAL_ETHICS.md`](docs/GOVERNANCE_LEGAL_ETHICS.md) | Authority, liability, privacy and ethics |
 | [`docs/DATA_SOURCES_LICENSES.md`](docs/DATA_SOURCES_LICENSES.md) | Every upstream dataset and its licence |

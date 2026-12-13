@@ -84,8 +84,8 @@ round_down_utc <- function(t, minutes) {
 
 snapshot_time_from_name <- function(path) {
   b <- basename(path)
-  m <- regmatches(b, regexec("^mvp_([0-9]{8})_([0-9]{6})Z\\.json$", b))[[1]]
-  if (length(m) != 3) return(as.POSIXct(NA))
+  m <- regmatches(b, regexec("^mvp_([0-9]{8})_([0-9]{6})Z\\.json(\\.gz)?$", b))[[1]]
+  if (length(m) < 3) return(as.POSIXct(NA))
   parse_utc(sprintf("%s-%s-%sT%s:%s:%sZ",
                     substr(m[2], 1, 4), substr(m[2], 5, 6), substr(m[2], 7, 8),
                     substr(m[3], 1, 2), substr(m[3], 3, 4), substr(m[3], 5, 6)))
@@ -190,9 +190,17 @@ extract_frames <- function(frames, field, grid) {
   out
 }
 
+read_snapshot_json <- function(path) {
+  if (grepl("\\.gz$", path)) {
+    fromJSON(gzfile(path), simplifyVector = TRUE)
+  } else {
+    fromJSON(path, simplifyVector = TRUE)
+  }
+}
+
 prepare_snapshot <- function(path, field) {
   js <- tryCatch(
-    fromJSON(path, simplifyVector = TRUE),
+    read_snapshot_json(path),
     error = function(e) NULL
   )
   if (is.null(js) || is.null(js$meta) || is.null(js$frames)) {
@@ -251,10 +259,10 @@ load_snapshots <- function(dir, field) {
   if (!dir.exists(dir)) {
     return(list(ok = list(), failed = list(), files = character(0)))
   }
-  files <- list.files(dir, pattern = "^mvp_.*\\.json$", full.names = TRUE)
+  files <- list.files(dir, pattern = "^mvp_.*\\.json(\\.gz)?$", full.names = TRUE)
   if (!length(files)) {
     # Be permissive with a directory that uses another prefix.
-    files <- list.files(dir, pattern = "\\.json$", full.names = TRUE)
+    files <- list.files(dir, pattern = "\\.json(\\.gz)?$", full.names = TRUE)
   }
   files <- sort(files)
 
@@ -955,6 +963,19 @@ selftest <- function() {
   stopifnot(nrow(csv) == 5)
   stopifnot(all(csv$forecast_prob >= 0 & csv$forecast_prob <= 1))
   stopifnot(all(csv$observed %in% c(0, 1)))
+
+  # A gzipped shadow-season snapshot must load through the same path.
+  gz_dir <- tempfile("gz_snap_")
+  dir.create(gz_dir)
+  src <- list.files(sdir, pattern = "^mvp_.*\\.json$", full.names = TRUE)[1]
+  raw <- readBin(src, "raw", file.size(src))
+  gz_path <- file.path(gz_dir, paste0(sub("\\.json$", "", basename(src)), ".json.gz"))
+  con <- gzfile(gz_path, "wb")
+  writeBin(raw, con)
+  close(con)
+  gz_snaps <- load_snapshots(gz_dir, "storm")
+  stopifnot(length(gz_snaps$ok) == 1)
+  unlink(gz_dir, recursive = TRUE)
 
   # The audit is valid JSON with the declared counts.
   aj <- fromJSON(audit_path, simplifyVector = TRUE)

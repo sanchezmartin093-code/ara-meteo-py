@@ -57,3 +57,6 @@ datos/outputs/verification_spatial_report.json
 datos/outputs/calibration_report.json
 datos/outputs/calibration_raudal_mock.json
 datos/outputs/wrf_smn_probe.json
+datos/outputs/ema_units_report.json
+datos/outputs/shadow_status.json
+datos/outputs/governance_status.json

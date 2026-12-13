@@ -22,6 +22,9 @@ training/verification, not just a live feed.
 | INMET (Brazil) | surface / radar | varies | 10 min–1 h | open data | varies | **evaluate** |
 | ANDE | outage log | feeder | days | request | no | **request** |
 | Natural Earth | admin-0/admin-1 boundaries (Paraguay) | 1:10m / 1:50m | static | public domain | yes (`web/public/data/`) | **use** |
+| NASA SRTM | elevation, 30 m | 30 m | static | public domain | yes | **use (static)** |
+| ESA WorldCover 2021 | land cover, built-up class 50 | 10 m | static | CC BY 4.0 | yes | **use (static)** |
+| OpenStreetMap waterways | streams/canals/drains (lines) | OSM | static | ODbL | yes | **use (static)** |
 
 ## 2. Excluded
 
@@ -64,9 +67,11 @@ training/verification, not just a live feed.
 - **DMH EMAs** have no history endpoint; the live JSON is a snapshot with staleness
   flags. The 10-min cadence is inferred from timestamps, not guaranteed by an SLA.
   The server keeps a persisted 72 h rain archive and exposes `rain_24h_mm`; it
-  assumes `precipitacion` is the accumulation since the previous 10-min observation.
-  The archive is written atomically to `datos/archive/surface/rain_history.json` and
-  pruned on load.
+  treats `precipitacion` as the accumulation since the previous 10-min observation.
+  The live JSON reports unit `mm` and values ≤2.2 mm per poll, consistent with that
+  interpretation; `make ema-units` reproduces the diagnostic, but a direct gauge
+  comparison is still pending. The archive is written atomically to
+  `datos/archive/surface/rain_history.json` and pruned on load.
 
 ## 4. Attribution texts
 
@@ -77,6 +82,8 @@ training/verification, not just a live feed.
 - DMH: "Datos de la Dirección de Meteorología e Hidrología (DMH-DINAC)."
 - OSM: "© OpenStreetMap contributors (ODbL)."
 - Natural Earth: "Boundaries courtesy of Natural Earth (public domain)."
+- SRTM: "Elevation data courtesy of NASA SRTM (public domain)."
+- ESA WorldCover: "Contains modified ESA WorldCover 2021 data (CC BY 4.0)."
 
 ## 5. Cost notes
 

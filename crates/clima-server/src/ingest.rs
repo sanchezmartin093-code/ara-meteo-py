@@ -31,6 +31,21 @@ pub struct LiveNwpDataset {
 
 pub type SharedNwp = Arc<RwLock<Option<LiveNwpDataset>>>;
 
+/// Whether this process may invoke the out-of-process R fetchers.
+///
+/// Production can run the HTTP server with `ARA_INGEST_SCRIPTS=0` and let the
+/// `clima-ingest` binary (cron/systemd timer) own Rscript, keeping the public
+/// web process free of R and heavy GRIB/NetCDF work.
+pub fn scripts_enabled() -> bool {
+    std::env::var("ARA_INGEST_SCRIPTS")
+        .map(|v| !(v == "0" || v.eq_ignore_ascii_case("false")))
+        .unwrap_or(true)
+}
+
+fn script_available(path: &str) -> bool {
+    scripts_enabled() && Path::new(path).exists()
+}
+
 /// Compact GOES-19 numeric grid written by `scripts/fetch_goes_products.R`.
 ///
 /// The numeric grid can carry `null` cells (DQF-masked or missing pixels) and
@@ -226,16 +241,20 @@ pub fn initial_live_stations() -> SharedLiveStations {
 }
 
 async fn fetch_url_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let out = Command::new("curl")
-        .args(["-fsSL", "--max-time", "12", url])
-        .output()
+    let response = crate::http::client()
+        .get(url)
+        .timeout(std::time::Duration::from_secs(12))
+        .send()
         .await
-        .map_err(|e| format!("curl spawn error: {e}"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("curl failed ({}): {}", out.status, err.trim()));
+        .map_err(|e| format!("http error: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("http status {}", response.status()));
     }
-    Ok(out.stdout)
+    response
+        .bytes()
+        .await
+        .map(|bytes| bytes.to_vec())
+        .map_err(|e| format!("http body error: {e}"))
 }
 
 fn goes19_prefix_for_epoch(epoch_sec: u64) -> String {
@@ -481,7 +500,7 @@ pub async fn refresh_nwp_gfs(store: &ArchiveStore, sources: &SharedSources, nwp_
         Err(_) => true,
     };
 
-    if needs_fetch && Path::new("scripts/fetch_nwp_gfs.R").exists() {
+    if needs_fetch && script_available("scripts/fetch_nwp_gfs.R") {
         let _ = Command::new("Rscript")
             .args(["scripts/fetch_nwp_gfs.R", &gfs_path.to_string_lossy()])
             .output()
@@ -556,10 +575,7 @@ fn apply_wrf_smn(base: &mut LiveNwpDataset, artifact: &WrfSmnArtifact) -> bool {
     {
         return false;
     }
-    if artifact
-        .bbox
-        .is_some_and(|bbox| bbox != base.py_grid.bbox)
-    {
+    if artifact.bbox.is_some_and(|bbox| bbox != base.py_grid.bbox) {
         return false;
     }
     let key = artifact.lead_hours.to_string();
@@ -583,15 +599,10 @@ fn wrf_artifact_fresh(valid_utc: Option<&str>, now_sec: u64) -> bool {
     let Some(t) = valid_utc.and_then(parse_utc_to_epoch) else {
         return false;
     };
-    t <= now_sec.saturating_add(3 * 3_600)
-        && now_sec.saturating_sub(t) <= 6 * 3_600
+    t <= now_sec.saturating_add(3 * 3_600) && now_sec.saturating_sub(t) <= 6 * 3_600
 }
 
-pub async fn refresh_wrf_smn(
-    store: &ArchiveStore,
-    sources: &SharedSources,
-    nwp_data: &SharedNwp,
-) {
+pub async fn refresh_wrf_smn(store: &ArchiveStore, sources: &SharedSources, nwp_data: &SharedNwp) {
     let path = store.root.join("nwp").join("wrf_smn_latest.json");
     let Ok(bytes) = tokio::fs::read(&path).await else {
         return;
@@ -684,7 +695,7 @@ pub async fn refresh_nwp_gefs(store: &ArchiveStore, sources: &SharedSources, nwp
         Err(_) => true,
     };
 
-    if needs_fetch && Path::new("scripts/fetch_nwp_gefs.R").exists() {
+    if needs_fetch && script_available("scripts/fetch_nwp_gefs.R") {
         let _ = Command::new("Rscript")
             .args(["scripts/fetch_nwp_gefs.R", &gefs_path.to_string_lossy()])
             .output()
@@ -1260,7 +1271,7 @@ pub async fn refresh_goes_live(store: &ArchiveStore) {
             .unwrap_or(true),
         Err(_) => true,
     };
-    if needs_fetch && Path::new("scripts/fetch_goes_live.R").exists() {
+    if needs_fetch && script_available("scripts/fetch_goes_live.R") {
         let _ = Command::new("Rscript")
             .args(["scripts/fetch_goes_live.R", &goes_dir.to_string_lossy()])
             .output()
@@ -1283,7 +1294,7 @@ pub async fn refresh_goes_products(
             .unwrap_or(true),
         Err(_) => true,
     };
-    if needs_fetch && Path::new("scripts/fetch_goes_products.R").exists() {
+    if needs_fetch && script_available("scripts/fetch_goes_products.R") {
         let _ = Command::new("Rscript")
             .args([
                 "scripts/fetch_goes_products.R",
@@ -1338,7 +1349,7 @@ pub async fn refresh_optical_flow(store: &ArchiveStore, goes_motion: &SharedGoes
             .unwrap_or(true),
         Err(_) => true,
     };
-    if needs && Path::new("scripts/nowcast_optical_flow.R").exists() {
+    if needs && script_available("scripts/nowcast_optical_flow.R") {
         let _ = Command::new("Rscript")
             .args([
                 "scripts/nowcast_optical_flow.R",
@@ -1372,6 +1383,7 @@ pub async fn refresh_optical_flow(store: &ArchiveStore, goes_motion: &SharedGoes
     *goes_motion.write().await = parsed;
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_ingest_scheduler(
     store: ArchiveStore,
     sources: SharedSources,
@@ -1483,11 +1495,8 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let root = std::env::temp_dir().join(format!(
-            "ara_rain_test_{}_{}",
-            std::process::id(),
-            nanos
-        ));
+        let root =
+            std::env::temp_dir().join(format!("ara_rain_test_{}_{}", std::process::id(), nanos));
         let store = ArchiveStore::new(root.join("archive"));
         let t = 1_797_000_000u64;
         let mut rain = RainHistory::default();
@@ -1504,11 +1513,20 @@ mod tests {
     #[test]
     fn test_wrf_artifact_freshness_gate() {
         let t = parse_utc_to_epoch("2026-12-12T03:00:00Z").unwrap();
-        assert!(wrf_artifact_fresh(Some("2026-12-12T03:00:00Z"), t + 3 * 3_600));
-        assert!(!wrf_artifact_fresh(Some("2026-12-12T03:00:00Z"), t + 7 * 3_600));
+        assert!(wrf_artifact_fresh(
+            Some("2026-12-12T03:00:00Z"),
+            t + 3 * 3_600
+        ));
+        assert!(!wrf_artifact_fresh(
+            Some("2026-12-12T03:00:00Z"),
+            t + 7 * 3_600
+        ));
         assert!(!wrf_artifact_fresh(None, t));
         assert!(!wrf_artifact_fresh(Some("not-a-time"), t));
-        assert!(!wrf_artifact_fresh(Some("2026-12-12T03:00:00Z"), t - 4 * 3_600));
+        assert!(!wrf_artifact_fresh(
+            Some("2026-12-12T03:00:00Z"),
+            t - 4 * 3_600
+        ));
     }
 
     #[test]
@@ -1522,8 +1540,17 @@ mod tests {
             bbox: Some(PY_BBOX),
             nx: Some(3),
             ny: Some(3),
-            rain_mmh: vec![Some(1.0), None, Some(12.0), Some(0.0), Some(5.0),
-                          Some(7.0), Some(2.0), Some(3.0), Some(4.0)],
+            rain_mmh: vec![
+                Some(1.0),
+                None,
+                Some(12.0),
+                Some(0.0),
+                Some(5.0),
+                Some(7.0),
+                Some(2.0),
+                Some(3.0),
+                Some(4.0),
+            ],
         };
         assert!(apply_wrf_smn(&mut nwp, &artifact));
         let values = nwp.py_frames["3"].wrf_rain_mmh.as_ref().unwrap();

@@ -1,0 +1,54 @@
+# Ingest worker (Rust web server, out-of-process R fetchers)
+
+`clima-server` used to spawn `Rscript` from inside the HTTP process. That coupled
+the public listener to R, GRIB downloads and heavy NWP refreshes: a slow R run
+could delay requests, and the container needed the full R toolchain.
+
+The ingest path is now split into two binaries built from the same crate:
+
+| Binary | Responsibility | Needs R? |
+|---|---|---|
+| `clima-server` | Axum API, feeds, alerts, PWA, archive readers | Only if `ARA_INGEST_SCRIPTS=1` (default for single-box installs) |
+| `clima-ingest` | Surface/METAR/GOES S3 cycle + GFS/GEFS/ECMWF/GOES artifact refresh | Yes (unless artifacts are produced elsewhere) |
+
+## Recommended production layout
+
+1. Run the web server as a pure Rust reader:
+
+   ```bash
+   ARA_INGEST_SCRIPTS=0 ./clima-server
+   ```
+
+2. Run the worker from a systemd timer or cron every 10 minutes:
+
+   ```cron
+   */10 * * * * cd /srv/ara-meteo-py && /usr/local/bin/clima-ingest --once >> /var/log/ara-ingest.log 2>&1
+   ```
+
+   Or keep a long-lived worker:
+
+   ```bash
+   /usr/local/bin/clima-ingest --loop
+   ```
+
+Both binaries share `ARA_ARCHIVE_DIR` (`datos/archive` by default), so the
+worker writes validated artifacts and the server reads them without sharing
+memory or a socket.
+
+## Local use
+
+```bash
+make ingest-worker ARGS=--once
+make ingest-worker ARGS=--loop
+```
+
+## Environment
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ARA_INGEST_SCRIPTS` | `1` | `0`/`false` forbids the web server from spawning `Rscript`; artifact files are still read if present. |
+| `ARA_ARCHIVE_DIR` | `datos/archive` | Shared artifact root for both binaries. |
+
+The HTTP server no longer shells out to `curl` for any request: geocoding,
+Telegram and ingest HTTP calls use one pooled `reqwest::Client`
+(`crates/clima-server/src/http.rs`).

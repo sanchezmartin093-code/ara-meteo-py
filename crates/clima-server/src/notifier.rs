@@ -259,7 +259,7 @@ pub struct ChannelsStatus {
 
 fn sentence_bullets(text: &str, max: usize) -> Vec<String> {
     let mut out: Vec<String> = text
-        .split(|c| c == '.' || c == ';' || c == '\n')
+        .split(['.', ';', '\n'])
         .map(str::trim)
         .filter(|part| part.chars().count() >= 4)
         .take(max)
@@ -344,6 +344,7 @@ fn hazard_label(hazard: &str) -> &'static str {
 
 /// One message per chat and cycle: a digest of every alert that passed the
 /// hysteresis filter, instead of one message per department.
+#[cfg(test)]
 pub fn build_telegram_digest(alerts: &[&PublicAlert], chat_id: &str) -> serde_json::Value {
     build_telegram_digest_ctx(alerts, chat_id, None, 0, "es")
 }
@@ -487,6 +488,7 @@ pub async fn dispatch_telegram_digest_ctx(
 }
 
 /// Compact menu used by `/start`: one generic message, the user chooses.
+#[cfg(test)]
 pub fn start_reply_markup() -> serde_json::Value {
     serde_json::json!({
         "inline_keyboard": [
@@ -646,21 +648,13 @@ async fn post_telegram_method(method: &str, body: &serde_json::Value) -> bool {
         return false;
     };
     let url = format!("https://api.telegram.org/bot{token}/{method}");
-    let payload = body.to_string();
-    let res = Command::new("curl")
-        .args([
-            "-fsS",
-            "--max-time",
-            "6",
-            "-H",
-            "Content-Type: application/json",
-            "-d",
-            &payload,
-            &url,
-        ])
-        .output()
+    let res = crate::http::client()
+        .post(&url)
+        .timeout(std::time::Duration::from_secs(6))
+        .json(body)
+        .send()
         .await;
-    matches!(res, Ok(o) if o.status.success())
+    matches!(res, Ok(r) if r.status().is_success())
 }
 
 async fn send_alert_message(alert: &PublicAlert, chat_id: &str) -> bool {

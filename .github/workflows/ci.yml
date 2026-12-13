@@ -18,6 +18,33 @@ jobs:
       - name: Run clima-core & clima-server tests
         run: cargo test -p clima-core -p clima-server
 
+  api-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build clima-server
+        run: cargo build -p clima-server
+      - name: Cloudflare Pages fallback contract
+        run: node --test web/tests/contract.test.mjs
+      - name: Live Rust API contract
+        run: |
+          set -euo pipefail
+          ARA_ARCHIVE_DIR="$RUNNER_TEMP/ara-archive" PORT=8877 ARA_WEB_DIR=web/dist SHADOW_MODE=true \
+            ./target/debug/clima-server &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8877/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8877/api/health >/dev/null
+          BASE_URL=http://127.0.0.1:8877 node --test web/tests/contract.test.mjs
+
   web-and-worker:
     runs-on: ubuntu-latest
     steps:

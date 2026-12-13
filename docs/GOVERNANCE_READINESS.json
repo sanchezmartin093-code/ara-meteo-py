@@ -1,0 +1,15 @@
+{
+  "schema": "ara-alert/governance-readiness/v1",
+  "updated_utc": "2026-12-13T00:00:00Z",
+  "mou_signed": false,
+  "institutional_host": false,
+  "on_call_24_7": false,
+  "slo_published": false,
+  "sap_frozen": false,
+  "guarani_reviewed": false,
+  "legal_review": false,
+  "privacy_review": false,
+  "kill_switch_tested": true,
+  "cap_authority_acknowledged": true,
+  "notes": "Kill switch drilled 2026-12-13 (docs/KILL_SWITCH_DRILL.md). All other public-alert gates remain false; do not flip shadow_mode until every item is true and documented."
+}

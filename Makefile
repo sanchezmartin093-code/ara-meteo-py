@@ -7,12 +7,12 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -95,6 +95,47 @@ calibrate-mock:
 calibrate-raudal-mock:
 	Rscript scripts/calibrate_thresholds.R --input tests/datos_mock/raudal_events_mock.csv --boot 100 --out datos/outputs/calibration_raudal_mock.json
 
+raudal-static-test:
+	Rscript scripts/build_raudal_susceptibility.R --selftest
+
+raudal-static:
+	Rscript scripts/build_raudal_susceptibility.R --fetch
+
+ema-units-test:
+	python3 scripts/check_ema_units.py --selftest
+
+ema-units:
+	python3 scripts/check_ema_units.py --fetch --out datos/outputs/ema_units_report.json
+
+shadow-status-test:
+	python3 scripts/shadow_status.py --selftest
+
+shadow-status:
+	python3 scripts/shadow_status.py --out datos/outputs/shadow_status.json
+
+shadow-check:
+	python3 scripts/shadow_status.py --strict --min-days 30 --out datos/outputs/shadow_status.json
+
+governance-test:
+	python3 scripts/verify_governance.py --selftest
+
+governance-check:
+	python3 scripts/verify_governance.py --strict --out datos/outputs/governance_status.json
+
+imerg-test:
+	Rscript scripts/fetch_imerg_final.R --selftest
+
+imerg-fetch:
+	@test -n "$(DATE)" || (echo "Usage: make imerg-fetch DATE=YYYY-MM-DD [OUT=path]"; exit 1)
+	Rscript scripts/fetch_imerg_final.R --fetch --date $(DATE) --out $(or $(OUT),datos/archive/truth/imerg_final_$(DATE).json)
+
+sinarame-test:
+	python3 scripts/record_sinarame.py --selftest
+
+sinarame-record:
+	@test -n "$(URLS)" || (echo "Usage: SINARAME_TOKEN=... make sinarame-record URLS='https://...?...{token}'"; exit 1)
+	python3 scripts/record_sinarame.py $(foreach u,$(URLS),--url '$(u)')
+
 wrf-test:
 	Rscript scripts/probe_wrf_smn.R --selftest
 
@@ -115,6 +156,9 @@ monitor-test:
 
 monitor:
 	python3 scripts/monitor_sources.py --base-url $(BASE_URL)
+
+ingest-worker:
+	cargo run -p clima-server --bin clima-ingest -- $(ARGS)
 
 manifest:
 	python3 scripts/build_manifest.py
@@ -179,7 +223,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock wrf-test wrf-nwp-test hindcast-test monitor-test
+audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test ema-units-test shadow-status-test governance-test imerg-test sinarame-test wrf-test wrf-nwp-test hindcast-test monitor-test
 	@echo "audit: ok"
 
 clean:

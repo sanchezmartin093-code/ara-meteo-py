@@ -1,0 +1,960 @@
+use super::*;
+use crate::alerts::{etag_for, feed_response};
+use axum::body::Body;
+use axum::http::Request;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use tower::ServiceExt;
+
+static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static TEST_PAYLOAD: OnceLock<Arc<MvpPayload>> = OnceLock::new();
+
+fn shared_payload() -> Arc<MvpPayload> {
+    TEST_PAYLOAD
+        .get_or_init(|| Arc::new(build_mvp_payload()))
+        .clone()
+}
+
+fn permissive_guard() -> ReportGuard {
+    ReportGuard {
+        per_ip: Arc::new(Mutex::new(HashMap::new())),
+        global: Arc::new(Mutex::new(Vec::new())),
+        recent: Arc::new(Mutex::new(HashMap::new())),
+        per_ip_limit: 1000,
+        per_ip_window_sec: 600,
+        global_limit: 1000,
+        global_window_sec: 60,
+        dedup_window_sec: 900,
+    }
+}
+
+fn test_state_with_guard(guard: ReportGuard) -> AppState {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!("ara_test_{}_{}", std::process::id(), nanos));
+    AppState {
+        payload: shared_payload(),
+        store: ArchiveStore::new(root.join("archive")),
+        http: http::client().clone(),
+        sources: initial_sources(),
+        live_stations: initial_live_stations(),
+        history: Arc::new(tokio::sync::RwLock::new(PressureHistory::default())),
+        rain_history: Arc::new(tokio::sync::RwLock::new(RainHistory::default())),
+        nwp_data: Arc::new(tokio::sync::RwLock::new(None)),
+        goes_numeric: initial_goes_numeric(),
+        goes_motion: initial_goes_motion(),
+        raudal_susceptibility: None,
+        reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+        reports_guard: guard,
+        reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+        alert_tracker: Arc::new(tokio::sync::RwLock::new(
+            notifier::AlertStateTracker::default(),
+        )),
+        push_subs: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+        subs: subscribers::SubscriberStore::new_at(root.join("subs.json")),
+        last_dispatch_sec: Arc::new(tokio::sync::RwLock::new(None)),
+        last_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+        digest_gate: Arc::new(tokio::sync::RwLock::new(notifier::DigestGate::default())),
+    }
+}
+
+fn test_state() -> AppState {
+    test_state_with_guard(permissive_guard())
+}
+
+fn test_app(state: AppState) -> Router {
+    build_router(state, std::env::temp_dir().join("ara_test_static"))
+}
+
+fn report_body(note: &str) -> serde_json::Value {
+    serde_json::json!({
+        "dept_id": "CEN",
+        "hazard": "granizo",
+        "severity": "moderado",
+        "note": note,
+        "lat": -25.30,
+        "lon": -57.60
+    })
+}
+
+async fn post_json(
+    app: &Router,
+    uri: &str,
+    body: serde_json::Value,
+    ip: &str,
+    token: Option<&str>,
+) -> (StatusCode, serde_json::Value) {
+    let mut builder = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("x-forwarded-for", ip);
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    let request = builder.body(Body::from(body.to_string())).unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+async fn get_json(app: &Router, uri: &str, token: Option<&str>) -> (StatusCode, serde_json::Value) {
+    let mut builder = Request::builder().method("GET").uri(uri);
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    let request = builder.body(Body::empty()).unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+fn live_station(severity: &str, lon: f64, lat: f64) -> surface::LiveStation {
+    surface::LiveStation {
+        id: "TEST".into(),
+        name: "Test".into(),
+        department: "CEN".into(),
+        source: "TEST".into(),
+        lat,
+        lon,
+        obs_local: String::new(),
+        temp_c: None,
+        rh_pct: None,
+        qnh_hpa: None,
+        delta_p_hpa_h: None,
+        delta_p_60m_hpa_h: None,
+        wind_veer_deg: None,
+        wind_kmh: Some(20.0),
+        gust_kmh: None,
+        wind_dir_deg: Some(0.0),
+        precip_mm: Some(0.0),
+        rain_24h_mm: None,
+        wx: None,
+        severity: severity.into(),
+    }
+}
+
+#[test]
+fn test_assimilate_grid_negative_and_positive() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let mut frames = BTreeMap::new();
+    let mut frame = compute_hourly_frame(&grid, 0);
+    frame.storm = vec![100; n];
+    frame.rain = vec![100; n];
+    frames.insert("0".to_string(), frame);
+
+    let dry = live_station("normal", -58.5, -24.0);
+    assimilate_grid(&mut frames, &grid, &[&dry], 50.0, 200.0, None);
+    assert!(frames["0"].storm[4] < 100, "dry station must suppress");
+    assert!(frames["0"].rain[4] < 100, "dry station must suppress");
+
+    let mut frames2 = BTreeMap::new();
+    let mut frame2 = compute_hourly_frame(&grid, 0);
+    frame2.storm = vec![0; n];
+    frame2.rain = vec![0; n];
+    frames2.insert("0".to_string(), frame2);
+    let storm = live_station("storm", -58.5, -24.0);
+    assimilate_grid(&mut frames2, &grid, &[&storm], 50.0, 200.0, None);
+    assert!(frames2["0"].storm[4] > 80, "storm station must boost");
+}
+
+#[test]
+fn test_assimilation_motion_blends_optical_at_plus_one_hour() {
+    // w_obs must be the same 0.5 used by the +60 min ETA curve.
+    assert!((ASSIM_OBS_WEIGHT - obs_weight(ETA_LEAD_MIN)).abs() < 1e-9);
+
+    let steering = (36.0, 18.0);
+    let obs = Some((20.0, -2.0));
+    let ((u, v), source) = assimilation_motion(steering, obs, 1.0);
+    assert!((u - 28.0).abs() < 1e-9, "u = 0.5*36 + 0.5*20");
+    assert!((v - 8.0).abs() < 1e-9, "v = 0.5*18 + 0.5*(-2)");
+    assert_eq!(source, "blend");
+
+    // +0 h is never displaced, even when an optical vector exists.
+    let ((u0, v0), source0) = assimilation_motion(steering, obs, 0.0);
+    assert_eq!((u0, v0), steering);
+    assert_eq!(source0, "steering");
+
+    // Without a usable optical vector the steering vector is unchanged.
+    assert_eq!(
+        assimilation_motion(steering, None, 1.0),
+        (steering, "steering")
+    );
+    // Without a usable steering vector the optical vector is used.
+    assert_eq!(
+        assimilation_motion((0.0, 0.0), obs, 1.0),
+        ((20.0, -2.0), "obs")
+    );
+    // A calm optical vector is not an observation.
+    assert_eq!(
+        assimilation_motion(steering, Some((0.0, 0.0)), 1.0),
+        (steering, "steering")
+    );
+    // Opposing vectors that cancel keep the steering vector.
+    assert_eq!(
+        assimilation_motion((10.0, 0.0), Some((-10.0, 0.0)), 1.0),
+        ((10.0, 0.0), "steering")
+    );
+    // Neither source usable: calm, never an invented vector.
+    assert_eq!(
+        assimilation_motion((0.0, 0.0), None, 1.0),
+        ((0.0, 0.0), "calm")
+    );
+}
+
+#[test]
+fn test_assimilate_grid_blends_optical_only_at_plus_one_hour() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 11,
+        ny: 11,
+    };
+    let n = grid.nx * grid.ny;
+    let make_frames = || {
+        let mut frames = BTreeMap::new();
+        for h in ["0", "1"] {
+            let mut f = compute_hourly_frame(&grid, 0);
+            f.storm = vec![0; n];
+            f.rain = vec![0; n];
+            frames.insert(h.to_string(), f);
+        }
+        frames
+    };
+    // 80 km/h wind from the north (southward motion) plus a strong eastward
+    // optical vector; the station sits on the centre cell.
+    let mut st = live_station("storm", -58.5, -23.75);
+    st.wind_dir_deg = Some(0.0);
+    st.wind_kmh = Some(80.0);
+    st.precip_mm = Some(1.0);
+    let centre = 5 * grid.nx + 5;
+
+    let mut without = make_frames();
+    assimilate_grid(&mut without, &grid, &[&st], 50.0, 300.0, None);
+    let mut with = make_frames();
+    assimilate_grid(&mut with, &grid, &[&st], 50.0, 300.0, Some((400.0, 0.0)));
+
+    // +0 h must be identical with and without the optical vector.
+    assert_eq!(with["0"].storm, without["0"].storm);
+    assert_eq!(with["0"].rain, without["0"].rain);
+    // At +1 h the blend moves the influence east, so the station cell gets
+    // a smaller boost than the pure steering (southward) case.
+    assert!(without["1"].storm[centre] > 0);
+    assert!(with["1"].storm[centre] < without["1"].storm[centre]);
+}
+
+#[test]
+fn test_goes_glm_flash_density_feeds_the_hazard_pass() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let base_goes = GoesNumeric {
+        frame_utc: "2026-12-12T02:40:20Z".into(),
+        bbox: grid.bbox,
+        nx: grid.nx,
+        ny: grid.ny,
+        bt_c13_c: vec![Some(-80.0); n],
+        btd_c08_c13_k: vec![Some(0.0); n],
+        btd_c13_c15_k: vec![Some(0.0); n],
+        cooling_k_per_min: vec![Some(0.0); n],
+        glm_flash_density: vec![Some(20.0); n],
+    };
+    assert_eq!(
+        goes_field_at(&base_goes, &base_goes.glm_flash_density, -58.5, -24.0),
+        Some(20.0)
+    );
+
+    let make_frames = || {
+        let mut frames = BTreeMap::new();
+        let mut frame = compute_hourly_frame(&grid, 0);
+        frame.cape_jkg = Some(vec![2000; n]);
+        frame.cin_jkg = Some(vec![0; n]);
+        frame.shear_0_6km_ms = Some(vec![20.0; n]);
+        frame.freezing_level_m = Some(vec![3800.0; n]);
+        frame.lapse_700_500_c_km = Some(vec![7.0; n]);
+        frame.ens_rain_1mm = Some(vec![0.2; n]);
+        frame.ens_rain_15mm = Some(vec![0.1; n]);
+        frame.ens_gust_70kmh = Some(vec![0.2; n]);
+        frames.insert("0".to_string(), frame);
+        frames
+    };
+
+    let mut without = make_frames();
+    recompute_live_hazards(&mut without, &grid, None);
+    let mut with_glm = make_frames();
+    recompute_live_hazards(&mut with_glm, &grid, Some(&base_goes));
+    assert!(
+        with_glm["0"].storm[4] > without["0"].storm[4],
+        "cold top + GLM flash density must raise the storm hazard"
+    );
+
+    // An empty GLM array samples as no data; without a lightning count the
+    // cold top alone does not enter the GOES/GLM branch.
+    let no_glm = GoesNumeric {
+        glm_flash_density: Vec::new(),
+        ..base_goes
+    };
+    assert_eq!(
+        goes_field_at(&no_glm, &no_glm.glm_flash_density, -58.5, -24.0),
+        None
+    );
+    let mut empty_glm = make_frames();
+    recompute_live_hazards(&mut empty_glm, &grid, Some(&no_glm));
+    assert_eq!(empty_glm["0"].storm, without["0"].storm);
+}
+
+#[test]
+fn test_live_soil_moisture_raises_the_raudal_risk() {
+    // A 3x3 grid centred on Asunción, where the static urban-basin weight
+    // is near 1.0.
+    let grid = GridSpec {
+        bbox: [-57.7, -25.4, -57.5, -25.2],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let make_frames = |soilw: f32, p15: f32, p30: f32| {
+        let mut frames = BTreeMap::new();
+        let mut frame = compute_hourly_frame(&grid, 0);
+        frame.cape_jkg = Some(vec![1000; n]);
+        frame.ens_rain_1mm = Some(vec![1.0; n]);
+        frame.ens_rain_15mm = Some(vec![p15; n]);
+        frame.ens_rain_30mm = Some(vec![p30; n]);
+        frame.ens_gust_70kmh = Some(vec![0.0; n]);
+        frame.soil_moisture_0_10cm = Some(vec![Some(soilw); n]);
+        frames.insert("0".to_string(), frame);
+        frames
+    };
+    let mut dry = make_frames(0.05, 1.0, 0.0);
+    let mut wet = make_frames(0.40, 1.0, 0.0);
+    let mut masked = make_frames(0.05, 1.0, 0.0);
+    masked.get_mut("0").unwrap().soil_moisture_0_10cm = Some(vec![None; n]);
+    let mut p30 = make_frames(0.40, 0.8, 1.0);
+    let mut no_p30 = make_frames(0.40, 0.8, 0.0);
+    recompute_live_hazards(&mut dry, &grid, None);
+    recompute_live_hazards(&mut wet, &grid, None);
+    recompute_live_hazards(&mut masked, &grid, None);
+    recompute_live_hazards(&mut p30, &grid, None);
+    recompute_live_hazards(&mut no_p30, &grid, None);
+    assert!(
+        dry["0"].flash_flood[4] >= 55,
+        "dry urban raudal must reach the high band, got {}",
+        dry["0"].flash_flood[4]
+    );
+    assert!(
+        wet["0"].flash_flood[4] > dry["0"].flash_flood[4],
+        "wet soil must raise the raudal risk"
+    );
+    assert_eq!(
+        masked["0"].flash_flood, dry["0"].flash_flood,
+        "a masked soil cell must fall back to the dry floor, not saturate"
+    );
+    assert!(
+        p30["0"].flash_flood[4] > no_p30["0"].flash_flood[4],
+        "P30 must add the bounded intensity bonus"
+    );
+}
+
+#[test]
+fn test_shadow_snapshot_is_compact_and_gzipped() {
+    use std::io::Read;
+    let payload = build_mvp_payload();
+    let bytes = shadow_snapshot_bytes(&payload).expect("snapshot");
+    assert_eq!(&bytes[..2], &[0x1f, 0x8b], "must be gzip");
+    let mut decoder = flate2::read::GzDecoder::new(bytes.as_slice());
+    let mut raw = Vec::new();
+    decoder.read_to_end(&mut raw).expect("gunzip");
+    let json: serde_json::Value = serde_json::from_slice(&raw).expect("json");
+    assert!(json.get("py_frames").is_some());
+    assert!(json.get("frames").is_some());
+    assert!(json.get("stations").is_none());
+    assert!(bytes.len() < 2_000_000, "compact snapshot too large");
+}
+
+#[test]
+fn test_raudal_susceptibility_samples_and_keeps_nulls() {
+    let grid = RaudalSusceptibility {
+        product: "raudal_susceptibility".into(),
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 2,
+        ny: 1,
+        weight: vec![Some(0.4), None],
+    };
+    assert_eq!(grid.at(-63.0, -24.0), Some(0.4));
+    assert_eq!(grid.at(-54.0, -24.0), None);
+    assert_eq!(grid.at(-70.0, -24.0), None);
+}
+
+#[test]
+fn test_station_antecedent_uses_nearest_within_radius() {
+    let mut near = live_station("rain", -57.6, -25.3);
+    near.rain_24h_mm = Some(42.0);
+    let mut far = live_station("rain", -56.0, -25.3);
+    far.rain_24h_mm = Some(90.0);
+    let stations = vec![near, far];
+    assert_eq!(
+        station_antecedent_mm(Some(&stations), -57.6, -25.3, 60.0),
+        Some(42.0)
+    );
+    // A station with no rain archive is not used.
+    let mut dry = live_station("rain", -57.6, -25.3);
+    dry.rain_24h_mm = None;
+    assert_eq!(
+        station_antecedent_mm(Some(&[dry]), -57.6, -25.3, 60.0),
+        None
+    );
+    assert_eq!(station_antecedent_mm(None, -57.6, -25.3, 60.0), None);
+}
+
+#[test]
+fn test_corfidi_at_samples_grid() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let mut frame = compute_hourly_frame(&grid, 0);
+    frame.corfidi_u = Some(vec![10.0; n]);
+    frame.corfidi_v = Some(vec![5.0; n]);
+    let (u, v) = corfidi_at(&frame, &grid, -58.5, -24.0).unwrap();
+    assert!((u - 36.0).abs() < 1e-9);
+    assert!((v - 18.0).abs() < 1e-9);
+    frame.corfidi_u = None;
+    assert!(corfidi_at(&frame, &grid, -58.5, -24.0).is_none());
+}
+
+#[test]
+fn test_project_motion_northward_and_southward() {
+    // One hour at 110.57 km/h along the meridian is one degree of latitude.
+    let (lon_n, lat_n) = project_motion(-58.0, -25.0, 0.0, 110.57, 60.0, 10.0).unwrap();
+    assert!((lon_n + 58.0).abs() < 1e-9);
+    assert!(
+        (lat_n + 24.0).abs() < 1e-9,
+        "northward wind must move north"
+    );
+
+    let (lon_s, lat_s) = project_motion(-58.0, -25.0, 0.0, -110.57, 60.0, 10.0).unwrap();
+    assert!((lon_s + 58.0).abs() < 1e-9);
+    assert!(
+        (lat_s + 26.0).abs() < 1e-9,
+        "southward wind must move south"
+    );
+}
+
+#[test]
+fn test_project_motion_caps_displacement_and_rejects_calm() {
+    let (lon1, lat1) = project_motion(
+        -58.0,
+        -25.0,
+        500.0,
+        500.0,
+        ETA_LEAD_MIN,
+        ETA_MAX_DISPLACEMENT_DEG,
+    )
+    .unwrap();
+    let displacement = (lon1 + 58.0).hypot(lat1 + 25.0);
+    assert!(
+        displacement <= ETA_MAX_DISPLACEMENT_DEG + 1e-9,
+        "displacement must be capped, got {displacement}"
+    );
+    assert!(displacement > ETA_MAX_DISPLACEMENT_DEG - 1e-6);
+
+    assert!(project_motion(-58.0, -25.0, 0.0, 0.0, 60.0, 1.2).is_none());
+    assert!(project_motion(-58.0, -25.0, 10.0, 10.0, 0.0, 1.2).is_none());
+}
+
+#[test]
+fn test_station_eta_motion_prefers_corfidi_then_wind() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let mut frames = BTreeMap::new();
+    let mut frame = compute_hourly_frame(&grid, 0);
+    frame.corfidi_u = Some(vec![10.0; n]);
+    frame.corfidi_v = Some(vec![5.0; n]);
+    frames.insert("0".to_string(), frame);
+
+    let st = live_station("storm", -58.5, -24.0);
+    let (u, v) = station_eta_motion(&frames, &grid, &st).unwrap();
+    assert!((u - 36.0).abs() < 1e-9);
+    assert!((v - 18.0).abs() < 1e-9);
+
+    // With no NWP frames the observed north wind (from 0°) moves south.
+    let empty = BTreeMap::new();
+    let (u, v) = station_eta_motion(&empty, &grid, &st).unwrap();
+    assert!(u.abs() < 1e-9);
+    assert!((v + 20.0).abs() < 1e-9);
+}
+
+#[test]
+fn test_obs_weight_curve_matches_documented_weights() {
+    assert!((obs_weight(0.0) - 1.0).abs() < 1e-9);
+    assert!((obs_weight(30.0) - 0.75).abs() < 1e-9);
+    assert!((obs_weight(60.0) - 0.5).abs() < 1e-9);
+    assert!((obs_weight(120.0) - 0.25).abs() < 1e-9);
+    assert_eq!(obs_weight(180.0), 0.0);
+    assert_eq!(obs_weight(240.0), 0.0);
+    assert_eq!(obs_weight(-5.0), 1.0);
+    assert_eq!(obs_weight(f64::NAN), 0.0);
+}
+
+#[test]
+fn test_blend_motion_uses_half_observation_at_sixty_minutes() {
+    let w = obs_weight(ETA_LEAD_MIN);
+    assert!((w - 0.5).abs() < 1e-9);
+    let ((u, v), source) = blend_motion(Some((10.0, 4.0)), Some((20.0, -2.0)), w).unwrap();
+    assert!((u - 15.0).abs() < 1e-9, "u = 0.5*10 + 0.5*20");
+    assert!((v - 1.0).abs() < 1e-9, "v = 0.5*4 + 0.5*(-2)");
+    assert_eq!(source, "blend");
+}
+
+#[test]
+fn test_blend_motion_falls_back_to_nwp_without_valid_observation() {
+    let nwp = Some((10.0, 4.0));
+    assert_eq!(blend_motion(nwp, None, 0.5), Some(((10.0, 4.0), "nwp")));
+    assert_eq!(
+        blend_motion(nwp, Some((f64::NAN, 2.0)), 0.5),
+        Some(((10.0, 4.0), "nwp"))
+    );
+    assert_eq!(
+        blend_motion(nwp, Some((0.0, 0.0)), 0.5),
+        Some(((10.0, 4.0), "nwp")),
+        "calm observation is not blended"
+    );
+    assert_eq!(
+        blend_motion(nwp, Some((30.0, 30.0)), 0.0),
+        Some(((10.0, 4.0), "nwp")),
+        "zero observation weight keeps NWP"
+    );
+    assert_eq!(
+        blend_motion(None, Some((20.0, -2.0)), 0.5),
+        Some(((20.0, -2.0), "obs"))
+    );
+    assert_eq!(blend_motion(None, None, 0.5), None);
+
+    let ((u, v), source) = blend_motion(nwp, Some((20.0, -2.0)), 1.0).unwrap();
+    assert!((u - 20.0).abs() < 1e-9 && (v + 2.0).abs() < 1e-9);
+    assert_eq!(source, "obs");
+}
+
+#[test]
+fn test_goes_numeric_btd_and_cooling_are_sampled_on_the_same_grid() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let goes = GoesNumeric {
+        frame_utc: "2026-12-12T02:40:20Z".into(),
+        bbox: grid.bbox,
+        nx: grid.nx,
+        ny: grid.ny,
+        bt_c13_c: vec![Some(-45.0); n],
+        btd_c08_c13_k: vec![Some(6.0); n],
+        btd_c13_c15_k: vec![Some(2.0); n],
+        cooling_k_per_min: vec![Some(-2.0); n],
+        glm_flash_density: Vec::new(),
+    };
+    let mut frames = BTreeMap::new();
+    let mut frame = compute_hourly_frame(&grid, 0);
+    frame.cape_jkg = Some(vec![2000; n]);
+    frame.cin_jkg = Some(vec![0; n]);
+    frame.shear_0_6km_ms = Some(vec![20.0; n]);
+    frame.freezing_level_m = Some(vec![3800.0; n]);
+    frame.lapse_700_500_c_km = Some(vec![7.0; n]);
+    frames.insert("0".to_string(), frame);
+
+    let mut without = frames.clone();
+    recompute_live_hazards(&mut without, &grid, None);
+    recompute_live_hazards(&mut frames, &grid, Some(&goes));
+    assert!(
+        frames["0"].storm[4] > without["0"].storm[4],
+        "BTD and cooling must raise the storm hazard"
+    );
+    // The BT grid is in degrees C and the sampler must convert to kelvin.
+    assert!((goes_bt_at(Some(&goes), -58.5, -24.0).unwrap() - 228.15).abs() < 1e-4);
+    assert_eq!(
+        goes_field_at(&goes, &goes.cooling_k_per_min, -58.5, -24.0),
+        Some(-2.0)
+    );
+    // A scalar-null cooling array is parsed as empty and samples as no data.
+    let no_cooling = GoesNumeric {
+        cooling_k_per_min: Vec::new(),
+        ..goes
+    };
+    assert_eq!(
+        goes_field_at(&no_cooling, &no_cooling.cooling_k_per_min, -58.5, -24.0),
+        None
+    );
+}
+
+#[test]
+fn test_bearing_and_cardinal() {
+    assert!((bearing_to_deg(0.0, 1.0) - 0.0).abs() < 1e-9);
+    assert_eq!(cardinal(bearing_to_deg(0.0, 1.0)), "N");
+    assert!((bearing_to_deg(1.0, 0.0) - 90.0).abs() < 1e-9);
+    assert_eq!(cardinal(bearing_to_deg(1.0, 0.0)), "E");
+    assert_eq!(cardinal(359.0), "N");
+    assert_eq!(cardinal(225.0), "SW");
+}
+
+#[test]
+fn test_recompute_live_hazards_uses_physical_fields() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let mut frames = BTreeMap::new();
+    let mut frame = compute_hourly_frame(&grid, 0);
+    frame.cape_jkg = Some(vec![2400; n]);
+    frame.cin_jkg = Some(vec![0; n]);
+    frame.shear_0_6km_ms = Some(vec![22.0; n]);
+    frame.freezing_level_m = Some(vec![3800.0; n]);
+    frame.lapse_700_500_c_km = Some(vec![7.0; n]);
+    frame.ens_rain_1mm = Some(vec![0.85; n]);
+    frame.ens_rain_15mm = Some(vec![0.60; n]);
+    frame.ens_gust_70kmh = Some(vec![0.55; n]);
+    frames.insert("0".to_string(), frame);
+    recompute_live_hazards(&mut frames, &grid, None);
+    let f = &frames["0"];
+    assert!(f.storm.iter().all(|&v| v > 80));
+    assert!(f.hail_proxy.iter().all(|&v| v > 40));
+    assert!(f.wind_gust.iter().all(|&v| v > 50));
+}
+
+#[test]
+fn test_etag_is_stable_and_quoted() {
+    let a = etag_for("same body");
+    let b = etag_for("same body");
+    let c = etag_for("other body");
+    assert_eq!(a, b);
+    assert_ne!(a, c);
+    assert!(a.starts_with('"') && a.ends_with('"'));
+}
+
+#[test]
+fn test_feed_response_returns_304_on_if_none_match() {
+    let body = "{\"ok\":true}".to_string();
+    let etag = etag_for(&body);
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::IF_NONE_MATCH,
+        axum::http::HeaderValue::from_str(&etag).unwrap(),
+    );
+    let response = feed_response(&headers, body, "application/json");
+    assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+}
+
+#[test]
+fn test_feed_response_returns_200_without_match() {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::IF_NONE_MATCH,
+        axum::http::HeaderValue::from_static("\"stale\""),
+    );
+    let response = feed_response(&headers, "{}".into(), "application/json");
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+fn test_report_guard() -> ReportGuard {
+    ReportGuard {
+        per_ip: Arc::new(Mutex::new(HashMap::new())),
+        global: Arc::new(Mutex::new(Vec::new())),
+        recent: Arc::new(Mutex::new(HashMap::new())),
+        per_ip_limit: 2,
+        per_ip_window_sec: 60,
+        global_limit: 10,
+        global_window_sec: 60,
+        dedup_window_sec: 900,
+    }
+}
+
+#[test]
+fn test_report_guard_enforces_per_ip_window() {
+    let guard = test_report_guard();
+    assert!(guard.check("1.1.1.1", 1000).is_ok());
+    assert!(guard.check("1.1.1.1", 1001).is_ok());
+    let blocked = guard.check("1.1.1.1", 1002).unwrap_err();
+    assert_eq!(blocked.0, StatusCode::TOO_MANY_REQUESTS);
+    // A different IP is unaffected.
+    assert!(guard.check("2.2.2.2", 1003).is_ok());
+    // The window slides: after 60 s the first two timestamps are stale.
+    assert!(guard.check("1.1.1.1", 1062).is_ok());
+}
+
+#[test]
+fn test_report_guard_dedup_window() {
+    let guard = test_report_guard();
+    let key = ReportGuard::duplicate_key(
+        "CEN",
+        "granizo",
+        "  Granizo   grande ",
+        Some(-25.3),
+        Some(-57.6),
+    );
+    // Atomic claim: the first call wins, the retry is rejected, and the
+    // window expires after `dedup_window_sec`.
+    assert!(guard.claim(&key, 2000));
+    assert!(!guard.claim(&key, 2001));
+    assert!(guard.claim(&key, 2901));
+
+    assert!(guard.claim("claim-key", 3000));
+    assert!(!guard.claim("claim-key", 3001));
+    assert!(guard.claim("claim-key", 3901));
+}
+
+#[test]
+fn test_report_guard_extracts_proxy_client_ip() {
+    let mut headers = HeaderMap::new();
+    headers.insert("cf-connecting-ip", "203.0.113.9".parse().unwrap());
+    assert_eq!(ReportGuard::client_ip(&headers), "203.0.113.9");
+
+    let mut headers = HeaderMap::new();
+    headers.insert("x-forwarded-for", "198.51.100.4, 10.0.0.1".parse().unwrap());
+    assert_eq!(ReportGuard::client_ip(&headers), "198.51.100.4");
+
+    assert_eq!(ReportGuard::client_ip(&HeaderMap::new()), "unknown");
+}
+
+#[tokio::test]
+async fn test_reports_http_dedup_honeypot_and_validation() {
+    let app = test_app(test_state());
+
+    let (status, report) = post_json(
+        &app,
+        "/api/reports",
+        report_body("Granizo grande en Luque"),
+        "203.0.113.10",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(report["moderation_status"], "pending");
+    assert!(report["id"]
+        .as_str()
+        .unwrap_or_default()
+        .starts_with("eswd-"));
+
+    let (status, body) = post_json(
+        &app,
+        "/api/reports",
+        report_body("Granizo grande en Luque"),
+        "203.0.113.10",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"], "duplicate_recent");
+
+    let mut honeypot = report_body("Reporte de prueba bot");
+    honeypot["website"] = serde_json::json!("http://spam.example");
+    let (status, _) = post_json(&app, "/api/reports", honeypot, "203.0.113.10", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, body) = post_json(
+        &app,
+        "/api/reports",
+        report_body("ab"),
+        "203.0.113.10",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "note_too_short");
+}
+
+#[tokio::test]
+async fn test_raudal_report_carries_depth_and_impassable() {
+    let app = test_app(test_state());
+
+    let mut body = report_body("Raudal en Av. España");
+    body["hazard"] = serde_json::json!("raudal");
+    body["water_depth_cm"] = serde_json::json!(45);
+    body["impassable"] = serde_json::json!(true);
+    let (status, report) = post_json(&app, "/api/reports", body, "203.0.113.12", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(report["water_depth_cm"], 45);
+    assert_eq!(report["impassable"], true);
+
+    // Raudal-only fields are ignored for a non-raudal hazard.
+    let mut hail = report_body("Granizo grande en Luque");
+    hail["water_depth_cm"] = serde_json::json!(45);
+    hail["impassable"] = serde_json::json!(true);
+    let (status, report) = post_json(&app, "/api/reports", hail, "203.0.113.13", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(report["water_depth_cm"].is_null());
+    assert_eq!(report["impassable"], false);
+}
+
+#[tokio::test]
+async fn test_reports_http_rate_limit_per_ip() {
+    let mut guard = permissive_guard();
+    guard.per_ip_limit = 2;
+    let app = test_app(test_state_with_guard(guard));
+
+    let (first, _) = post_json(
+        &app,
+        "/api/reports",
+        report_body("Viento fuerte uno"),
+        "198.51.100.7",
+        None,
+    )
+    .await;
+    let (second, _) = post_json(
+        &app,
+        "/api/reports",
+        report_body("Viento fuerte dos"),
+        "198.51.100.7",
+        None,
+    )
+    .await;
+    let (third, body) = post_json(
+        &app,
+        "/api/reports",
+        report_body("Viento fuerte tres"),
+        "198.51.100.7",
+        None,
+    )
+    .await;
+    assert_eq!(first, StatusCode::OK);
+    assert_eq!(second, StatusCode::OK);
+    assert_eq!(third, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["error"], "rate_limited");
+    assert!(body["retry_after_sec"].as_u64().unwrap_or(0) >= 1);
+
+    let (other_ip, _) = post_json(
+        &app,
+        "/api/reports",
+        report_body("Viento fuerte cuatro"),
+        "198.51.100.8",
+        None,
+    )
+    .await;
+    assert_eq!(other_ip, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn test_reports_http_moderation_flow() {
+    let _env = ENV_LOCK.lock().await;
+    std::env::set_var("ARA_ADMIN_TOKEN", "test-admin-token");
+    let app = test_app(test_state());
+
+    let (status, report) = post_json(
+        &app,
+        "/api/reports",
+        report_body("Árbol caído sobre la ruta"),
+        "203.0.113.11",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let id = report["id"].as_str().unwrap_or_default().to_string();
+    let moderate_uri = format!("/api/reports/{id}/moderate");
+
+    let (status, _) = post_json(
+        &app,
+        &moderate_uri,
+        serde_json::json!({"status": "rejected"}),
+        "203.0.113.11",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _) = post_json(
+        &app,
+        &moderate_uri,
+        serde_json::json!({"status": "rejected"}),
+        "203.0.113.11",
+        Some("wrong-token"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _) = post_json(
+        &app,
+        &moderate_uri,
+        serde_json::json!({"status": "maybe"}),
+        "203.0.113.11",
+        Some("test-admin-token"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = post_json(
+        &app,
+        "/api/reports/does-not-exist/moderate",
+        serde_json::json!({"status": "rejected"}),
+        "203.0.113.11",
+        Some("test-admin-token"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, body) = post_json(
+        &app,
+        &moderate_uri,
+        serde_json::json!({"status": "rejected"}),
+        "203.0.113.11",
+        Some("test-admin-token"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["moderation_status"], "rejected");
+
+    // Rejected reports disappear from the public feed.
+    let (status, public) = get_json(&app, "/api/reports", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(public
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["id"] != id.as_str()));
+
+    // The rejected filter requires the admin token.
+    let (status, _) = get_json(&app, "/api/reports?status=rejected", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, admin_list) = get_json(
+        &app,
+        "/api/reports?status=rejected",
+        Some("test-admin-token"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(admin_list
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["id"] == id.as_str()));
+
+    std::env::remove_var("ARA_ADMIN_TOKEN");
+}
