@@ -2,6 +2,17 @@
   import { LAYER_META } from "./geo.js";
 
   const smallScreen = typeof window !== "undefined" && window.innerWidth < 700;
+  // Rail geometry: 58px is the first row; each button is 40px + 5px gap.
+  const legendTop = $derived.by(() => {
+    const base = 58;
+    const row = 45;
+    if (layer === "rain") return base + row;
+    if (layer === "storm") return base + 2 * row;
+    if (layer === "wind_gust") return base + 3 * row;
+    if (layer === "flash_flood") return base + 5 * row;
+    if (satVisible) return base + 7 * row + 10;
+    return base;
+  });
   let stormLegendOpen = $state(!smallScreen);
   let windLegendOpen = $state(!smallScreen);
   let rainLegendOpen = $state(!smallScreen);
@@ -132,7 +143,7 @@
       </button>
     </nav>
 
-    <div class="legend-stack">
+    <div class="legend-stack" style={`top:${legendTop}px`}>
       {#if layer === "rain"}
         <aside class="sat-legend" class:collapsed={!rainLegendOpen} aria-label="Leyenda de lluvia">
           <button

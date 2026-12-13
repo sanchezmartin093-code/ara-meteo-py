@@ -1838,3 +1838,21 @@ input[type="range"] {
 .sat-legend.collapsed .legend-icon { font-size: 12px; }
 .sat-legend.collapsed .sat-chev { font-size: 9px; }
 .legend-stack { gap: 4px; }
+
+/* Collapsed legend pills sit on the active layer row and stay very narrow */
+.sat-legend.collapsed {
+  padding: 1px 4px;
+  gap: 1px;
+  border-radius: 999px;
+}
+.sat-legend.collapsed .legend-icon { font-size: 11px; }
+.sat-legend.collapsed .sat-chev { font-size: 8px; }
+/* Collapsed pills must shrink to their icon even inside the narrow mobile stack */
+.legend-stack .sat-legend.collapsed {
+  width: fit-content;
+  max-width: none;
+  margin-left: auto;
+}
+@media (max-width: 640px) {
+  .legend-stack .sat-legend.collapsed { width: fit-content; }
+}
