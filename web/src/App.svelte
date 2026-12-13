@@ -947,7 +947,9 @@
         <div class="sheet-note">
           <strong>Tramo piloto Mburicaó:</strong>
           población {Math.round(Number(pickedPoint.station.population) || 0)} ·
-          CN {pickedPoint.station.cn ?? "—"} ·
+          CN {pickedPoint.station.cn ?? "—"} (ajustado {pickedPoint.station.cn_ajustado ?? "—"}) ·
+          API5 {pickedPoint.station.api5_mm ?? "sin historial"} mm ·
+          estaciones {pickedPoint.station.stations_used ?? 0} ·
           HAND {pickedPoint.station.hand_m ?? "—"} m ·
           TWI {pickedPoint.station.twi ?? "—"} ·
           escuelas {pickedPoint.station.schools ?? 0}, salud {pickedPoint.station.health ?? 0},

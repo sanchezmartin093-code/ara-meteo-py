@@ -34,7 +34,7 @@ gate in `docs/PLAN_REVIEW.md` is passed. "Implemented" never means "validated".
 | WRF-SMN 4 km precipitation artifact | Yes | Yes | No | One f003 lead, opt-in download; adds a bounded raudal bonus at the matching lead |
 | Static raudal susceptibility (SRTM + WorldCover + OSM) | Yes | Yes | No | Asunción + Ciudad del Este; 70 built-up cells, water proximity, six hotspot floor, legacy fallback outside |
 | GOES-19 ABI C13 + GLM | Yes | Yes | No | C13 + GLM points + BTD/cooling; gridded FED/MFA/TOE are unavailable in LCFA; flash-rate change and OT proxies are research diagnostics, not alert triggers |
-| Surface assimilation (+0h/+1h) + METAR | Yes | Yes | No | Station network is thin; OMBG single point of failure. Persisted 72 h EMA rain archive exposes `rain_24h_mm` for raudal |
+| Surface assimilation (+0h/+1h) + METAR | Yes | Yes | No | Station network is thin; OMBG single point of failure. Persisted 120 h EMA rain archive exposes `rain_24h_mm` and `api5_mm` for raudal |
 | Multisensor QC / sensor mask (nowcast inputs) | Yes | Yes | No | `nowcast_inputs.json` exposes freshness, sensor_mask, data_quality and derived steering/cooling/GLM/pressure; not wired to alerts (`docs/NOWCAST_INPUTS.md`) |
 | Read-only nowcast artifact API | Yes | Yes | No | `/api/nowcast/{inputs,deterministic,ensemble,sectoral,live-verification,verification,shadow-status}`; 404 pending when absent; no alerts |
 | Wake-low pressure detector (S2-corrected) | Yes | Yes | No | Needs a dense barometer/PWS network to be meaningful |

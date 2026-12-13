@@ -143,6 +143,7 @@ fn live_station(severity: &str, lon: f64, lat: f64) -> surface::LiveStation {
         wind_dir_deg: Some(0.0),
         precip_mm: Some(0.0),
         rain_24h_mm: None,
+        api5_mm: None,
         wx: None,
         severity: severity.into(),
     }

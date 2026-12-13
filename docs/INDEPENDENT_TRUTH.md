@@ -52,8 +52,8 @@ that starts building the archive the project currently lacks.
 
 - Live JSON, 10-min cadence, unit `mm` (diagnosed as a 10-min accumulation).
 - No public history endpoint; a formal request under Ley 5282/2014 is required.
-- The server keeps a persisted 72 h rain archive (`rain_history.json`) and
-  exposes `rain_24h_mm` for raudal.
+- The server keeps a persisted 120 h rain archive (`rain_history.json`) and
+  exposes `rain_24h_mm` and `api5_mm` for raudal.
 - `make ema-units` reproduces the unit diagnostic.
 
 **Use:** primary station truth for R1/R2 where available; not a dense network.

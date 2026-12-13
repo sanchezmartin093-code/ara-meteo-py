@@ -66,7 +66,7 @@ training/verification, not just a live feed.
   In the Asunción area the beam is also too high for low-level rain and microbursts.
 - **DMH EMAs** have no history endpoint; the live JSON is a snapshot with staleness
   flags. The 10-min cadence is inferred from timestamps, not guaranteed by an SLA.
-  The server keeps a persisted 72 h rain archive and exposes `rain_24h_mm`; it
+  The server keeps a persisted 120 h rain archive and exposes `rain_24h_mm` and `api5_mm`; it
   treats `precipitacion` as the accumulation since the previous 10-min observation.
   The live JSON reports unit `mm` and values ≤2.2 mm per poll, consistent with that
   interpretation; `make ema-units` reproduces the diagnostic, but a direct gauge

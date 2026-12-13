@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 
 import {
   applyPilotKernel,
+  cnAdjusted,
   hazardIndexFromHv,
+  interpolateRain,
   manningDepth,
   nrcsRunoffMm,
   streetHazard,
@@ -41,6 +43,29 @@ test("h*v maps to a 0-100 screening index", () => {
   assert.equal(hazardIndexFromHv(1), 100);
 });
 
+test("IDW filters stale stations and interpolates API5", () => {
+  const nowMs = Date.parse("2026-12-13T15:00:00Z");
+  const fresh = {
+    id: "A", lon: -57.60, lat: -25.28, precip_mm: 8, api5_mm: 20,
+    obs_local: "2026-12-13T14:55:00-0300",
+  };
+  const stale = {
+    id: "B", lon: -57.61, lat: -25.28, precip_mm: 20, api5_mm: 60,
+    obs_local: "2026-12-13T10:00:00-0300",
+  };
+  const result = interpolateRain([fresh, stale], -57.60, -25.28, { nowMs });
+  assert.equal(result.stations_used, 1);
+  assert.equal(result.stale_filtered, 1);
+  assert.equal(result.rain_mm_h, 48);
+  assert.equal(result.api5_mm, 20);
+});
+
+test("API5 adjusts CN for dry and wet antecedent conditions", () => {
+  assert.ok(cnAdjusted(85, 5) < 85);
+  assert.ok(cnAdjusted(85, 40) > 85);
+  assert.equal(cnAdjusted(85, 20), 85);
+});
+
 test("pilot kernel uses observed rain and nowcast", () => {
   const features = [
     {
@@ -57,7 +82,7 @@ test("pilot kernel uses observed rain and nowcast", () => {
     nowcastAt: () => 0.5,
     nowcastWeightMmH: 10,
   });
-  assert.equal(out[0].properties.dynamic_source, "DMH observed");
+  assert.equal(out[0].properties.dynamic_source, "DMH IDW observed");
   assert.equal(out[0].properties.observed_rain_mm_h, 48);
   assert.ok(out[0].properties.dynamic_risk >= 0);
 });

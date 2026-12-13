@@ -44,6 +44,9 @@ pub struct LiveStation {
     /// Rolling 24 h rain total from the EMA archive. `None` when no sample is
     /// available in the window; it is never imputed as dry.
     pub rain_24h_mm: Option<f64>,
+    /// 5-day antecedent precipitation index (0.9 daily decay). `None` until
+    /// enough archive history exists.
+    pub api5_mm: Option<f64>,
     pub wx: Option<String>, // e.g. "TSRA", "TS", "RA"
     pub severity: String,   // "normal" | "rain" | "storm"
 }
@@ -217,7 +220,7 @@ impl PressureHistory {
     }
 }
 
-/// Rolling 72 h rain archive for the raudal antecedent. DMH EMA
+/// Rolling 120 h rain archive for the raudal antecedent. DMH EMA
 /// `precipitacion` is treated as the accumulation since the previous 10-min
 /// observation; re-polling the same observation time replaces it instead of
 /// double-counting. A missing or non-finite value is never summed as zero.
@@ -261,7 +264,7 @@ impl RainHistory {
         let newest = q.back().map(|s| s.epoch).unwrap_or(obs_epoch);
         while q
             .front()
-            .map(|s| newest.saturating_sub(s.epoch) > 72 * 3_600)
+            .map(|s| newest.saturating_sub(s.epoch) > 120 * 3_600)
             .unwrap_or(false)
         {
             q.pop_front();
@@ -272,7 +275,7 @@ impl RainHistory {
     /// persisted archive so a file from a previous season cannot leak into the
     /// current antecedent.
     pub fn prune(&mut self, now_epoch: u64) {
-        let cutoff = now_epoch.saturating_sub(72 * 3_600);
+        let cutoff = now_epoch.saturating_sub(120 * 3_600);
         for q in self.series.values_mut() {
             while q.front().map(|s| s.epoch < cutoff).unwrap_or(false) {
                 q.pop_front();
@@ -288,6 +291,34 @@ impl RainHistory {
         };
         let cutoff = now_epoch.saturating_sub(24 * 3_600);
         q.iter().filter(|s| s.epoch >= cutoff).count()
+    }
+
+    /// Number of archived samples in the last 5 days.
+    pub fn samples_5d(&self, id: &str, now_epoch: u64) -> usize {
+        let Some(q) = self.series.get(id) else {
+            return 0;
+        };
+        let cutoff = now_epoch.saturating_sub(5 * 24 * 3_600);
+        q.iter().filter(|s| s.epoch >= cutoff).count()
+    }
+
+    /// Five-day antecedent precipitation index with 0.9 daily decay.
+    /// Requires at least 24 h of samples before exposing a value.
+    pub fn api5(&self, id: &str, now_epoch: u64) -> Option<f64> {
+        let q = self.series.get(id)?;
+        let cutoff = now_epoch.saturating_sub(5 * 24 * 3_600);
+        let mut count = 0usize;
+        let mut sum = 0.0;
+        for sample in q.iter().filter(|sample| sample.epoch >= cutoff) {
+            count += 1;
+            let age_days = (now_epoch.saturating_sub(sample.epoch) as f64) / 86_400.0;
+            sum += sample.mm * 0.9f64.powf(age_days);
+        }
+        if count >= 144 {
+            Some((sum * 10.0).round() / 10.0)
+        } else {
+            None
+        }
     }
 
     /// Sum of the archived samples in the last 24 h. `None` means no sample in
@@ -481,6 +512,7 @@ pub fn parse_dmh_emas(
         } else {
             None
         };
+        let api5_mm = rain.api5(code, epoch_sec);
         let wind_ms = val_f64(obs, &["velocidad_viento", "valor"]);
         let wind_kmh = wind_ms.map(|w| (w * 3.6 * 10.0).round() / 10.0);
         let wind_dir_deg = val_f64(obs, &["direccion_viento", "valor"]);
@@ -519,6 +551,7 @@ pub fn parse_dmh_emas(
             wind_dir_deg,
             precip_mm,
             rain_24h_mm,
+            api5_mm,
             wx: None,
             severity: severity.into(),
         });
@@ -658,6 +691,7 @@ pub fn parse_metar_raw(
             wind_dir_deg: wind_dir,
             precip_mm: None,
             rain_24h_mm: None,
+            api5_mm: None,
             wx,
             severity: severity.into(),
         });
@@ -792,6 +826,23 @@ mod tests {
         assert_eq!(obs, now);
         let obs_prev = parse_metar_obs_epoch("112055Z", now).unwrap();
         assert_eq!(now - obs_prev, 1_200);
+    }
+
+    #[test]
+    fn test_rain_archive_computes_api5_after_enough_history() {
+        let mut rain = RainHistory::default();
+        let t = 1_797_000_000u64;
+        // 24 h of 10-min samples: 1 mm each, so the API5 gate opens.
+        for i in 0..144u64 {
+            rain.record("CEN01", t - i * 600, 1.0);
+        }
+        let api5 = rain.api5("CEN01", t).expect("api5");
+        assert!(api5 > 0.0 && api5 < 144.0, "unexpected api5 {api5}");
+        assert!(rain.samples_5d("CEN01", t) >= 144);
+        // Too little history must not expose a value.
+        let mut short = RainHistory::default();
+        short.record("CEN01", t, 1.0);
+        assert!(short.api5("CEN01", t).is_none());
     }
 
     #[test]

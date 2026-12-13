@@ -91,14 +91,14 @@ calibrated probabilities.
   server and adds a bounded +20% intensity bonus at the matching lead **only
   when the WRF and GFS cycles match** (00/12 UTC) and the artifact is fresh. It
   is not downloaded automatically; the data-volume rationale is in `WRF_SMN.md`.
-- A rolling in-memory 72 h rain archive now records each DMH EMA `precipitacion`
+- A rolling in-memory 120 h rain archive now records each DMH EMA `precipitacion`
   value at its observation time, de-duplicates re-polls and exposes `rain_24h_mm`
   per station. It requires at least six 10-min samples (~1 h) before exposing a
   total, so a single stale/cumulative value is not treated as a full-day
   accumulation. The hazard pass takes the larger of the station total (nearest
   station within 60 km) and the soil-moisture equivalent. The archive is persisted
   atomically to `datos/archive/surface/rain_history.json` after every cycle and
-  reloaded on startup; samples older than 72 h are pruned on load.
+  reloaded on startup; samples older than 120 h are pruned on load.
 
 Static grid commands:
 

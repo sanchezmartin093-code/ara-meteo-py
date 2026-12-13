@@ -39,8 +39,9 @@ The street layer is recomputed when the observed station snapshot or the
 Manning chain:
 
 ```text
-nearest DMH 10-min rain × 6 -> mm/h
+IDW of fresh DMH 10-min rain (80 km radius, 60 min max age) × 6 -> mm/h
 max(observed, nowcast p_cold × 20 mm/h) -> effective rain
+IDW API5 (0.9 daily decay) -> AMC I/II/III -> adjusted CN
 NRCS CN runoff -> rational peak -> local street Manning depth/velocity -> h×v
 ```
 
@@ -73,6 +74,10 @@ an alert in this layer.
   calibrate depth/velocity against observations.
 - The DMH feed exposes the last station value; the kernel treats it as a 10-min
   accumulation and multiplies by six. Confirm the accumulation interval with DMH.
+- Stations older than 60 minutes are excluded from the IDW; the popup shows how
+  many stations were used and how many were filtered.
+- API5 is exposed only after at least 24 h of archived 10-min samples; until then
+  the segment keeps the base CN and reports `insufficient_history`.
 - Population is a modelled allocation from INE 2022 barrio totals to blocks and
   segments; it is not a census count per segment.
 - CN is a building-footprint imperviousness proxy, not a calibrated land-cover

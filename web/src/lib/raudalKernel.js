@@ -86,29 +86,80 @@ export function hazardIndexFromHv(hv) {
   return Math.round(clamp01((Number(hv) || 0) / 0.5) * 100);
 }
 
-export function nearestRain(stations, lon, lat) {
-  let best = null;
-  let bestDistance = Infinity;
+export function stationAgeMinutes(station, nowMs = Date.now()) {
+  const raw = station?.obs_local || station?.obs_utc || station?.timestamp_utc;
+  if (!raw) return null;
+  const normalized = String(raw).replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
+  const epoch = Date.parse(normalized);
+  if (!Number.isFinite(epoch)) return null;
+  return Math.max(0, (nowMs - epoch) / 60000);
+}
+
+export function cnAdjusted(cn, api5Mm) {
+  const curve = Math.min(100, Math.max(1, Number(cn) || 1));
+  const api5 = Number(api5Mm);
+  if (!Number.isFinite(api5)) return curve;
+  if (api5 < 13) return Math.min(100, Math.max(1, (4.2 * curve) / (10 - 0.058 * curve)));
+  if (api5 > 28) return Math.min(100, Math.max(1, (23 * curve) / (10 + 0.13 * curve)));
+  return curve;
+}
+
+/**
+ * Inverse-distance weighted rain and API5 from fresh stations. Returns zero
+ * when no station is within the radius or all stations are stale.
+ */
+export function interpolateRain(stations, lon, lat, options = {}) {
+  const maxAgeMinutes = Number(options.maxAgeMinutes) || 60;
+  const maxDistanceKm = Number(options.maxDistanceKm) || 80;
+  const nowMs = Number(options.nowMs) || Date.now();
+  const radiusDeg = maxDistanceKm / 111;
+  let weightSum = 0;
+  let rainSum = 0;
+  let api5Weighted = 0;
+  let api5WeightSum = 0;
+  let nearest = null;
+  let nearestDistance = Infinity;
+  let used = 0;
+  let stale = 0;
+
   for (const station of stations || []) {
     const slon = Number(station.lon);
     const slat = Number(station.lat);
     if (!Number.isFinite(slon) || !Number.isFinite(slat)) continue;
+    const distance = Math.sqrt((slon - lon) ** 2 + (slat - lat) ** 2);
+    if (distance > radiusDeg) continue;
+    const age = stationAgeMinutes(station, nowMs);
+    if (age != null && age > maxAgeMinutes) {
+      stale += 1;
+      continue;
+    }
     const rain = Number(station.precip_mm);
     if (!Number.isFinite(rain)) continue;
-    const distance = (slon - lon) ** 2 + (slat - lat) ** 2;
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = station;
+    const weight = 1 / (distance * distance + 0.0025);
+    weightSum += weight;
+    rainSum += rain * weight;
+    used += 1;
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearest = station;
+    }
+    const api5 = Number(station.api5_mm);
+    if (Number.isFinite(api5)) {
+      api5Weighted += api5 * weight;
+      api5WeightSum += weight;
     }
   }
-  return best
-    ? {
-        station_id: best.id,
-        rain_10min_mm: Number(best.precip_mm) || 0,
-        rain_mm_h: (Number(best.precip_mm) || 0) * 6,
-        distance_deg: Math.sqrt(bestDistance),
-      }
-    : { station_id: null, rain_10min_mm: 0, rain_mm_h: 0, distance_deg: null };
+
+  const rain10 = weightSum > 0 ? rainSum / weightSum : 0;
+  return {
+    rain_10min_mm: rain10,
+    rain_mm_h: rain10 * 6,
+    api5_mm: api5WeightSum > 0 ? api5Weighted / api5WeightSum : null,
+    nearest_station: nearest?.id || null,
+    nearest_distance_km: Number.isFinite(nearestDistance) ? nearestDistance * 111 : null,
+    stations_used: used,
+    stale_filtered: stale,
+  };
 }
 
 /**
@@ -121,21 +172,40 @@ export function applyPilotKernel(features, options = {}) {
   const nowcastAt = options.nowcastAt || (() => 0);
   const nowcastWeightMmH = Number(options.nowcastWeightMmH) || 20;
   const durationMin = Number(options.durationMin) || 60;
+  const maxAgeMinutes = Number(options.maxAgeMinutes) || 60;
+  const maxDistanceKm = Number(options.maxDistanceKm) || 80;
+  const nowMs = Number(options.nowMs) || Date.now();
 
   for (const feature of features || []) {
     const coordinates = feature.geometry?.coordinates || [];
     if (coordinates.length < 2) continue;
     const lon = (coordinates[0][0] + coordinates[coordinates.length - 1][0]) / 2;
     const lat = (coordinates[0][1] + coordinates[coordinates.length - 1][1]) / 2;
-    const observed = nearestRain(stations, lon, lat);
+    const observed = interpolateRain(stations, lon, lat, {
+      maxAgeMinutes,
+      maxDistanceKm,
+      nowMs,
+    });
     const pCold = clamp01(nowcastAt(lon, lat));
     const nowcastRain = pCold * nowcastWeightMmH;
     const effectiveRain = Math.max(observed.rain_mm_h, nowcastRain);
-    const hazard = streetHazard(feature.properties || {}, effectiveRain, durationMin);
+    const api5 = observed.api5_mm;
+    const api5Status = Number.isFinite(api5) ? "api5" : "insufficient_history";
+    const cn = cnAdjusted(feature.properties?.cn, api5);
+    const hazard = streetHazard(
+      { ...(feature.properties || {}), cn },
+      effectiveRain,
+      durationMin,
+    );
     feature.properties = {
       ...(feature.properties || {}),
       observed_rain_mm_h: Math.round(observed.rain_mm_h * 10) / 10,
-      observed_rain_station: observed.station_id,
+      observed_rain_station: observed.nearest_station,
+      stations_used: observed.stations_used,
+      stale_filtered: observed.stale_filtered,
+      api5_mm: Number.isFinite(api5) ? Math.round(api5 * 10) / 10 : null,
+      api5_status: api5Status,
+      cn_ajustado: Math.round(cn * 10) / 10,
       nowcast_p_cold: Math.round(pCold * 100),
       effective_rain_mm_h: Math.round(effectiveRain * 10) / 10,
       depth_m: hazard.depth_m,
@@ -145,7 +215,7 @@ export function applyPilotKernel(features, options = {}) {
       dynamic_source:
         effectiveRain > 0
           ? observed.rain_mm_h >= nowcastRain
-            ? "DMH observed"
+            ? "DMH IDW observed"
             : "GOES/nowcast"
           : "sin señal",
     };
