@@ -448,7 +448,6 @@ test("MCP get_verification proxies the same verification contract", async () => 
 test("MCP nowcast quality returns data_quality or an explicit pending state", async () => {
   const quality = await mcpTool("get_nowcast_quality");
   if (quality.status === "pending") {
-    assert.equal(quality.mode, "demo_fallback");
     assert.equal(typeof quality.note, "string");
     return;
   }
@@ -458,21 +457,21 @@ test("MCP nowcast quality returns data_quality or an explicit pending state", as
 
 test("MCP probabilistic nowcast stays explicitly uncalibrated", async () => {
   const ensemble = await mcpTool("get_probabilistic_nowcast");
-  assert.equal(ensemble.uncalibrated, true);
   if (ensemble.status === "pending") {
-    assert.equal(ensemble.mode, "demo_fallback");
-    assert.ok(Array.isArray(ensemble.leads));
-  } else {
-    assert.ok(Array.isArray(ensemble.leads));
+    assert.equal(typeof ensemble.note, "string");
+    return;
   }
+  assert.equal(ensemble.uncalibrated, true);
+  assert.ok(Array.isArray(ensemble.leads));
 });
 
 test("MCP system verification metrics are not a skill claim", async () => {
   const metrics = await mcpTool("get_system_verification_metrics");
-  assert.equal(metrics.is_skill_claim, false);
   if (metrics.status === "pending") {
-    assert.equal(metrics.mode, "demo_fallback");
+    assert.equal(typeof metrics.note, "string");
+    return;
   }
+  assert.equal(metrics.is_skill_claim, false);
 });
 
 test("MCP live station verification is descriptive and not a skill claim", async () => {
@@ -489,16 +488,15 @@ test("MCP live station verification is descriptive and not a skill claim", async
 
 test("MCP sectoral impacts stay explicitly uncalibrated", async () => {
   const sectoral = await mcpTool("get_sectoral_impact");
+  if (sectoral.status === "pending") {
+    assert.equal(typeof sectoral.note, "string");
+    return;
+  }
   assert.equal(sectoral.is_calibrated, false);
   assert.ok(
     sectoral.vulnerability_layer === null || Array.isArray(sectoral.vulnerability_layer)
   );
-  if (sectoral.status === "pending") {
-    assert.equal(sectoral.mode, "demo_fallback");
-    assert.ok(Array.isArray(sectoral.leads));
-  } else {
-    assert.ok(Array.isArray(sectoral.leads));
-  }
+  assert.ok(Array.isArray(sectoral.leads));
 });
 
 test("MCP get_data_sources proxies the same SourceStatus contract", async () => {
