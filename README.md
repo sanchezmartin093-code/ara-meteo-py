@@ -124,6 +124,8 @@ make sector-layers  # OSM power/road/outdoor exposure proxies (network)
 make sectoral       # conservative sectoral impact matrix
 make raudal-pilot   # import the Mburicaó street-level diagnostic layers
 make raudal-pilot-test # validate the ported GeoJSON layers
+make raudal-calibration # event→segment table + readiness gate
+make raudal-kernel-test # unit tests for the 1D street kernel
 make audit          # tests + hash verification
 ```
 

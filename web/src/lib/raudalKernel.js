@@ -117,6 +117,8 @@ export function interpolateRain(stations, lon, lat, options = {}) {
   let rainSum = 0;
   let api5Weighted = 0;
   let api5WeightSum = 0;
+  let rain24Weighted = 0;
+  let rain24WeightSum = 0;
   let nearest = null;
   let nearestDistance = Infinity;
   let used = 0;
@@ -148,6 +150,11 @@ export function interpolateRain(stations, lon, lat, options = {}) {
       api5Weighted += api5 * weight;
       api5WeightSum += weight;
     }
+    const rain24 = Number(station.rain_24h_mm);
+    if (Number.isFinite(rain24)) {
+      rain24Weighted += rain24 * weight;
+      rain24WeightSum += weight;
+    }
   }
 
   const rain10 = weightSum > 0 ? rainSum / weightSum : 0;
@@ -155,6 +162,7 @@ export function interpolateRain(stations, lon, lat, options = {}) {
     rain_10min_mm: rain10,
     rain_mm_h: rain10 * 6,
     api5_mm: api5WeightSum > 0 ? api5Weighted / api5WeightSum : null,
+    rain_24h_mm: rain24WeightSum > 0 ? rain24Weighted / rain24WeightSum : null,
     nearest_station: nearest?.id || null,
     nearest_distance_km: Number.isFinite(nearestDistance) ? nearestDistance * 111 : null,
     stations_used: used,
@@ -189,8 +197,18 @@ export function applyPilotKernel(features, options = {}) {
     const pCold = clamp01(nowcastAt(lon, lat));
     const nowcastRain = pCold * nowcastWeightMmH;
     const effectiveRain = Math.max(observed.rain_mm_h, nowcastRain);
-    const api5 = observed.api5_mm;
-    const api5Status = Number.isFinite(api5) ? "api5" : "insufficient_history";
+    const realApi5 = observed.api5_mm;
+    const fallbackApi5 = observed.rain_24h_mm;
+    const api5 = Number.isFinite(realApi5)
+      ? realApi5
+      : Number.isFinite(fallbackApi5)
+        ? fallbackApi5
+        : null;
+    const api5Status = Number.isFinite(realApi5)
+      ? "api5"
+      : Number.isFinite(fallbackApi5)
+        ? "fallback_24h"
+        : "insufficient_history";
     const cn = cnAdjusted(feature.properties?.cn, api5);
     const hazard = streetHazard(
       { ...(feature.properties || {}), cn },
@@ -205,6 +223,7 @@ export function applyPilotKernel(features, options = {}) {
       stale_filtered: observed.stale_filtered,
       api5_mm: Number.isFinite(api5) ? Math.round(api5 * 10) / 10 : null,
       api5_status: api5Status,
+      api5_source: api5Status === "api5" ? "5-day archive" : api5Status === "fallback_24h" ? "24 h fallback" : "none",
       cn_ajustado: Math.round(cn * 10) / 10,
       nowcast_p_cold: Math.round(pCold * 100),
       effective_rain_mm_h: Math.round(effectiveRain * 10) / 10,
