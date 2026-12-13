@@ -14,7 +14,7 @@ const TELEGRAM_TEXT_LIMIT: usize = 4000;
 /// Upper bound of Web Push deliveries per alert dispatch (MVP back-pressure).
 const PUSH_BATCH_CAP: usize = 32;
 
-fn level_rank(level: &str) -> u8 {
+pub fn level_rank(level: &str) -> u8 {
     match level {
         "rojo" => 4,
         "naranja" => 3,
@@ -97,6 +97,76 @@ fn truncate_chars(input: &str, max: usize) -> String {
     let mut out: String = input.chars().take(max.saturating_sub(1)).collect();
     out.push('…');
     out
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct DigestState {
+    pub last_sent_sec: u64,
+    pub max_rank: u8,
+    pub alert_ids: Vec<String>,
+    pub day: String,
+    pub count: u8,
+}
+
+/// Per-chat notification gate: a chat only receives a digest on a new event or
+/// an escalation. Persistent alerts are not re-sent every cycle.
+#[derive(Debug, Default)]
+pub struct DigestGate {
+    pub by_chat: BTreeMap<String, DigestState>,
+}
+
+impl DigestGate {
+    pub fn allow(
+        &mut self,
+        chat: &str,
+        alerts: &[&PublicAlert],
+        now: u64,
+        min_gap_sec: u64,
+        max_per_day: u8,
+    ) -> bool {
+        if alerts.is_empty() {
+            return false;
+        }
+        let rank = alerts
+            .iter()
+            .map(|alert| level_rank(&alert.level))
+            .max()
+            .unwrap_or(0);
+        let day = ((now as i64 - 10_800).div_euclid(86_400)).to_string();
+        let mut ids: Vec<String> = alerts.iter().map(|alert| alert.alert_id.clone()).collect();
+        ids.sort();
+        ids.dedup();
+
+        let state = self.by_chat.entry(chat.to_string()).or_default();
+        if state.day != day {
+            *state = DigestState {
+                day,
+                ..DigestState::default()
+            };
+        }
+        let elapsed = now.saturating_sub(state.last_sent_sec);
+        let first = state.last_sent_sec == 0;
+        let escalated = rank > state.max_rank;
+        let new_ids = ids.iter().any(|id| !state.alert_ids.contains(id));
+        let quiet_repeat = !first && !escalated && !new_ids;
+        if quiet_repeat {
+            return false;
+        }
+        // New areas respect a small anti-spam gap; escalations and rojo bypass it.
+        if first {
+            // Always allow the first digest of the day.
+        } else if !escalated && rank < 4 && elapsed < min_gap_sec {
+            return false;
+        }
+        if state.count >= max_per_day && rank < 4 {
+            return false;
+        }
+        state.last_sent_sec = now;
+        state.max_rank = state.max_rank.max(rank);
+        state.alert_ids = ids;
+        state.count = state.count.saturating_add(1);
+        true
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1119,5 +1189,38 @@ mod tests {
         assert_eq!(short_local("2026-12-11T23:00:00Z"), "20:00 Hs");
         assert_eq!(short_local("2026-12-12T02:30:00Z"), "23:30 Hs");
         assert_eq!(short_local("2026-12-12T03:00:00Z"), "00:00 Hs");
+    }
+
+    #[test]
+    fn digest_gate_sends_first_and_escalation_only() {
+        let mut gate = DigestGate::default();
+        let amarillo = sample_alert("amarillo");
+        let mut naranja = sample_alert("naranja");
+        naranja.alert_id = "ara-20261211T2100Z-cen002".into();
+
+        assert!(gate.allow("-1", &[&amarillo], 1_000, 1_800, 4));
+        // Same alert in the next cycle: no new message.
+        assert!(!gate.allow("-1", &[&amarillo], 1_600, 1_800, 4));
+        // Escalation is immediate, even inside the anti-spam gap.
+        assert!(gate.allow("-1", &[&naranja], 1_700, 1_800, 4));
+        // Sustained naranja: still quiet.
+        assert!(!gate.allow("-1", &[&naranja], 5_000, 1_800, 4));
+    }
+
+    #[test]
+    fn digest_gate_respects_daily_cap() {
+        let mut gate = DigestGate::default();
+        let alert = sample_alert("amarillo");
+        let mut now = 0u64;
+        for i in 0..4 {
+            let mut a = alert.clone();
+            a.alert_id = format!("a{i}");
+            now += 1_801;
+            assert!(gate.allow("c", &[&a], now, 1_800, 4));
+        }
+        let mut extra = alert.clone();
+        extra.alert_id = "extra".into();
+        now += 1_801;
+        assert!(!gate.allow("c", &[&extra], now, 1_800, 4));
     }
 }

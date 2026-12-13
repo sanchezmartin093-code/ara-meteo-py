@@ -20,9 +20,9 @@ use axum::{
 };
 use clima_core::{
     assess_impacts, compute_hazard_cell, compute_hourly_frame, compute_raudal_risk,
-    detect_wake_low, evaluate_alert_rules, soil_moisture_to_antecedent_mm, urban_basin_weight,
-    AlertPreferences, BBox, CapAlertPreview, CellInputs, CivilProtectionLevel, GridSpec,
-    HazardSeverity, HourlyFrame, RaudalInputs, StationPressureObs, PARAGUAY_GRID_NX,
+    detect_wake_low, evaluate_alert_rules, raudal_hotspot_weight, soil_moisture_to_antecedent_mm,
+    urban_basin_weight, AlertPreferences, BBox, CapAlertPreview, CellInputs, CivilProtectionLevel,
+    GridSpec, HazardSeverity, HourlyFrame, RaudalInputs, StationPressureObs, PARAGUAY_GRID_NX,
     PARAGUAY_GRID_NY,
 };
 use ingest::{
@@ -495,6 +495,49 @@ fn bad_request(error: &str) -> (StatusCode, Json<serde_json::Value>) {
     )
 }
 
+/// Static raudal susceptibility grid written by
+/// `scripts/build_raudal_susceptibility.R`. Values are 0..1 and `null` outside
+/// the Asunción metro window; the sampler treats null as "no static value".
+#[derive(Debug, Clone, Deserialize)]
+struct RaudalSusceptibility {
+    product: String,
+    bbox: [f64; 4],
+    nx: usize,
+    ny: usize,
+    weight: Vec<Option<f32>>,
+}
+
+impl RaudalSusceptibility {
+    fn load(path: &std::path::Path) -> Option<Self> {
+        let bytes = std::fs::read(path).ok()?;
+        let grid: Self = serde_json::from_slice(&bytes).ok()?;
+        if grid.product != "raudal_susceptibility" {
+            return None;
+        }
+        if grid.nx == 0 || grid.ny == 0 || grid.weight.len() != grid.nx * grid.ny {
+            return None;
+        }
+        Some(grid)
+    }
+
+    fn at(&self, lon: f64, lat: f64) -> Option<f32> {
+        let [w, s, e, n] = self.bbox;
+        if !lon.is_finite() || !lat.is_finite() || lon < w || lon > e || lat < s || lat > n {
+            return None;
+        }
+        let dlon = (e - w) / self.nx.max(1) as f64;
+        let dlat = (n - s) / self.ny.max(1) as f64;
+        let ix = (((lon - w) / dlon).floor() as isize).clamp(0, self.nx as isize - 1) as usize;
+        let iy = (((n - lat) / dlat).floor() as isize).clamp(0, self.ny as isize - 1) as usize;
+        self.weight
+            .get(iy * self.nx + ix)
+            .copied()
+            .flatten()
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, 1.0))
+    }
+}
+
 #[derive(Clone)]
 struct AppState {
     payload: Arc<MvpPayload>,
@@ -506,6 +549,7 @@ struct AppState {
     nwp_data: SharedNwp,
     goes_numeric: SharedGoesNumeric,
     goes_motion: SharedGoesMotion,
+    raudal_susceptibility: Option<RaudalSusceptibility>,
     reports: Arc<tokio::sync::RwLock<Vec<CitizenReport>>>,
     reports_guard: ReportGuard,
     reverse_cache: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
@@ -514,6 +558,7 @@ struct AppState {
     subs: subscribers::SubscriberStore,
     last_dispatch_sec: Arc<tokio::sync::RwLock<Option<u64>>>,
     last_daily: Arc<tokio::sync::RwLock<BTreeMap<i64, String>>>,
+    digest_gate: Arc<tokio::sync::RwLock<notifier::DigestGate>>,
 }
 
 async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
@@ -614,12 +659,14 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
         &out.meta.grid,
         goes_guard.as_ref(),
         Some(&station_obs),
+        state.raudal_susceptibility.as_ref(),
     );
     recompute_live_hazards_with_stations(
         &mut out.py_frames,
         &out.meta.py_grid,
         goes_guard.as_ref(),
         Some(&station_obs),
+        state.raudal_susceptibility.as_ref(),
     );
     drop(goes_guard);
 
@@ -907,7 +954,7 @@ fn recompute_live_hazards(
     grid: &GridSpec,
     goes: Option<&GoesNumeric>,
 ) {
-    recompute_live_hazards_with_stations(frames, grid, goes, None);
+    recompute_live_hazards_with_stations(frames, grid, goes, None, None);
 }
 
 fn recompute_live_hazards_with_stations(
@@ -915,6 +962,7 @@ fn recompute_live_hazards_with_stations(
     grid: &GridSpec,
     goes: Option<&GoesNumeric>,
     stations: Option<&[surface::LiveStation]>,
+    susceptibility: Option<&RaudalSusceptibility>,
 ) {
     let [w, s, e, n] = grid.bbox;
     let nx = grid.nx;
@@ -974,7 +1022,14 @@ fn recompute_live_hazards_with_stations(
             let antecedent_mm = station_antecedent_mm(stations, lon, lat, 60.0)
                 .map(|rain| rain.max(soil_mm))
                 .unwrap_or(soil_mm);
-            let urban_w = urban_basin_weight(lon, lat) as f32;
+            // Static DEM/WorldCover susceptibility, when present for this cell,
+            // is the metro baseline. The six known hotspots keep a 1.0 floor so
+            // a coarse built-up fraction cannot lower a documented crossing.
+            // Outside the static window, fall back to the legacy urban weight.
+            let urban_w = susceptibility
+                .and_then(|s| s.at(lon, lat))
+                .map(|static_w| static_w.max(raudal_hotspot_weight(lon, lat) as f32))
+                .unwrap_or_else(|| urban_basin_weight(lon, lat) as f32);
             let mut haz = compute_hazard_cell(CellInputs {
                 ens_rain_1mm: rain1,
                 ens_rain_15mm: rain15,
@@ -1664,10 +1719,24 @@ async fn run_dispatch(state: &AppState) -> DispatchSummary {
 
     let mut sent_chats: std::collections::HashSet<String> = Default::default();
 
-    // One digest per broadcast chat and cycle, never one message per department.
+    // One digest per broadcast chat, and only for levels at/above the channel
+    // threshold (default: naranja). Persistent alerts are not re-sent.
+    let channel_min = channel_min_rank();
+    let channel_alerts: Vec<&feeds::PublicAlert> = to_dispatch
+        .iter()
+        .copied()
+        .filter(|alert| notifier::level_rank(&alert.level) >= channel_min)
+        .collect();
+    let min_gap = digest_min_gap_sec();
+    let max_per_day = digest_max_per_day();
     for chat in notifier::configured_telegram_chats() {
-        if sent_chats.insert(chat.clone())
-            && notifier::dispatch_telegram_digest(&chat, &to_dispatch).await
+        let allowed = {
+            let mut gate = state.digest_gate.write().await;
+            gate.allow(&chat, &channel_alerts, now_sec, min_gap, max_per_day)
+        };
+        if allowed
+            && sent_chats.insert(chat.clone())
+            && notifier::dispatch_telegram_digest(&chat, &channel_alerts).await
         {
             tg_sent += 1;
         }
@@ -1700,6 +1769,14 @@ async fn run_dispatch(state: &AppState) -> DispatchSummary {
                 continue;
             }
             let chat = sub.chat_id.to_string();
+            let allowed = {
+                let mut gate = state.digest_gate.write().await;
+                gate.allow(&chat, &matches, now_sec, min_gap, max_per_day)
+            };
+            if !allowed {
+                skipped += 1;
+                continue;
+            }
             let tip = audience_tip(&sub.audience);
             let social = state
                 .reports
@@ -2265,6 +2342,28 @@ fn hazards_markup(sub: Option<&subscribers::TelegramSubscriber>) -> serde_json::
             [btn("← Volver", "menu:start")]
         ]
     })
+}
+
+fn digest_min_gap_sec() -> u64 {
+    std::env::var("ARA_DIGEST_MIN_GAP_MIN")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(30)
+        .clamp(5, 1_440)
+        * 60
+}
+
+fn digest_max_per_day() -> u8 {
+    std::env::var("ARA_DIGEST_MAX_PER_DAY")
+        .ok()
+        .and_then(|v| v.parse::<u8>().ok())
+        .unwrap_or(4)
+        .clamp(1, 24)
+}
+
+fn channel_min_rank() -> u8 {
+    let level = std::env::var("ARA_CHANNEL_MIN_LEVEL").unwrap_or_else(|_| "naranja".into());
+    notifier::level_rank(level.trim())
 }
 
 fn audience_tip(audience: &str) -> &'static str {
@@ -3879,6 +3978,14 @@ async fn main() {
     let live_stations = initial_live_stations();
     let history = Arc::new(tokio::sync::RwLock::new(PressureHistory::default()));
     let rain_history = Arc::new(tokio::sync::RwLock::new(RainHistory::default()));
+    let raudal_susceptibility = std::env::var("ARA_RAUDAL_SUSCEPTIBILITY")
+        .ok()
+        .and_then(|p| RaudalSusceptibility::load(std::path::Path::new(&p)))
+        .or_else(|| {
+            RaudalSusceptibility::load(std::path::Path::new(
+                "datos/static/raudal_susceptibility.json",
+            ))
+        });
     let nwp_data: SharedNwp = Arc::new(tokio::sync::RwLock::new(None));
     let goes_numeric = initial_goes_numeric();
     let goes_motion = initial_goes_motion();
@@ -3916,6 +4023,7 @@ async fn main() {
         nwp_data,
         goes_numeric,
         goes_motion,
+        raudal_susceptibility,
         reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
         reports_guard: ReportGuard::from_env(),
         reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
@@ -3932,6 +4040,7 @@ async fn main() {
         subs: subs_store,
         last_dispatch_sec: Arc::new(tokio::sync::RwLock::new(None)),
         last_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+        digest_gate: Arc::new(tokio::sync::RwLock::new(notifier::DigestGate::default())),
     };
 
     let auto_state = state.clone();
@@ -4008,6 +4117,7 @@ mod tests {
             nwp_data: Arc::new(tokio::sync::RwLock::new(None)),
             goes_numeric: initial_goes_numeric(),
             goes_motion: initial_goes_motion(),
+            raudal_susceptibility: None,
             reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
             reports_guard: guard,
             reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
@@ -4018,6 +4128,7 @@ mod tests {
             subs: subscribers::SubscriberStore::new_at(root.join("subs.json")),
             last_dispatch_sec: Arc::new(tokio::sync::RwLock::new(None)),
             last_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+            digest_gate: Arc::new(tokio::sync::RwLock::new(notifier::DigestGate::default())),
         }
     }
 
@@ -4339,6 +4450,20 @@ mod tests {
             p30["0"].flash_flood[4] > no_p30["0"].flash_flood[4],
             "P30 must add the bounded intensity bonus"
         );
+    }
+
+    #[test]
+    fn test_raudal_susceptibility_samples_and_keeps_nulls() {
+        let grid = RaudalSusceptibility {
+            product: "raudal_susceptibility".into(),
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 2,
+            ny: 1,
+            weight: vec![Some(0.4), None],
+        };
+        assert_eq!(grid.at(-63.0, -24.0), Some(0.4));
+        assert_eq!(grid.at(-54.0, -24.0), None);
+        assert_eq!(grid.at(-70.0, -24.0), None);
     }
 
     #[test]

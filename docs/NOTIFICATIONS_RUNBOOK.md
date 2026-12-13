@@ -303,10 +303,13 @@ with any user directory. Push endpoints are capability URLs: treat them as secre
 | Rule | Value | Source |
 |---|---|---|
 | Minimum level to notify | `amarillo` (rank ≥ 2); `informativo` never pushes | `notifier::should_notify` |
-| Hazards | `severe_wind`, `torrential_rain` (compound later) | `config.yml` scope |
+| Hazards | `severe_wind`, `torrential_rain`; `compound` matches either | `config.yml` scope |
 | Quiet hours | `23:00–06:00` America/Asuncion; **rojo bypasses** | `config.yml` / subscriber preference |
-| Daily cap | Max **4** messages per day and channel target | `alerts.max_messages_per_day` |
-| Hysteresis | **20 min**; an escalation notifies immediately, a sustained alert re-notifies after 30 min | `config.yml`, `AlertStateTracker` |
+| Daily cap | Max **4** digests per chat per day (`ARA_DIGEST_MAX_PER_DAY`); rojo bypasses | `DigestGate` |
+| Anti-spam gap | **30 min** between digests for new areas (`ARA_DIGEST_MIN_GAP_MIN`) | `DigestGate` |
+| Repeat policy | Persistent alerts are **not** re-sent; only new event or escalation | `DigestGate` |
+| Broadcast threshold | Channel receives `naranja`/`rojo` only (`ARA_CHANNEL_MIN_LEVEL`) | `DigestGate` |
+| Hysteresis | **20 min**; escalation notifies immediately | `config.yml`, `AlertStateTracker` |
 | Idempotency key | `alert_id + channel + target` | dispatcher contract |
 | Two triggers | Required for naranja/rojo | `require_two_sources: true` |
 
