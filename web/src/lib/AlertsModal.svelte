@@ -473,7 +473,14 @@
         </div>
       </div>
 
-      {#if serverAlert}
+      {#if mvpData?.meta?.data_mode === "demo_fallback"}
+        <section class="al-demo-warn" aria-label="Aviso de datos de demostración">
+          ⚠ Datos de demostración: no son un aviso real. Las alertas y la vista previa
+          permanecen deshabilitadas hasta que haya GFS live.
+        </section>
+      {/if}
+
+      {#if serverAlert && mvpData?.meta?.data_mode !== "demo_fallback"}
         <section class="al-impact" aria-label="Aviso del motor e impactos esperados">
           <div class="al-prev-tag">
             Motor Ára Alert · {dept.name}{serverAlert.shadow ? " · modo sombra" : ""} · experimental
@@ -505,7 +512,7 @@
             </small>
           {/if}
         </section>
-      {:else if serverAlertState === "ready" && preview && preview.level !== "ninguno"}
+      {:else if serverAlertState === "ready" && preview && preview.level !== "ninguno" && mvpData?.meta?.data_mode !== "demo_fallback"}
         <section class="al-impact al-impact-local" aria-label="Vista previa local de impacto">
           <div class="al-prev-tag">Vista previa local · sin aviso del motor para {dept.name}</div>
           <div>
@@ -518,7 +525,7 @@
         </section>
       {/if}
 
-      {#if preview}
+      {#if preview && mvpData?.meta?.data_mode !== "demo_fallback"}
         <section class="al-preview" class:al-none={preview.level === "ninguno"}>
           <div class="al-prev-tag">Vista previa CAP (3 líneas · Histéresis 20m · Máx 4/día)</div>
           <strong>{preview.headline}</strong>

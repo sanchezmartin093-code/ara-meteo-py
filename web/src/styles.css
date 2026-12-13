@@ -941,6 +941,16 @@ input[type="range"] {
   gap: 8px;
 }
 
+.al-demo-warn {
+  background: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.55);
+  border-radius: 10px;
+  padding: 9px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #fde68a;
+}
+
 .al-preview {
   background: rgba(249, 115, 22, 0.12);
   border: 1px solid rgba(249, 115, 22, 0.5);

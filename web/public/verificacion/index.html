@@ -245,7 +245,9 @@
         if (!r) return;
         if (!r.overall) {
           set("report-badge", r.status === "insufficient_data" ? "Sin datos suficientes" : "Sin reporte");
-          set("report-note", r.note || "Aún no hay reporte de verificación publicado.");
+          set("report-note", r.status === "insufficient_data"
+            ? "Aún no hay reporte de verificación publicado; la temporada en sombra sigue en curso."
+            : (r.note || "Aún no hay reporte de verificación publicado."));
           return;
         }
         const o = r.overall;
