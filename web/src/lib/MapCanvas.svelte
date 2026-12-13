@@ -55,6 +55,8 @@
 
   let mapReady = $state(false);
   let layersReady = $state(false);
+  let appliedSatVersion = "";
+  let appliedGlmCount = -1;
 
   function createPulseMarkerEl() {
     const el = document.createElement("div");
@@ -135,6 +137,74 @@
     map.getSource("alert-polygons")?.setData(extractThreatContoursGeoJSON(frame[layer], grid));
   }
 
+  /**
+   * Add or refresh the GOES layers. The availability flags are fetched
+   * asynchronously, so the layers may arrive after the base style is ready.
+   */
+  function addGoesLayers() {
+    if (!map || !map.isStyleLoaded()) return;
+    const firstLabel = (map.getStyle().layers || []).find((l) => l.type === "symbol")?.id;
+    const coordinates = [[-82.0, 13.0], [-34.0, 13.0], [-34.0, -56.0], [-82.0, -56.0]];
+
+    if (satIrAvailable) {
+      const irUrl = `/api/goes/c13.png?v=${encodeURIComponent(satIrVersion)}`;
+      if (!map.getSource("goes19-ir")) {
+        map.addSource("goes19-ir", { type: "image", url: irUrl, coordinates });
+        map.addLayer(
+          {
+            id: "goes19-ir-layer",
+            type: "raster",
+            source: "goes19-ir",
+            layout: { visibility: satVisible ? "visible" : "none" },
+            paint: { "raster-opacity": 1.0, "raster-resampling": "linear" },
+          },
+          firstLabel
+        );
+        appliedSatVersion = satIrVersion;
+      } else if (satIrVersion && satIrVersion !== appliedSatVersion) {
+        map.getSource("goes19-ir").updateImage({ url: irUrl, coordinates });
+        appliedSatVersion = satIrVersion;
+      }
+    }
+
+    if (satGlmAvailable) {
+      const glmFeatures = (glmMeta?.flashes || []).map(([lon, lat]) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [lon, lat] },
+        properties: {},
+      }));
+      if (!map.getSource("goes19-glm")) {
+        map.addSource("goes19-glm", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: glmFeatures },
+        });
+        map.addLayer({
+          id: "goes19-glm-layer",
+          type: "circle",
+          source: "goes19-glm",
+          layout: { visibility: satVisible ? "visible" : "none" },
+          paint: {
+            "circle-radius": 2.4,
+            "circle-color": "#fde047",
+            "circle-opacity": 0.9,
+            "circle-stroke-width": 0.5,
+            "circle-stroke-color": "#ffffff",
+          },
+        });
+        appliedGlmCount = glmFeatures.length;
+      } else if (glmFeatures.length !== appliedGlmCount) {
+        map.getSource("goes19-glm").setData({ type: "FeatureCollection", features: glmFeatures });
+        appliedGlmCount = glmFeatures.length;
+      }
+    }
+
+    const vis = satVisible ? "visible" : "none";
+    for (const id of ["goes19-ir-layer", "goes19-glm-layer"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+    }
+    map.triggerRepaint();
+  }
+
   function addWeatherLayers() {
     if (!map || !data || map.getLayer("hazard-raster-layer")) {
       if (map && data) syncPicked(pickedPoint);
@@ -162,51 +232,9 @@
       firstLabel
     );
 
-    // Live GOES-19 ABI C13 Infrared Satellite PNG + GLM Lightning Flashes
-    // (South America). Only add the sources that actually exist: the live
-    // server may expose GLM without the IR PNG.
-    if (satIrAvailable) {
-      map.addSource("goes19-ir", {
-        type: "image",
-        url: `/api/goes/c13.png?v=${encodeURIComponent(satIrVersion)}`,
-        coordinates: [[-82.0, 13.0], [-34.0, 13.0], [-34.0, -56.0], [-82.0, -56.0]],
-      });
-      map.addLayer(
-        {
-          id: "goes19-ir-layer",
-          type: "raster",
-          source: "goes19-ir",
-          layout: { visibility: satVisible ? "visible" : "none" },
-          paint: { "raster-opacity": 1.0, "raster-resampling": "linear" },
-        },
-        firstLabel
-      );
-    }
-
-    if (satGlmAvailable) {
-      const glmFeatures = (glmMeta?.flashes || []).map(([lon, lat]) => ({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: [lon, lat] },
-        properties: {},
-      }));
-      map.addSource("goes19-glm", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: glmFeatures },
-      });
-      map.addLayer({
-        id: "goes19-glm-layer",
-        type: "circle",
-        source: "goes19-glm",
-        layout: { visibility: satVisible ? "visible" : "none" },
-        paint: {
-          "circle-radius": 2.4,
-          "circle-color": "#fde047",
-          "circle-opacity": 0.9,
-          "circle-stroke-width": 0.5,
-          "circle-stroke-color": "#ffffff",
-        },
-      });
-    }
+    // Live GOES-19 ABI C13 Infrared Satellite PNG + GLM Lightning Flashes are
+    // added by addGoesLayers(), which also runs when the asynchronous GOES
+    // availability flags arrive after the base style.
 
     // Paraguay administrative boundaries (Natural Earth 10m/50m, public domain).
     // The national outline is emphasised; departments are a subtle reference grid.
@@ -430,6 +458,7 @@
     }
 
     layersReady = true;
+    addGoesLayers();
     syncPicked(pickedPoint);
     if (pendingView) {
       const next = pendingView;
@@ -567,12 +596,14 @@
   });
 
   $effect(() => {
-    if (!map || !layersReady) return;
-    const vis = satVisible ? "visible" : "none";
-    for (const id of ["goes19-ir-layer", "goes19-glm-layer"]) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
-    }
-    map.triggerRepaint();
+    void mapReady;
+    void layersReady;
+    void satIrAvailable;
+    void satIrVersion;
+    void satGlmAvailable;
+    void glmMeta;
+    void satVisible;
+    if (mapReady && layersReady) addGoesLayers();
   });
 
   $effect(() => {
