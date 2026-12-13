@@ -418,6 +418,43 @@ fn nowcast_artifact_candidates(env_path: Option<PathBuf>, filename: &str) -> Vec
     candidates
 }
 
+/// True when any candidate path for an artifact already exists on disk.
+fn artifact_available_in(candidates: &[PathBuf]) -> bool {
+    candidates.iter().any(|path| path.is_file())
+}
+
+fn artifact_available(env_key: &str, filename: &str) -> bool {
+    let env_path = std::env::var(env_key).ok().map(PathBuf::from);
+    artifact_available_in(&nowcast_artifact_candidates(env_path, filename))
+}
+
+/// Capability discovery for the PWA. The nowcast artifacts are produced by
+/// offline pipelines, so they are legitimately absent most of the time; clients
+/// ask here before requesting an endpoint that would answer 404.
+async fn get_capabilities() -> Json<serde_json::Value> {
+    let deterministic =
+        artifact_available("ARA_DETERMINISTIC_NOWCAST", "deterministic_nowcast.json");
+    let ensemble = artifact_available("ARA_SHORT_RANGE_ENSEMBLE", "short_range_ensemble.json");
+    let inputs = artifact_available("ARA_NOWCAST_INPUTS", "nowcast_inputs.json");
+    let sectoral = artifact_available("ARA_SECTORAL_IMPACTS", "sectoral_impacts.json");
+    let now_sec = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    Json(serde_json::json!({
+        "generated_utc": format_epoch_utc(now_sec),
+        "nowcast": {
+            "inputs": inputs,
+            "deterministic": deterministic,
+            "ensemble": ensemble,
+            "sectoral": sectoral,
+            "available": deterministic || ensemble || inputs || sectoral,
+        },
+        "official_authority": "DMH-DINAC Paraguay (experimental, non-official)",
+        "shadow_mode": runtime::shadow_mode(),
+    }))
+}
+
 async fn serve_nowcast_artifact_from(
     env_path: Option<PathBuf>,
     filename: &str,
@@ -1469,6 +1506,7 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/api/reports/:id/moderate", post(reports::moderate_report))
         .route("/api/verification", get(verification::get_verification))
         .route("/api/verification/report", get(get_verification_report))
+        .route("/api/capabilities", get(get_capabilities))
         .route("/api/nowcast/inputs", get(get_nowcast_inputs))
         .route("/api/nowcast/deterministic", get(get_deterministic_nowcast))
         .route("/api/nowcast/ensemble", get(get_short_range_ensemble))

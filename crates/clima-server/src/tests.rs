@@ -771,6 +771,21 @@ fn test_nowcast_artifact_candidates_prefer_env_and_outputs() {
         .any(|path| path.ends_with("web/public/data/nowcast_inputs.json")));
 }
 
+#[test]
+fn test_artifact_availability_checks_real_files() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("ara_capabilities_{nanos}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("short_range_ensemble.json");
+    assert!(!artifact_available_in(&[path.clone()]));
+    std::fs::write(&path, br#"{"leads":[]}"#).unwrap();
+    assert!(artifact_available_in(&[path]));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[tokio::test]
 async fn test_nowcast_artifact_serves_file_and_reports_missing() {
     let nanos = SystemTime::now()

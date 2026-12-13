@@ -1036,6 +1036,53 @@
         }
       }
     },
+    "/api/capabilities": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getCapabilities",
+        "summary": "Availability of optional nowcast artifacts",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Artifact availability flags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generated_utc": {
+                      "type": "string"
+                    },
+                    "nowcast": {
+                      "type": "object",
+                      "properties": {
+                        "inputs": {
+                          "type": "boolean"
+                        },
+                        "deterministic": {
+                          "type": "boolean"
+                        },
+                        "ensemble": {
+                          "type": "boolean"
+                        },
+                        "sectoral": {
+                          "type": "boolean"
+                        },
+                        "available": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/nowcast/ensemble": {
       "get": {
         "tags": [

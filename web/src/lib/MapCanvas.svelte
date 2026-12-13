@@ -828,6 +828,27 @@
     map.on("load", handleStyleReady);
     map.on("style.load", handleStyleReady);
 
+    // OpenFreeMap's dark style asks for "circle-11" while its sprite ships
+    // "circle_11", so MapLibre warns on every render. Draw that one icon
+    // ourselves; other missing images still surface as warnings.
+    map.on("styleimagemissing", (event) => {
+      if (event.id !== "circle-11" || !map || map.hasImage("circle-11")) return;
+      const size = 24;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.stroke();
+      map.addImage("circle-11", ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+    });
+
     // If the external basemap style stalls, fall back to a local dark style so
     // the hazard raster and borders still render instead of a black map.
     styleTimer = setTimeout(() => {

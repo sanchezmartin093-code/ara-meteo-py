@@ -158,18 +158,32 @@
     nowcastLoading = true;
     nowcastStatus = "loading";
     try {
+      // The nowcast artifacts come from offline pipelines and are often absent.
+      // Ask the server first so the browser does not log a 404 every 10 min.
+      let capabilities = null;
+      try {
+        const capRes = await fetch("/api/capabilities");
+        if (capRes.ok) capabilities = await capRes.json();
+      } catch {
+        /* fall back to probing both artifacts */
+      }
+      const wantDet = capabilities ? Boolean(capabilities?.nowcast?.deterministic) : true;
+      const wantEns = capabilities ? Boolean(capabilities?.nowcast?.ensemble) : true;
+
       const [detResult, ensResult] = await Promise.allSettled([
-        fetch("/api/nowcast/deterministic"),
-        fetch("/api/nowcast/ensemble"),
+        wantDet ? fetch("/api/nowcast/deterministic") : Promise.resolve(null),
+        wantEns ? fetch("/api/nowcast/ensemble") : Promise.resolve(null),
       ]);
-      if (detResult.status === "fulfilled" && detResult.value.ok) {
+      if (!wantDet) nowcastDet = null;
+      if (!wantEns) nowcastEns = null;
+      if (detResult.status === "fulfilled" && detResult.value?.ok) {
         try {
           nowcastDet = await detResult.value.json();
         } catch {
           /* pending */
         }
       }
-      if (ensResult.status === "fulfilled" && ensResult.value.ok) {
+      if (ensResult.status === "fulfilled" && ensResult.value?.ok) {
         try {
           nowcastEns = await ensResult.value.json();
         } catch {
