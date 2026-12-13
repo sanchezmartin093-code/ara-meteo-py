@@ -22,6 +22,20 @@
   } = $props();
 
   let legendHelpOpen = $state(false);
+  function initialCollapsed() {
+    try {
+      const saved = localStorage.getItem("ara_timeline_collapsed");
+      if (saved !== null) return saved === "1";
+    } catch { /* private mode */ }
+    return typeof window !== "undefined" && window.innerWidth < 640;
+  }
+  let collapsed = $state(initialCollapsed());
+  function toggleCollapsed() {
+    collapsed = !collapsed;
+    try {
+      localStorage.setItem("ara_timeline_collapsed", collapsed ? "1" : "0");
+    } catch { /* private mode */ }
+  }
 
   const hasMinutes = $derived(nowcastLeads.length > 0);
   const activeMeta = $derived.by(() => {
@@ -53,7 +67,7 @@
   }
 </script>
 
-<footer class="timeline-dock">
+<footer class="timeline-dock" class:collapsed>
   <div class="dock-row">
     <button
       class="play-fab"
@@ -64,6 +78,16 @@
     >
       {isPlaying ? "⏸" : "▶"}
     </button>
+    {#if collapsed}
+      <div class="timeline-compact">
+        <strong>
+          {minuteMode && activeMinute
+            ? `+${activeMinute.lead_min} min · ${pyTime(activeMinute.valid_utc)} PY`
+            : `+${forecastHours[hourIdx] ?? 0}h · ${formatAsuncionHour(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY`}
+        </strong>
+        <span>{minuteMode ? "Ensamble de movimiento" : activeMeta.short}</span>
+      </div>
+    {/if}
     <div class="slider-wrap">
       <div class="slider-meta">
         <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
@@ -155,6 +179,16 @@
         {/if}
       </div>
     </div>
+    <button
+      class="timeline-collapse"
+      type="button"
+      onclick={toggleCollapsed}
+      aria-expanded={!collapsed}
+      aria-label={collapsed ? "Expandir línea de tiempo" : "Contraer línea de tiempo"}
+      title={collapsed ? "Expandir" : "Contraer"}
+    >
+      {collapsed ? "▴" : "▾"}
+    </button>
   </div>
   <div class="legend-strip" style="flex-wrap:wrap;gap:6px;align-items:center;">
     {#if minuteMode}

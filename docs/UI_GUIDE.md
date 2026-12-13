@@ -68,6 +68,17 @@ The app opens on **Amenaza**:
 - If the API artifacts are absent, **Minutos** stays disabled and the panel
   shows an explicit pending state.
 
+### Compact mode
+
+- Legend cards collapse on small screens and **auto-collapse after choosing a
+  mode**. Tap the card header to reopen it.
+- The timeline dock has a chevron. Collapsed, it shows only the current hour,
+  the active layer and the play button; the choice is persisted in
+  `localStorage`.
+- The old storm-vector card was removed. Hover the pink line or label for the
+  one-line explanation (origin, lead, motion speed/direction, "not wind, not an
+  alert").
+
 ### Colour semantics
 
 All layers share one **severity** scale:

@@ -1,18 +1,12 @@
 <script>
   import { LAYER_META } from "./geo.js";
 
-  let satLegendOpen = $state(true);
-  let raudalLegendOpen = $state(true);
-  let stormLegendOpen = $state(true);
-  let windLegendOpen = $state(true);
-  const STATION_NAMES = {
-    SGAS: "Asunción",
-    SGES: "Ciudad del Este",
-    SARP: "Posadas",
-    SARC: "Corrientes",
-    SARE: "Resistencia",
-  };
-  const stationName = (id) => STATION_NAMES[id] || id;
+  const smallScreen = typeof window !== "undefined" && window.innerWidth < 700;
+  let stormLegendOpen = $state(!smallScreen);
+  let windLegendOpen = $state(!smallScreen);
+  let rainLegendOpen = $state(!smallScreen);
+  let raudalLegendOpen = $state(!smallScreen);
+  let satLegendOpen = $state(!smallScreen);
 
 
   let {
@@ -28,7 +22,6 @@
     particlesEnabled = $bindable(true),
     satVisible = false,
     satAvailable = false,
-    etaVectors = [],
     stationsVisible = false,
     sheetOpen = false,
     onSwitchDomain = () => {},
@@ -140,64 +133,25 @@
     </nav>
 
     <div class="legend-stack">
-      <aside class="sat-legend storm-legend" aria-label="Explicación del vector de tormenta">
-        <button
-          class="sat-legend-head"
-          type="button"
-          onclick={() => (stormLegendOpen = !stormLegendOpen)}
-          aria-expanded={stormLegendOpen}
-        >
-          <span class="sat-legend-title">🌩 Tormenta en movimiento</span>
-          <span class="sat-legend-sub">vector ETA · no es un aviso</span>
-          <span class="sat-chev" aria-hidden="true">{stormLegendOpen ? "▾" : "▸"}</span>
-        </button>
-        {#if stormLegendOpen}
-          <div class="sat-legend-body">
-            <p class="sat-note" style="margin-top:0">
-              La línea rosada muestra hacia dónde se mueve una tormenta detectada
-              en una estación.
-            </p>
-            {#if etaVectors.length}
-              {@const v = etaVectors[0]}
-              {@const parts = (v.origin_label || "").split(" · ")}
-              <div class="storm-vector" title={`Fuente: ${v.motion_source || "—"}`}>
-                <strong>{stationName(parts[0])} · {parts[1] || "tormenta"}</strong>
-                <span>{v.eta_label}</span>
-              </div>
-              <p class="sat-note">
-                La velocidad es del desplazamiento, no del viento. No es una alerta.
-              </p>
-            {:else}
-              <p class="sat-note">No hay una tormenta con vector activo ahora.</p>
-            {/if}
-            <div class="storm-actions">
-              <button
-                class="bm-tab"
-                type="button"
-                disabled={!satAvailable}
-                onclick={() => { if (!satVisible) onToggleSatellite(); }}
-              >
-                Ver satélite
-              </button>
-              <button class="bm-tab" type="button" onclick={() => (layer = "storm")}>
-                Ver convección
-              </button>
-            </div>
-          </div>
-        {/if}
-      </aside>
       {#if layer === "rain"}
         <aside class="sat-legend" aria-label="Leyenda de lluvia">
-          <div class="sat-legend-head" style="cursor:default">
+          <button
+            class="sat-legend-head"
+            type="button"
+            onclick={() => (rainLegendOpen = !rainLegendOpen)}
+            aria-expanded={rainLegendOpen}
+          >
             <span class="sat-legend-title">💧 Lluvia</span>
             <span class="sat-legend-sub">probabilidad o intensidad</span>
-          </div>
+            <span class="sat-chev" aria-hidden="true">{rainLegendOpen ? "▾" : "▸"}</span>
+          </button>
+          {#if rainLegendOpen}
           <div class="sat-legend-body">
             <div class="bm-tabs" style="margin-bottom:6px;">
-              <button class="bm-tab" class:active={rainMode === "prob"} type="button" onclick={() => (rainMode = "prob")}>
+              <button class="bm-tab" class:active={rainMode === "prob"} type="button" onclick={() => { rainMode = "prob"; rainLegendOpen = false; }}>
                 Probabilidad
               </button>
-              <button class="bm-tab" class:active={rainMode === "rate"} type="button" onclick={() => (rainMode = "rate")}>
+              <button class="bm-tab" class:active={rainMode === "rate"} type="button" onclick={() => { rainMode = "rate"; rainLegendOpen = false; }}>
                 Lluvia mm/h
               </button>
             </div>
@@ -217,20 +171,28 @@
               <p class="sat-note">Color = severidad; etiqueta = mm/h. GFS 0.25°, no calibrada.</p>
             {/if}
           </div>
+          {/if}
         </aside>
       {/if}
       {#if layer === "storm"}
         <aside class="sat-legend" aria-label="Leyenda de convección">
-          <div class="sat-legend-head" style="cursor:default">
+          <button
+            class="sat-legend-head"
+            type="button"
+            onclick={() => (stormLegendOpen = !stormLegendOpen)}
+            aria-expanded={stormLegendOpen}
+          >
             <span class="sat-legend-title">⛈ Convección</span>
             <span class="sat-legend-sub">probabilidad o ambiente</span>
-          </div>
+            <span class="sat-chev" aria-hidden="true">{stormLegendOpen ? "▾" : "▸"}</span>
+          </button>
+          {#if stormLegendOpen}
           <div class="sat-legend-body">
             <div class="bm-tabs" style="margin-bottom:6px;">
-              <button class="bm-tab" class:active={stormMode === "prob"} type="button" onclick={() => (stormMode = "prob")}>
+              <button class="bm-tab" class:active={stormMode === "prob"} type="button" onclick={() => { stormMode = "prob"; stormLegendOpen = false; }}>
                 Probabilidad
               </button>
-              <button class="bm-tab" class:active={stormMode === "cape"} type="button" onclick={() => (stormMode = "cape")}>
+              <button class="bm-tab" class:active={stormMode === "cape"} type="button" onclick={() => { stormMode = "cape"; stormLegendOpen = false; }}>
                 CAPE J/kg
               </button>
             </div>
@@ -250,6 +212,7 @@
               <p class="sat-note">CAPE = ambiente convectivo; no es intensidad de tormenta. No calibrado.</p>
             {/if}
           </div>
+          {/if}
         </aside>
       {/if}
       {#if layer === "wind_gust"}
@@ -271,7 +234,7 @@
                   class="bm-tab"
                   class:active={windMode === "speed"}
                   type="button"
-                  onclick={() => (windMode = "speed")}
+                  onclick={() => { windMode = "speed"; windLegendOpen = false; }}
                 >
                   Velocidad km/h
                 </button>
@@ -279,7 +242,7 @@
                   class="bm-tab"
                   class:active={windMode !== "speed"}
                   type="button"
-                  onclick={() => (windMode = "prob")}
+                  onclick={() => { windMode = "prob"; windLegendOpen = false; }}
                 >
                   Prob. ≥70%
                 </button>
@@ -327,7 +290,7 @@
                 class="bm-tab"
                 class:active={raudalMode === "risk"}
                 type="button"
-                onclick={() => (raudalMode = "risk")}
+                onclick={() => { raudalMode = "risk"; raudalLegendOpen = false; }}
               >
                 Riesgo
               </button>
@@ -335,7 +298,7 @@
                 class="bm-tab"
                 class:active={raudalMode === "depth"}
                 type="button"
-                onclick={() => (raudalMode = "depth")}
+                onclick={() => { raudalMode = "depth"; raudalLegendOpen = false; }}
               >
                 Profundidad m
               </button>

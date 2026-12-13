@@ -847,7 +847,6 @@
   bind:stormMode
   bind:raudalMode
   bind:particlesEnabled
-  etaVectors={(mvpData?.eta_vectors || []).filter((v) => mvpData?.meta?.data_mode === "demo_fallback" || v.motion_source !== "demo")}
   {satVisible}
   {satAvailable}
   {stationsVisible}
