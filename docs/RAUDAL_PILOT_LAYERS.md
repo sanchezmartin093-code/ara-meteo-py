@@ -13,6 +13,7 @@ warning and is not calibrated.
 | `mburicao_segments.geojson` | `Raudales_AMA_PY/datos/processed/segmentos_viales_osm_cn.csv` | 3 147 | population, blocks, CN, HAND, TWI, schools, health, substations |
 | `sen_critical_points.geojson` | `Raudales_AMA_PY/datos/processed/puntos_criticos_sen_geocodificados.csv` | 11 | intersection, source, report date, precision, verification |
 | `critical_facilities.geojson` | `Raudales_AMA_PY/datos/raw/osm/servicios_criticos.gpkg` | 585 | name, category (education/health/energy) |
+| `sen_event_crosswalk.csv` | `Raudales_AMA_PY/datos/processed/eventos_puntos_crosswalk.csv` | 4 | screening barrio-to-SEN links |
 
 The same GeoJSON files are copied to `web/public/data/` for the static PWA:
 

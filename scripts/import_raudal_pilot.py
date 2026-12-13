@@ -202,6 +202,16 @@ def facilities_geojson(source: Path) -> dict:
     return {"type": "FeatureCollection", "features": features}
 
 
+def crosswalk_csv(source: Path, target: Path) -> int:
+    path = source / "datos/processed/eventos_puntos_crosswalk.csv"
+    if not path.exists():
+        target.write_text("event_id,punto_id,dist_km,barrio_match,match_metodo,confianza\n",
+                          encoding="utf-8")
+        return 0
+    shutil.copyfile(path, target)
+    return max(0, len(read_csv(target)))
+
+
 def write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -226,6 +236,7 @@ def main() -> int:
     segments = segments_geojson(source)
     points = sen_points_geojson(source)
     facilities = facilities_geojson(source)
+    crosswalk_count = crosswalk_csv(source, DATA_DIR / "sen_event_crosswalk.csv")
 
     write_json(DATA_DIR / "mburicao_segments.geojson", segments)
     write_json(DATA_DIR / "sen_critical_points.geojson", points)
@@ -250,6 +261,7 @@ def main() -> int:
             "segments": len(segments["features"]),
             "sen_points": len(points["features"]),
             "facilities": len(facilities["features"]),
+            "event_crosswalk": crosswalk_count,
         },
         "crs": "EPSG:4326",
         "license": "ODbL-1.0 (OSM) and INE public information; derived diagnostic layer",
@@ -262,6 +274,7 @@ def main() -> int:
     print(f"  ✓ segments: {manifest['counts']['segments']}")
     print(f"  ✓ SEN points: {manifest['counts']['sen_points']}")
     print(f"  ✓ facilities: {manifest['counts']['facilities']}")
+    print(f"  ✓ event crosswalk: {manifest['counts']['event_crosswalk']}")
     print(f"  ✓ {DATA_DIR.relative_to(ROOT)}/pilot_manifest.json")
     return 0
 

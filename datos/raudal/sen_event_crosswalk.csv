@@ -1,0 +1,5 @@
+event_id,punto_id,dist_km,barrio_match,match_metodo,confianza
+2025-08-19-raudal-san-pablo,SEN-ASU-11,1.52,SAN PABLO,barrio_centroid_to_nearest_sen_point,media
+2026-03-08-raudal-san-pablo,SEN-ASU-11,1.52,SAN PABLO,barrio_centroid_to_nearest_sen_point,media
+2026-12-02-raudal-obrero,SEN-ASU-07,1.54,SANTA ANA,barrio_centroid_to_nearest_sen_point,media
+2026-12-12-raudal-botanico,SEN-ASU-01,2.58,BOTANICO,barrio_centroid_to_nearest_sen_point,baja

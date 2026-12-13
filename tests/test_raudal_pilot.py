@@ -24,6 +24,7 @@ class RaudalPilotTest(unittest.TestCase):
         self.assertGreater(manifest["counts"]["facilities"], 100)
         self.assertEqual(len(manifest["source_files"]["segments_sha256"]), 64)
         self.assertEqual(len(manifest["source_files"]["sen_points_sha256"]), 64)
+        self.assertEqual(manifest["counts"]["event_crosswalk"], 4)
 
     def test_segment_geojson(self) -> None:
         payload = load(DATA / "mburicao_segments.geojson")
