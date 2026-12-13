@@ -1,10 +1,23 @@
 # Notifications runbook — Telegram and Web Push
 
-**Status:** Phase 0/1, shadow mode. Ára Alert is **not** an official warning service; DMH-DINAC
-is the authority. Every public message carries **NO OFICIAL DMH-DINAC**.
+**Status:** production pilot (2026-12-13), `shadow_mode=false` on the VPS. Ára Alert is **not**
+an official warning service; DMH-DINAC is the authority. Message footers say **Experimental**;
+the bot profile, channel description and website carry the non-official disclaimer.
 **Owner:** on-call engineer (delivery) + science lead (gate decisions).
 **Companion docs:** `docs/ALERT_DELIVERY_ARCHITECTURE.md` (design + implementation status),
 `docs/RUNBOOK.md` (global incident handling), `config.yml` (`channels` and `ops` blocks).
+
+## 0. Current production wiring (2026-12-13)
+
+| Item | Value |
+|---|---|
+| API | `https://api.ara-alert.com` (Cloudflare Tunnel → `127.0.0.1:8766`) |
+| Telegram webhook | `https://api.ara-alert.com/api/telegram/webhook` |
+| Bot | `@alert_ara_bot` |
+| Public channel | `@ara_alert_py` (`-1005858479341`) |
+| Pages env | `ARA_API_ORIGIN=https://api.ara-alert.com` |
+| Web Push | VAPID configured on the VPS |
+| Mode | `shadow_mode=false`; kill switch available |
 
 This runbook covers the two channels that exist in code today: **Telegram** (broadcast
 channels plus bot webhook) and **PWA Web Push** (VAPID). It also documents the subscriber
