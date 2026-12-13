@@ -384,6 +384,99 @@
       });
     }
 
+    // Street-level diagnostic layer ported from Raudales_AMA_PY. It is only
+    // shown with the raudal layer and is explicitly not part of the national
+    // hazard engine.
+    map.addSource("raudal-pilot", {
+      type: "geojson",
+      data: "/data/raudal_pilot_segments.geojson",
+    });
+    map.addLayer({
+      id: "raudal-pilot-line",
+      type: "line",
+      source: "raudal-pilot",
+      minzoom: 10.5,
+      layout: {
+        visibility: layer === "flash_flood" ? "visible" : "none",
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": [
+          "interpolate", ["linear"], ["coalesce", ["get", "population"], 0],
+          0, "#0ea5e9",
+          50, "#f59e0b",
+          150, "#ef4444",
+        ],
+        "line-width": ["interpolate", ["linear"], ["coalesce", ["get", "population"], 0], 0, 1.4, 150, 4],
+        "line-opacity": 0.86,
+      },
+    });
+    map.addSource("raudal-sen", {
+      type: "geojson",
+      data: "/data/raudal_sen_points.geojson",
+    });
+    map.addLayer({
+      id: "raudal-sen-circle",
+      type: "circle",
+      source: "raudal-sen",
+      minzoom: 9.5,
+      layout: { visibility: layer === "flash_flood" ? "visible" : "none" },
+      paint: {
+        "circle-radius": 5.5,
+        "circle-color": "#ef4444",
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#0b0f17",
+      },
+    });
+    map.addSource("raudal-facilities", {
+      type: "geojson",
+      data: "/data/raudal_facilities.geojson",
+    });
+    map.addLayer({
+      id: "raudal-facilities-circle",
+      type: "circle",
+      source: "raudal-facilities",
+      minzoom: 11.5,
+      layout: { visibility: layer === "flash_flood" ? "visible" : "none" },
+      paint: {
+        "circle-radius": 3.2,
+        "circle-color": [
+          "match", ["get", "category"],
+          "health", "#f472b6",
+          "education", "#a78bfa",
+          "energy", "#facc15",
+          "#94a3b8",
+        ],
+        "circle-stroke-width": 1,
+        "circle-stroke-color": "#0b0f17",
+      },
+    });
+    if (!handlersBound) {
+      map.on("click", "raudal-pilot-line", (ev) => {
+        ev.originalEvent.stopPropagation();
+        const p = ev.features[0].properties;
+        const [lon, lat] = ev.lngLat.toArray();
+        emitPick(
+          lon, lat,
+          `🌊 ${p.basin || "Mburicaó"} · ${Math.round(Number(p.population) || 0)} hab · CN ${p.cn ?? "—"}`,
+          p,
+        );
+      });
+      map.on("click", "raudal-sen-circle", (ev) => {
+        ev.originalEvent.stopPropagation();
+        const p = ev.features[0].properties;
+        const [lon, lat] = ev.lngLat.toArray();
+        emitPick(lon, lat, `⚠️ Punto crítico SEN: ${p.name}`, p);
+      });
+      map.on("click", "raudal-facilities-circle", (ev) => {
+        ev.originalEvent.stopPropagation();
+        const p = ev.features[0].properties;
+        const [lon, lat] = ev.lngLat.toArray();
+        emitPick(lon, lat, `${p.category === "health" ? "🏥" : p.category === "energy" ? "⚡" : "🏫"} ${p.name || "Facilidad crítica"}`, p);
+      });
+    }
+
     map.addSource("picked-ring", {
       type: "geojson",
       data: { type: "FeatureCollection", features: [] },
@@ -595,8 +688,9 @@
     void showFullField;
     void layersReady;
     updateMapFrame();
-    if (map?.getLayer("raudals-circle")) {
-      map.setLayoutProperty("raudals-circle", "visibility", layer === "flash_flood" ? "visible" : "none");
+    const raudalVisible = layer === "flash_flood" ? "visible" : "none";
+    for (const id of ["raudals-circle", "raudal-pilot-line", "raudal-sen-circle", "raudal-facilities-circle"]) {
+      if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", raudalVisible);
     }
   });
 

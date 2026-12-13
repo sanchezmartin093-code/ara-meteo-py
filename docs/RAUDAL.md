@@ -107,6 +107,10 @@ make raudal-static-test   # 8 offline checks
 make raudal-static        # SRTM + WorldCover -> datos/static/raudal_susceptibility.json
 ```
 
+Street-level pilot layers from `Raudales_AMA_PY` are documented in
+[`RAUDAL_PILOT_LAYERS.md`](RAUDAL_PILOT_LAYERS.md). They are shown only under the
+`flash_flood` map layer and are **not** consumed by the national hazard engine.
+
 The build downloads SRTM tiles (~15 MB), two 100 m WorldCover subsets
 (~800 KB) and the Geofabrik Paraguay OSM extract (~148 MB) to filter waterways.
 It writes a 165×165 grid for Asunción and Ciudad del Este. Use

@@ -8,12 +8,12 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static raudal-pilot-test raudal-pilot catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test seo llms-full sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static raudal-pilot-test raudal-pilot catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test monitor-test ingest-worker archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -101,6 +101,12 @@ raudal-static-test:
 
 raudal-static:
 	Rscript scripts/build_raudal_susceptibility.R --fetch
+
+raudal-pilot-test:
+	python3 -m unittest tests.test_raudal_pilot -v
+
+raudal-pilot:
+	python3 scripts/import_raudal_pilot.py
 
 catalog-test:
 	python3 scripts/build_verification_catalog.py --selftest
@@ -284,7 +290,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test catalog-test baseline-test nowcast-inputs-test deterministic-nowcast-test nowcast-ablation-test short-range-ensemble-test ensemble-verify-test sectoral-test sector-layers-test live-verify-test ema-units-test shadow-status-test governance-test imerg-test sinarame-test wrf-test wrf-nwp-test hindcast-test monitor-test
+audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-pilot-test catalog-test baseline-test nowcast-inputs-test deterministic-nowcast-test nowcast-ablation-test short-range-ensemble-test ensemble-verify-test sectoral-test sector-layers-test live-verify-test ema-units-test shadow-status-test governance-test imerg-test sinarame-test wrf-test wrf-nwp-test hindcast-test monitor-test
 	@echo "audit: ok"
 
 clean:

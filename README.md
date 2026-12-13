@@ -25,6 +25,7 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
   - Live **GOES-19 ABI C13** infrared imagery and **GLM** lightning density layer.
 - **Progressive Web App (`web/`):**
   - Built with **Svelte 5 + Vite + MapLibre GL**, 2× bilinear interpolated hazard layers, 4-cut severity legend, unified logo-menu drawer (national/department timeline summary, alerts, bulletin, and site info), right-side collapsible layer rail, and bilingual **Spanish / Guaraní** CAP alert previews.
+  - Optional **street-level Mburicaó pilot layer** (3 147 segments, population, CN, HAND/TWI, SEN points and critical facilities) under the raudal view; it is diagnostic and not consumed by the national hazard engine. See [`docs/RAUDAL_PILOT_LAYERS.md`](docs/RAUDAL_PILOT_LAYERS.md).
 - **Two-Layer, Impact-Based Alerts:**
   - The meteorological hazard (`hazard_severity`) and the civil-protection action level (`civil_protection_level`) are separate products, mirroring the DMC/SENAPRED split; see [`docs/HAZARD_ACTION_LAYERS.md`](docs/HAZARD_ACTION_LAYERS.md).
   - Every alert carries an **impact assessment** (`impact.level`, `impact.expected`, indicators) anchored on ANDE outages, tree fall, roof damage and flash-flood crossings; the Phase 0 matrix is explicitly **uncalibrated** ([`docs/IBF.md`](docs/IBF.md)).
@@ -121,6 +122,8 @@ make short-range-ensemble # uncalibrated 0-60 min motion ensemble
 make ensemble-verify # CRPS, Brier/reliability and rank histogram
 make sector-layers  # OSM power/road/outdoor exposure proxies (network)
 make sectoral       # conservative sectoral impact matrix
+make raudal-pilot   # import the Mburicaó street-level diagnostic layers
+make raudal-pilot-test # validate the ported GeoJSON layers
 make audit          # tests + hash verification
 ```
 
