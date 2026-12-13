@@ -264,6 +264,33 @@ export async function onRequest(context) {
       }
       return json(data, upstream.status);
     }
+    // CAP carries status=Test, but a demo field must not publish 15 red areas.
+    // Keep a valid CAP 1.2 envelope with a single "no alerts" info block.
+    if (url.pathname === "/api/alerts.cap.xml" && (await demoField(env))) {
+      const body = await upstream.clone().text();
+      const envelope = body
+        .replace(/<info>[\s\S]*?<\/info>/g, "")
+        .replace(/<status>[\s\S]*?<\/status>/, "<status>Test</status>");
+      const info = `  <info>
+    <language>es-PY</language>
+    <category>Met</category>
+    <event>Sin alertas públicas</event>
+    <urgency>Unknown</urgency>
+    <severity>Unknown</severity>
+    <certainty>Unknown</certainty>
+    <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>
+    <headline>Sin alertas públicas: datos de demostración</headline>
+    <description>El campo actual es de demostración; no se publican alertas públicas.</description>
+    <instruction>Seguí los avisos oficiales de DMH-DINAC.</instruction>
+    <web>https://www.ara-alert.com</web>
+  </info>
+`;
+      return text(
+        envelope.replace(/<\/alert>\s*$/, info + "</alert>"),
+        "application/cap+xml; charset=utf-8",
+        upstream.status
+      );
+    }
     // RSS has no status field: drop demo items so no reader presents them as
     // live warnings.
     if (url.pathname === "/api/alerts.rss" && (await demoField(env))) {
