@@ -61,29 +61,37 @@ export const LAYER_META = {
   },
 };
 
+export const PY_THREAT_BBOX = [-63.5, -28.5, -53.5, -19.0]; // Paraguay national grid + sentinel belt
+
 /**
- * Conservative composite: the maximum of the five hazard fields (0–100).
- * It is a screening index, not a probability and not a new model output.
+ * Conservative composite: the maximum of the five hazard fields (0–100),
+ * limited to the Paraguay window + sentinel belt. It is a screening index,
+ * not a probability and not a new model output.
  */
-export function hazardIndex(frame) {
-  if (!frame) return [];
+export function hazardIndex(frame, grid) {
+  if (!frame || !grid) return [];
+  const { bbox, nx, ny } = grid;
+  const [w, s, e, n] = bbox;
+  const [tw, ts, te, tn] = PY_THREAT_BBOX;
   const fields = [frame.rain, frame.storm, frame.wind_gust, frame.hail_proxy, frame.flash_flood];
-  const n = fields.reduce((max, f) => (Array.isArray(f) && f.length > max ? f.length : max), 0);
-  if (!n) return [];
-  const out = new Array(n);
-  for (let i = 0; i < n; i++) {
-    let v = 0;
-    for (const f of fields) {
-      if (Array.isArray(f) && Number.isFinite(f[i]) && f[i] > v) v = f[i];
+  const out = new Array(nx * ny).fill(0);
+  for (let iy = 0; iy < ny; iy++) {
+    const lat = n - (iy / (ny - 1)) * (n - s);
+    for (let ix = 0; ix < nx; ix++) {
+      const lon = w + (ix / (nx - 1)) * (e - w);
+      if (lon < tw || lon > te || lat < ts || lat > tn) continue;
+      const i = iy * nx + ix;
+      let v = 0;
+      for (const f of fields) {
+        if (Array.isArray(f) && Number.isFinite(f[i]) && f[i] > v) v = f[i];
+      }
+      // Screening view: hide sub-threshold values so a broad low-level
+      // probability does not wash the whole map.
+      out[i] = v >= 30 ? v : 0;
     }
-    // Keep the composite as a screening view: hide sub-threshold values so a
-    // broad low-level probability does not wash the whole map blue.
-    out[i] = v >= 30 ? v : 0;
   }
   return out;
 }
-
-const PY_THREAT_BBOX = [-63.5, -28.5, -53.5, -19.0]; // Paraguay national grid + sentinel belt
 
 const RAMP = [
   [0,   29,  78, 216,   0],
