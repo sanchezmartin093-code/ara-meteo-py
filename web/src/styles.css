@@ -1502,6 +1502,13 @@ input[type="range"] {
   gap: 8px;
 }
 
+/* The drawer scrolls; its sections must not shrink (which clipped the tutorial). */
+.drawer-head,
+.drawer-acc,
+.drawer-section {
+  flex-shrink: 0;
+}
+
 .drawer-nav-btn {
   display: flex;
   align-items: center;
