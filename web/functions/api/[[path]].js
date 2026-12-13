@@ -28,6 +28,17 @@ const JSON_HEADERS = {
 const json = (data, status = 200, extra = {}) =>
   new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
 
+async function demoField(env) {
+  try {
+    const response = await fetch(new URL("/api/alerts.json", env.ARA_API_ORIGIN));
+    if (!response.ok) return false;
+    const data = await response.json();
+    return data?.data_mode === "demo_fallback";
+  } catch {
+    return false;
+  }
+}
+
 const text = (body, contentType, status = 200) =>
   new Response(body, {
     status,
@@ -252,6 +263,16 @@ export async function onRequest(context) {
         data.note = "Demo field: public alerts are suppressed until live GFS/GEFS data is available.";
       }
       return json(data, upstream.status);
+    }
+    // RSS has no status field: drop demo items so no reader presents them as
+    // live warnings.
+    if (url.pathname === "/api/alerts.rss" && (await demoField(env))) {
+      const body = await upstream.clone().text();
+      return text(
+        body.replace(/<item>[\s\S]*?<\/item>/g, ""),
+        "application/rss+xml; charset=utf-8",
+        upstream.status
+      );
     }
     // A shadow-only preview never dispatches, regardless of what the older
     // server binary reports.
