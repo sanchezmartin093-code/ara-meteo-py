@@ -60,6 +60,7 @@
   let nowcastStatus = $state("idle");
   let minuteMode = $state(false);
   let minuteIdx = $state(0);
+  let raudalPointsVisible = $state(false);
 
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
@@ -563,6 +564,7 @@
   {liveSnapshot}
   reports={recentReports}
   {pickedPoint}
+  {raudalPointsVisible}
   view={mapView}
   onPick={handleMapPick}
 />
@@ -802,6 +804,7 @@
   {domain}
   bind:layer
   bind:showFullField
+  bind:raudalPointsVisible
   bind:particlesEnabled
   {satVisible}
   {satAvailable}

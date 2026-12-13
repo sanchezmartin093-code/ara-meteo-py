@@ -7,6 +7,7 @@
     domain = "macro_sa",
     layer = $bindable("threat"),
     showFullField = $bindable(false),
+    raudalPointsVisible = $bindable(false),
     particlesEnabled = $bindable(true),
     satVisible = false,
     satAvailable = false,
@@ -141,14 +142,22 @@
               <li><i class="line-swatch" style="background:#f97316"></i> Alto</li>
               <li><i class="line-swatch" style="background:#ef4444"></i> Crítico</li>
             </ul>
-            <div class="legend-group-title">Puntos · qué son</div>
+            <div class="legend-group-title">Referencia</div>
             <ul class="sat-rows">
-              <li><i class="dot" style="background:#ef4444;box-shadow:none"></i> Punto crítico SEN</li>
-              <li><i class="dot" style="background:#a78bfa;box-shadow:none"></i> Escuela / facultad</li>
-              <li><i class="dot" style="background:#f472b6;box-shadow:none"></i> Hospital / salud</li>
-              <li><i class="dot" style="background:#facc15;box-shadow:none"></i> Energía</li>
               <li><i class="dot" style="background:#f59e0b;box-shadow:none"></i> Ancla histórica de raudal</li>
             </ul>
+            <label class="legend-toggle">
+              <input type="checkbox" bind:checked={raudalPointsVisible} />
+              Mostrar SEN y facilidades
+            </label>
+            {#if raudalPointsVisible}
+              <ul class="sat-rows">
+                <li><i class="dot" style="background:#ef4444;box-shadow:none"></i> Punto crítico SEN</li>
+                <li><i class="dot" style="background:#a78bfa;box-shadow:none"></i> Escuela / facultad</li>
+                <li><i class="dot" style="background:#f472b6;box-shadow:none"></i> Hospital / salud</li>
+                <li><i class="dot" style="background:#facc15;box-shadow:none"></i> Energía</li>
+              </ul>
+            {/if}
             <p class="sat-note">
               Las <strong>líneas</strong> son calles y su color es el riesgo calculado.
               Los <strong>puntos</strong> son lugares de referencia, no niveles de riesgo.

@@ -32,6 +32,7 @@
     layer = "rain",
     activeHour = 0,
     showFullField = false,
+    raudalPointsVisible = false,
     particlesEnabled = true,
     stationsVisible = $bindable(false),
     satVisible = $bindable(false),
@@ -495,7 +496,7 @@
       type: "circle",
       source: "raudal-sen",
       minzoom: 9.5,
-      layout: { visibility: layer === "flash_flood" ? "visible" : "none" },
+      layout: { visibility: layer === "flash_flood" && raudalPointsVisible ? "visible" : "none" },
       paint: {
         "circle-radius": 5.5,
         "circle-color": "#ef4444",
@@ -512,7 +513,7 @@
       type: "circle",
       source: "raudal-facilities",
       minzoom: 11.5,
-      layout: { visibility: layer === "flash_flood" ? "visible" : "none" },
+      layout: { visibility: layer === "flash_flood" && raudalPointsVisible ? "visible" : "none" },
       paint: {
         "circle-radius": 3.2,
         "circle-color": [
@@ -870,11 +871,16 @@
     void nowcast;
     void liveSnapshot;
     void showFullField;
+    void raudalPointsVisible;
     void layersReady;
     updateMapFrame();
     const raudalVisible = layer === "flash_flood" ? "visible" : "none";
-    for (const id of ["raudals-circle", "raudal-pilot-line", "raudal-sen-circle", "raudal-facilities-circle", "citizen-reports-circle"]) {
+    for (const id of ["raudals-circle", "raudal-pilot-line", "citizen-reports-circle"]) {
       if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", raudalVisible);
+    }
+    const pointsVisible = layer === "flash_flood" && raudalPointsVisible ? "visible" : "none";
+    for (const id of ["raudal-sen-circle", "raudal-facilities-circle"]) {
+      if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", pointsVisible);
     }
     refreshPilotDynamic();
     refreshCitizenReports();

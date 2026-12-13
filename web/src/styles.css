@@ -1738,3 +1738,14 @@ input[type="range"] {
   height: 3px;
   border-radius: 2px;
 }
+
+.legend-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: #cbd5e1;
+  font-size: 10px;
+  cursor: pointer;
+}
+.legend-toggle input { accent-color: #38bdf8; }
