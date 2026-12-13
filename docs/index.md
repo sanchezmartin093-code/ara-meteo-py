@@ -38,6 +38,7 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 
 ## Documentos
 
+- [Guía de la interfaz y tutorial rápido](UI_GUIDE.html)
 - [Estado de capacidades (matriz de madurez)](CAPABILITY_MATURITY.html)
 - [Arquitectura del modelo (nota histórica)](ARCHITECTURE_V1.html)
 - [Dos capas: peligro meteorológico vs. nivel de protección civil](HAZARD_ACTION_LAYERS.html)

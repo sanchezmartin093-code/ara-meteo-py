@@ -1555,6 +1555,25 @@ input[type="range"] {
   color: #cbd5e1;
 }
 
+.tutorial-steps {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.tutorial-steps li {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
+.tutorial-steps strong {
+  display: block;
+  margin-bottom: 1px;
+  color: #f8fafc;
+}
+
 .drawer-select {
   width: 100%;
   background: #0f172a;
