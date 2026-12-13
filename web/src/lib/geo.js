@@ -3,7 +3,7 @@ export const LAYER_META = {
     short: "Amenaza",
     full: "Amenaza combinada — máximo de las 5 capas (0–100)",
     cuts: [
-      { color: "#22c55e", label: "<30 Bajo", meaning: "Ninguna capa supera el umbral bajo." },
+      { color: "#22c55e", label: "<30 Bajo", meaning: "Ninguna capa supera el umbral bajo. Sin color = por debajo del umbral." },
       { color: "#eab308", label: "30–54 Moderado", meaning: "Al menos una capa alcanza nivel moderado." },
       { color: "#f97316", label: "55–74 Alto", meaning: "Al menos una capa alcanza nivel alto; revisá cuál." },
       { color: "#ef4444", label: "≥75 Muy alto", meaning: "Al menos una capa alcanza nivel muy alto. Es el máximo de lluvia, convección, viento, granizo y raudal; no es una probabilidad." },
@@ -76,7 +76,9 @@ export function hazardIndex(frame) {
     for (const f of fields) {
       if (Array.isArray(f) && Number.isFinite(f[i]) && f[i] > v) v = f[i];
     }
-    out[i] = v;
+    // Keep the composite as a screening view: hide sub-threshold values so a
+    // broad low-level probability does not wash the whole map blue.
+    out[i] = v >= 30 ? v : 0;
   }
   return out;
 }
