@@ -676,6 +676,14 @@ def build(
             "surface_station_quality": surface,
         },
         "quality_flags": flags,
+        "data_quality": {
+            "status": overall,
+            "reference_utc": iso(now),
+            "sensor_mask": mask,
+            "quality_flags": flags,
+            "sufficient_for_nowcast": overall != "insufficient_data",
+            "usable_for_alerts": overall == "ok",
+        },
         "limitations": [
             "This artifact is not an alert and does not modify shadow_mode or thresholds.",
             "The optical-flow vector is research-only until the shadow evaluation.",
@@ -821,6 +829,7 @@ def selftest() -> int:
             out_path=root / "nowcast_inputs.json",
         )
         check(payload["schema"] == SCHEMA, "schema")
+        check(payload["data_quality"]["status"] == payload["status"], "data quality")
         check(payload["sensor_mask"]["goes_c13"] is True, "c13")
         check(payload["sensor_mask"]["goes_glm"] is True, "glm")
         check(payload["sensor_mask"]["nwp_gfs"] is True, "gfs")

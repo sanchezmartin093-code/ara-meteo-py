@@ -1,0 +1,706 @@
+#!/usr/bin/env python3
+"""Descriptive station verification for a live forecast snapshot.
+
+Pairs a live MVP snapshot with public METAR/SPECI observations from the Iowa
+Environmental Mesonet (IEM) ASOS archive and reports, for each station and
+forecast lead:
+
+    forecast hazard index at the station cell  vs  observed gust / rain
+
+This closes a concrete gap: until now the live chain had no independent truth
+at all. It does **not** claim forecast skill. The 0-100 fields are severity
+indices, not calibrated probabilities, so this script deliberately emits no
+POD, FAR, CSI or Brier score. Those require a calibrated probability and a
+sample with enough positive events; the existing hindcast pipeline owns them.
+
+Truth rules:
+  * a station row is emitted only when a valid observation exists within
+    ``--tolerance-min`` of the forecast valid time;
+  * ``observed_event`` is 1 when the observed gust is >= ``--gust-kmh``,
+    0 when a gust is reported below it, and the row is skipped when the gust
+    is missing (``M``) or the station has no report;
+  * demo/fallback snapshots fail closed with ``insufficient_data``;
+  * observations are cached under ``datos/archive/surface`` so reruns are
+    offline and reproducible.
+
+Stations: SGAS/SGES are in Paraguay; SARP/SARC/SARE are Argentine airports
+near the border. They are used as independent meteorological truth, not as a
+national spatial sample (see ``docs/VERIFICATION_DATASET.md``).
+
+Usage:
+    python3 scripts/verify_live_stations.py
+    python3 scripts/verify_live_stations.py --snapshot datos/archive/snapshots/mvp_....json.gz
+    python3 scripts/verify_live_stations.py --offline
+    python3 scripts/verify_live_stations.py --observations /tmp/obs.csv
+    python3 scripts/verify_live_stations.py --selftest
+
+Outputs:
+    datos/outputs/live_station_verification.csv
+    datos/outputs/live_station_verification.json
+
+Contract: ``ara-alert/live-station-verification/v1``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import hashlib
+import io
+import json
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Iterable
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA = "ara-alert/live-station-verification/v1"
+SNAPSHOT_GLOB = ROOT / "datos" / "archive" / "snapshots"
+CACHE_DIR = ROOT / "datos" / "archive" / "surface"
+DEFAULT_CSV = ROOT / "datos" / "outputs" / "live_station_verification.csv"
+DEFAULT_JSON = ROOT / "datos" / "outputs" / "live_station_verification.json"
+ASOS_URL = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
+USER_AGENT = "ara-alert-live-verify/0.1 (+https://www.ara-alert.com)"
+LIVE_MODES = {"live_gfs_gefs", "live_gfs_0p25", "live_ecmwf", "live_ecmwf_open"}
+
+# ICAO -> (name, lat, lon). Border airports are included for truth coverage.
+STATIONS: dict[str, tuple[str, float, float]] = {
+    "SGAS": ("Asunción (PY)", -25.2397, -57.5192),
+    "SGES": ("Ciudad del Este (PY)", -25.4541, -54.8436),
+    "SARP": ("Posadas (AR)", -27.3861, -55.9706),
+    "SARC": ("Corrientes (AR)", -27.4455, -58.7619),
+    "SARE": ("Resistencia (AR)", -27.4497, -59.0561),
+}
+
+CSV_FIELDS = [
+    "snapshot",
+    "cycle_utc",
+    "data_mode",
+    "station_id",
+    "station_name",
+    "station_lat",
+    "station_lon",
+    "valid_utc",
+    "lead_hours",
+    "lead_minutes",
+    "forecast_wind_gust_index",
+    "forecast_storm_index",
+    "forecast_rain_index",
+    "observed_gust_kt",
+    "observed_gust_kmh",
+    "gust_status",
+    "observed_precip_mm",
+    "observed_event",
+    "obs_time_utc",
+    "obs_delta_min",
+    "truth_source",
+]
+
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def parse_utc(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def iso_utc(value: datetime) -> str:
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def read_json(path: Path) -> dict:
+    if path.suffix == ".gz":
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            return json.load(handle)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_csv(path: Path, rows: Iterable[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS, lineterminator="\n")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow(row)
+
+
+# ---------------------------------------------------------------------------
+# Snapshot handling
+# ---------------------------------------------------------------------------
+
+
+def latest_live_snapshot(directory: Path) -> Path | None:
+    candidates = sorted(
+        path
+        for path in directory.glob("mvp_*.json*")
+        if path.suffix in {".json", ".gz"}
+    )
+    for path in reversed(candidates):
+        try:
+            payload = read_json(path)
+        except (OSError, json.JSONDecodeError, EOFError):
+            continue
+        if payload.get("meta", {}).get("data_mode") in LIVE_MODES:
+            return path
+    return None
+
+
+def grid_index(lon: float, lat: float, grid: dict) -> int | None:
+    try:
+        west, south, east, north = (float(v) for v in grid["bbox"])
+        nx = int(grid["nx"])
+        ny = int(grid["ny"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if nx < 2 or ny < 2 or not (west <= lon <= east and south <= lat <= north):
+        return None
+    ix = round(((lon - west) / (east - west)) * (nx - 1))
+    iy = round(((north - lat) / (north - south)) * (ny - 1))
+    return max(0, min(ny - 1, iy)) * nx + max(0, min(nx - 1, ix))
+
+
+def sample(frame: dict, field: str, index: int) -> int | None:
+    values = frame.get(field)
+    if not isinstance(values, list) or index >= len(values):
+        return None
+    value = values[index]
+    if not isinstance(value, (int, float)):
+        return None
+    return int(round(value))
+
+
+# ---------------------------------------------------------------------------
+# ASOS truth
+# ---------------------------------------------------------------------------
+
+
+def asos_url(stations: list[str], start: datetime, end: datetime) -> str:
+    params = {
+        "station": list(stations),
+        "data": ["sknt", "gust", "p01i"],
+        "year1": start.year,
+        "month1": start.month,
+        "day1": start.day,
+        "hour1": start.hour,
+        "minute1": 0,
+        "year2": end.year,
+        "month2": end.month,
+        "day2": end.day,
+        "hour2": end.hour,
+        "minute2": 0,
+        "tz": "UTC",
+        "format": "onlycomma",
+        "latlon": "no",
+        "missing": "M",
+        "trace": "T",
+        "direct": "no",
+        "report_type": [3, 4],
+    }
+    return ASOS_URL + "?" + urllib.parse.urlencode(params, doseq=True)
+
+
+def cache_paths(
+    stations: list[str], start: datetime, end: datetime, cache_dir: Path
+) -> tuple[Path, Path]:
+    tag = f"{start.strftime('%Y%m%d%H')}_{end.strftime('%Y%m%d%H')}"
+    digest = hashlib.sha1(",".join(sorted(stations)).encode()).hexdigest()[:8]
+    base = cache_dir / f"asos_batch_v2_{tag}_{digest}"
+    return base.with_suffix(".csv"), base.with_suffix(".meta.json")
+
+
+def fetch_asos(
+    stations: list[str],
+    start: datetime,
+    end: datetime,
+    cache_dir: Path,
+    offline: bool,
+) -> tuple[str, str]:
+    """Fetch all stations in one request. Returns (csv_text, provenance)."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    csv_path, meta_path = cache_paths(stations, start, end, cache_dir)
+    if csv_path.exists():
+        provenance = "cache"
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                provenance = f"cache ({meta.get('source', 'IEM ASOS')})"
+            except json.JSONDecodeError:
+                pass
+        return csv_path.read_text(encoding="utf-8"), provenance
+    if offline:
+        raise FileNotFoundError(f"no cached ASOS observations at {csv_path}")
+    url = asos_url(stations, start, end)
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        text = response.read().decode("utf-8", "replace")
+    csv_path.write_text(text, encoding="utf-8")
+    meta_path.write_text(
+        json.dumps(
+            {
+                "source": "Iowa Environmental Mesonet ASOS",
+                "url": url,
+                "fetched_utc": iso_utc(utc_now()),
+                "stations": sorted(stations),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return text, "IEM ASOS"
+
+
+def parse_asos(text: str) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    reader = csv.DictReader(io.StringIO(text))
+    for raw in reader:
+        station = (raw.get("station") or "").strip().upper()
+        if not station:
+            continue
+        when = parse_utc((raw.get("valid") or "").strip().replace(" ", "T"))
+        if when is None:
+            continue
+        gust_kt = _number(raw.get("gust"))
+        precip_in = _number(raw.get("p01i"))
+        sustained_kt = _number(raw.get("sknt"))
+        out.setdefault(station, []).append(
+            {
+                "time": when,
+                # An ASOS report with a sustained wind is a valid observation;
+                # a null gust then means "no gust reported", i.e. no event.
+                "valid": sustained_kt is not None,
+                "gust_kt": gust_kt,
+                "precip_mm": None if precip_in is None else round(precip_in * 25.4, 2),
+            }
+        )
+    for rows in out.values():
+        rows.sort(key=lambda row: row["time"])
+    return out
+
+
+def _number(value: str | None) -> float | None:
+    if value is None:
+        return None
+    text = value.strip()
+    if not text or text in {"M", "T", "S", "-"}:
+        return 0.0 if text == "T" else None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def nearest_observation(
+    observations: list[dict], when: datetime, tolerance_min: int
+) -> dict | None:
+    best = None
+    best_delta = None
+    for row in observations:
+        delta = abs((row["time"] - when).total_seconds()) / 60.0
+        if delta <= tolerance_min and (best_delta is None or delta < best_delta):
+            best, best_delta = row, delta
+    if best is None:
+        return None
+    return {**best, "delta_min": round(best_delta or 0.0, 1)}
+
+
+def observations_from_file(path: Path) -> dict[str, list[dict]]:
+    """Load a truth CSV: station_id,valid_utc,gust_kt[,p01i]."""
+    out: dict[str, list[dict]] = {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            station = (row.get("station_id") or "").strip().upper()
+            when = parse_utc((row.get("valid_utc") or "").strip())
+            if not station or when is None:
+                continue
+            out.setdefault(station, []).append(
+                {
+                    "time": when,
+                    "valid": True,
+                    "gust_kt": _number(row.get("gust_kt")),
+                    "precip_mm": _number(row.get("p01i")),
+                }
+            )
+    for rows in out.values():
+        rows.sort(key=lambda row: row["time"])
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Core
+# ---------------------------------------------------------------------------
+
+
+def build_report(
+    snapshot_path: Path,
+    stations: dict[str, tuple[str, float, float]],
+    gust_kmh: float,
+    tolerance_min: int,
+    truth: dict[str, list[dict]],
+    truth_sources: dict[str, str],
+    generated_utc: str,
+) -> tuple[list[dict], dict]:
+    payload = read_json(snapshot_path)
+    meta = payload.get("meta", {})
+    grid = meta.get("py_grid") or meta.get("grid") or {}
+    frames = payload.get("py_frames") or payload.get("frames") or {}
+    data_mode = str(meta.get("data_mode", "unknown"))
+    cycle = parse_utc(meta.get("generated_utc"))
+    hours = meta.get("forecast_hours") or []
+
+    skipped: dict[str, int] = {}
+    reasons: dict[str, list[str]] = {}
+
+    def skip(reason: str, detail: str) -> None:
+        skipped[reason] = skipped.get(reason, 0) + 1
+        reasons.setdefault(reason, []).append(detail)
+
+    summary = {
+        "schema": SCHEMA,
+        "generated_utc": generated_utc,
+        "snapshot": str(snapshot_path.relative_to(ROOT))
+        if snapshot_path.is_relative_to(ROOT)
+        else str(snapshot_path),
+        "data_mode": data_mode,
+        "cycle_utc": iso_utc(cycle) if cycle else None,
+        "threshold_kmh": gust_kmh,
+        "tolerance_min": tolerance_min,
+        "truth_source": "Iowa Environmental Mesonet ASOS (public)",
+        "descriptive_only": True,
+        "skill_claim": False,
+        "calibration_note": (
+            "The forecast fields are 0-100 hazard indices, not calibrated "
+            "probabilities. No POD/FAR/CSI/Brier is emitted until the index is "
+            "calibrated and the sample has enough positive events."
+        ),
+        "status": "descriptive",
+        "n_rows": 0,
+        "n_positive": 0,
+        "n_negative": 0,
+        "n_stations": 0,
+        "observed_max_gust_kmh": None,
+        "forecast_wind_gust_index_mean": None,
+        "index_ge_50_count": 0,
+        "skipped": skipped,
+        "skipped_detail": reasons,
+    }
+
+    if data_mode not in LIVE_MODES:
+        summary["status"] = "insufficient_data"
+        summary["reason"] = f"snapshot is {data_mode}; station verification fails closed"
+        return [], summary
+    if cycle is None or not hours:
+        summary["status"] = "insufficient_data"
+        summary["reason"] = "snapshot has no cycle or forecast_hours"
+        return [], summary
+
+    rows: list[dict] = []
+    for station_id, (name, lat, lon) in stations.items():
+        index = grid_index(lon, lat, grid)
+        if index is None:
+            skip("outside_grid", f"{station_id} at {lat:.3f},{lon:.3f}")
+            continue
+        observations = truth.get(station_id, [])
+        if not observations:
+            skip("no_observation_file", station_id)
+            continue
+        for hour in hours:
+            try:
+                lead = int(hour)
+            except (TypeError, ValueError):
+                continue
+            valid = cycle + timedelta(hours=lead)
+            frame = frames.get(str(lead))
+            if not isinstance(frame, dict):
+                skip("missing_frame", f"{station_id} +{lead}h")
+                continue
+            obs = nearest_observation(observations, valid, tolerance_min)
+            if obs is None:
+                skip("no_observation_in_window", f"{station_id} +{lead}h {iso_utc(valid)}")
+                continue
+            if not obs.get("valid", False):
+                skip("observation_invalid", f"{station_id} +{lead}h {iso_utc(valid)}")
+                continue
+            gust_kt = obs.get("gust_kt")
+            gust_kmh = round(gust_kt * 1.852, 1) if gust_kt is not None else None
+            rows.append(
+                {
+                    "snapshot": summary["snapshot"],
+                    "cycle_utc": summary["cycle_utc"],
+                    "data_mode": data_mode,
+                    "station_id": station_id,
+                    "station_name": name,
+                    "station_lat": lat,
+                    "station_lon": lon,
+                    "valid_utc": iso_utc(valid),
+                    "lead_hours": lead,
+                    "lead_minutes": lead * 60,
+                    "forecast_wind_gust_index": sample(frame, "wind_gust", index),
+                    "forecast_storm_index": sample(frame, "storm", index),
+                    "forecast_rain_index": sample(frame, "rain", index),
+                    "observed_gust_kt": round(gust_kt, 1) if gust_kt is not None else None,
+                    "observed_gust_kmh": gust_kmh,
+                    "gust_status": "reported" if gust_kt is not None else "not_reported",
+                    "observed_precip_mm": obs.get("precip_mm"),
+                    "observed_event": 1 if gust_kmh is not None and gust_kmh >= gust_kmh else 0,
+                    "obs_time_utc": iso_utc(obs["time"]),
+                    "obs_delta_min": obs["delta_min"],
+                    "truth_source": truth_sources.get(station_id, "IEM ASOS"),
+                }
+            )
+
+    max_lead = max(int(h) for h in hours if str(h).isdigit()) if hours else 0
+    window_end = cycle + timedelta(hours=max_lead)
+    truth_window: dict[str, dict] = {}
+    for station_id in stations:
+        rows_in_window = [
+            row
+            for row in truth.get(station_id, [])
+            if cycle <= row["time"] <= window_end and row.get("valid", True)
+        ]
+        gusts = [
+            (row["gust_kt"], row["time"])
+            for row in rows_in_window
+            if row.get("gust_kt") is not None
+        ]
+        precip = sum(
+            row["precip_mm"] for row in rows_in_window if row.get("precip_mm") is not None
+        )
+        peak = max(gusts, key=lambda item: item[0]) if gusts else None
+        truth_window[station_id] = {
+            "n_reports": len(rows_in_window),
+            "n_gust_reports": len(gusts),
+            "n_no_gust_reported": len(rows_in_window) - len(gusts),
+            "max_gust_kmh": round(peak[0] * 1.852, 1) if peak else None,
+            "max_gust_utc": iso_utc(peak[1]) if peak else None,
+            "precip_mm": round(precip, 2),
+        }
+    summary["truth_window"] = truth_window
+    gust_peaks = [
+        item["max_gust_kmh"]
+        for item in truth_window.values()
+        if item["max_gust_kmh"] is not None
+    ]
+    summary["observed_max_gust_kmh"] = max(gust_peaks) if gust_peaks else None
+
+    if not rows:
+        summary["status"] = "no_truth"
+        summary["reason"] = (
+            "no station observation with a reported gust matched a forecast valid time"
+        )
+        return rows, summary
+
+    indices = [
+        row["forecast_wind_gust_index"]
+        for row in rows
+        if isinstance(row["forecast_wind_gust_index"], int)
+    ]
+    gusts = [
+        row["observed_gust_kmh"]
+        for row in rows
+        if row["observed_gust_kmh"] is not None
+    ]
+    summary.update(
+        {
+            "n_rows": len(rows),
+            "n_positive": sum(row["observed_event"] for row in rows),
+            "n_negative": sum(1 for row in rows if row["observed_event"] == 0),
+            "n_gust_reported": sum(1 for row in rows if row["gust_status"] == "reported"),
+            "n_stations": len({row["station_id"] for row in rows}),
+            "event_day": any(row["observed_event"] == 1 for row in rows),
+            "observed_max_gust_kmh": max(gusts) if gusts else summary["observed_max_gust_kmh"],
+            "forecast_wind_gust_index_mean": round(sum(indices) / len(indices), 1)
+            if indices
+            else None,
+            "index_ge_50_count": sum(1 for value in indices if value >= 50),
+        }
+    )
+    return rows, summary
+
+
+# ---------------------------------------------------------------------------
+# Selftest
+# ---------------------------------------------------------------------------
+
+
+def _fixture_snapshot(directory: Path, data_mode: str = "live_gfs_gefs") -> Path:
+    values = {
+        "rain": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "storm": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "wind_gust": [0, 0, 0, 0, 80, 0, 0, 0, 0],
+        "hail_proxy": [0] * 9,
+        "flash_flood": [0] * 9,
+    }
+    snapshot = {
+        "meta": {
+            "data_mode": data_mode,
+            "generated_utc": "2026-01-01T00:00:00Z",
+            "forecast_hours": [0],
+            "py_grid": {"bbox": [-60, -30, -50, -20], "nx": 3, "ny": 3},
+        },
+        "py_frames": {"0": values},
+    }
+    path = directory / f"mvp_fixture_{data_mode}.json"
+    path.write_text(json.dumps(snapshot), encoding="utf-8")
+    return path
+
+
+def run_selftest() -> int:
+    checks = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        stations = {"SGFX": ("Fixture", -25.0, -55.0)}
+        snapshot = _fixture_snapshot(root)
+        truth = {"SGFX": [{"time": parse_utc("2026-01-01T00:20:00Z"), "valid": True, "gust_kt": 40.0, "precip_mm": 0.0}]}
+        rows, summary = build_report(
+            snapshot, stations, 70.0, 30, truth, {"SGFX": "selftest"}, iso_utc(utc_now())
+        )
+        assert len(rows) == 1, rows
+        assert rows[0]["forecast_wind_gust_index"] == 80, rows[0]
+        assert rows[0]["observed_event"] == 1, rows[0]
+        assert rows[0]["obs_delta_min"] == 20.0, rows[0]
+        assert summary["status"] == "descriptive", summary
+        assert summary["n_positive"] == 1 and summary["n_negative"] == 0, summary
+        checks += 6
+
+        # A valid report with no gust is a true negative, not missing truth.
+        truth_missing = {"SGFX": [{"time": parse_utc("2026-01-01T00:00:00Z"), "valid": True, "gust_kt": None, "precip_mm": 0.0}]}
+        rows, summary = build_report(
+            snapshot, stations, 70.0, 30, truth_missing, {"SGFX": "selftest"}, iso_utc(utc_now())
+        )
+        assert len(rows) == 1, rows
+        assert rows[0]["gust_status"] == "not_reported", rows
+        assert rows[0]["observed_event"] == 0, rows
+        assert summary["n_negative"] == 1, summary
+        checks += 4
+
+        # Demo snapshots fail closed.
+        demo = _fixture_snapshot(root, data_mode="demo_fallback")
+        rows, summary = build_report(
+            demo, stations, 70.0, 30, truth, {"SGFX": "selftest"}, iso_utc(utc_now())
+        )
+        assert rows == [], rows
+        assert summary["status"] == "insufficient_data", summary
+        checks += 2
+
+        # Out-of-window observations are not used.
+        truth_far = {"SGFX": [{"time": parse_utc("2026-01-01T03:00:00Z"), "valid": True, "gust_kt": 40.0, "precip_mm": 0.0}]}
+        rows, summary = build_report(
+            snapshot, stations, 70.0, 30, truth_far, {"SGFX": "selftest"}, iso_utc(utc_now())
+        )
+        assert rows == [], rows
+        assert summary["skipped"].get("no_observation_in_window") == 1, summary
+        checks += 2
+
+    print(f"selftest: OK ({checks} checks)")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--selftest", action="store_true")
+    parser.add_argument("--snapshot", type=Path)
+    parser.add_argument("--out-csv", type=Path, default=DEFAULT_CSV)
+    parser.add_argument("--out-json", type=Path, default=DEFAULT_JSON)
+    parser.add_argument("--observations", type=Path, help="truth CSV; bypasses ASOS fetch")
+    parser.add_argument("--offline", action="store_true", help="use cached ASOS only")
+    parser.add_argument("--stations", default="SGAS,SGES,SARP,SARC,SARE")
+    parser.add_argument("--gust-kmh", type=float, default=70.0)
+    parser.add_argument("--tolerance-min", type=int, default=30)
+    parser.add_argument("--cache-dir", type=Path, default=CACHE_DIR)
+    return parser.parse_args(argv)
+
+
+def run(args: argparse.Namespace) -> int:
+    snapshot = args.snapshot or latest_live_snapshot(SNAPSHOT_GLOB)
+    if snapshot is None:
+        print("live verification: no live snapshot found", file=sys.stderr)
+        return 1
+
+    station_ids = [s.strip().upper() for s in args.stations.split(",") if s.strip()]
+    stations = {sid: STATIONS[sid] for sid in station_ids if sid in STATIONS}
+    if not stations:
+        print("live verification: no known station in --stations", file=sys.stderr)
+        return 2
+
+    cycle_epoch = parse_utc(read_json(snapshot).get("meta", {}).get("generated_utc"))
+    if cycle_epoch is None:
+        start = end = utc_now()
+    else:
+        start = cycle_epoch
+        end = cycle_epoch + timedelta(hours=30)
+
+    truth: dict[str, list[dict]] = {}
+    sources: dict[str, str] = {}
+    if args.observations:
+        truth = observations_from_file(args.observations)
+        sources = {sid: f"file:{args.observations.name}" for sid in truth}
+    else:
+        try:
+            text, provenance = fetch_asos(
+                list(stations), start, end, args.cache_dir, args.offline
+            )
+            truth = parse_asos(text)
+            sources = {sid: provenance for sid in truth}
+        except (OSError, urllib.error.URLError) as exc:
+            print(f"live verification: ASOS fetch failed: {exc}", file=sys.stderr)
+
+    rows, summary = build_report(
+        snapshot,
+        stations,
+        args.gust_kmh,
+        args.tolerance_min,
+        truth,
+        sources,
+        iso_utc(utc_now()),
+    )
+    write_csv(args.out_csv, rows)
+    args.out_json.parent.mkdir(parents=True, exist_ok=True)
+    args.out_json.write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+    print(
+        f"live verification: {summary['status']} | {summary['n_rows']} rows "
+        f"({summary['n_positive']} positive) | snapshot {snapshot.name}"
+    )
+    if summary.get("reason"):
+        print(f"reason: {summary['reason']}")
+    print(f"output: {args.out_csv}")
+    print(f"output: {args.out_json}")
+    return 0 if summary["status"] in {"descriptive", "no_truth"} else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv if argv is not None else sys.argv[1:])
+    if args.selftest:
+        return run_selftest()
+    return run(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

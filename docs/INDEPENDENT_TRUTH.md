@@ -1,7 +1,10 @@
 # Independent truth — IMERG, SINARAME and DMH EMAs
 
-**Status:** connectors implemented; credentials/token are the only missing
-operational inputs.  
+**Status:** connectors implemented. On 2026-12-13 the first live
+`live_gfs_gefs` cycle was verified against public ASOS/METAR station truth
+(`docs/LIVE_STATION_VERIFICATION.md`); the result is one quiet day with no
+threshold-level gust, so it is a negative control, not a skill estimate.
+Credentialed areal truth and impact truth remain the missing operational inputs.
 **Rule:** independent truth is used for **verification**, never as a real-time
 trigger for raudal or wind.
 
@@ -55,6 +58,24 @@ that starts building the archive the project currently lacks.
 
 **Use:** primary station truth for R1/R2 where available; not a dense network.
 
+## 3.1 ASOS/METAR (public station truth, automated)
+
+- Source: Iowa Environmental Mesonet ASOS archive (public, attribution).
+- Script: `scripts/verify_live_stations.py` (`make live-verify`).
+- Stations: SGAS, SGES, SARP, SARC, SARE. The last three are Argentine
+  airports near the border, used as independent truth rather than a national
+  sample.
+- It samples the live snapshot at each station and compares the gust hazard
+  index with the observed gust, within ±30 min of the forecast valid time.
+- A report with sustained wind and no gust group is treated as "no gust
+  reported", not as missing truth.
+- It emits **no** POD/FAR/Brier: those stay in the R scorer and need positive
+  events.
+
+The 2026-12-13 00Z cycle produced 30 station-lead rows, zero threshold events
+and a maximum observed gust of 55.6 km/h. See
+[`LIVE_STATION_VERIFICATION.md`](LIVE_STATION_VERIFICATION.md).
+
 ## 4. Verification hierarchy
 
 1. **Primary:** quality-controlled station observation (W1/R1).
@@ -68,3 +89,7 @@ that starts building the archive the project currently lacks.
 - SINARAME token/URLs are not available; the recorder is ready for them.
 - DMH EMA/CAP history requires an institutional request.
 - IMERG Final cannot validate the current season until its latency elapses.
+- ASOS gust truth is automated, but the first live cycle had no observed gust
+  event, so POD/FAR/CSI cannot be estimated yet.
+- Impact truth (outages, road closures, injuries) is still absent; the first
+  impact-verification gate remains open.

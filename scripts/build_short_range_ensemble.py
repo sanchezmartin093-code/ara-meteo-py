@@ -58,7 +58,7 @@ DEFAULT_INPUTS = det.DEFAULT_INPUTS
 DEFAULT_GOES_NUMERIC = det.DEFAULT_GOES_NUMERIC
 DEFAULT_GOES_MOTION = det.DEFAULT_GOES_MOTION
 DEFAULT_OUT = ROOT / "datos" / "outputs" / "short_range_ensemble.json"
-DEFAULT_SPREAD_INFLATION = 4.0
+DEFAULT_SPREAD_INFLATION = 3.0
 
 COLD_C = det.COLD_CLOUD_C
 
@@ -287,6 +287,7 @@ def build(
         "reference_utc": iso(reference),
         "target_grid": {"nx": nx, "ny": ny, "bbox": bbox, "row_order": "north to south"},
         "status": "degraded" if inputs.get("status") == "degraded" else "ok",
+        "uncalibrated": True,
         "qc_status": inputs.get("status"),
         "motion": {
             "base_source": choice["source"],
@@ -390,8 +391,9 @@ def selftest() -> int:
         check(len(lead["p_cold_cloud"]) == 9, "p cold length")
         check(all(v is None or 0 <= v <= 1 for v in lead["p_cold_cloud"]), "p cold range")
         check(lead["status"] == "ok", "lead status")
-        check(payload["quality"]["uncalibrated"] is True, "uncalibrated")
-        check(payload["quality"]["spread_inflation"] == 4.0, "spread inflation")
+        check(payload["uncalibrated"] is True, "uncalibrated")
+        check(payload["quality"]["uncalibrated"] is True, "quality uncalibrated")
+        check(payload["quality"]["spread_inflation"] == 3.0, "spread inflation")
 
         bad_inputs = dict(inputs)
         bad_inputs["status"] = "insufficient_data"

@@ -10,19 +10,16 @@
 
 ## 1. Design
 
-At the 2026-12-13 evaluation, the archive contained four consecutive 20-minute
-apparent C13 frames:
+At the 2026-12-13 evaluation, the archive contained five consecutive C13
+triples with gaps between 20 and 60 minutes:
 
-```text
-2026-12-12T02:20:20Z → 02:40:20Z → 03:00:20Z → 03:20:20Z
-```
-
-This yields two one-step cases:
-
-| Case | Motion estimated from | Forecast applied to | Verified at |
-|---|---|---|---|
-| 1 | 02:20 → 02:40 | 02:40 | 03:00 |
-| 2 | 02:40 → 03:00 | 03:00 | 03:20 |
+| Case | Motion estimated from | Forecast applied to | Verified at | Lead |
+|---|---|---|---|---:|
+| 1 | 02:20 → 02:40 | 02:40 | 03:00 | 20 min |
+| 2 | 02:40 → 03:00 | 03:00 | 03:20 | 20 min |
+| 3 | 08:30 → 09:20 | 09:20 | 09:50 | 30 min |
+| 4 | 00:50 → 01:50 | 01:50 | 02:50 | 60 min |
+| 5 | 09:30 → 10:30 | 10:30 | 11:30 | 60 min |
 
 The optical vector is estimated from the first pair and applied to the second
 pair, so it is a **one-step forecast**, not an oracle computed from the
@@ -50,35 +47,41 @@ pre-registered 20/40/60 km scales are used as labels for orientation only.
 
 ## 3. Results
 
-Two cases, 20-minute lead:
+Five cases, 20–60 minute leads:
 
 | Mode | MAE BT (°C) | Bias BT (°C) | FSS 20 km | FSS 40 km | FSS 60 km |
 |---|---:|---:|---:|---:|---:|
-| Persistence | 4.28 | +0.20 | 0.968 | 0.987 | 0.993 |
-| Fixed NE | 4.55 | +0.26 | 0.963 | 0.985 | 0.992 |
-| Optical | **3.69** | +0.35 | **0.975** | **0.989** | **0.994** |
+| Persistence | 4.85 | −0.28 | 0.908 | 0.934 | 0.945 |
+| Fixed NE | 4.99 | −0.40 | 0.903 | 0.930 | 0.941 |
+| Optical | **4.30** | **−0.15** | **0.949** | **0.965** | **0.971** |
 
-Case-level optical vectors:
+Case-level optical vs persistence:
 
-| Case | u (km/h) | v (km/h) |
-|---|---:|---:|
-| 02:40 | 20.7 | −17.0 |
-| 03:00 | 12.2 | −20.7 |
+| Case | Lead | Persistence MAE | Optical MAE | Persistence FSS20 | Optical FSS20 |
+|---|---:|---:|---:|---:|---:|
+| 02:40 | 20 min | 4.28 | 3.62 | 0.966 | 0.973 |
+| 03:00 | 20 min | 4.27 | 3.75 | 0.971 | 0.977 |
+| 09:20 | 30 min | **3.55** | 3.69 | 0.986 | 0.984 |
+| 01:50 | 60 min | 7.17 | **5.75** | 0.666 | **0.836** |
+| 10:30 | 60 min | 4.98 | **4.70** | 0.954 | **0.972** |
 
 ## 4. Interpretation
 
-- Optical motion reduces MAE by about 14% relative to persistence
-  (4.28 → 3.69 °C) and improves FSS 20 km by about 0.007.
-- The improvement is **small and based on two cases**. The cold-cloud shield is
-  broad, so persistence already scores high at 40–60 km.
-- The fixed NE demo vector is worse than persistence on both MAE and FSS 20 km.
-  It should not be used as a forecast method.
-- The result does **not** establish alert skill, probability calibration or
-  performance at 60 minutes. It is an advection sanity check.
+- Optical motion beats persistence on **4 of 5** cases and improves the
+  aggregate MAE (4.85 → 4.30 °C) and FSS 20 km (0.908 → 0.949).
+- The largest gain is the 60-minute case with the lowest persistence FSS
+  (0.666 → 0.836): motion matters most when the cold shield is moving.
+- One 30-minute case is slightly worse for optical MAE (3.55 → 3.69) with
+  essentially unchanged FSS; this is a known limitation of a single global
+  vector.
+- The fixed NE demo vector is worse than persistence on both MAE and FSS; it
+  should not be used as a forecast method.
+- Five cases still do **not** establish alert skill, probability calibration or
+  performance at all leads.
 
 ## 5. Why this is not a skill claim
 
-1. Two cases are not a verification sample.
+1. Five cases are not a verification sample.
 2. The target is the next C13 frame, not a surface impact or a warning outcome.
 3. The FSS implementation is approximate and not the frozen SAP harness.
 4. Steering/blend are absent; the optical vector is research-only.
@@ -91,7 +94,7 @@ make nowcast-ablation-test   # offline synthetic selftest
 make nowcast-ablation        # evaluate archived C13 triples
 
 Rscript scripts/evaluate_nowcast_ablation.R \
-  --generated-utc 2026-12-13T10:30:00Z \
+  --generated-utc 2026-12-13T11:50:00Z \
   --out datos/outputs/nowcast_ablation.json
 ```
 

@@ -97,8 +97,10 @@ explicitly in `x-ara-alert.messaging`; agents should call the MCP endpoint or th
 
 ### MCP server
 
-`web/functions/mcp.js` serves `POST /mcp` as a stateless MCP endpoint. It exposes seven
+`web/functions/mcp.js` serves `POST /mcp` as a stateless MCP endpoint. It exposes twelve
 read-only tools: `get_alerts`, `get_health`, `get_nowcast_hourly`, `get_verification`,
+`get_nowcast_quality`, `get_probabilistic_nowcast`, `get_live_station_verification`,
+`get_system_verification_metrics`, `get_sectoral_impact`,
 `get_data_sources`, `search_places` and `reverse_geocode`. Tools proxy the same responses
 the REST API serves (or explicit shadow-mode demo data without `ARA_API_ORIGIN`). There is
 no session state, no SSE and no authentication. `GET /mcp` returns a discovery document;

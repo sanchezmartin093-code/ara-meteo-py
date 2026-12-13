@@ -5,66 +5,338 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "alert_id", "issued_at_utc", "valid_from_utc", "valid_to_utc",
-    "level", "hazard", "hazard_severity", "civil_protection_level", "impact",
-    "probability", "area", "triggers", "sources",
-    "confidence", "shadow", "message"
+    "alert_id",
+    "issued_at_utc",
+    "valid_from_utc",
+    "valid_to_utc",
+    "level",
+    "hazard",
+    "hazard_severity",
+    "civil_protection_level",
+    "impact",
+    "probability",
+    "area",
+    "triggers",
+    "sources",
+    "confidence",
+    "shadow",
+    "message"
   ],
   "properties": {
-    "alert_id": {"type": "string", "pattern": "^ara-[0-9]{8}T[0-9]{4}Z-[a-z0-9]{6}$"},
-    "issued_at_utc": {"type": "string", "format": "date-time"},
-    "valid_from_utc": {"type": "string", "format": "date-time"},
-    "valid_to_utc": {"type": "string", "format": "date-time"},
-    "level": {"enum": ["informativo", "amarillo", "naranja", "rojo"]},
-    "hazard": {"enum": ["severe_wind", "torrential_rain", "compound"]},
-    "hazard_severity": {"enum": ["none", "minor", "moderate", "severe", "extreme"]},
-    "civil_protection_level": {"enum": ["informativo", "amarillo", "naranja", "rojo"]},
+    "alert_id": {
+      "type": "string",
+      "pattern": "^ara-[0-9]{8}T[0-9]{4}Z-[a-z0-9]{6}$"
+    },
+    "issued_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "valid_from_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "valid_to_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "level": {
+      "enum": [
+        "informativo",
+        "amarillo",
+        "naranja",
+        "rojo"
+      ]
+    },
+    "hazard": {
+      "enum": [
+        "severe_wind",
+        "torrential_rain",
+        "compound"
+      ]
+    },
+    "hazard_severity": {
+      "enum": [
+        "none",
+        "minor",
+        "moderate",
+        "severe",
+        "extreme"
+      ]
+    },
+    "civil_protection_level": {
+      "enum": [
+        "informativo",
+        "amarillo",
+        "naranja",
+        "rojo"
+      ]
+    },
     "impact": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["level", "expected", "basis", "indicators"],
+      "required": [
+        "level",
+        "expected",
+        "basis",
+        "indicators"
+      ],
       "properties": {
-        "level": {"enum": ["low", "moderate", "high", "extreme"]},
-        "expected": {"type": "array", "items": {"type": "string"}},
-        "basis": {"type": "string"},
+        "level": {
+          "enum": [
+            "low",
+            "moderate",
+            "high",
+            "extreme"
+          ]
+        },
+        "expected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "basis": {
+          "type": "string"
+        },
         "indicators": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["peak_pct", "wind_pct", "rain_pct", "raudal_pct"],
+          "required": [
+            "peak_pct",
+            "wind_pct",
+            "rain_pct",
+            "raudal_pct"
+          ],
           "properties": {
-            "peak_pct": {"type": "integer", "minimum": 0, "maximum": 100},
-            "wind_pct": {"type": "integer", "minimum": 0, "maximum": 100},
-            "rain_pct": {"type": "integer", "minimum": 0, "maximum": 100},
-            "raudal_pct": {"type": "integer", "minimum": 0, "maximum": 100}
+            "peak_pct": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "wind_pct": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "rain_pct": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "raudal_pct": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
           }
         }
       }
     },
-    "probability": {"type": "number", "minimum": 0, "maximum": 1},
+    "probability": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
     "magnitude": {
       "type": "object",
       "properties": {
-        "p50": {"type": "number"},
-        "p90": {"type": "number"},
-        "unit": {"enum": ["km/h", "mm/h"]}
+        "p50": {
+          "type": "number"
+        },
+        "p90": {
+          "type": "number"
+        },
+        "unit": {
+          "enum": [
+            "km/h",
+            "mm/h"
+          ]
+        }
       },
-      "required": ["p50", "p90", "unit"]
+      "required": [
+        "p50",
+        "p90",
+        "unit"
+      ]
     },
-    "area": {"type": "object"},
-    "triggers": {"type": "array", "minItems": 2, "items": {"type": "string"}},
-    "sources": {"type": "array", "minItems": 2, "items": {"type": "string"}},
-    "confidence": {"enum": ["low", "medium", "high"]},
-    "shadow": {"type": "boolean"},
-    "impact_action": {"type": "string", "maxLength": 480},
-    "why": {"type": "string", "maxLength": 480},
-    "cap_url": {"type": ["string", "null"], "format": "uri"},
+    "area": {
+      "type": "object"
+    },
+    "triggers": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "string"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "string"
+      }
+    },
+    "confidence": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "shadow": {
+      "type": "boolean"
+    },
+    "impact_action": {
+      "type": "string",
+      "maxLength": 480
+    },
+    "why": {
+      "type": "string",
+      "maxLength": 480
+    },
+    "cap_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri"
+    },
     "message": {
       "type": "object",
-      "required": ["es", "gn"],
+      "required": [
+        "es",
+        "gn"
+      ],
       "properties": {
-        "es": {"type": "string", "maxLength": 480},
-        "gn": {"type": "string", "maxLength": 480},
-        "en": {"type": "string", "maxLength": 480}
+        "es": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "gn": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "en": {
+          "type": "string",
+          "maxLength": 480
+        }
+      }
+    },
+    "sectoral_impacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "urban_flash_flood_raudales",
+        "power_grid",
+        "road_mobility",
+        "outdoor_safety",
+        "overall",
+        "aggregation"
+      ],
+      "properties": {
+        "urban_flash_flood_raudales": {
+          "$ref": "#/$defs/sectorImpact"
+        },
+        "power_grid": {
+          "$ref": "#/$defs/sectorImpact"
+        },
+        "road_mobility": {
+          "$ref": "#/$defs/sectorImpact"
+        },
+        "outdoor_safety": {
+          "$ref": "#/$defs/sectorImpact"
+        },
+        "overall": {
+          "enum": [
+            "informativo",
+            "amarillo",
+            "naranja",
+            "rojo"
+          ]
+        },
+        "aggregation": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sectorImpact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level",
+        "index",
+        "driver",
+        "confidence",
+        "basis",
+        "calibrated",
+        "vulnerability_layer",
+        "vulnerability_status",
+        "hazard_index",
+        "vulnerability",
+        "risk_index"
+      ],
+      "properties": {
+        "level": {
+          "enum": [
+            "informativo",
+            "amarillo",
+            "naranja",
+            "rojo"
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "driver": {
+          "type": "string"
+        },
+        "confidence": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "basis": {
+          "type": "string"
+        },
+        "calibrated": {
+          "type": "boolean"
+        },
+        "vulnerability_layer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vulnerability_status": {
+          "type": "string"
+        },
+        "hazard_index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "vulnerability": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "risk_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        }
       }
     }
   }

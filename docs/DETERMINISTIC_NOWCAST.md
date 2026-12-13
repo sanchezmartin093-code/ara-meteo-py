@@ -133,20 +133,21 @@ array. That is the intended fail-closed behaviour, not a bug.
 
 ### 6.2 After refreshing GOES and GFS
 
-After refreshing GOES (C13 10:30:21Z, GLM window ending 10:49:40Z), GFS (06Z
+After refreshing GOES (C13 11:30:21Z, GLM window ending 11:46:00Z), GFS (06Z
 cycle), GEFS (06Z cycle), ECMWF (00Z cycle) and the optical vector, the QC
 artifact became `degraded` with five usable sensors (`goes_c13`, `goes_glm`,
-`nwp_gfs`, `nwp_gefs`, `nwp_ecmwf`). The nowcast then produced four leads:
+`nwp_gfs`, `nwp_gefs`, `nwp_ecmwf`). With a reference time of 11:50Z the
+nowcast produced four leads:
 
 | Lead | Status | Coverage | GLM mass ratio | BT jump fraction | Cold-cloud fraction |
 |---:|---|---:|---:|---:|---:|
-| +15 min | ok | 0.994 | 1.013 | 0.0024 | 0.071 |
-| +30 min | ok | 0.976 | 0.979 | 0.0020 | 0.069 |
-| +45 min | ok | 0.970 | 0.984 | 0.0022 | 0.069 |
-| +60 min | ok | 0.964 | 0.997 | 0.0025 | 0.068 |
+| +15 min | ok | 0.994 | 0.993 | 0.0036 | 0.069 |
+| +30 min | ok | 0.982 | 0.967 | 0.0030 | 0.065 |
+| +45 min | ok | 0.972 | 0.942 | 0.0035 | 0.066 |
+| +60 min | ok | 0.964 | 0.916 | 0.0038 | 0.066 |
 
-Selected motion: **blend**, u = 32.0 km/h, v = 7.1 km/h, speed = 32.8 km/h,
-bearing 77.5°, alignment with steering 23.2°. WRF remained stale, the DMH
+Selected motion: **blend**, u = 29.3 km/h, v = 7.6 km/h, speed = 30.2 km/h,
+bearing 75.5°, alignment with steering 20.9°. WRF remained stale, the DMH
 station set was degraded and OMBG was missing, so the overall QC status is
 still `degraded`; that does not block the satellite nowcast.
 

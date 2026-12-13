@@ -24,6 +24,19 @@ The compact snapshot is ~100–300 KB gzipped, not the full multi-megabyte paylo
 
 `scripts/build_verification_dataset.R` reads `.json.gz` directly.
 
+### 1.1 Live-only recorder
+
+By default the recorder is **live-only**:
+
+- it waits up to 15 minutes for the ingest scheduler to load NWP;
+- it does **not** archive `demo_fallback` snapshots;
+- if NWP never loads, the recorder disables itself and the season shows a gap,
+  not a fake live snapshot.
+
+For diagnostics only, `ARA_ARCHIVE_DEMO=1` enables demo/fallback snapshots.
+The default is `0`; the season gate expects a demo fraction near zero and treats
+unexplained demo snapshots as a failure.
+
 ## 2. Coverage audit
 
 ```bash
@@ -36,20 +49,29 @@ The report is written to `datos/outputs/shadow_status.json`:
 
 - first/last snapshot and span;
 - expected 10-min slots vs actual coverage;
-- demo/fallback fraction and live NWP modes;
+- demo/fallback fraction, non-live fraction and live NWP modes;
 - gaps longer than 30 min;
 - snapshots with missing `py_frames`.
 
-Example from the first day of the archive: 28 snapshots, 41.8% coverage,
-75% demo, 3 gaps >30 min. That is expected while the archive is being
-populated; it is **not** a completed season.
+The audit uses the **snapshot issue time from the filename**
+(`mvp_YYYYMMDD_HHMMSSZ`), not `meta.generated_utc`, because the latter is the NWP
+cycle and can be hours older than the moment the snapshot was archived.
+
+Current archive on 2026-12-13: **30 snapshots, 12.1% coverage, demo fraction
+0.70, non-live fraction 0.93, 4 gaps >30 min, span 1.72 days**. The first live
+`live_gfs_gefs` snapshots have appeared, but this is **not** a completed season
+and does not pass the gate.
+
+Early archives recorded demo/fallback states. After the live-only change, a
+demo snapshot means `ARA_ARCHIVE_DEMO=1` was set deliberately; otherwise a long
+GFS outage appears as a coverage gap.
 
 ## 3. Gates
 
 | Gate | Criterion | Current |
 |---|---|---|
-| Recorder | ≥90% of 10-min slots over the season | in progress |
-| Live data | demo fraction ≤10% | in progress |
+| Recorder | ≥90% of 10-min slots over the season | in progress (12.1%) |
+| Live data | demo fraction ≤10% and non-live ≤10% | in progress (demo 0.70, non-live 0.93) |
 | Gaps | no gap >30 min unexplained | in progress |
 | G2 | POD ≥0.60, FAR ≤0.40 for W1 at 0–60 min, 95% CI | not evaluated |
 | Governance | `docs/GOVERNANCE_READINESS.json` all true | blocked |

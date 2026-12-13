@@ -33,6 +33,7 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
   - `GET /api/alerts.json` — Machine-readable alerts following [`schemas/alert.schema.json`](schemas/alert.schema.json) (optional `?dept=CEN`).
   - `GET /api/alerts.cap.xml` — **OASIS CAP 1.2** Common Alerting Protocol XML feed for civil defense, radio stations, and emergency services.
   - `GET /api/alerts.rss` — **RSS 2.0** feed for community media, Telegram/WhatsApp bots, and feed readers.
+  - `GET /api/nowcast/{inputs,deterministic,ensemble,sectoral,verification}` — **read-only** diagnostic artifacts with explicit QC/status; 404 `pending` when absent.
 - **Structured Citizen Field Reports (ESWD-style):**
   - `POST /api/reports` & `GET /api/reports` (supports `?dept=CEN&format=csv|geojson|json`) for hail, *raudal* (flash flood), damaging wind, fallen trees, and ANDE power outages without storing personal identifiers or exact home GPS coordinates.
   - Abuse protection is built in: per-IP + global rate limits, a 15-minute duplicate window, a honeypot field, and an authenticated moderation workflow (`pending → accepted|rejected`) via `POST /api/reports/:id/moderate`.
@@ -118,6 +119,8 @@ make deterministic-nowcast # advect C13/GLM fields (fail-closed)
 make nowcast-ablation # small-sample C13 advection ablation
 make short-range-ensemble # uncalibrated 0-60 min motion ensemble
 make ensemble-verify # CRPS, Brier/reliability and rank histogram
+make sector-layers  # OSM power/road/outdoor exposure proxies (network)
+make sectoral       # conservative sectoral impact matrix
 make audit          # tests + hash verification
 ```
 
@@ -166,11 +169,14 @@ in the `api-contract` job.
 | [`docs/DETERMINISTIC_NOWCAST.md`](docs/DETERMINISTIC_NOWCAST.md) | Deterministic C13/GLM advection, motion selection and physical gates; fail-closed prototype |
 | [`docs/NOWCAST_ABLATION.md`](docs/NOWCAST_ABLATION.md) | Small-sample C13 advection ablation: persistence vs fixed NE vs optical, with FSS/MAE and explicit caveats |
 | [`docs/SHORT_RANGE_ENSEMBLE.md`](docs/SHORT_RANGE_ENSEMBLE.md) | Uncalibrated 10-member motion-perturbation ensemble with p10/p50/p90 and cold-cloud exceedance |
-| [`docs/ENSEMBLE_VERIFICATION.md`](docs/ENSEMBLE_VERIFICATION.md) | CRPS, Brier/reliability and rank histogram; two-case underdispersion finding and provisional k=4 correction |
+| [`docs/ENSEMBLE_VERIFICATION.md`](docs/ENSEMBLE_VERIFICATION.md) | Five-case CRPS/Brier/rank diagnostics; underdispersion and provisional k=3 train/test correction |
+| [`docs/SECTORAL_IMPACTS.md`](docs/SECTORAL_IMPACTS.md) | Conservative sectoral matrix (raudales, power, mobility, outdoor) with static OSM exposure proxies |
+| [`docs/CAP_CERTAINTY.md`](docs/CAP_CERTAINTY.md) | Optional probability-based CAP `<certainty>` mapping; confidence default |
 | [`docs/VERIFICATION_CATALOG.md`](docs/VERIFICATION_CATALOG.md) | Versioned 10 km verification cells, stable identifiers and six provisional subbasin anchors |
 | [`docs/BASELINE_REPORT.md`](docs/BASELINE_REPORT.md) | Frozen hindcast baseline, explicitly descriptive and not a skill claim |
 | [`docs/SHADOW_SEASON.md`](docs/SHADOW_SEASON.md) | 10-min compact archive, coverage audit and end-of-season gate |
-| [`docs/INDEPENDENT_TRUTH.md`](docs/INDEPENDENT_TRUTH.md) | IMERG Final, SINARAME recorder and DMH EMA truth |
+| [`docs/INDEPENDENT_TRUTH.md`](docs/INDEPENDENT_TRUTH.md) | IMERG Final, SINARAME recorder, DMH EMA and automated ASOS station truth |
+| [`docs/LIVE_STATION_VERIFICATION.md`](docs/LIVE_STATION_VERIFICATION.md) | First live cycle verified against ASOS gust truth; negative-control day, no skill claim |
 | [`docs/PUBLIC_ALERT_GATE.md`](docs/PUBLIC_ALERT_GATE.md) | Readiness checklist and fail-closed public-alert guard |
 | [`docs/DATA_REQUEST_DMH.md`](docs/DATA_REQUEST_DMH.md) | Formal Ley 5282 request for EMAs/CAP/radar history |
 | [`docs/SLO.md`](docs/SLO.md) | Best-effort service objectives and measurement |

@@ -744,6 +744,61 @@ fn test_report_guard_extracts_proxy_client_ip() {
     assert_eq!(ReportGuard::client_ip(&HeaderMap::new()), "unknown");
 }
 
+#[test]
+fn test_initial_snapshot_skips_demo_fallback() {
+    let payload = build_mvp_payload();
+    assert_eq!(payload.meta.data_mode, "demo_fallback");
+    assert!(!should_archive_initial_snapshot(&payload));
+    assert!(!should_archive_shadow_snapshot("demo_fallback", false));
+    assert!(should_archive_shadow_snapshot("demo_fallback", true));
+    assert!(should_archive_shadow_snapshot("live_gfs_0p25", false));
+    assert!(should_archive_shadow_snapshot("live_gfs_gefs", false));
+}
+
+#[test]
+fn test_nowcast_artifact_candidates_prefer_env_and_outputs() {
+    let env_path = PathBuf::from("/tmp/ara_nowcast_inputs.json");
+    let candidates =
+        nowcast_artifact_candidates(Some(env_path.clone()), "nowcast_inputs.json");
+    assert_eq!(candidates.first(), Some(&env_path));
+    assert!(candidates
+        .iter()
+        .any(|path| path.ends_with("datos/outputs/nowcast_inputs.json")));
+    assert!(candidates
+        .iter()
+        .any(|path| path.ends_with("web/public/data/nowcast_inputs.json")));
+}
+
+#[tokio::test]
+async fn test_nowcast_artifact_serves_file_and_reports_missing() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("ara_nowcast_artifact_{nanos}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("nowcast_inputs.json");
+    std::fs::write(&path, br#"{"schema":"test","status":"ok"}"#).unwrap();
+
+    let response = serve_nowcast_artifact_from(
+        Some(path.clone()),
+        "nowcast_inputs.json",
+        "nowcast_inputs.json",
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    std::fs::remove_file(&path).unwrap();
+    let missing = serve_nowcast_artifact_from(
+        Some(path),
+        "nowcast_inputs.json",
+        "nowcast_inputs.json",
+    )
+    .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[tokio::test]
 async fn test_reports_http_dedup_honeypot_and_validation() {
     let app = test_app(test_state());

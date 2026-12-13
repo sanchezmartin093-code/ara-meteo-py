@@ -60,6 +60,26 @@
     {
       "name": "reverse_geocode",
       "description": "Resolve latitude/longitude to a Paraguayan place label."
+    },
+    {
+      "name": "get_nowcast_quality",
+      "description": "Multisensor QC state, sensor mask and data_quality."
+    },
+    {
+      "name": "get_probabilistic_nowcast",
+      "description": "Uncalibrated 0-60 min motion-perturbation ensemble."
+    },
+    {
+      "name": "get_system_verification_metrics",
+      "description": "CRPS, Brier, reliability and rank histogram with caveats."
+    },
+    {
+      "name": "get_live_station_verification",
+      "description": "Descriptive ASOS gust truth matched to the latest live snapshot; no skill claim."
+    },
+    {
+      "name": "get_sectoral_impact",
+      "description": "Conservative sectoral impact matrix; uncalibrated, static vulnerability proxy."
     }
   ],
   "x-ara-alert": {

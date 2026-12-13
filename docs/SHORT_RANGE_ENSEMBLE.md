@@ -58,32 +58,35 @@ the ensemble ran with 10 members:
 
 | Lead | Mean P(cold) | Area with P(cold) ≥ 0.5 | Mean BT spread |
 |---:|---:|---:|---:|
-| +15 min | 0.072 | 0.071 | 2.55 °C |
-| +30 min | 0.073 | 0.072 | 4.93 °C |
-| +45 min | 0.074 | 0.073 | 7.20 °C |
-| +60 min | 0.075 | 0.072 | 9.22 °C |
+| +15 min | 0.069 | 0.068 | 1.80 °C |
+| +30 min | 0.070 | 0.069 | 3.49 °C |
+| +45 min | 0.071 | 0.069 | 5.07 °C |
+| +60 min | 0.068 | 0.065 | 6.53 °C |
 
-Base motion: `blend`, u = 32.0 km/h, v = 7.1 km/h, speed = 32.8 km/h,
-bearing 77.5°. Overall status: `degraded` because the QC state is degraded
-(WRF stale, DMH degraded, OMBG missing), not because the ensemble failed.
-GEFS and ECMWF were refreshed to their 06Z and 00Z cycles.
+Reference: **11:50Z**, GOES C13 11:30:21Z. Base motion: `blend`,
+u = 29.3 km/h, v = 7.6 km/h, speed = 30.2 km/h, bearing 75.5°. Overall
+status: `degraded` because the QC state is degraded (WRF stale, DMH degraded,
+OMBG missing), not because the ensemble failed. GEFS and ECMWF were refreshed
+to their 06Z and 00Z cycles.
 
 These numbers are **ensemble quantiles, not calibrated probabilities**. The
-output applies a provisional **spread inflation of 4.0** (`quality.spread_inflation`)
-around the ensemble mean. That factor follows the two-case diagnostic
-(spread 1.7 °C vs RMSE 7.3 °C) and is in-sample; it is **not** a calibration
-claim. The raw ensemble is available with `--spread-inflation 1.0`.
+output applies a provisional **spread inflation of 3.0** (`quality.spread_inflation`)
+around the ensemble mean. The factor was chosen on the two train cases and
+tested on three independent cases; k=4 improved the train cases but worsened
+one 60-minute test case, while k=3 improved all three test CRPS values. It is
+still in-sample in spirit and **not** a calibration claim. The raw ensemble is
+available with `--spread-inflation 1.0`.
 
 The verification harness uses the historical optical base vectors and an
 independent R implementation of the same perturbation model. Its 20-minute
-spread (6.86 °C) is therefore not directly comparable to the +15/+30 minute
-artifact spreads above; both apply the same k=4 correction.
+spread (7.30 °C over five cases) is therefore not directly comparable to the
++15/+30 minute artifact spreads above; both apply the same k=3 correction.
 
 ## 5. Commands
 
 ```bash
 make short-range-ensemble-test   # offline selftest
-make short-range-ensemble NOW_UTC=2026-12-13T10:50:00Z
+make short-range-ensemble NOW_UTC=2026-12-13T11:50:00Z
 
 python3 scripts/build_short_range_ensemble.py --members 6 --leads 15,30
 python3 scripts/build_short_range_ensemble.py --spread-inflation 1.0  # raw

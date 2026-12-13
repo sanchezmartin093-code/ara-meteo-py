@@ -11,6 +11,7 @@
 
   let lang = $state("es"); // "es" | "gn"
   let verif = $state(null);
+  let qc = $state(null);
 
   async function loadVerif() {
     if (STATIC_MODE) return;
@@ -20,9 +21,26 @@
     } catch { /* offline */ }
   }
 
+  async function loadQc() {
+    if (STATIC_MODE) return;
+    try {
+      const res = await fetch("/api/nowcast/inputs");
+      if (res.ok) qc = await res.json();
+    } catch { /* offline */ }
+  }
+
   $effect(() => {
-    if (open) loadVerif();
+    if (open) {
+      loadVerif();
+      loadQc();
+    }
   });
+
+  const qcStatus = $derived(qc?.data_quality?.status ?? qc?.status ?? "unavailable");
+  const qcMask = $derived(qc?.data_quality?.sensor_mask ?? qc?.sensor_mask ?? {});
+  const qcEnabled = $derived(Object.values(qcMask).filter(Boolean).length);
+  const qcTotal = $derived(Object.keys(qcMask).length);
+  const qcFlags = $derived(qc?.data_quality?.quality_flags ?? qc?.quality_flags ?? []);
 
   const fast3gSummary = $derived.by(() => {
     if (!mvpData) return [];
@@ -61,6 +79,30 @@
         <div class="al-demo-warn" role="note">
           ⚠ Datos de demostración: los valores del modo 3G no son operativos hasta que haya GFS live.
         </div>
+      {/if}
+
+      {#if !STATIC_MODE && qc}
+        <div class="bm-specs" style="margin-top:0.4rem">
+          <div class="bm-spec-row">
+            <span>QC del nowcast:</span>
+            <span
+              class="bm-tag"
+              style={`border-color:${qcStatus === "ok" ? "#22c55e" : qcStatus === "degraded" ? "#eab308" : "#ef4444"}`}
+            >{qcStatus}</span>
+          </div>
+          <div class="bm-spec-row">
+            <span>Sensores usables:</span>
+            <span class="bm-tag" style="border-color:#38bdf8">{qcEnabled}/{qcTotal}</span>
+          </div>
+          {#if qcFlags.length}
+            <div class="bm-spec-row">
+              <span>Flags:</span>
+              <span class="bm-sub" style="margin:0">{qcFlags.slice(0, 4).join(" · ")}</span>
+            </div>
+          {/if}
+        </div>
+      {:else if !STATIC_MODE}
+        <p class="bm-sub" style="margin:0.2rem 0;">QC del nowcast no disponible todavía.</p>
       {/if}
 
       {#if verif}

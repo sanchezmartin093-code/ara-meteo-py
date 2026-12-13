@@ -62,7 +62,7 @@ in the current runtime is replaced.
 | 2 | A 5-minute operational cycle | **Not supported for ABI** | A scheduler can run every 5 min, but new C13 imagery arrives every 10 min. Use 10-min ABI, 1-min GLM aggregation and event-driven pressure; do not promise 5-min ABI. |
 | 3 | 10 km polygons are the canonical external unit | **Not implemented** | The operational grid is 165×165 (~6 km); 10 km is the verification cell (`SAP.md`, `VERIFICATION_PROTOCOL.md`). The CAP polygon is a 0.6° box around the alert's department point (`crates/clima-server/src/feeds.rs`). A stable polygon/subbasin catalogue is a Phase 0 deliverable. |
 | 4 | Four civil levels (Informativo, Amarillo, Naranja, Rojo) | **Confirmed** | `config.yml`, `schemas/alert.schema.json` and `data_contract.yml` use the Spanish identifiers. Do not introduce `orange` in the JSON. |
-| 5 | JSON, CAP 1.2, OpenAPI and MCP contracts | **Confirmed, with limits** | OpenAPI 3.1, CAP 1.2 XSD tests and a stateless MCP server exist. The MCP server exposes seven read-only tools that proxy REST; the proposed probabilistic/sectoral tools do not exist. |
+| 5 | JSON, CAP 1.2, OpenAPI and MCP contracts | **Confirmed, with limits** | OpenAPI 3.1, CAP 1.2 XSD tests and a stateless MCP server exist. The MCP server now exposes eleven read-only tools, including nowcast quality, ensemble, sectoral and verification proxies. |
 | 6 | Shadow mode | **Confirmed** | `shadow_mode: true`; public feeds are gated and CAP is `<status>Test</status>` until the gates pass. |
 | 7 | OMBG-UNA is a barometric network | **Partly correct** | It is a single observatory: hourly public API, rolling three-month archive. A dense PWS/barometer network is planned, not deployed (`config.yml`, `PWS_NETWORK.md`). |
 | 8 | DMH-DINAC EMAs every 10 min with no archive | **Confirmed** | `config.yml`; the public endpoint is polled every 10 min, but there is no official history. The server keeps a rolling 72 h rain history for raudal; that is not a substitute for an upstream archive. |
@@ -74,13 +74,13 @@ in the current runtime is replaced.
 | 14 | BMA/isotonic calibration at 1–18 h | **Deferred** | Requires a multi-season archive and operational multi-model ingestion. Current calibration is leave-one-event-out on mock/one-event data and is not a calibration claim. |
 | 15 | Thresholds 20/40 mm/h and 60/80 km/h | **Conflict** | Current config uses rain 15/30/50 mm/h and gust 70/90/110 km/h for the alert levels. Use the configured thresholds and calibrate them; do not create a second, undocumented set. |
 | 16 | Hail proxy, explicitly experimental without radar | **Already implemented** | `hail_proxy` exists in `clima-core`; it is bounded and explicitly not radar-confirmed. Keep the `experimental_no_radar` label. |
-| 17 | Map CAP `<certainty>` from probability ranges | **Semantic change** | Current certainty maps confidence: high → Likely, medium → Possible, low → Unlikely. A probability-based mapping needs agreement, contract tests and a versioned change; it is not a documentation edit. |
+| 17 | Map CAP `<certainty>` from probability ranges | **Implemented opt-in** | Default remains confidence-based. `ARA_CAP_PROBABILITY_CERTAINTY=1` enables ≥0.80 Likely / ≥0.50 Possible / else Unlikely; `Observed` is never emitted for a forecast (`docs/CAP_CERTAINTY.md`). |
 | 18 | End-to-end latency < 120 s from GOES availability | **Unrealistic as stated** | ABI scan + S3 + ingest already exceeds 120 s; the current budget is 5–15 min satellite-driven. A < 120 s **processing** budget after the last input is achievable and should be reported separately. |
 | 19 | Freeze baseline POD/FAR/CSI/lead time before Phase 1 | **Pending** | The case freeze exists and the shadow recorder is running, but the baseline verification report has not been computed. This is a Phase 0 gate, not a completed task. |
 | 20 | MAZU and AINPP as reference systems | **Confirmed** | MAZU is CMA's multi-hazard early-warning platform under WMO Early Warnings for All; AINPP is the WMO/WIPPS AI nowcasting pilot with a Shenzhen kick-off. The comparison is a design reference, not an equivalence claim. |
 | 21 | Sectoral impact matrix | **Partial** | The IBF matrix (wind, rain, raudal) is implemented and explicitly uncalibrated; power-grid, mobility and outdoor-event layers are not built. Extend IBF; do not replace it with a parallel matrix. |
 | 22 | Go/No-Go: net lead-time gain without increasing FAR | **Align with G2** | The repository gate is G2: POD ≥ 0.60, FAR ≤ 0.40 for W1 at 0–60 min with 95% CI, plus the governance gate. A stricter rule can be added, not run in parallel. |
-| 23 | MCP tools `get_probabilistic_nowcast`, `get_sectoral_impact`, `get_system_verification_metrics` | **Not present** | Do not add stubs that return invented values. Add them only after the corresponding endpoints and contracts exist. |
+| 23 | MCP tools `get_probabilistic_nowcast`, `get_sectoral_impact`, `get_system_verification_metrics`, `get_live_station_verification` | **Present** | Added after the read-only endpoints existed; they proxy real artifacts and return 404 `pending` when absent, never invented values. |
 | 24 | “Physics-informed” constraints reduce convective hallucinations | **Plausible, unproven here** | Physical constraints are a reasonable regulariser, but the anomaly rate cannot be measured without a labelled archive. Define the anomaly metric and evaluate it in shadow mode. |
 
 ---
@@ -96,7 +96,7 @@ in the current runtime is replaced.
 | Probabilistic output | GEFS member fractions, Brier/CRPS/FSS tooling | Multi-model blend and calibration after a season |
 | Impact-based forecasting | IBF matrix for wind/rain/raudal | Sector layers for drainage, power, mobility and outdoor events |
 | Civil levels | Four-level scale with two independent triggers | Sector-specific escalation and actionable messages |
-| Contracts | JSON Schema, CAP 1.2, OpenAPI 3.1, MCP, agent card | Optional probabilistic/sectoral blocks and MCP tools |
+| Contracts | JSON Schema, CAP 1.2, OpenAPI 3.1, MCP, agent card | Optional CAP probability mapping exists behind a flag; alert JSON/CAP carry `sectoral_impacts` with static layers |
 | Verification | Pre-registered POD/FAR/CSI/Brier/FSS/CRPS | Baseline and shadow-season report are pending |
 | Archive | 10-min compact snapshots, case freeze, hashes | Multi-season, event-labelled archive |
 
@@ -151,7 +151,8 @@ flowchart LR
 A 5-minute scheduler can be added for GLM and pressure, but the ABI box is 10
 minutes because that is the only full-disk cadence available over Paraguay. The
 current server loop is 10 minutes; the deterministic box is Phase 1, and the
-probabilistic and sectoral boxes are Phase 2–3 and are not implemented.
+probabilistic and sectoral boxes are Phase 2–3 prototypes, not wired into
+alerts.
 
 ### Phase 0 — Baseline, grid hierarchy and labelled dataset
 
@@ -458,17 +459,21 @@ recommended default is listed first.
 - **Phase 1 Step 5:** a deterministic advection nowcast prototype
   (`docs/DETERMINISTIC_NOWCAST.md`, `make deterministic-nowcast`) that blends
   steering and optical motion, advects C13/GLM fields and fails closed when the
-  C13 mask or motion is unusable. A two-case C13 ablation
-  (`docs/NOWCAST_ABLATION.md`, `make nowcast-ablation`) shows a small optical
-  improvement over persistence, but it is descriptive and not a skill claim;
+  C13 mask or motion is unusable. A five-case C13 ablation
+  (`docs/NOWCAST_ABLATION.md`, `make nowcast-ablation`) shows optical beats
+  persistence on 4/5 cases, but it is descriptive and not a skill claim;
+- **Phase 3 Step 11 (first version):** a conservative sectoral matrix
+  (`docs/SECTORAL_IMPACTS.md`, `make sectoral`) for raudales, power, mobility
+  and outdoor safety, explicitly uncalibrated with `vulnerability_layer: null`;
 - **Phase 2 Step 7 (first version):** a 10-member motion-perturbation ensemble
   (`docs/SHORT_RANGE_ENSEMBLE.md`, `make short-range-ensemble`) with p10/p50/p90
   and cold-cloud exceedance. It is explicitly uncalibrated and reads no truth.
-  A two-case verification (`docs/ENSEMBLE_VERIFICATION.md`,
-  `make ensemble-verify`) shows CRPS 3.33 °C, Brier 0.026 and a U-shaped rank
-  histogram: the ensemble is underdispersive. A provisional k=4 spread
-  inflation lowers CRPS to 2.94 and flattens the rank histogram, but it is
-  in-sample and is **not** a calibration claim.
+  A five-case verification (`docs/ENSEMBLE_VERIFICATION.md`,
+  `make ensemble-verify`) shows raw CRPS 3.777 °C and a U-shaped rank
+  histogram: the ensemble is underdispersive. A provisional k=3 spread
+  inflation, chosen on two train cases and tested on three independent cases,
+  gives test CRPS 3.835 (vs 4.078 raw) and flattens the rank histogram. It is
+  **not** a calibration claim.
 
 **Deliberately not applied:**
 

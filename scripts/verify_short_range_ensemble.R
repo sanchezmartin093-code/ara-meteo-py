@@ -28,7 +28,7 @@ DEFAULT_OUT <- "datos/outputs/ensemble_verification.json"
 SCHEMA_ID <- "ara-alert/ensemble-verification/v1"
 DEFAULT_MEMBERS <- 10L
 DEFAULT_SEED <- 20261208L
-DEFAULT_SPREAD_INFLATION <- 4.0
+DEFAULT_SPREAD_INFLATION <- 3.0
 THRESHOLD_C <- -35
 
 arg_value <- function(name, default = NULL) {
@@ -237,6 +237,8 @@ main <- function() {
   payload <- list(
     schema = SCHEMA_ID,
     generated_utc = generated_utc,
+    status = "descriptive",
+    is_skill_claim = FALSE,
     n_cases = length(evaluated),
     members = members,
     seed = seed,

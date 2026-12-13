@@ -37,7 +37,9 @@ STATIONS = {
     "SGES": (-25.455, -54.843),
     "SARP": (-27.386, -55.971),
     "SARC": (-27.445, -58.762),
-    "SARE": (-27.450, -58.762),
+    # Resistencia is at -59.056; the previous -58.762 duplicated SARC and put
+    # SARE observations on top of Corrientes.
+    "SARE": (-27.4497, -59.0561),
 }
 COLUMNS = [
     "event_id",

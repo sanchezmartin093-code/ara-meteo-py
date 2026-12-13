@@ -35,22 +35,23 @@ gate in `docs/PLAN_REVIEW.md` is passed. "Implemented" never means "validated".
 | Static raudal susceptibility (SRTM + WorldCover + OSM) | Yes | Yes | No | Asunción + Ciudad del Este; 70 built-up cells, water proximity, six hotspot floor, legacy fallback outside |
 | GOES-19 ABI C13 + GLM | Yes | Yes | No | C13 + GLM points + BTD/cooling; gridded FED/MFA/TOE are unavailable in LCFA; flash-rate change and OT proxies are research diagnostics, not alert triggers |
 | Surface assimilation (+0h/+1h) + METAR | Yes | Yes | No | Station network is thin; OMBG single point of failure. Persisted 72 h EMA rain archive exposes `rain_24h_mm` for raudal |
-| Multisensor QC / sensor mask (nowcast inputs) | Yes | Yes | No | `nowcast_inputs.json` exposes freshness, sensor_mask and derived steering/cooling/GLM/pressure; not wired to alerts (`docs/NOWCAST_INPUTS.md`) |
+| Multisensor QC / sensor mask (nowcast inputs) | Yes | Yes | No | `nowcast_inputs.json` exposes freshness, sensor_mask, data_quality and derived steering/cooling/GLM/pressure; not wired to alerts (`docs/NOWCAST_INPUTS.md`) |
+| Read-only nowcast artifact API | Yes | Yes | No | `/api/nowcast/{inputs,deterministic,ensemble,verification}`; 404 pending when absent; no alerts |
 | Wake-low pressure detector (S2-corrected) | Yes | Yes | No | Needs a dense barometer/PWS network to be meaningful |
 | Object detection / motion nowcast | Partial | Yes | No | Optical-flow motion exists; radar-dependent ML nowcast is not trainable without archive |
 | Deterministic advection nowcast (C13/GLM) | Yes | Yes | No | Prototype advects observed fields with steering/optical motion and physical gates; fail-closed, no skill claim (`docs/DETERMINISTIC_NOWCAST.md`) |
-| C13 advection ablation (MAE/FSS) | Yes | Yes | No | Two 20-min cases; optical beats persistence slightly; descriptive only, not a skill claim (`docs/NOWCAST_ABLATION.md`) |
+| C13 advection ablation (MAE/FSS) | Yes | Yes | No | Five cases, 20–60 min; optical beats persistence on 4/5 and aggregate FSS 20 km 0.949 vs 0.908; descriptive only (`docs/NOWCAST_ABLATION.md`) |
 | Short-range motion-perturbation ensemble | Yes | Yes | No | 10 members, p10/p50/p90 and cold-cloud exceedance; uncalibrated, no skill claim (`docs/SHORT_RANGE_ENSEMBLE.md`) |
-| Ensemble verification (CRPS/Brier/rank) | Yes | Yes | No | Two 20-min cases; raw spread 1.7 vs RMSE 7.3 °C; provisional k=4 inflation lowers CRPS to 2.944, no calibration claim (`docs/ENSEMBLE_VERIFICATION.md`) |
+| Ensemble verification (CRPS/Brier/rank) | Yes | Yes | No | Five cases; raw CRPS 3.777, k=3 test CRPS 3.835 (train 2.987); provisional correction, no calibration claim (`docs/ENSEMBLE_VERIFICATION.md`) |
 | Physics-informed / learned nowcast (PINN) | No | No | No | Planned after the SAP Phase 3 archive condition; deterministic physics nowcast comes first (`docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md`) |
 | Multi-model probabilistic blend (1–18 h) | Partial | Partial | No | GEFS member fractions exist; IFS/AIFS/ICON are probes, not an operational blend; BMA/calibration planned |
-| Sectoral impact matrix (MAZU-style) | Partial | Partial | No | IBF wind/rain/raudal matrix is implemented; drainage, power-grid, mobility and outdoor-event layers are planned |
+| Sectoral impact matrix (MAZU-style) | Yes | Yes | No | Alert JSON/CAP and target-cell artifact both apply static OSM exposure proxies; uncalibrated (`docs/SECTORAL_IMPACTS.md`) |
 | Stable 10 km verification-cell / subbasin catalogue | Yes | Yes | No | 76 targets produce 73 cells; six raudal entries are anchor points, not hydrological polygons (`docs/VERIFICATION_CATALOG.md`) |
 | Hindcast descriptive baseline | Yes | Yes | No | 35 rows / 33 events; all rows carry a catalog cell and event-level split; POD 0, FAR 1 at 0.50; explicitly not a skill claim (`docs/BASELINE_REPORT.md`) |
-| Probabilistic/sectoral MCP tools | No | No | n/a | Planned Phase 4; the current MCP server proxies the existing REST surface only |
+| Probabilistic/sectoral MCP tools | Yes | Yes | n/a | `get_nowcast_quality`, `get_probabilistic_nowcast`, `get_live_station_verification`, `get_sectoral_impact`, `get_system_verification_metrics`; read-only proxies |
 | Two-layer hazard/action model | Yes | Yes | No | `docs/HAZARD_ACTION_LAYERS.md` |
 | Impact-based matrix (wind/rain/raudal) | Yes | Yes | No | Expert-defined, explicitly uncalibrated (`docs/IBF.md`); raudal uses GFS soil moisture + static urban weight and 3-hourly GEFS rain (`docs/RAUDAL.md`) |
-| CAP 1.2 feed (JSON+RSS+CAP) | Yes | Yes (XSD) | No | `<status>Test</status>`; action/impact as `ARA:*` parameters |
+| CAP 1.2 feed (JSON+RSS+CAP) | Yes | Yes (XSD) | No | `<status>Test</status>`; action/impact as `ARA:*` parameters; optional probability certainty behind `ARA_CAP_PROBABILITY_CERTAINTY` |
 | PWA (Svelte 5 + MapLibre) | Yes | Manual QA | No | Public site live in shadow mode |
 | Web Push (VAPID, RFC 8291/8292) | Yes | Partial | No | Shadow-only; delivery measured per batch |
 | Telegram bot/channel | Yes | Yes | No | Shadow chat only |
@@ -58,6 +59,7 @@ gate in `docs/PLAN_REVIEW.md` is passed. "Implemented" never means "validated".
 | Citizen reports (`POST/GET /api/reports`) | Yes | Yes | No | HTTP integration tests cover dedup, honeypot, short-note rejection, per-IP rate limit and raudal water-depth/impassable fields |
 | Report moderation (`pending/accepted/rejected`) | Yes | Yes | No | HTTP integration test covers 401/400/404, reject, public hiding and admin filter |
 | Verification POD/FAR/CSI/Brier | Yes (R) | Yes | No | Shadow season not yet complete |
+| Live station truth connector (ASOS) | Yes | Yes | No | Auto-matched gust truth; first cycle is a no-event day, no skill claim (`docs/LIVE_STATION_VERIFICATION.md`) |
 | FSS / CRPS / reliability decomposition | Yes (R) | Yes | No | `verify_forecasts.R` selftest covers FSS/CRPS/reliability; shadow season pending |
 | Zero-budget hindcast (catalog, free archives, verification wiring) | Yes | Yes | No | Catalog + GOES/METAR/GFS fetch + GRIB decode to snapshots + verification; one-event descriptive result, multi-season curation pending |
 | MCP / A2A / OpenAPI 3.1 / llms.txt | Yes | Yes | n/a | Live discovery surface; agent consumers are early |
@@ -93,6 +95,13 @@ A capability moves to **Shadow-verified** only when:
 | 2026-12-13 | Phase 0 catalog and descriptive baseline implemented and unit-tested; baseline is not a skill claim |
 | 2026-12-13 | Phase 1 multisensor QC / sensor_mask artifact implemented and unit-tested; not wired to alerts |
 | 2026-12-13 | Deterministic advection nowcast prototype implemented and unit-tested; fail-closed, no skill claim |
-| 2026-12-13 | C13 advection ablation harness implemented; two-case descriptive result, no skill claim |
+| 2026-12-13 | C13 advection ablation harness implemented; five-case descriptive result, no skill claim |
 | 2026-12-13 | Short-range motion-perturbation ensemble implemented and unit-tested; uncalibrated, no skill claim |
-| 2026-12-13 | Ensemble verification implemented; two-case underdispersion finding, no calibration claim |
+| 2026-12-13 | Ensemble verification implemented; five-case underdispersion, k=3 train/test correction, no calibration claim |
+| 2026-12-13 | Read-only nowcast artifact API added; no alert-engine or contract-breaking change |
+| 2026-12-13 | Shadow recorder is live-only by default; demo snapshots require ARA_ARCHIVE_DEMO=1 |
+| 2026-12-13 | Conservative sectoral matrix and static OSM exposure layers added; uncalibrated |
+| 2026-12-13 | Optional CAP probability-certainty mapping added behind an env flag; default unchanged |
+| 2026-12-13 | `sectoral_impacts` in alert JSON/CAP now uses the static layers with a hazard-only fallback |
+| 2026-12-13 | First live snapshot cycle verified against public ASOS station truth; 30 station-hours, no gust event, no skill claim |
+| 2026-12-13 | Shadow audit now uses the snapshot issue time (filename), not the NWP cycle; adds non-live fraction |

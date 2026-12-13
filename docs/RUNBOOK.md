@@ -103,7 +103,10 @@ not 6 km NWP resolution.
 12 h; `/api/sources` shows `nwp_gfs` as `degraded` or `stale`; `make nwp` exits non-zero
 with `No available GFS 0.25 cycle found on NOMADS` or `Failed to fetch GFS fNNN`. If no
 live GFS JSON is loaded, the server keeps serving the frozen/demo payload with
-`data_mode: demo_fallback`.
+`data_mode: demo_fallback`. The shadow recorder is live-only by default: it
+waits up to 15 minutes for NWP and does not archive demo states unless
+`ARA_ARCHIVE_DEMO=1`. A prolonged GFS outage therefore appears as a coverage
+gap, not a fake live snapshot.
 
 **Fallback.** Keep the last good JSON, use fresh GEFS ensemble fractions if available,
 then observations. If both GFS and GEFS are stale, run without NWP and mark the product

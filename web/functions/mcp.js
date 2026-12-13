@@ -59,6 +59,46 @@ const TOOLS = [
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
+    name: "get_nowcast_quality",
+    title: "Nowcast quality",
+    description:
+      "Multisensor QC state: per-sensor freshness, sensor_mask, quality_flags and data_quality. May be pending in the static demo deployment.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_probabilistic_nowcast",
+    title: "Probabilistic nowcast prototype",
+    description:
+      "Uncalibrated 0-60 min motion-perturbation ensemble with p10/p50/p90 and cold-cloud exceedance. It is NOT a calibrated probability and does not issue alerts.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_system_verification_metrics",
+    title: "Nowcast verification metrics",
+    description:
+      "CRPS, Brier, reliability and rank histogram for the short-range ensemble, with explicit small-sample caveats.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_live_station_verification",
+    title: "Live station verification",
+    description:
+      "Descriptive ASOS/METAR gust truth matched to the latest live snapshot. Row-level counts and observed maximum; no POD/FAR/Brier and no skill claim.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_sectoral_impact",
+    title: "Sectoral impact matrix",
+    description:
+      "Conservative sector levels for urban drainage/raudales, power grid, mobility and outdoor safety. Expert-defined and uncalibrated; vulnerability is a static OSM proxy and may be absent.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
     name: "get_data_sources",
     title: "Data sources",
     description: "Active and archived upstream data sources (GOES-19, GFS, METAR, EMAs, OMBG).",
@@ -196,6 +236,62 @@ function demoPayload(tool, now) {
         note: "demo_fallback",
       },
     };
+  if (tool === "get_nowcast_quality")
+    return {
+      schema: "ara-alert/nowcast-inputs/v1",
+      status: "pending",
+      mode: "demo_fallback",
+      data_quality: null,
+      note: "Nowcast quality requires the API server (ARA_API_ORIGIN).",
+      shadow_mode: true,
+      official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
+    };
+  if (tool === "get_probabilistic_nowcast")
+    return {
+      schema: "ara-alert/short-range-ensemble/v1",
+      status: "pending",
+      mode: "demo_fallback",
+      uncalibrated: true,
+      members: [],
+      leads: [],
+      note: "Probabilistic nowcast requires the API server (ARA_API_ORIGIN).",
+      shadow_mode: true,
+      official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
+    };
+  if (tool === "get_system_verification_metrics")
+    return {
+      schema: "ara-alert/ensemble-verification/v1",
+      status: "pending",
+      mode: "demo_fallback",
+      is_skill_claim: false,
+      n_cases: 0,
+      note: "Ensemble verification requires the API server (ARA_API_ORIGIN).",
+      shadow_mode: true,
+      official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
+    };
+  if (tool === "get_live_station_verification")
+    return {
+      schema: "ara-alert/live-station-verification/v1",
+      status: "pending",
+      mode: "demo_fallback",
+      skill_claim: false,
+      n_rows: 0,
+      note: "Live station verification requires the API server (ARA_API_ORIGIN).",
+      shadow_mode: true,
+      official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
+    };
+  if (tool === "get_sectoral_impact")
+    return {
+      schema: "ara-alert/sectoral-impacts/v1",
+      status: "pending",
+      mode: "demo_fallback",
+      is_calibrated: false,
+      vulnerability_layer: null,
+      leads: [],
+      note: "Sectoral impacts require the API server (ARA_API_ORIGIN).",
+      shadow_mode: true,
+      official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
+    };
   if (tool === "get_data_sources")
     return [
       { id: "dmh_emas", label: "DMH EMAs (Paraguay)", cadence_min: 10, status: "archive", last_attempt_utc: null, last_ok_utc: null, last_error: null, last_bytes: 0, snapshots_saved: 0 },
@@ -242,6 +338,26 @@ async function callTool(context, name, args) {
     }
     if (name === "get_verification") {
       const r = await apiGet(context, "/api/verification");
+      return textContent(r.data);
+    }
+    if (name === "get_nowcast_quality") {
+      const r = await apiGet(context, "/api/nowcast/inputs");
+      return textContent(r.data);
+    }
+    if (name === "get_probabilistic_nowcast") {
+      const r = await apiGet(context, "/api/nowcast/ensemble");
+      return textContent(r.data);
+    }
+    if (name === "get_system_verification_metrics") {
+      const r = await apiGet(context, "/api/nowcast/verification");
+      return textContent(r.data);
+    }
+    if (name === "get_live_station_verification") {
+      const r = await apiGet(context, "/api/nowcast/live-verification");
+      return textContent(r.data);
+    }
+    if (name === "get_sectoral_impact") {
+      const r = await apiGet(context, "/api/nowcast/sectoral");
       return textContent(r.data);
     }
     if (name === "get_data_sources") {

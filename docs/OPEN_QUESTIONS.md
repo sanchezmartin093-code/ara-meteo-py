@@ -102,8 +102,8 @@ them changes the frozen SAP or `shadow_mode`.
     remains read-only.*
 29. **CAP `<certainty>`:** keep the confidence mapping or move to probability
     ranges?
-    *Default: keep confidence-based until the probabilities are calibrated and a
-    versioned contract test exists.*
+    *Default: keep confidence-based; an optional probability mapping exists behind
+    `ARA_CAP_PROBABILITY_CERTAINTY` but stays off until calibration.*
 30. **When to train the PINN/learned residual:** now or after the archive?
     *Default: after the SAP Phase 3 archive condition (two full seasons of radar
     and pressure, or a formal amendment) and the ablation plan; deterministic
@@ -135,10 +135,17 @@ them changes the frozen SAP or `shadow_mode`.
 | 2026-12-13 | Phase 0 baseline | Frozen hindcast baseline (35 rows/33 events, POD 0/FAR 1); explicitly not a skill claim | agent |
 | 2026-12-13 | Phase 1 inputs | Multisensor QC / sensor_mask artifact; GOES/GLM/NWP/surface freshness explicit, not wired to alerts | agent |
 | 2026-12-13 | Phase 1 nowcast | Deterministic C13/GLM advection with steering/optical motion and physical gates; fail-closed, no skill claim | agent |
-| 2026-12-13 | Phase 1 ablation | Two-case C13 ablation: optical MAE 3.69 vs persistence 4.28 °C; descriptive only, no skill claim | agent |
+| 2026-12-13 | Phase 1 ablation | Five-case C13 ablation: optical MAE 4.30 vs persistence 4.85 °C, FSS20 0.949 vs 0.908; descriptive only | agent |
 | 2026-12-13 | Phase 2 ensemble | 10-member motion-perturbation ensemble with p10/p50/p90 and cold-cloud exceedance; uncalibrated | agent |
-| 2026-12-13 | Ensemble verification | Two-case CRPS 3.33 °C, Brier 0.026, U-shaped rank histogram; underdispersive, no calibration claim | agent |
-| 2026-12-13 | Ensemble correction | Provisional k=4 spread inflation: CRPS 2.94, Brier 0.0227, rank flatter; in-sample, not calibration | agent |
+| 2026-12-13 | Ensemble verification | Five-case raw CRPS 3.777 °C, U-shaped rank histogram; underdispersive, no calibration claim | agent |
+| 2026-12-13 | Ensemble correction | Provisional k=3: train CRPS 2.987, test CRPS 3.835 (raw 4.078); k=4 rejected on one 60-min test case | agent |
+| 2026-12-13 | Nowcast API | Read-only `/api/nowcast/*` endpoints with 404 pending; no alert/CAP change | agent |
+| 2026-12-13 | Shadow recorder | Live-only by default; waits 15 min for NWP; `ARA_ARCHIVE_DEMO=1` for diagnostics | agent |
+| 2026-12-13 | Sectoral layers | OSM static power/road/outdoor proxies added; still uncalibrated | agent |
+| 2026-12-13 | CAP certainty | Optional probability mapping behind `ARA_CAP_PROBABILITY_CERTAINTY`; default confidence mapping | agent |
+| 2026-12-13 | Alert sector block | `sectoral_impacts` in alert JSON/CAP uses static layers; hazard-only fallback if absent | agent |
+| 2026-12-13 | Live station truth | ASOS connector implemented; first live cycle 30 station-hours, 0 gust events, max 55.6 km/h; descriptive only | agent |
+| 2026-12-13 | Shadow audit clock | Fixed: uses filename issue time, not NWP cycle; real coverage 12.1%, non-live 0.93 | agent |
 | — | Fiscal sponsor | open | — |
 | — | Primary metric | open | — |
 | — | Barometer hosts | open | — |

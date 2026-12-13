@@ -46,7 +46,7 @@ use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use surface::{LiveStationsSnapshot, PressureHistory, RainHistory};
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
@@ -402,6 +402,120 @@ async fn get_verification_report() -> axum::response::Response {
         br#"{"status":"pending","note":"No verification report published yet."}"#.to_vec(),
     )
         .into_response()
+}
+
+fn nowcast_artifact_candidates(env_path: Option<PathBuf>, filename: &str) -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(path) = env_path {
+        candidates.push(path);
+    }
+    if let Ok(dir) = std::env::var("ARA_WEB_DIR") {
+        candidates.push(PathBuf::from(dir).join("data").join(filename));
+    }
+    candidates.push(PathBuf::from("web/public/data").join(filename));
+    candidates.push(PathBuf::from("web/dist/data").join(filename));
+    candidates.push(PathBuf::from("datos/outputs").join(filename));
+    candidates
+}
+
+async fn serve_nowcast_artifact_from(
+    env_path: Option<PathBuf>,
+    filename: &str,
+    label: &str,
+) -> axum::response::Response {
+    for path in nowcast_artifact_candidates(env_path, filename) {
+        if let Ok(bytes) = tokio::fs::read(&path).await {
+            return (
+                StatusCode::OK,
+                [
+                    (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+                    (header::CACHE_CONTROL, "no-store"),
+                ],
+                bytes,
+            )
+                .into_response();
+        }
+    }
+
+    let body = serde_json::json!({
+        "status": "pending",
+        "artifact": label,
+        "note": "Run the corresponding make target first (catalog/nowcast/ensemble/verify).",
+        "official_authority": "DMH-DINAC Paraguay (experimental, non-official)",
+        "shadow_mode": runtime::shadow_mode(),
+    });
+    (
+        StatusCode::NOT_FOUND,
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        serde_json::to_vec(&body).unwrap_or_default(),
+    )
+        .into_response()
+}
+
+async fn serve_nowcast_artifact(
+    env_key: &str,
+    filename: &str,
+    label: &str,
+) -> axum::response::Response {
+    let env_path = std::env::var(env_key).ok().map(PathBuf::from);
+    serve_nowcast_artifact_from(env_path, filename, label).await
+}
+
+async fn get_nowcast_inputs() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_NOWCAST_INPUTS",
+        "nowcast_inputs.json",
+        "nowcast_inputs.json",
+    )
+    .await
+}
+
+async fn get_deterministic_nowcast() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_DETERMINISTIC_NOWCAST",
+        "deterministic_nowcast.json",
+        "deterministic_nowcast.json",
+    )
+    .await
+}
+
+async fn get_short_range_ensemble() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_SHORT_RANGE_ENSEMBLE",
+        "short_range_ensemble.json",
+        "short_range_ensemble.json",
+    )
+    .await
+}
+
+async fn get_sectoral_impacts() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_SECTORAL_IMPACTS",
+        "sectoral_impacts.json",
+        "sectoral_impacts.json",
+    )
+    .await
+}
+
+async fn get_live_station_verification() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_LIVE_STATION_VERIFICATION",
+        "live_station_verification.json",
+        "live_station_verification.json",
+    )
+    .await
+}
+
+async fn get_ensemble_verification() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_ENSEMBLE_VERIFICATION",
+        "ensemble_verification.json",
+        "ensemble_verification.json",
+    )
+    .await
 }
 
 async fn build_live_mvp(state: &AppState) -> MvpPayload {
@@ -1336,6 +1450,18 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/api/reports/:id/moderate", post(reports::moderate_report))
         .route("/api/verification", get(verification::get_verification))
         .route("/api/verification/report", get(get_verification_report))
+        .route("/api/nowcast/inputs", get(get_nowcast_inputs))
+        .route("/api/nowcast/deterministic", get(get_deterministic_nowcast))
+        .route("/api/nowcast/ensemble", get(get_short_range_ensemble))
+        .route("/api/nowcast/sectoral", get(get_sectoral_impacts))
+        .route(
+            "/api/nowcast/live-verification",
+            get(get_live_station_verification),
+        )
+        .route(
+            "/api/nowcast/verification",
+            get(get_ensemble_verification),
+        )
         .route("/api/reverse", get(geocode::reverse_geocode))
         .route("/api/search", get(geocode::search_place))
         .route("/api/goes/c13.png", get(goes_routes::get_goes_c13_png))
@@ -1360,6 +1486,14 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .fallback_service(ServeDir::new(&static_dir))
         .layer(CompressionLayer::new())
         .layer(CorsLayer::permissive())
+}
+
+fn should_archive_initial_snapshot(payload: &MvpPayload) -> bool {
+    payload.meta.data_mode != "demo_fallback"
+}
+
+fn should_archive_shadow_snapshot(data_mode: &str, allow_demo: bool) -> bool {
+    data_mode != "demo_fallback" || allow_demo
 }
 
 /// Compact, gzipped shadow-season snapshot. Only the national hazard fields
@@ -1424,14 +1558,20 @@ async fn main() {
     let goes_numeric = initial_goes_numeric();
     let goes_motion = initial_goes_motion();
 
-    // Persist initial model snapshot to archive
-    if let Ok(bytes) = serde_json::to_vec(&*payload) {
-        let now_sec = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let fname = format!("mvp_{}.json", compact_utc_stamp(now_sec));
-        let _ = store.write_snapshot("snapshots", &fname, "clima_server", &bytes, "ok");
+    // Persist the initial model snapshot only when it is not the demo
+    // fallback. The scheduler loads NWP asynchronously; archiving the startup
+    // demo payload would inflate the shadow-season demo fraction on every
+    // restart. The periodic recorder still archives a demo state if the live
+    // ingest genuinely fails, so the audit remains honest.
+    if should_archive_initial_snapshot(&payload) {
+        if let Ok(bytes) = serde_json::to_vec(&*payload) {
+            let now_sec = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let fname = format!("mvp_{}.json", compact_utc_stamp(now_sec));
+            let _ = store.write_snapshot("snapshots", &fname, "clima_server", &bytes, "ok");
+        }
     }
 
     spawn_ingest_scheduler(
@@ -1488,17 +1628,40 @@ async fn main() {
         }
     });
 
-    // Shadow-season recorder: archive the full live payload every 10 min. The
+    // Shadow-season recorder: archive the live payload every 10 min. The
     // verification dataset builder consumes `datos/archive/snapshots/mvp_*.json`.
-    // Demo/fallback payloads are archived too, so the audit can measure how much
-    // of the season ran on live data instead of silently treating it as live.
+    //
+    // Live-only by default: wait up to 15 min for the ingest scheduler to load
+    // NWP, and never archive `demo_fallback` unless ARA_ARCHIVE_DEMO=1. A long
+    // GFS outage becomes a coverage gap, not a fake live snapshot.
     let shadow_state = state.clone();
     tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-        let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
+        let allow_demo = runtime::env_bool("ARA_ARCHIVE_DEMO", false);
+        if !allow_demo {
+            let deadline = Instant::now() + Duration::from_secs(900);
+            loop {
+                if shadow_state.nwp_data.read().await.is_some() {
+                    break;
+                }
+                if Instant::now() >= deadline {
+                    eprintln!(
+                        "shadow recorder: no live NWP after 15 min; live-only archive disabled"
+                    );
+                    return;
+                }
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
+        } else {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        }
+
+        let mut interval = tokio::time::interval(Duration::from_secs(600));
         loop {
             interval.tick().await;
             let payload = build_live_mvp(&shadow_state).await;
+            if !should_archive_shadow_snapshot(&payload.meta.data_mode, allow_demo) {
+                continue;
+            }
             if let Some(bytes) = shadow_snapshot_bytes(&payload) {
                 let now_sec = SystemTime::now()
                     .duration_since(UNIX_EPOCH)

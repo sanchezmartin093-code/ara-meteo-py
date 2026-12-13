@@ -8,8 +8,9 @@ use crate::runtime::{kill_switch_active, shadow_mode};
 use clima_core::{
     assess_impacts, CivilProtectionLevel, GridSpec, HazardSeverity, HourlyFrame, ImpactAssessment,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 #[derive(Clone, Copy)]
 pub struct DeptDef {
@@ -160,6 +161,8 @@ pub struct PublicAlert {
     pub civil_protection_level: String,
     /// Impact-based assessment (expected impacts + indicators).
     pub impact: ImpactAssessment,
+    /// Conservative sectoral breakdown; hazard-only, uncalibrated.
+    pub sectoral_impacts: SectoralImpacts,
     pub probability: f64,
     pub area: AlertArea,
     pub triggers: Vec<String>,
@@ -185,6 +188,244 @@ pub struct AlertsFeedJson {
     pub data_mode: String,
     pub alerts_count: usize,
     pub alerts: Vec<PublicAlert>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct SectorLayerFile {
+    bbox: [f64; 4],
+    nx: usize,
+    ny: usize,
+    layers: BTreeMap<String, Vec<Option<f32>>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct RaudalLayerFile {
+    bbox: [f64; 4],
+    nx: usize,
+    ny: usize,
+    weight: Vec<Option<f32>>,
+}
+
+#[derive(Debug, Clone)]
+struct GridWeight {
+    bbox: [f64; 4],
+    nx: usize,
+    ny: usize,
+    values: Vec<Option<f32>>,
+    source: String,
+}
+
+impl GridWeight {
+    fn sample(&self, lon: f64, lat: f64) -> Option<f32> {
+        if self.nx < 2 || self.ny < 2 || self.values.len() != self.nx * self.ny {
+            return None;
+        }
+        let [w, s, e, n] = self.bbox;
+        if !(w..=e).contains(&lon) || !(s..=n).contains(&lat) {
+            return None;
+        }
+        let fx = ((lon - w) / (e - w)).clamp(0.0, 1.0) * (self.nx - 1) as f64;
+        let fy = ((n - lat) / (n - s)).clamp(0.0, 1.0) * (self.ny - 1) as f64;
+        let ix = (fx.round() as usize).min(self.nx - 1);
+        let iy = (fy.round() as usize).min(self.ny - 1);
+        self.values
+            .get(iy * self.nx + ix)
+            .copied()
+            .flatten()
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, 1.0))
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct SectorLayers {
+    power: Option<GridWeight>,
+    road: Option<GridWeight>,
+    outdoor: Option<GridWeight>,
+    raudal: Option<GridWeight>,
+}
+
+fn load_sector_layers() -> SectorLayers {
+    let mut out = SectorLayers::default();
+    let sector_path = std::env::var("ARA_SECTOR_LAYERS")
+        .unwrap_or_else(|_| "datos/static/sector_layers.json".into());
+    if let Ok(bytes) = std::fs::read(&sector_path) {
+        if let Ok(file) = serde_json::from_slice::<SectorLayerFile>(&bytes) {
+            let make = |key: &str| {
+                file.layers.get(key).map(|values| GridWeight {
+                    bbox: file.bbox,
+                    nx: file.nx,
+                    ny: file.ny,
+                    values: values.clone(),
+                    source: format!("{sector_path}#{key}"),
+                })
+            };
+            out.power = make("power_grid");
+            out.road = make("road_mobility");
+            out.outdoor = make("outdoor_safety");
+        }
+    }
+    let raudal_path = std::env::var("ARA_RAUDAL_SUSCEPTIBILITY")
+        .unwrap_or_else(|_| "datos/static/raudal_susceptibility.json".into());
+    if let Ok(bytes) = std::fs::read(&raudal_path) {
+        if let Ok(file) = serde_json::from_slice::<RaudalLayerFile>(&bytes) {
+            out.raudal = Some(GridWeight {
+                bbox: file.bbox,
+                nx: file.nx,
+                ny: file.ny,
+                values: file.weight,
+                source: raudal_path,
+            });
+        }
+    }
+    out
+}
+
+fn sector_layers() -> &'static SectorLayers {
+    static LAYERS: OnceLock<SectorLayers> = OnceLock::new();
+    LAYERS.get_or_init(load_sector_layers)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SectorImpact {
+    pub level: &'static str,
+    pub hazard_index: u8,
+    pub vulnerability: Option<f32>,
+    pub risk_index: Option<u8>,
+    pub index: u8,
+    pub driver: String,
+    pub confidence: String,
+    pub basis: &'static str,
+    pub calibrated: bool,
+    pub vulnerability_layer: Option<String>,
+    pub vulnerability_status: &'static str,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SectoralImpacts {
+    pub urban_flash_flood_raudales: SectorImpact,
+    pub power_grid: SectorImpact,
+    pub road_mobility: SectorImpact,
+    pub outdoor_safety: SectorImpact,
+    pub overall: &'static str,
+    pub aggregation: &'static str,
+}
+
+fn sector_level(index: u8) -> &'static str {
+    if index >= 75 {
+        "rojo"
+    } else if index >= 55 {
+        "naranja"
+    } else if index >= 30 {
+        "amarillo"
+    } else {
+        "informativo"
+    }
+}
+
+fn sector_rank(level: &str) -> u8 {
+    match level {
+        "rojo" => 3,
+        "naranja" => 2,
+        "amarillo" => 1,
+        _ => 0,
+    }
+}
+
+fn sector_impact(
+    hazard: u8,
+    vulnerability: Option<f32>,
+    vulnerability_layer: Option<String>,
+    driver: String,
+    confidence: &str,
+) -> SectorImpact {
+    let risk_index = vulnerability.map(|v| (hazard as f32 * v).round().clamp(0.0, 100.0) as u8);
+    let index = risk_index.unwrap_or(hazard);
+    SectorImpact {
+        level: sector_level(index),
+        hazard_index: hazard,
+        vulnerability,
+        risk_index,
+        index,
+        driver,
+        confidence: confidence.to_string(),
+        basis: "expert_defined_phase0_uncalibrated",
+        calibrated: false,
+        vulnerability_layer: vulnerability_layer.clone(),
+        vulnerability_status: if vulnerability.is_some() {
+            "static_open_data"
+        } else {
+            "not_available"
+        },
+    }
+}
+
+pub(crate) fn build_sectoral_impacts(
+    wind: u8,
+    rain: u8,
+    raudal: u8,
+    storm: u8,
+    hail: u8,
+    confidence: &str,
+    lon: f64,
+    lat: f64,
+) -> SectoralImpacts {
+    let layers = sector_layers();
+    let urban_v = layers.raudal.as_ref().and_then(|layer| layer.sample(lon, lat));
+    let power_v = layers.power.as_ref().and_then(|layer| layer.sample(lon, lat));
+    let road_v = layers.road.as_ref().and_then(|layer| layer.sample(lon, lat));
+    let outdoor_v = layers.outdoor.as_ref().and_then(|layer| layer.sample(lon, lat));
+
+    let urban = rain.max(raudal);
+    let power = wind.max(storm);
+    let road = rain.max(raudal).max(wind);
+    let outdoor = storm.max(wind).max(hail);
+
+    let urban_impact = sector_impact(
+        urban,
+        urban_v,
+        layers.raudal.as_ref().map(|layer| layer.source.clone()),
+        format!("Raudal {raudal}% · lluvia {rain}%"),
+        confidence,
+    );
+    let power_impact = sector_impact(
+        power,
+        power_v,
+        layers.power.as_ref().map(|layer| layer.source.clone()),
+        format!("Ráfagas {wind}% · tormenta {storm}%"),
+        confidence,
+    );
+    let road_impact = sector_impact(
+        road,
+        road_v,
+        layers.road.as_ref().map(|layer| layer.source.clone()),
+        format!("Lluvia {rain}% · raudal {raudal}% · viento {wind}%"),
+        confidence,
+    );
+    let outdoor_impact = sector_impact(
+        outdoor,
+        outdoor_v,
+        layers.outdoor.as_ref().map(|layer| layer.source.clone()),
+        format!("Tormenta {storm}% · viento {wind}% · granizo {hail}%"),
+        confidence,
+    );
+    let overall = [
+        urban_impact.level,
+        power_impact.level,
+        road_impact.level,
+        outdoor_impact.level,
+    ]
+    .into_iter()
+    .max_by_key(|level| sector_rank(level))
+    .unwrap_or("informativo");
+    SectoralImpacts {
+        urban_flash_flood_raudales: urban_impact,
+        power_grid: power_impact,
+        road_mobility: road_impact,
+        outdoor_safety: outdoor_impact,
+        overall,
+        aggregation: "max_sector_level",
+    }
 }
 
 fn sample_grid_pct(values: &[u8], grid: &GridSpec, lon: f64, lat: f64) -> u8 {
@@ -232,6 +473,8 @@ pub fn evaluate_public_alerts(
         let mut max_wind = 0u8;
         let mut max_rain = 0u8;
         let mut max_raudal = 0u8;
+        let mut max_storm = 0u8;
+        let mut max_hail = 0u8;
         let mut best_hour = 0u32;
 
         for (h_str, frame) in py_frames {
@@ -242,6 +485,10 @@ pub fn evaluate_public_alerts(
             let w = sample_grid_pct(&frame.wind_gust, py_grid, dept.lon, dept.lat);
             let r = sample_grid_pct(&frame.rain, py_grid, dept.lon, dept.lat);
             let fl = sample_grid_pct(&frame.flash_flood, py_grid, dept.lon, dept.lat);
+            let st = sample_grid_pct(&frame.storm, py_grid, dept.lon, dept.lat);
+            let ha = sample_grid_pct(&frame.hail_proxy, py_grid, dept.lon, dept.lat);
+            max_storm = max_storm.max(st);
+            max_hail = max_hail.max(ha);
             if w > max_wind {
                 max_wind = w;
                 best_hour = h_num;
@@ -299,6 +546,17 @@ pub fn evaluate_public_alerts(
         ];
 
         let confidence = if peak >= 75 { "medium" } else { "low" };
+        let sectoral_impacts =
+            build_sectoral_impacts(
+                max_wind,
+                max_rain,
+                max_raudal,
+                max_storm,
+                max_hail,
+                confidence,
+                dept.lon,
+                dept.lat,
+            );
 
         let suffix = format!(
             "{:03}{:03}",
@@ -365,6 +623,7 @@ pub fn evaluate_public_alerts(
             hazard_severity: hazard_severity.as_str().to_string(),
             civil_protection_level: action.as_str().to_string(),
             impact,
+            sectoral_impacts,
             probability: ((peak as f64) / 100.0).clamp(0.0, 1.0),
             area: AlertArea {
                 dept_id: dept.id.to_string(),
@@ -452,6 +711,25 @@ fn to_gsm7_ascii(input: &str, max_len: usize) -> String {
     clean.chars().take(max_len).collect()
 }
 
+fn cap_certainty(confidence: &str, probability: f64, probabilistic: bool) -> &'static str {
+    if probabilistic && probability.is_finite() {
+        // Gated by ARA_CAP_PROBABILITY_CERTAINTY. "Observed" is never used for a
+        // forecast; it belongs to an observation, not a model output.
+        if probability >= 0.80 {
+            return "Likely";
+        }
+        if probability >= 0.50 {
+            return "Possible";
+        }
+        return "Unlikely";
+    }
+    match confidence {
+        "high" => "Likely",
+        "medium" => "Possible",
+        _ => "Unlikely",
+    }
+}
+
 fn dept_polygon_wgs84(lat: f64, lon: f64) -> String {
     let d = 0.30;
     format!(
@@ -487,6 +765,8 @@ pub fn build_alerts_cap_xml(
 ) -> String {
     let alerts = evaluate_public_alerts(py_grid, py_frames, data_mode, now_sec, dept_filter);
     let feed_shadow = shadow_mode() || data_mode != "live_gfs_gefs";
+    let probabilistic_certainty =
+        crate::runtime::env_bool("ARA_CAP_PROBABILITY_CERTAINTY", false);
     let sent = format_epoch_utc(now_sec);
     let stamp = compact_utc_stamp(now_sec);
 
@@ -533,11 +813,7 @@ pub fn build_alerts_cap_xml(
                 "moderate" => "Moderate",
                 _ => "Minor",
             };
-            let certainty = match a.confidence.as_str() {
-                "high" => "Likely",
-                "medium" => "Possible",
-                _ => "Unlikely",
-            };
+            let certainty = cap_certainty(&a.confidence, a.probability, probabilistic_certainty);
             let event_es = match a.hazard.as_str() {
                 "severe_wind" => "Viento Severo / Rafagas",
                 "torrential_rain" => "Lluvia Intensa / Raudal",
@@ -633,6 +909,26 @@ pub fn build_alerts_cap_xml(
                     xml_escape(&a.impact.expected.join("; "))
                 ));
             }
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:sector_overall</valueName><value>{}</value></parameter>\n",
+                xml_escape(a.sectoral_impacts.overall)
+            ));
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:sector_urban_flash_flood_raudales</valueName><value>{}</value></parameter>\n",
+                xml_escape(a.sectoral_impacts.urban_flash_flood_raudales.level)
+            ));
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:sector_power_grid</valueName><value>{}</value></parameter>\n",
+                xml_escape(a.sectoral_impacts.power_grid.level)
+            ));
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:sector_road_mobility</valueName><value>{}</value></parameter>\n",
+                xml_escape(a.sectoral_impacts.road_mobility.level)
+            ));
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:sector_outdoor_safety</valueName><value>{}</value></parameter>\n",
+                xml_escape(a.sectoral_impacts.outdoor_safety.level)
+            ));
             xml.push_str("    <area>\n");
             xml.push_str(&format!(
                 "      <areaDesc>{}, Paraguay</areaDesc>\n",
@@ -730,6 +1026,16 @@ pub fn build_alerts_rss(
 mod tests {
     use super::*;
 
+    #[test]
+    fn test_cap_certainty_probability_mapping() {
+        assert_eq!(cap_certainty("low", 0.0, false), "Unlikely");
+        assert_eq!(cap_certainty("high", 0.0, false), "Likely");
+        assert_eq!(cap_certainty("high", 0.10, true), "Unlikely");
+        assert_eq!(cap_certainty("low", 0.50, true), "Possible");
+        assert_eq!(cap_certainty("low", 0.80, true), "Likely");
+        assert_eq!(cap_certainty("medium", f64::NAN, true), "Possible");
+    }
+
     fn mock_grid_and_frames() -> (GridSpec, BTreeMap<String, HourlyFrame>) {
         let grid = GridSpec {
             bbox: [-63.5, -28.5, -53.5, -19.0],
@@ -774,6 +1080,15 @@ mod tests {
             .expected
             .iter()
             .any(|s| s.contains("ANDE")));
+        assert_eq!(json_feed.alerts[0].sectoral_impacts.power_grid.level, "rojo");
+        assert_eq!(json_feed.alerts[0].sectoral_impacts.overall, "rojo");
+        assert!(matches!(
+            json_feed.alerts[0]
+                .sectoral_impacts
+                .power_grid
+                .vulnerability_status,
+            "static_open_data" | "not_available"
+        ));
 
         let cap = build_alerts_cap_xml(&grid, &frames, "test_mock", 1797019200, Some("CEN"), false);
         assert!(cap.contains("urn:oasis:names:tc:emergency:cap:1.2"));
@@ -783,6 +1098,8 @@ mod tests {
         assert!(cap.contains("ARA:impact_level"));
         assert!(cap.contains("<value>extreme</value>"));
         assert!(cap.contains("ARA:expected_impacts"));
+        assert!(cap.contains("ARA:sector_overall"));
+        assert!(cap.contains("ARA:sector_power_grid"));
         assert!(cap.contains("<polygon>"));
         assert!(cap.contains("<instruction>"));
         assert!(cap.contains("<onset>"));

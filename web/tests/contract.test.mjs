@@ -229,16 +229,28 @@ test("GLM feed always includes a flash count", async () => {
   assert.equal(typeof glm.n_flashes, "number");
 });
 
-test("GOES/ECMWF artifacts return a pending JSON payload", async () => {
+test("GOES/ECMWF artifacts return JSON or an explicit pending payload", async () => {
   for (const pathname of [
     "/api/goes/products.json",
     "/api/goes/numeric.json",
     "/api/goes/motion.json",
     "/api/nwp/ecmwf.json",
   ]) {
-    const body = await getJson(pathname);
-    assert.equal(body.status, "pending", `${pathname} status`);
-    assert.equal(typeof body.note, "string", `${pathname} note`);
+    const response = await call(pathname);
+    assert.equal(response.status, 200, `${pathname} status`);
+    const body = await response.json();
+    assert.equal(typeof body.status, "string", `${pathname} status field`);
+    if (body.status === "pending") {
+      assert.equal(typeof body.note, "string", `${pathname} note`);
+    } else {
+      assert.ok(
+        Object.hasOwn(body, "schema") ||
+          Object.hasOwn(body, "product") ||
+          Object.hasOwn(body, "frame_utc") ||
+          Object.hasOwn(body, "cycle_utc"),
+        `${pathname} artifact identity`
+      );
+    }
   }
 });
 
@@ -370,6 +382,31 @@ async function mcpTool(name, args = {}) {
   return JSON.parse(text.text);
 }
 
+test("nowcast artifacts are JSON or an explicit pending state", async () => {
+  const paths = [
+    "/api/nowcast/inputs",
+    "/api/nowcast/deterministic",
+    "/api/nowcast/ensemble",
+    "/api/nowcast/sectoral",
+    "/api/nowcast/live-verification",
+    "/api/nowcast/verification",
+  ];
+  for (const pathname of paths) {
+    const response = await call(pathname);
+    assert.ok([200, 404].includes(response.status), `${pathname} status`);
+    const body = await response.json();
+    assert.ok(body && typeof body === "object" && !Array.isArray(body), `${pathname} JSON object`);
+    if (response.status === 404) {
+      assert.equal(body.status, "pending", `${pathname} pending status`);
+    } else {
+      assert.ok(
+        Object.hasOwn(body, "schema") || Object.hasOwn(body, "status"),
+        `${pathname} artifact identity`
+      );
+    }
+  }
+});
+
 test("MCP tools/list exposes the public tool surface", async () => {
   const result = await mcpRpc("tools/list");
   const names = result.tools.map((tool) => tool.name).sort();
@@ -377,7 +414,12 @@ test("MCP tools/list exposes the public tool surface", async () => {
     "get_alerts",
     "get_data_sources",
     "get_health",
+    "get_live_station_verification",
     "get_nowcast_hourly",
+    "get_nowcast_quality",
+    "get_probabilistic_nowcast",
+    "get_sectoral_impact",
+    "get_system_verification_metrics",
     "get_verification",
     "reverse_geocode",
     "search_places",
@@ -401,6 +443,62 @@ test("MCP get_alerts proxies the same alert envelope", async () => {
 test("MCP get_verification proxies the same verification contract", async () => {
   const verification = await mcpTool("get_verification");
   assertKeys(verification, VERIFICATION_KEYS, "mcp verification");
+});
+
+test("MCP nowcast quality returns data_quality or an explicit pending state", async () => {
+  const quality = await mcpTool("get_nowcast_quality");
+  if (quality.status === "pending") {
+    assert.equal(quality.mode, "demo_fallback");
+    assert.equal(typeof quality.note, "string");
+    return;
+  }
+  assert.equal(typeof quality.data_quality, "object");
+  assert.equal(quality.data_quality.status, quality.status);
+});
+
+test("MCP probabilistic nowcast stays explicitly uncalibrated", async () => {
+  const ensemble = await mcpTool("get_probabilistic_nowcast");
+  assert.equal(ensemble.uncalibrated, true);
+  if (ensemble.status === "pending") {
+    assert.equal(ensemble.mode, "demo_fallback");
+    assert.ok(Array.isArray(ensemble.leads));
+  } else {
+    assert.ok(Array.isArray(ensemble.leads));
+  }
+});
+
+test("MCP system verification metrics are not a skill claim", async () => {
+  const metrics = await mcpTool("get_system_verification_metrics");
+  assert.equal(metrics.is_skill_claim, false);
+  if (metrics.status === "pending") {
+    assert.equal(metrics.mode, "demo_fallback");
+  }
+});
+
+test("MCP live station verification is descriptive and not a skill claim", async () => {
+  const truth = await mcpTool("get_live_station_verification");
+  if (truth.status === "pending") {
+    assert.equal(typeof truth.note, "string");
+    return;
+  }
+  assert.equal(truth.descriptive_only, true);
+  assert.equal(truth.skill_claim, false);
+  assert.ok(Number.isInteger(truth.n_rows));
+  assert.ok(["descriptive", "no_truth", "insufficient_data"].includes(truth.status));
+});
+
+test("MCP sectoral impacts stay explicitly uncalibrated", async () => {
+  const sectoral = await mcpTool("get_sectoral_impact");
+  assert.equal(sectoral.is_calibrated, false);
+  assert.ok(
+    sectoral.vulnerability_layer === null || Array.isArray(sectoral.vulnerability_layer)
+  );
+  if (sectoral.status === "pending") {
+    assert.equal(sectoral.mode, "demo_fallback");
+    assert.ok(Array.isArray(sectoral.leads));
+  } else {
+    assert.ok(Array.isArray(sectoral.leads));
+  }
 });
 
 test("MCP get_data_sources proxies the same SourceStatus contract", async () => {

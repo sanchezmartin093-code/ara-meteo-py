@@ -26,18 +26,41 @@
     "url": "https://www.ara-alert.com/agentes/"
   },
   "tags": [
-    { "name": "health", "description": "Liveness and mode" },
-    { "name": "alerts", "description": "Alert feeds (JSON, CAP 1.2, RSS)" },
-    { "name": "nowcast", "description": "Hourly hazard grids" },
-    { "name": "observations", "description": "Satellite and surface observations" },
-    { "name": "verification", "description": "Reproducible verification metrics" },
-    { "name": "places", "description": "Place search and reverse geocoding" },
-    { "name": "archive", "description": "Immutable case archive" }
+    {
+      "name": "health",
+      "description": "Liveness and mode"
+    },
+    {
+      "name": "alerts",
+      "description": "Alert feeds (JSON, CAP 1.2, RSS)"
+    },
+    {
+      "name": "nowcast",
+      "description": "Hourly hazard grids"
+    },
+    {
+      "name": "observations",
+      "description": "Satellite and surface observations"
+    },
+    {
+      "name": "verification",
+      "description": "Reproducible verification metrics"
+    },
+    {
+      "name": "places",
+      "description": "Place search and reverse geocoding"
+    },
+    {
+      "name": "archive",
+      "description": "Immutable case archive"
+    }
   ],
   "paths": {
     "/api/health": {
       "get": {
-        "tags": ["health"],
+        "tags": [
+          "health"
+        ],
         "operationId": "getHealth",
         "summary": "Service health",
         "description": "Returns status, mode, shadow_mode, kill-switch state, radar status and per-component checks.",
@@ -47,7 +70,9 @@
             "description": "Health snapshot",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Health" }
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
               }
             }
           }
@@ -56,7 +81,9 @@
     },
     "/api/alerts.json": {
       "get": {
-        "tags": ["alerts"],
+        "tags": [
+          "alerts"
+        ],
         "operationId": "getAlerts",
         "summary": "Current alerts as JSON",
         "description": "Current alert state in shadow mode. The payload declares the JSON Schema, licence, official authority and disclaimer.",
@@ -66,7 +93,9 @@
             "name": "dept",
             "in": "query",
             "description": "Filter by department code, e.g. CEN (Central) or ASU (Asunción).",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -74,7 +103,9 @@
             "description": "Alert feed",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AlertsFeed" }
+                "schema": {
+                  "$ref": "#/components/schemas/AlertsFeed"
+                }
               }
             }
           }
@@ -83,7 +114,9 @@
     },
     "/api/alerts.cap.xml": {
       "get": {
-        "tags": ["alerts"],
+        "tags": [
+          "alerts"
+        ],
         "operationId": "getAlertsCap",
         "summary": "CAP 1.2 alert feed",
         "description": "OASIS Common Alerting Protocol 1.2 XML for civil defence, radio and emergency systems. Use mode=cb for the GSM-7 cell-broadcast variant.",
@@ -93,12 +126,19 @@
             "name": "mode",
             "in": "query",
             "description": "Use 'cb' for the GSM-7 cell-broadcast variant.",
-            "schema": { "type": "string", "enum": ["cb"] }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cb"
+              ]
+            }
           },
           {
             "name": "dept",
             "in": "query",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -106,7 +146,9 @@
             "description": "CAP 1.2 document",
             "content": {
               "application/cap+xml": {
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -115,19 +157,29 @@
     },
     "/api/alerts.rss": {
       "get": {
-        "tags": ["alerts"],
+        "tags": [
+          "alerts"
+        ],
         "operationId": "getAlertsRss",
         "summary": "RSS 2.0 alert feed",
         "security": [],
         "parameters": [
-          { "name": "dept", "in": "query", "schema": { "type": "string" } }
+          {
+            "name": "dept",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "RSS 2.0 feed",
             "content": {
               "application/rss+xml": {
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -136,39 +188,115 @@
     },
     "/api/alerts/preview": {
       "get": {
-        "tags": ["alerts"],
+        "tags": [
+          "alerts"
+        ],
         "operationId": "previewAlert",
         "summary": "Preview a CAP message",
         "description": "Builds a bilingual (Spanish/Guaraní) CAP preview from supplied probability thresholds. Shadow mode only.",
         "security": [],
         "parameters": [
-          { "name": "dept_name", "in": "query", "schema": { "type": "string" } },
-          { "name": "wind_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } },
-          { "name": "rain_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } },
-          { "name": "raudal_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } },
-          { "name": "eta_window", "in": "query", "schema": { "type": "string" } },
-          { "name": "local_hour", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 23 } },
-          { "name": "min_wind_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } },
-          { "name": "min_rain_pct", "in": "query", "schema": { "type": "integer", "minimum": 0, "maximum": 100 } }
+          {
+            "name": "dept_name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "wind_pct",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "rain_pct",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "raudal_pct",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "eta_window",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "local_hour",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 23
+            }
+          },
+          {
+            "name": "min_wind_pct",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "min_rain_pct",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "CAP preview",
-            "content": { "application/json": { "schema": { "type": "object" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/alerts/subscribe": {
       "post": {
-        "tags": ["alerts"],
+        "tags": [
+          "alerts"
+        ],
         "operationId": "subscribeShadowAlerts",
         "summary": "Subscribe to shadow-mode alerts",
         "description": "Registers a channel for shadow-mode notifications. Unavailable in the static demo deployment.",
         "security": [],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
@@ -182,7 +310,9 @@
     },
     "/api/alerts/unsubscribe": {
       "post": {
-        "tags": ["alerts"],
+        "tags": [
+          "alerts"
+        ],
         "operationId": "unsubscribePush",
         "summary": "Remove a Web Push subscription",
         "description": "Idempotent removal of a browser push subscription by endpoint. No personal data is stored.",
@@ -193,77 +323,131 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["endpoint"],
-                "properties": { "endpoint": { "type": "string", "format": "uri" } }
+                "required": [
+                  "endpoint"
+                ],
+                "properties": {
+                  "endpoint": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Removal processed (removed true/false)" }
+          "200": {
+            "description": "Removal processed (removed true/false)"
+          }
         }
       }
     },
     "/api/alerts/resubscribe": {
       "post": {
-        "tags": ["alerts"],
+        "tags": [
+          "alerts"
+        ],
         "operationId": "resubscribePush",
         "summary": "Rotate a Web Push subscription",
         "description": "Used by the service worker on pushsubscriptionchange: keeps the previous department and preferences, replaces endpoint and keys.",
         "security": [],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "Subscription rotated" },
-          "400": { "description": "Invalid subscription" },
-          "404": { "description": "Old endpoint not found" }
+          "200": {
+            "description": "Subscription rotated"
+          },
+          "400": {
+            "description": "Invalid subscription"
+          },
+          "404": {
+            "description": "Old endpoint not found"
+          }
         }
       }
     },
     "/api/alerts/test": {
       "post": {
-        "tags": ["alerts"],
+        "tags": [
+          "alerts"
+        ],
         "operationId": "testAlertDelivery",
         "summary": "Send a private test alert",
         "description": "Operator-only. Sends a synthetic alert to the shadow chat and, optionally, one push endpoint. Disabled when ARA_ADMIN_TOKEN is unset.",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "required": false,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": { "push_endpoint": { "type": "string", "format": "uri" } }
+                "properties": {
+                  "push_endpoint": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Test dispatch summary" },
-          "401": { "description": "Missing or invalid admin token" },
-          "503": { "description": "Admin token not configured" }
+          "200": {
+            "description": "Test dispatch summary"
+          },
+          "401": {
+            "description": "Missing or invalid admin token"
+          },
+          "503": {
+            "description": "Admin token not configured"
+          }
         }
       }
     },
     "/api/notifications/dispatch": {
       "post": {
-        "tags": ["alerts"],
+        "tags": [
+          "alerts"
+        ],
         "operationId": "dispatchNotifications",
         "summary": "Run the alert dispatcher once",
         "description": "Operator-only. Evaluates current hazards and sends notifications that pass hysteresis and subscriber filters.",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "responses": {
-          "200": { "description": "Dispatch summary" },
-          "401": { "description": "Missing or invalid admin token" },
-          "503": { "description": "Admin token not configured" }
+          "200": {
+            "description": "Dispatch summary"
+          },
+          "401": {
+            "description": "Missing or invalid admin token"
+          },
+          "503": {
+            "description": "Admin token not configured"
+          }
         }
       }
     },
     "/api/mvp_hourly.json": {
       "get": {
-        "tags": ["nowcast"],
+        "tags": [
+          "nowcast"
+        ],
         "operationId": "getHourlyNowcast",
         "summary": "Hourly hazard nowcast grid",
         "description": "Hourly hazard grid (rain, storm, wind, hail proxy, flash flood) over Paraguay and South America. May be unavailable in the static demo deployment.",
@@ -271,7 +455,13 @@
         "responses": {
           "200": {
             "description": "Nowcast grid",
-            "content": { "application/json": { "schema": { "type": "object" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
           "503": {
             "description": "Grid not published in this deployment"
@@ -281,7 +471,9 @@
     },
     "/api/sources": {
       "get": {
-        "tags": ["observations"],
+        "tags": [
+          "observations"
+        ],
         "operationId": "getDataSources",
         "summary": "Upstream data sources",
         "security": [],
@@ -295,8 +487,12 @@
                   "items": {
                     "type": "object",
                     "properties": {
-                      "id": { "type": "string" },
-                      "status": { "type": "string" }
+                      "id": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      }
                     }
                   }
                 }
@@ -308,50 +504,79 @@
     },
     "/api/stations/live": {
       "get": {
-        "tags": ["observations"],
+        "tags": [
+          "observations"
+        ],
         "operationId": "getLiveStations",
         "summary": "Live surface stations",
         "security": [],
         "responses": {
           "200": {
             "description": "Station snapshot",
-            "content": { "application/json": { "schema": { "type": "object" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/goes/glm.json": {
       "get": {
-        "tags": ["observations"],
+        "tags": [
+          "observations"
+        ],
         "operationId": "getGlmLightning",
         "summary": "GOES-19 GLM lightning",
         "security": [],
         "responses": {
           "200": {
             "description": "Lightning flashes",
-            "content": { "application/json": { "schema": { "type": "object" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/goes/c13.png": {
       "get": {
-        "tags": ["observations"],
+        "tags": [
+          "observations"
+        ],
         "operationId": "getGoesC13Image",
         "summary": "GOES-19 ABI C13 infrared image",
         "security": [],
         "responses": {
           "200": {
             "description": "PNG image",
-            "content": { "image/png": { "schema": { "type": "string", "contentEncoding": "binary" } } }
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "contentEncoding": "binary"
+                }
+              }
+            }
           },
-          "404": { "description": "Image not available" }
+          "404": {
+            "description": "Image not available"
+          }
         }
       }
     },
     "/api/verification": {
       "get": {
-        "tags": ["verification"],
+        "tags": [
+          "verification"
+        ],
         "operationId": "getVerification",
         "summary": "Verification summary",
         "security": [],
@@ -363,10 +588,18 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "protocol": { "type": "string" },
-                    "shadow_mode": { "type": "boolean" },
-                    "targets": { "type": "object" },
-                    "shadow_metrics": { "type": "object" }
+                    "protocol": {
+                      "type": "string"
+                    },
+                    "shadow_mode": {
+                      "type": "boolean"
+                    },
+                    "targets": {
+                      "type": "object"
+                    },
+                    "shadow_metrics": {
+                      "type": "object"
+                    }
                   }
                 }
               }
@@ -377,22 +610,34 @@
     },
     "/api/verification/report": {
       "get": {
-        "tags": ["verification"],
+        "tags": [
+          "verification"
+        ],
         "operationId": "getVerificationReport",
         "summary": "Full verification report",
         "security": [],
         "responses": {
           "200": {
             "description": "Report",
-            "content": { "application/json": { "schema": { "type": "object" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           },
-          "404": { "description": "No report published yet" }
+          "404": {
+            "description": "No report published yet"
+          }
         }
       }
     },
     "/api/search": {
       "get": {
-        "tags": ["places"],
+        "tags": [
+          "places"
+        ],
         "operationId": "searchPlaces",
         "summary": "Search Paraguayan places",
         "security": [],
@@ -402,7 +647,11 @@
             "in": "query",
             "required": true,
             "description": "City, district or barrio name.",
-            "schema": { "type": "string", "minLength": 1, "maxLength": 120 }
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
           }
         ],
         "responses": {
@@ -412,7 +661,9 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/PlaceHit" }
+                  "items": {
+                    "$ref": "#/components/schemas/PlaceHit"
+                  }
                 }
               }
             }
@@ -422,7 +673,9 @@
     },
     "/api/reverse": {
       "get": {
-        "tags": ["places"],
+        "tags": [
+          "places"
+        ],
         "operationId": "reverseGeocode",
         "summary": "Reverse geocode",
         "security": [],
@@ -431,13 +684,21 @@
             "name": "lat",
             "in": "query",
             "required": true,
-            "schema": { "type": "number", "minimum": -90, "maximum": 90 }
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
           },
           {
             "name": "lon",
             "in": "query",
             "required": true,
-            "schema": { "type": "number", "minimum": -180, "maximum": 180 }
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
           }
         ],
         "responses": {
@@ -448,8 +709,12 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "label": { "type": "string" },
-                    "cached": { "type": "boolean" }
+                    "label": {
+                      "type": "string"
+                    },
+                    "cached": {
+                      "type": "boolean"
+                    }
                   }
                 }
               }
@@ -460,34 +725,70 @@
     },
     "/api/reports": {
       "get": {
-        "tags": ["archive"],
+        "tags": [
+          "archive"
+        ],
         "operationId": "listFieldReports",
         "summary": "List citizen field reports",
         "security": [],
         "parameters": [
-          { "name": "dept", "in": "query", "schema": { "type": "string" } },
+          {
+            "name": "dept",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "format",
             "in": "query",
-            "schema": { "type": "string", "enum": ["json", "csv", "geojson"] }
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv",
+                "geojson"
+              ]
+            }
           },
           {
             "name": "status",
             "in": "query",
-            "schema": { "type": "string", "enum": ["pending", "accepted", "rejected", "all"] },
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "accepted",
+                "rejected",
+                "all"
+              ]
+            },
             "description": "Moderation filter. rejected/all require the admin token."
           }
         ],
         "responses": {
           "200": {
             "description": "Reports",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "type": "object" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
           },
-          "403": { "description": "Moderation filter requires the admin token" }
+          "403": {
+            "description": "Moderation filter requires the admin token"
+          }
         }
       },
       "post": {
-        "tags": ["archive"],
+        "tags": [
+          "archive"
+        ],
         "operationId": "submitFieldReport",
         "summary": "Submit a citizen field report",
         "description": "Rate-limited per client IP (default 4/10 min) and globally; identical reports inside 15 min are rejected. A non-empty `website` field is a honeypot.",
@@ -498,40 +799,106 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["dept_id", "hazard", "note"],
+                "required": [
+                  "dept_id",
+                  "hazard",
+                  "note"
+                ],
                 "properties": {
-                  "dept_id": { "type": "string" },
-                  "locality": { "type": "string" },
-                  "hazard": { "type": "string", "enum": ["granizo", "raudal", "viento_fuerte", "tormenta", "sin_energia", "arbol_caido"] },
-                  "severity": { "type": "string", "enum": ["leve", "moderado", "severo"] },
-                  "water_depth_cm": { "type": "integer", "minimum": 0, "maximum": 300, "description": "Raudal only: estimated water depth in cm." },
-                  "impassable": { "type": "boolean", "description": "Raudal only: crossing impassable, vehicle stalled or swept." },
-                  "note": { "type": "string", "maxLength": 160 },
-                  "lat": { "type": "number" },
-                  "lon": { "type": "number" },
-                  "website": { "type": "string", "description": "Honeypot; must be empty." }
+                  "dept_id": {
+                    "type": "string"
+                  },
+                  "locality": {
+                    "type": "string"
+                  },
+                  "hazard": {
+                    "type": "string",
+                    "enum": [
+                      "granizo",
+                      "raudal",
+                      "viento_fuerte",
+                      "tormenta",
+                      "sin_energia",
+                      "arbol_caido"
+                    ]
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "leve",
+                      "moderado",
+                      "severo"
+                    ]
+                  },
+                  "water_depth_cm": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 300,
+                    "description": "Raudal only: estimated water depth in cm."
+                  },
+                  "impassable": {
+                    "type": "boolean",
+                    "description": "Raudal only: crossing impassable, vehicle stalled or swept."
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "lat": {
+                    "type": "number"
+                  },
+                  "lon": {
+                    "type": "number"
+                  },
+                  "website": {
+                    "type": "string",
+                    "description": "Honeypot; must be empty."
+                  }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Stored report (moderation_status=pending)" },
-          "400": { "description": "Invalid request (honeypot, short note)" },
-          "409": { "description": "Duplicate report inside the dedup window" },
-          "429": { "description": "Rate limit exceeded; retry_after_sec in the body" },
-          "503": { "description": "Demo deployment without an API origin" }
+          "200": {
+            "description": "Stored report (moderation_status=pending)"
+          },
+          "400": {
+            "description": "Invalid request (honeypot, short note)"
+          },
+          "409": {
+            "description": "Duplicate report inside the dedup window"
+          },
+          "429": {
+            "description": "Rate limit exceeded; retry_after_sec in the body"
+          },
+          "503": {
+            "description": "Demo deployment without an API origin"
+          }
         }
       }
     },
     "/api/reports/{id}/moderate": {
       "post": {
-        "tags": ["archive"],
+        "tags": [
+          "archive"
+        ],
         "operationId": "moderateFieldReport",
         "summary": "Moderate a citizen report (operator only)",
-        "security": [{ "bearerAuth": [] }],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -539,44 +906,232 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["status"],
-                "properties": { "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] } }
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "accepted",
+                      "rejected"
+                    ]
+                  }
+                }
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Updated report" },
-          "403": { "description": "Invalid admin token" },
-          "404": { "description": "Report not found" },
-          "503": { "description": "ARA_ADMIN_TOKEN not configured" }
+          "200": {
+            "description": "Updated report"
+          },
+          "403": {
+            "description": "Invalid admin token"
+          },
+          "404": {
+            "description": "Report not found"
+          },
+          "503": {
+            "description": "ARA_ADMIN_TOKEN not configured"
+          }
         }
       }
     },
     "/api/archive": {
       "get": {
-        "tags": ["archive"],
+        "tags": [
+          "archive"
+        ],
         "operationId": "listArchive",
         "summary": "Immutable case archive",
         "security": [],
         "responses": {
           "200": {
             "description": "Archive entries",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "type": "object" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/archive/verify": {
       "get": {
-        "tags": ["archive"],
+        "tags": [
+          "archive"
+        ],
         "operationId": "verifyArchive",
         "summary": "Verify archive hashes",
         "security": [],
         "responses": {
           "200": {
             "description": "Hash verification summary",
-            "content": { "application/json": { "schema": { "type": "object" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/nowcast/inputs": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getNowcastInputs",
+        "summary": "Multisensor QC and sensor mask",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Nowcast input state with data_quality",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not generated yet"
+          }
+        }
+      }
+    },
+    "/api/nowcast/deterministic": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getDeterministicNowcast",
+        "summary": "Deterministic C13/GLM advection fields",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Deterministic nowcast artifact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not generated yet"
+          }
+        }
+      }
+    },
+    "/api/nowcast/ensemble": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getShortRangeEnsemble",
+        "summary": "Short-range motion-perturbation ensemble",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Ensemble artifact with p10/p50/p90",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not generated yet"
+          }
+        }
+      }
+    },
+    "/api/nowcast/verification": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getEnsembleVerification",
+        "summary": "CRPS/Brier/rank verification for the ensemble",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Ensemble verification artifact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not generated yet"
+          }
+        }
+      }
+    },
+    "/api/nowcast/sectoral": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getSectoralImpacts",
+        "summary": "Conservative sectoral impact matrix",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sectoral impacts with a static vulnerability proxy when present",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not generated yet"
+          }
+        }
+      }
+    },
+    "/api/nowcast/live-verification": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getLiveStationVerification",
+        "summary": "Descriptive ASOS/METAR station verification",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Row-level station truth matched to the latest live snapshot; no skill metric",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not generated yet"
           }
         }
       }
@@ -594,13 +1149,36 @@
       "Health": {
         "type": "object",
         "properties": {
-          "status": { "type": "string", "enum": ["ok", "degraded", "error"] },
-          "mode": { "type": "string" },
-          "shadow_mode": { "type": "boolean" },
-          "kill_switch": { "type": "boolean" },
-          "radar": { "type": "string" },
-          "generated_utc": { "type": "string", "format": "date-time" },
-          "checks": { "type": "object", "additionalProperties": { "type": "string" } }
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "error"
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "shadow_mode": {
+            "type": "boolean"
+          },
+          "kill_switch": {
+            "type": "boolean"
+          },
+          "radar": {
+            "type": "string"
+          },
+          "generated_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "Alert": {
@@ -625,60 +1203,182 @@
           "message"
         ],
         "properties": {
-          "alert_id": { "type": "string" },
-          "issued_at_utc": { "type": "string", "format": "date-time" },
-          "valid_from_utc": { "type": "string", "format": "date-time" },
-          "valid_to_utc": { "type": "string", "format": "date-time" },
+          "alert_id": {
+            "type": "string"
+          },
+          "issued_at_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_from_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_to_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
           "level": {
             "type": "string",
-            "enum": ["informativo", "amarillo", "naranja", "rojo"],
+            "enum": [
+              "informativo",
+              "amarillo",
+              "naranja",
+              "rojo"
+            ],
             "description": "Legacy alias of civil_protection_level. New consumers must read the explicit fields."
           },
-          "hazard": { "type": "string", "enum": ["severe_wind", "torrential_rain", "compound"] },
+          "hazard": {
+            "type": "string",
+            "enum": [
+              "severe_wind",
+              "torrential_rain",
+              "compound"
+            ]
+          },
           "hazard_severity": {
             "type": "string",
-            "enum": ["none", "minor", "moderate", "severe", "extreme"],
+            "enum": [
+              "none",
+              "minor",
+              "moderate",
+              "severe",
+              "extreme"
+            ],
             "description": "Meteorological hazard layer (DMC-style)."
           },
           "civil_protection_level": {
             "type": "string",
-            "enum": ["informativo", "amarillo", "naranja", "rojo"],
+            "enum": [
+              "informativo",
+              "amarillo",
+              "naranja",
+              "rojo"
+            ],
             "description": "Recommended action layer (SENAPRED-style); experimental, not a civil-protection declaration."
           },
           "impact": {
             "type": "object",
-            "required": ["level", "expected", "basis", "indicators"],
+            "required": [
+              "level",
+              "expected",
+              "basis",
+              "indicators"
+            ],
             "properties": {
-              "level": { "type": "string", "enum": ["low", "moderate", "high", "extreme"] },
-              "expected": { "type": "array", "items": { "type": "string" } },
-              "basis": { "type": "string", "description": "expert_defined_phase0_uncalibrated while in Phase 0." },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "moderate",
+                  "high",
+                  "extreme"
+                ]
+              },
+              "expected": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "basis": {
+                "type": "string",
+                "description": "expert_defined_phase0_uncalibrated while in Phase 0."
+              },
               "indicators": {
                 "type": "object",
                 "properties": {
-                  "peak_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
-                  "wind_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
-                  "rain_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
-                  "raudal_pct": { "type": "integer", "minimum": 0, "maximum": 100 }
+                  "peak_pct": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "wind_pct": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "rain_pct": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "raudal_pct": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
                 }
               }
             }
           },
-          "probability": { "type": "number", "minimum": 0, "maximum": 1 },
-          "area": { "type": "object" },
-          "triggers": { "type": "array", "minItems": 2, "items": { "type": "string" } },
-          "sources": { "type": "array", "minItems": 2, "items": { "type": "string" } },
-          "confidence": { "type": "string", "enum": ["low", "medium", "high"] },
-          "shadow": { "type": "boolean" },
-          "impact_action": { "type": "string", "maxLength": 480 },
-          "why": { "type": "string", "maxLength": 480 },
-          "cap_url": { "type": ["string", "null"], "format": "uri" },
+          "probability": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "area": {
+            "type": "object"
+          },
+          "triggers": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "string"
+            }
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "shadow": {
+            "type": "boolean"
+          },
+          "impact_action": {
+            "type": "string",
+            "maxLength": 480
+          },
+          "why": {
+            "type": "string",
+            "maxLength": 480
+          },
+          "cap_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
           "message": {
             "type": "object",
-            "required": ["es", "gn"],
+            "required": [
+              "es",
+              "gn"
+            ],
             "properties": {
-              "es": { "type": "string", "maxLength": 480 },
-              "gn": { "type": "string", "maxLength": 480 },
-              "en": { "type": "string", "maxLength": 480 }
+              "es": {
+                "type": "string",
+                "maxLength": 480
+              },
+              "gn": {
+                "type": "string",
+                "maxLength": 480
+              },
+              "en": {
+                "type": "string",
+                "maxLength": 480
+              }
             }
           }
         }
@@ -686,26 +1386,62 @@
       "AlertsFeed": {
         "type": "object",
         "properties": {
-          "schema": { "type": "string", "format": "uri" },
-          "product": { "type": "string" },
-          "license": { "type": "string" },
-          "author": { "type": "string" },
-          "official_authority": { "type": "string" },
-          "disclaimer": { "type": "string" },
-          "shadow_mode": { "type": "boolean" },
-          "generated_utc": { "type": "string", "format": "date-time" },
-          "data_mode": { "type": "string" },
-          "alerts_count": { "type": "integer", "minimum": 0 },
-          "alerts": { "type": "array", "items": { "$ref": "#/components/schemas/Alert" } }
+          "schema": {
+            "type": "string",
+            "format": "uri"
+          },
+          "product": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "official_authority": {
+            "type": "string"
+          },
+          "disclaimer": {
+            "type": "string"
+          },
+          "shadow_mode": {
+            "type": "boolean"
+          },
+          "generated_utc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data_mode": {
+            "type": "string"
+          },
+          "alerts_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            }
+          }
         }
       },
       "PlaceHit": {
         "type": "object",
         "properties": {
-          "label": { "type": "string" },
-          "lat": { "type": "number" },
-          "lon": { "type": "number" },
-          "kind": { "type": "string" }
+          "label": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          }
         }
       }
     }

@@ -101,8 +101,9 @@ class TestShortRangeEnsemble(unittest.TestCase):
             self.assertTrue(
                 all(v is None or 0 <= v <= 1 for v in lead["p_cold_cloud"])
             )
+            self.assertTrue(payload["uncalibrated"])
             self.assertTrue(payload["quality"]["uncalibrated"])
-            self.assertEqual(payload["quality"]["spread_inflation"], 4.0)
+            self.assertEqual(payload["quality"]["spread_inflation"], 3.0)
 
     def test_real_state_fails_closed_or_runs(self) -> None:
         inputs = ROOT / "datos" / "outputs" / "nowcast_inputs.json"

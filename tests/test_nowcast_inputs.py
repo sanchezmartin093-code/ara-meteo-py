@@ -65,6 +65,8 @@ class TestNowcastInputs(unittest.TestCase):
             self.assertTrue(
                 all(isinstance(value, bool) for value in payload["sensor_mask"].values())
             )
+            self.assertIn("data_quality", payload)
+            self.assertEqual(payload["data_quality"]["status"], payload["status"])
             self.assertIn("cooling_rate", payload["derived"])
             self.assertIn("glm", payload["derived"])
             self.assertIn("pressure_tendency", payload["derived"])

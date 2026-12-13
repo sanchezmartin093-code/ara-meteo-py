@@ -638,6 +638,7 @@ pub(crate) fn synthetic_test_alert() -> feeds::PublicAlert {
         hazard_severity: severity.as_str().into(),
         civil_protection_level: action.as_str().into(),
         impact,
+        sectoral_impacts: feeds::build_sectoral_impacts(0, 0, 0, 0, 0, "low", 0.0, 0.0),
         probability: 0.85,
         area: feeds::AlertArea {
             dept_id: "CEN".into(),

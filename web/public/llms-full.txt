@@ -542,6 +542,11 @@ registrar en cualquier cliente compatible:
 | get_health | Salud, modo sombra y kill switch.
 | get_nowcast_hourly | Grilla horaria de peligros.
 | get_verification | Métricas y frescura.
+| get_nowcast_quality | QC multisensor, máscara de sensores y data_quality.
+| get_probabilistic_nowcast | Ensamble 0–60 min no calibrado (p10/p50/p90).
+| get_system_verification_metrics | CRPS, Brier, reliability y rank histogram.
+| get_live_station_verification | Verdad ASOS/METAR emparejada al snapshot vivo; descriptiva, sin claim de skill.
+| get_sectoral_impact | Matriz sectorial conservadora, no calibrada.
 | get_data_sources | Fuentes activas y archivadas.
 | search_places | Ciudades, distritos y barrios.
 | reverse_geocode | Etiqueta de lugar para lat/lon.
@@ -635,14 +640,15 @@ público. Los teléfonos de suscriptores no se versionan en Git.
 - OpenFreeMap / OpenStreetMap: proveen el mapa base; reciben la solicitud de teselas con tu dirección IP, como cualquier CDN.
 - NOAA y otras fuentes: los datos meteorológicos se descargan del lado del servidor, no desde tu navegador.
 - Cloudflare: CDN y protección del sitio; puede procesar registros técnicos de la solicitud.
-#### Descargos de responsabilidad
-NO OFICIAL DMH-DINAC. Ára Alert es un proyecto experimental de apoyo a la decisión.
-No es un servicio oficial de alerta, no garantiza disponibilidad ni exactitud y no sustituye los
-avisos de la Dirección de Meteorología e Hidrología (DMH-DINAC), de la Secretaría de Emergencia
+#### Términos de uso y descargos de responsabilidad
+NO OFICIAL DMH-DINAC · USO EXCLUSIVAMENTE INFORMATIVO. Ára Alert es un proyecto
+experimental de investigación y apoyo informativo a la decisión. No es un servicio oficial de alerta,
+no emite instrucciones ni órdenes vinculantes (como evacuación o cierre de actividades) y no sustituye
+los avisos de la Dirección de Meteorología e Hidrología (DMH-DINAC), de la Secretaría de Emergencia
 Nacional (SEN) ni de ninguna autoridad competente.
-El uso del sitio es bajo tu responsabilidad. No tomes decisiones de seguridad, evacuación o
-protección de bienes basándote únicamente en Ára Alert. En una emergencia, llamá a los servicios
-de emergencia y seguí las instrucciones oficiales.
+- Provisión «tal cual» (as-is): la plataforma, los mapas y los endpoints (web, API y MCP) se ofrecen sin garantías de exactitud, continuidad, oportunidad ni ausencia de falsas alarmas o eventos no detectados.
+- Sin instrucciones vinculantes: cualquier descripción de impacto o referencia de umbral es meramente orientativa y no constituye asesoramiento de seguridad ni orden de protección civil.
+- Responsabilidad del usuario: el uso del sitio es bajo tu exclusiva responsabilidad. No tomes decisiones de seguridad, evacuación o protección de bienes basándote únicamente en Ára Alert. En una emergencia, llamá a los servicios oficiales y seguí las instrucciones de la DMH-DINAC y la SEN.
 #### Licencias
 - Código: AGPL-3.0-or-later.
 - Expediente del caso: CC BY 4.0, salvo indicación contraria.

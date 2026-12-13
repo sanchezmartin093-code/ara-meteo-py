@@ -255,8 +255,12 @@ discover_cases <- function(frames_dir) {
     gap1 <- (times[i + 1] - times[i]) / 60
     gap2 <- (times[i + 2] - times[i + 1]) / 60
     if (!is.finite(gap1) || !is.finite(gap2)) next
-    if (gap1 < 10 || gap1 > 40 || gap2 < 10 || gap2 > 40) next
-    if (abs(gap1 - gap2) > 5) next
+    if (gap1 < 15 || gap1 > 90 || gap2 < 15 || gap2 > 90) next
+    # A one-step motion estimate can be applied over a different target lead;
+    # require the two intervals to be within a factor of two so the constant
+    # velocity assumption remains defensible.
+    ratio <- gap1 / gap2
+    if (!is.finite(ratio) || ratio < 0.5 || ratio > 2) next
     cases[[length(cases) + 1]] <- list(
       t0 = files[i], t1 = files[i + 1], t2 = files[i + 2]
     )

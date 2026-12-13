@@ -182,6 +182,19 @@ async function demo(request, url, env) {
       stations: [],
     });
   }
+  if (path.startsWith("/api/nowcast/")) {
+    return json(
+      {
+        status: "pending",
+        mode: "demo_fallback",
+        artifact: path.split("/").pop(),
+        note: "Nowcast artifacts require the API server (ARA_API_ORIGIN).",
+        shadow_mode: true,
+        official_authority: "DMH-DINAC Paraguay (experimental, non-official)",
+      },
+      404
+    );
+  }
   if (path === "/api/goes/glm.json") return json({ flashes: [], n_flashes: 0 });
   if (path === "/api/goes/c13.png") return new Response("Not available in demo mode", { status: 404 });
   if (path === "/api/goes/products.json") {

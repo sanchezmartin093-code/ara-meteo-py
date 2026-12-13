@@ -35,6 +35,22 @@ Both binaries share `ARA_ARCHIVE_DIR` (`datos/archive` by default), so the
 worker writes validated artifacts and the server reads them without sharing
 memory or a socket.
 
+### Startup order after a reboot
+
+Pre-warm the worker before the public reader:
+
+```bash
+ARA_INGEST_SCRIPTS=1 clima-ingest --once
+ARA_INGEST_SCRIPTS=0 ./clima-server
+```
+
+The server loads `nwp/gfs_live_latest.json` from the shared archive. The
+shadow recorder waits up to 15 minutes for NWP and, with
+`ARA_ARCHIVE_DEMO=0` (default), skips `demo_fallback`; a live snapshot appears
+on its first 10-minute tick once the dataset is loaded. If the archive is
+empty, the server's own R fetcher can still populate it, but that path is
+slower and should not be relied on for the first season snapshot.
+
 ## Local use
 
 ```bash

@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import re
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -59,6 +60,27 @@ def parse_ts(value: str | None) -> datetime | None:
         return None
 
 
+FILENAME_TS = re.compile(r"mvp_(\d{8})_(\d{6})Z")
+
+
+def issue_time_from_name(path: Path) -> datetime | None:
+    """Snapshot issue time from the archive filename (mvp_YYYYMMDD_HHMMSSZ).
+
+    The server writes `meta.generated_utc` as the NWP cycle, which can be hours
+    older than the snapshot issue time. Coverage and gaps must use the issue
+    time, otherwise live snapshots look frozen at the model cycle.
+    """
+    match = FILENAME_TS.search(path.name)
+    if not match:
+        return None
+    try:
+        return datetime.strptime(match.group(1) + match.group(2), "%Y%m%d%H%M%S").replace(
+            tzinfo=timezone.utc
+        )
+    except ValueError:
+        return None
+
+
 def read_snapshot(path: Path) -> dict | None:
     try:
         raw = gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
@@ -77,7 +99,7 @@ def summarize(files: list[Path], now: datetime | None = None) -> dict:
             unreadable += 1
             continue
         meta = data["meta"]
-        ts = parse_ts(meta.get("generated_utc"))
+        ts = issue_time_from_name(path) or parse_ts(meta.get("generated_utc"))
         if ts is None:
             unreadable += 1
             continue
@@ -100,6 +122,7 @@ def summarize(files: list[Path], now: datetime | None = None) -> dict:
             "n_unreadable": unreadable,
             "coverage": 0.0,
             "demo_fraction": None,
+            "non_live_fraction": None,
             "gaps": [],
         }
 
@@ -109,7 +132,9 @@ def summarize(files: list[Path], now: datetime | None = None) -> dict:
     expected = int(span_min // CADENCE_MIN) + 1 if span_min >= 0 else 1
     coverage = min(1.0, len(rows) / expected) if expected else 0.0
     demo = sum(1 for r in rows if r["data_mode"].startswith("demo"))
+    live = sum(1 for r in rows if r["data_mode"].startswith("live_"))
     demo_fraction = demo / len(rows)
+    non_live_fraction = (len(rows) - live) / len(rows)
     modes: dict[str, int] = {}
     for r in rows:
         modes[r["data_mode"]] = modes.get(r["data_mode"], 0) + 1
@@ -139,6 +164,7 @@ def summarize(files: list[Path], now: datetime | None = None) -> dict:
         "expected_slots": expected,
         "coverage": round(coverage, 4),
         "demo_fraction": round(demo_fraction, 4),
+        "non_live_fraction": round(non_live_fraction, 4),
         "modes": modes,
         "missing_py_frames": sum(1 for r in rows if not r["has_py_frames"]),
         "gaps": gaps,
@@ -159,27 +185,34 @@ def selftest() -> int:
         root = Path(td)
         base = datetime(2026, 12, 12, 0, 0, tzinfo=timezone.utc)
         for i in range(6):
+            # `generated_utc` is the NWP cycle (constant here); the issue time
+            # lives in the filename and must drive coverage.
             meta = {
-                "generated_utc": (base + timedelta(minutes=10 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "generated_utc": base.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "data_mode": "live_gfs_gefs" if i < 5 else "demo_fallback",
                 "nwp_source": "test",
             }
             payload = {"meta": meta, "py_frames": {"0": {"rain": [0]}}}
-            with gzip.open(root / f"mvp_{i}.json.gz", "wt", encoding="utf-8") as fh:
+            issue = base + timedelta(minutes=10 * i)
+            name = f"mvp_{issue.strftime('%Y%m%d_%H%M%S')}Z.json.gz"
+            with gzip.open(root / name, "wt", encoding="utf-8") as fh:
                 json.dump(payload, fh)
         files = sorted(root.glob("mvp_*.json.gz"))
         report = summarize(files, base + timedelta(hours=1))
         assert report["n_snapshots"] == 6
         assert report["coverage"] == 1.0
         assert report["demo_fraction"] == round(1 / 6, 4)
+        assert report["non_live_fraction"] == round(1 / 6, 4)
         assert report["span_days"] == 0.03 or report["span_days"] == 0.04
         # Add a 60-min gap.
         meta = {
-            "generated_utc": (base + timedelta(minutes=110)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "generated_utc": base.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "data_mode": "live_gfs_gefs",
             "nwp_source": "test",
         }
-        with gzip.open(root / "mvp_gap.json.gz", "wt", encoding="utf-8") as fh:
+        gap_issue = base + timedelta(minutes=110)
+        gap_name = f"mvp_{gap_issue.strftime('%Y%m%d_%H%M%S')}Z.json.gz"
+        with gzip.open(root / gap_name, "wt", encoding="utf-8") as fh:
             json.dump({"meta": meta, "py_frames": {"0": {}}}, fh)
         report = summarize(sorted(root.glob("mvp_*.json.gz")), base + timedelta(hours=2))
         assert len(report["gaps"]) == 1
@@ -198,7 +231,8 @@ def main(argv: list[str]) -> int:
     write_json(report, args.out)
     print(
         f"shadow: {report['n_snapshots']} snapshots | coverage {report['coverage']:.1%} "
-        f"| demo {report['demo_fraction']} | span {report.get('span_days', 0)} d "
+        f"| demo {report['demo_fraction']} | non-live {report.get('non_live_fraction')} "
+        f"| span {report.get('span_days', 0)} d "
         f"| gaps>30m {len(report['gaps'])}"
     )
     print(f"report: {args.out}")
@@ -212,6 +246,13 @@ def main(argv: list[str]) -> int:
             failures.append(f"coverage {report.get('coverage', 0):.1%} < {args.min_coverage:.0%}")
         if report.get("demo_fraction") is None or report["demo_fraction"] > args.max_demo_fraction:
             failures.append(f"demo fraction {report.get('demo_fraction')} > {args.max_demo_fraction}")
+        if (
+            report.get("non_live_fraction") is None
+            or report["non_live_fraction"] > args.max_demo_fraction
+        ):
+            failures.append(
+                f"non-live fraction {report.get('non_live_fraction')} > {args.max_demo_fraction}"
+            )
         if failures:
             print("shadow gate FAILED: " + "; ".join(failures), file=sys.stderr)
             return 1

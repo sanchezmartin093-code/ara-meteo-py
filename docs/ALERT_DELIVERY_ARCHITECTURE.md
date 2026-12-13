@@ -124,8 +124,15 @@ Telegram has near-zero infrastructure cost, works reliably on congested 3G netwo
    - **Implemented:** every alert carries `impact.level`, `impact.expected` and `civil_protection_level` (see `docs/IBF.md` and `docs/HAZARD_ACTION_LAYERS.md`), and `AlertsModal.svelte` renders them from `/api/alerts.json?dept=…` with a clearly labelled local fallback.
    - Replace raw percentages alone with **impact + action** (*"Ráfagas probables > 75 km/h entre 21:30 y 22:15 · Evite estacionar bajo árboles"*).
    - Add a **traffic-light summary card** on mobile open: *"¿Qué pasa en mi ubicación en los próximos 60 minutos?"* (one glance, zero map-reading required).
-2. **Honest Uncertainty & Confidence Communication:**
+2. **CAP certainty:** the default feed maps internal confidence to
+   `Likely`/`Possible`/`Unlikely`. An optional probability mapping
+   (`ARA_CAP_PROBABILITY_CERTAINTY=1`) uses 0.80/0.50 thresholds and never emits
+   `Observed` for a forecast; see [`CAP_CERTAINTY.md`](CAP_CERTAINTY.md).
+   Alerts also carry `sectoral_impacts` and export `ARA:sector_*` parameters;
+   see [`SECTORAL_IMPACTS.md`](SECTORAL_IMPACTS.md).
+
+3. **Honest Uncertainty & Confidence Communication:**
    - Always show **why** an alert fired (e.g. `GFS 0.25 + GOES-19 -65°C + caída -4.2 hPa/h en SGAS`) and **confidence** (`Low / Medium / High`).
    - Clearly label experimental proxies (`Experimental — No Radar`) so users build calibrated trust.
-3. **Low-Bandwidth & Accessibility:**
+4. **Low-Bandwidth & Accessibility:**
    - Keep initial load lean (`maplibre-gl` lazy-loaded or cached by `sw.js`), high-contrast dark mode for night storms, and bilingual **Spanish / Guaraní** action phrases.
