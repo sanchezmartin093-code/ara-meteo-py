@@ -176,6 +176,10 @@ html, body {
   right: calc(100% + 8px);
   top: 58px;
   width: 208px;
+  max-height: min(72vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: 10px 11px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -187,21 +191,51 @@ html, body {
   font-size: 10.5px;
 }
 
-.sat-legend-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 7px;
+.sat-legend::-webkit-scrollbar { width: 4px; }
+.sat-legend::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 4px;
 }
 
-.sat-legend-head strong { font-size: 11.5px; }
-.sat-legend-head span {
+.sat-legend-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "title chev"
+    "sub chev";
+  align-items: center;
+  gap: 1px 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sat-legend-title {
+  grid-area: title;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.sat-legend-sub {
+  grid-area: sub;
   color: var(--muted);
   font-size: 8.5px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+
+.sat-chev {
+  grid-area: chev;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sat-legend-body { margin-top: 7px; }
 
 .sat-bar {
   height: 10px;

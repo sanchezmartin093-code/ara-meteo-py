@@ -1,4 +1,6 @@
 <script>
+  let satLegendOpen = $state(true);
+
   let {
     layersOpen = $bindable(false),
     domain = "macro_sa",
@@ -40,24 +42,6 @@
   </button>
 
   {#if layersOpen}
-    <div class="domain-toggle" role="group" aria-label="Alcance del mapa">
-      <button
-        class="domain-btn"
-        class:active={domain === "focus_py"}
-        onclick={() => onSwitchDomain("focus_py")}
-        title="Grilla fina de Paraguay (165×165)"
-      >
-        🇵🇾 Paraguay
-      </button>
-      <button
-        class="domain-btn"
-        class:active={domain === "macro_sa"}
-        onclick={() => onSwitchDomain("macro_sa")}
-        title="Grilla regional de Sudamérica (96×138)"
-      >
-        🌎 Sudamérica
-      </button>
-    </div>
     <nav class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
       <button
         class="rail-btn"
@@ -146,25 +130,35 @@
 
     {#if satVisible}
       <aside class="sat-legend" aria-label="Leyenda del satélite GOES-19">
-        <div class="sat-legend-head">
-          <strong>🛰 IR GOES-19</strong>
-          <span>cima de nubes</span>
-        </div>
-        <div class="sat-bar" aria-hidden="true"></div>
-        <div class="sat-ticks" aria-hidden="true">
-          <span>−15 °C</span>
-          <span>−35</span>
-          <span>−52</span>
-          <span>−68</span>
-        </div>
-        <ul class="sat-rows">
-          <li><i class="sw sw-blue"></i> Nubes medias</li>
-          <li><i class="sw sw-yellow"></i> Convección</li>
-          <li><i class="sw sw-red"></i> Topes fríos</li>
-          <li><i class="sw sw-magenta"></i> Overshooting</li>
-          <li><i class="dot"></i> Rayo GLM (2 min)</li>
-        </ul>
-        <p class="sat-note">No es lluvia ni radar. Imagen actual ~10 min.</p>
+        <button
+          class="sat-legend-head"
+          type="button"
+          onclick={() => (satLegendOpen = !satLegendOpen)}
+          aria-expanded={satLegendOpen}
+        >
+          <span class="sat-legend-title">🛰 IR GOES-19</span>
+          <span class="sat-legend-sub">cima de nubes</span>
+          <span class="sat-chev" aria-hidden="true">{satLegendOpen ? "▾" : "▸"}</span>
+        </button>
+        {#if satLegendOpen}
+          <div class="sat-legend-body">
+            <div class="sat-bar" aria-hidden="true"></div>
+            <div class="sat-ticks" aria-hidden="true">
+              <span>−15 °C</span>
+              <span>−35</span>
+              <span>−52</span>
+              <span>−68</span>
+            </div>
+            <ul class="sat-rows">
+              <li><i class="sw sw-blue"></i> Nubes medias</li>
+              <li><i class="sw sw-yellow"></i> Convección</li>
+              <li><i class="sw sw-red"></i> Topes fríos</li>
+              <li><i class="sw sw-magenta"></i> Overshooting</li>
+              <li><i class="dot"></i> Rayo GLM (2 min)</li>
+            </ul>
+            <p class="sat-note">No es lluvia ni radar. Imagen actual ~10 min.</p>
+          </div>
+        {/if}
       </aside>
     {/if}
   {/if}
