@@ -110,8 +110,10 @@
     const leads = (nowcastEns?.leads ?? []).slice().sort((a, b) => a.lead_min - b.lead_min);
     return leads[Math.min(minuteIdx, Math.max(0, leads.length - 1))] ?? null;
   });
-  const nowcastOverlay = $derived.by(() => {
-    if (!minuteMode || !nowcastEns?.target_grid || !activeNowcastLead?.p_cold_cloud) return null;
+  // The nowcast field feeds the street-level raudal kernel at all times.
+  // The map raster only switches to it in minute mode (nowcastOverlay).
+  const nowcastField = $derived.by(() => {
+    if (!nowcastEns?.target_grid || !activeNowcastLead?.p_cold_cloud) return null;
     return {
       grid: nowcastEns.target_grid,
       values: activeNowcastLead.p_cold_cloud.map((value) =>
@@ -119,6 +121,7 @@
       ),
     };
   });
+  const nowcastOverlay = $derived(minuteMode ? nowcastField : null);
   const nowcastPoint = $derived(
     pickedPoint
       ? { lon: pickedPoint.lon, lat: pickedPoint.lat, label: pickedPoint.label }
@@ -550,6 +553,7 @@
 <MapCanvas
   data={mvpData}
   nowcast={nowcastOverlay}
+  raudalNowcast={nowcastField}
   {domain}
   {layer}
   {activeHour}

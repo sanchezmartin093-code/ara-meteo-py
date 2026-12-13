@@ -35,7 +35,9 @@ The layers are shown only when the active hazard layer is **Raudal**
   reports API is available.
 
 The street layer is recomputed when the observed station snapshot or the
-10-minute nowcast changes. The kernel is the Raudales_AMA_PY NRCS + rational +
+10-minute nowcast changes. The nowcast field feeds the street kernel at all
+times; the minute timeline only changes which field is drawn on the map raster,
+not whether the kernel sees it. The kernel is the Raudales_AMA_PY NRCS + rational +
 Manning chain:
 
 ```text

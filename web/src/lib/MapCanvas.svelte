@@ -28,6 +28,7 @@
   let {
     data = null,
     nowcast = null,
+    raudalNowcast = null,
     domain = "macro_sa",
     layer = "rain",
     activeHour = 0,
@@ -245,8 +246,11 @@
   }
 
   function nowcastAt(lon, lat) {
-    if (!nowcast?.grid || !Array.isArray(nowcast.values)) return 0;
-    return sampleGridValue(nowcast.values, nowcast.grid, lon, lat);
+    // The street kernel always sees the short-range nowcast field, even in
+    // hourly mode; the minute timeline only changes which raster is drawn.
+    const field = raudalNowcast || nowcast;
+    if (!field?.grid || !Array.isArray(field.values)) return 0;
+    return sampleGridValue(field.values, field.grid, lon, lat);
   }
 
   function refreshPilotDynamic() {
@@ -627,7 +631,7 @@
             `<strong>🌊 Calle piloto</strong><br>` +
             `${escapeHtml(p.basin || "Mburicaó")} · CN ${escapeHtml(p.cn_ajustado ?? p.cn ?? "—")}<br>` +
             `<span>riesgo ${escapeHtml(p.dynamic_risk ?? 0)}/100 · prof. ${escapeHtml(p.depth_m ?? 0)} m` +
-            ` · diagnóstico 1D, no calibrado</span>`,
+            ` · ${escapeHtml(p.dynamic_source || "sin fuente")} · diagnóstico 1D, no calibrado</span>`,
         },
       ];
       for (const tip of tooltips) {
@@ -869,6 +873,7 @@
     void domain;
     void data;
     void nowcast;
+    void raudalNowcast;
     void liveSnapshot;
     void showFullField;
     void raudalPointsVisible;
