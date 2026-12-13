@@ -83,19 +83,6 @@
   const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
 
-  const activeLayerStats = $derived.by(() => {
-    if (!mvpData) return null;
-    const { frame } = getRenderGridForDomain(mvpData, activeHour, domain);
-    const values = frame?.[layer] || [];
-    let max = 0;
-    let above = 0;
-    for (const v of values) {
-      if (v > max) max = v;
-      if (v > 12) above++;
-    }
-    return { max, above, total: values.length };
-  });
-
   const dataBadge = $derived.by(() => {
     const src = mvpData?.meta?.nwp_source || "";
     const gefs = src.match(/GEFS\s+([0-9T:Z-]+)/);
@@ -1442,7 +1429,18 @@
   </div>
   {#if legendHelpOpen}
     <div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.94);border:1px solid var(--border);display:grid;gap:4px;font-size:11px;color:#cbd5e1;">
-      <strong style="color:#f8fafc;">{LAYER_META[layer].full}</strong>
+      <div class="legend-help-head">
+        <strong style="color:#f8fafc;">{LAYER_META[layer].full}</strong>
+        <button
+          class="legend-help-close"
+          type="button"
+          onclick={() => (legendHelpOpen = false)}
+          aria-label="Cerrar explicación de la leyenda"
+          title="Cerrar"
+        >
+          ✕
+        </button>
+      </div>
       {#each LAYER_META[layer].cuts as cut}
         <div style="display:flex;align-items:flex-start;gap:6px;">
           <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;margin-top:4px;flex-shrink:0;"></i>
@@ -1451,19 +1449,4 @@
       {/each}
     </div>
   {/if}
-  <div class="legend-note">
-    Color = índice/probabilidad 0–100, no una observación directa. Las zonas sin color están por debajo del umbral.
-    {#if showFullField}
-      <strong> Campo completo activo:</strong> se muestran también los valores bajos.
-    {/if}
-    {#if satVisible}
-      <strong> Satélite GOES-19 IR + rayos GLM activos.</strong>
-    {/if}
-    {#if activeLayerStats && activeLayerStats.max <= 12}
-      <strong> Sin señal sobre el umbral en +{activeHour}h.</strong>
-    {/if}
-  </div>
-  <div class="site-links">
-    <span class="site-disclaimer">NO OFICIAL DMH-DINAC</span>
-  </div>
 </footer>

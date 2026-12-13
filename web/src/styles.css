@@ -340,15 +340,26 @@ input[type="range"] {
   color: var(--muted);
 }
 
-.legend-note {
-  margin-top: 4px;
-  font-size: 9.5px;
-  line-height: 1.35;
-  color: var(--muted);
+.legend-help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.legend-note strong {
-  color: #fbbf24;
+.legend-help-close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+.legend-help-close:hover,
+.legend-help-close:focus-visible {
+  color: #fff;
 }
 
 .legend-grad {
