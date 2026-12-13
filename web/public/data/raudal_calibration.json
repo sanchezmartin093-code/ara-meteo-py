@@ -1,0 +1,17 @@
+{
+  "generated_utc": "2026-12-13T18:29:58Z",
+  "n_events": 31,
+  "n_crosswalk": 4,
+  "n_matched_events": 4,
+  "n_positive_segments": 4,
+  "n_negative_controls": 0,
+  "n_unique_events": 4,
+  "n_unique_segments": 3,
+  "calibration_ready": false,
+  "status": "insufficient_event_truth",
+  "criteria": {
+    "min_events": 30,
+    "min_negative_controls": 30
+  },
+  "caveat": "Crosswalk rows link a named barrio to the nearest SEN point and then to the nearest street segment. They are not event coordinates. Distance controls are assumed negatives and must not be used as ground truth without field verification."
+}

@@ -4,6 +4,7 @@
 **Command:** `make raudal-calibration`.
 **Outputs:** `datos/raudal/calibration_events.csv`,
 `datos/outputs/raudal_calibration.json`.
+**Public status page:** `/calibracion/`.
 
 ## 1. What it builds
 

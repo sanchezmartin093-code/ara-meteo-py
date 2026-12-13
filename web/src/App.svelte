@@ -540,6 +540,7 @@
     <a href="/comparativa/">Comparativa regional</a>
     <a href="/faq/">Preguntas frecuentes</a>
     <a href="/datos/">Datos y licencias</a>
+    <a href="/calibracion/">Calibración de raudal</a>
     <a href="/agentes/">API y agentes</a>
     <a href="/privacidad/">Privacidad y descargos</a>
   </nav>
@@ -775,6 +776,7 @@
             ["/impacto/", "Qué hacer ante tormentas"],
             ["/faq/", "Preguntas frecuentes (FAQ)"],
             ["/datos/", "Datos y fuentes abiertas"],
+            ["/calibracion/", "Calibración de raudal"],
             ["/estado/", "Estado del sistema"],
             ["/agentes/", "Agentes y APIs"],
             ["/privacidad/", "Privacidad (Ley 7593/2025)"],

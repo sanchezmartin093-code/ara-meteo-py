@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es-PY">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Calibración de raudal — Ára Alert</title>
+  <meta name="description" content="Estado de la tabla de calibración evento-segmento para el raudal urbano de Ára Alert. Diagnóstico abierto, no oficial DMH-DINAC." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://www.ara-alert.com/calibracion/" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/site.css" />
+  <style>
+    .cal-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:18px 0; }
+    .cal-card { background:#111827; border:1px solid #1f2937; border-radius:10px; padding:14px; }
+    .cal-card span { display:block; color:#94a3b8; font-size:12px; }
+    .cal-card strong { display:block; font-size:24px; margin-top:4px; }
+    .cal-badge { display:inline-block; padding:4px 9px; border-radius:999px; font-size:12px; font-weight:700; }
+    .cal-badge.no { background:#7f1d1d; color:#fecaca; }
+    .cal-badge.ok { background:#14532d; color:#bbf7d0; }
+    .cal-table { width:100%; border-collapse:collapse; margin:14px 0; font-size:13px; }
+    .cal-table th, .cal-table td { border-bottom:1px solid #1f2937; padding:8px 6px; text-align:left; vertical-align:top; }
+    .cal-table th { color:#cbd5e1; font-weight:600; }
+    .cal-note { background:#0f172a; border-left:3px solid #f59e0b; padding:10px 12px; margin:16px 0; color:#cbd5e1; }
+    .cal-error { color:#fca5a5; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/"><img src="/icon.svg" alt="" width="34" height="34" /><span>Ára Alert <small>NOWCASTING · PARAGUAY</small></span></a>
+      <nav class="site-nav" aria-label="Navegación principal">
+        <a href="/sobre/">Acerca</a>
+        <a href="/metodologia/">Metodología</a>
+        <a href="/verificacion/">Verificación</a>
+        <a href="/calibracion/" aria-current="page">Calibración</a>
+        <a href="/impacto/">Qué hacer</a>
+        <a href="/datos/">Datos</a>
+        <a href="/estado/">Estado</a>
+        <a href="/">Mapa en vivo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <nav class="breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a> / Calibración de raudal</nav>
+    <h1>Calibración de raudal</h1>
+    <p class="lead">
+      Esta página muestra si la capa de raudal tiene suficiente verdad observada para calibrar.
+      Hoy la respuesta es <strong>no</strong>. No se publican métricas de skill inventadas.
+    </p>
+
+    <div id="summary" class="cal-grid" aria-live="polite">
+      <div class="cal-card"><span>Estado</span><strong>Cargando…</strong></div>
+    </div>
+
+    <div id="status"></div>
+    <div id="table"></div>
+
+    <div class="cal-note">
+      <strong>Qué falta.</strong> Cada evento necesita coordenada o segmento verificado, hora al minuto,
+      impacto observado, lluvia del evento y controles negativos de la misma tormenta. La tabla actual
+      es un vínculo screening barrio→punto SEN→segmento; no es una coordenada de evento.
+    </div>
+
+    <p><a href="/">Volver al mapa</a> · <a href="/metodologia/">Metodología</a> · <a href="/datos/">Datos abiertos</a></p>
+  </main>
+
+  <script>
+    const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+
+    function card(label, value) {
+      return `<div class="cal-card"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+    }
+
+    async function load() {
+      const summaryEl = document.getElementById("summary");
+      const statusEl = document.getElementById("status");
+      const tableEl = document.getElementById("table");
+      try {
+        const [summaryRes, csvRes] = await Promise.all([
+          fetch("/data/raudal_calibration.json", { cache: "no-store" }),
+          fetch("/data/raudal_calibration_events.csv", { cache: "no-store" }),
+        ]);
+        if (!summaryRes.ok) throw new Error("Sin resumen de calibración");
+        const summary = await summaryRes.json();
+        const badge = summary.calibration_ready
+          ? '<span class="cal-badge ok">Lista para calibrar</span>'
+          : '<span class="cal-badge no">No lista: falta verdad de evento</span>';
+        summaryEl.innerHTML = [
+          card("Estado", summary.status),
+          card("Eventos", summary.n_events),
+          card("Vinculados", summary.n_matched_events),
+          card("Positivos", summary.n_positive_segments),
+          card("Negativos", summary.n_negative_controls),
+          card("Segmentos únicos", summary.n_unique_segments),
+        ].join("");
+        statusEl.innerHTML = `<p>${badge}</p><p class="cal-note">${esc(summary.caveat)}</p>`;
+
+        if (csvRes.ok) {
+          const csv = await csvRes.text();
+          const lines = csv.trim().split(/\r?\n/);
+          const headers = lines[0].split(",");
+          const rows = lines.slice(1).map((line) => {
+            const cells = [];
+            let current = "";
+            let quoted = false;
+            for (let i = 0; i < line.length; i += 1) {
+              const ch = line[i];
+              if (ch === '"' && line[i + 1] === '"') { current += '"'; i += 1; }
+              else if (ch === '"') quoted = !quoted;
+              else if (ch === "," && !quoted) { cells.push(current); current = ""; }
+              else current += ch;
+            }
+            cells.push(current);
+            return Object.fromEntries(headers.map((h, i) => [h, cells[i] ?? ""]));
+          });
+          tableEl.innerHTML = `<h2>Filas actuales</h2>
+            <table class="cal-table"><thead><tr>
+              <th>Evento</th><th>Fecha</th><th>Segmento</th><th>Observado</th>
+              <th>Calidad</th><th>Distancia</th><th>Impacto</th>
+            </tr></thead><tbody>${rows.map((r) => `<tr>
+              <td>${esc(r.event_id)}</td><td>${esc(r.event_date)}</td><td>${esc(r.edge_id)}</td>
+              <td>${esc(r.observed)}</td><td>${esc(r.label_quality)}</td>
+              <td>${esc(r.distance_km)} km</td><td>${esc(r.impact_level)}</td>
+            </tr>`).join("")}</tbody></table>`;
+        }
+      } catch (error) {
+        summaryEl.innerHTML = card("Estado", "sin datos");
+        statusEl.innerHTML = `<p class="cal-error">No se pudo cargar la tabla de calibración: ${esc(error.message)}</p>`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

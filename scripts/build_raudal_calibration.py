@@ -226,6 +226,14 @@ def main() -> int:
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n",
                         encoding="utf-8")
+    web_dir = ROOT / "web" / "public" / "data"
+    web_dir.mkdir(parents=True, exist_ok=True)
+    (web_dir / "raudal_calibration.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    (web_dir / "raudal_calibration_events.csv").write_text(
+        OUT_CSV.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     print(f"  ✓ {OUT_CSV.relative_to(ROOT)} ({len(rows)} rows)")
     print(f"  ✓ {OUT_JSON.relative_to(ROOT)} ({summary['status']})")
     print(f"  events matched: {matched}/{len(crosswalk)}; positives: {len(positive)}; "

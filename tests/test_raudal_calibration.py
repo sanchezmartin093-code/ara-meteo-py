@@ -29,6 +29,8 @@ class RaudalCalibrationTest(unittest.TestCase):
             self.assertTrue(row["edge_id"])
             self.assertTrue(row["label_quality"])
             self.assertTrue(row["source_type"])
+        self.assertTrue((ROOT / "web" / "public" / "data" / "raudal_calibration.json").exists())
+        self.assertTrue((ROOT / "web" / "public" / "data" / "raudal_calibration_events.csv").exists())
 
 
 if __name__ == "__main__":
