@@ -13,6 +13,24 @@
   let verif = $state(null);
   let qc = $state(null);
 
+  // P3/P4 artifacts. `*State` mirrors the fetch outcome so the UI can tell
+  // "pending / not served" apart from "loaded with no data".
+  //   "idle" | "ok" | "pending" | "error" | "static"
+  let asos = $state(null);
+  let asosState = $state("idle");
+  let ens = $state(null);
+  let ensState = $state("idle");
+  let shadow = $state(null);
+  let shadowState = $state("idle");
+
+  let openAsos = $state(false);
+  let openEns = $state(false);
+  let openShadow = $state(false);
+
+  // Plain (non-reactive) guard: the science artifacts are fetched once per
+  // modal life, not on every reactive re-run.
+  let scienceLoaded = false;
+
   async function loadVerif() {
     if (STATIC_MODE) return;
     try {
@@ -29,12 +47,154 @@
     } catch { /* offline */ }
   }
 
+  /** Fetch a JSON artifact. A 404, a non-OK body or a `status: "pending"`
+   *  payload all resolve to `pending`; network/parse failures to `error`. */
+  async function fetchArtifact(url) {
+    try {
+      const res = await fetch(url, { headers: { accept: "application/json" } });
+      let body = null;
+      try {
+        body = await res.json();
+      } catch { /* empty or non-JSON body */ }
+      if (res.status === 404) return { state: "pending", data: body };
+      if (!res.ok) return { state: "error", data: body };
+      if (body && typeof body === "object" && body.status === "pending") {
+        return { state: "pending", data: body };
+      }
+      return { state: "ok", data: body };
+    } catch {
+      return { state: "error", data: null };
+    }
+  }
+
+  async function loadScience() {
+    if (STATIC_MODE) {
+      asosState = ensState = shadowState = "static";
+      return;
+    }
+    const [a, e, s] = await Promise.all([
+      fetchArtifact("/api/nowcast/live-verification"),
+      fetchArtifact("/api/nowcast/verification"),
+      fetchArtifact("/api/nowcast/shadow-status"),
+    ]);
+    asos = a.data;
+    asosState = a.state;
+    ens = e.data;
+    ensState = e.state;
+    shadow = s.data;
+    shadowState = s.state;
+  }
+
   $effect(() => {
     if (open) {
       loadVerif();
       loadQc();
+      if (!scienceLoaded) {
+        scienceLoaded = true;
+        loadScience();
+      }
     }
   });
+
+  /** Null-safe numeric coercion: null/undefined/empty stay missing, not 0. */
+  function toNumber(v) {
+    if (v === null || v === undefined || v === "") return null;
+    const n = typeof v === "number" ? v : Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  /** Number formatting that never renders `NaN` or invents a zero. */
+  function num(v, digits = 1) {
+    const n = toNumber(v);
+    return n === null ? "—" : n.toFixed(digits);
+  }
+
+  function int(v) {
+    const n = toNumber(v);
+    return n === null ? "—" : String(Math.round(n));
+  }
+
+  /** Fraction (0..1) -> percentage text. */
+  function pct(v, digits = 0) {
+    const n = toNumber(v);
+    return n === null ? "—" : `${(n * 100).toFixed(digits)}%`;
+  }
+
+  function kmh(v, digits = 1) {
+    const n = toNumber(v);
+    return n === null ? "—" : `${n.toFixed(digits)} km/h`;
+  }
+
+  /** ISO timestamp -> "HH:MMZ" (or "—"). */
+  function shortTime(ts) {
+    if (typeof ts !== "string" || ts.length < 16) return "—";
+    const m = ts.match(/T(\d{2}:\d{2})/);
+    return m ? `${m[1]}Z` : "—";
+  }
+
+  /** ISO timestamp -> "YYYY-MM-DD HH:MMZ" (or "—"). */
+  function shortDate(ts) {
+    if (typeof ts !== "string" || ts.length < 16) return "—";
+    return `${ts.slice(0, 10)} ${shortTime(ts)}`;
+  }
+
+  function availability(state) {
+    if (STATIC_MODE || state === "pending") {
+      return "Pendiente / no disponible en este servidor";
+    }
+    if (state === "error") {
+      return "Pendiente / no disponible en este servidor (error de red)";
+    }
+    if (state === "ok") {
+      // Loaded a body without the expected payload shape.
+      return "Pendiente / no disponible en este servidor (artefacto vacío)";
+    }
+    return "Pendiente / no disponible en este servidor";
+  }
+
+  const asosRows = $derived.by(() => {
+    const tw = asos?.truth_window;
+    if (!tw || typeof tw !== "object") return [];
+    return Object.entries(tw)
+      .map(([id, w]) => ({
+        id,
+        n_reports: w?.n_reports ?? null,
+        n_gust_reports: w?.n_gust_reports ?? null,
+        max_gust_kmh: w?.max_gust_kmh ?? null,
+        max_gust_utc: w?.max_gust_utc ?? null,
+      }))
+      .sort((a, b) => {
+        const ga = Number.isFinite(a.max_gust_kmh) ? a.max_gust_kmh : -1;
+        const gb = Number.isFinite(b.max_gust_kmh) ? b.max_gust_kmh : -1;
+        return gb - ga;
+      });
+  });
+
+  const rankBars = $derived.by(() => {
+    const freq =
+      ens?.summary?.rank_histogram?.frequency ??
+      ens?.rank_histogram?.frequency ??
+      [];
+    if (!Array.isArray(freq) || !freq.length) return [];
+    const clean = freq
+      .map((f) => (typeof f === "number" && Number.isFinite(f) ? f : 0))
+      .map((f) => Math.max(0, f));
+    const max = Math.max(...clean, 0);
+    if (!(max > 0)) return clean.map(() => 4);
+    return clean.map((f) => Math.max(4, (f / max) * 100));
+  });
+
+  const shadowGate = $derived.by(() => {
+    if (!shadow) return null;
+    const coverage = Number(shadow.coverage);
+    const nonLive = Number(shadow.non_live_fraction);
+    if (!Number.isFinite(coverage) || !Number.isFinite(nonLive)) return null;
+    return coverage >= 0.9 && nonLive <= 0.1;
+  });
+
+  const shadowGapCount = $derived(
+    Array.isArray(shadow?.gaps) ? shadow.gaps.length : null,
+  );
 
   const qcStatus = $derived(qc?.data_quality?.status ?? qc?.status ?? "unavailable");
   const qcMask = $derived(qc?.data_quality?.sensor_mask ?? qc?.sensor_mask ?? {});
@@ -122,6 +282,248 @@
             <span class="bm-tag" style="border-color:#eab308">MCS 60m · Wake Low 45m · Celda 30m</span>
           </div>
         </div>
+      {/if}
+
+      <!-- P3: ASOS station verification (descriptive only) -->
+      <button
+        type="button"
+        class="bm-tab"
+        style="width:100%;justify-content:space-between;border-radius:8px;margin-top:8px"
+        aria-expanded={openAsos}
+        aria-controls="science-asos"
+        onclick={() => (openAsos = !openAsos)}
+      >
+        <span>🛰 Verificación con estaciones (ASOS)</span>
+        <span aria-hidden="true">{openAsos ? "▾" : "▸"}</span>
+      </button>
+      {#if openAsos}
+        <section id="science-asos" style="margin-top:6px">
+          {#if asosState === "ok" && asos}
+            <div class="verif-grid" style="grid-template-columns:repeat(3,1fr)">
+              <div class="hm-cell">
+                <span class="hm-k">Estado</span>
+                <span class="hm-v" style="color:#38bdf8;font-size:11px">{asos.status ?? "—"}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Ciclo</span>
+                <span class="hm-v" style="font-size:10px">{shortDate(asos.cycle_utc)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Filas</span>
+                <span class="hm-v">{int(asos.n_rows)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Positivos ≥ {num(asos.threshold_kmh, 0)} km/h</span>
+                <span class="hm-v" style="color:#ef4444">{int(asos.n_positive)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Ráfaga máx. obs.</span>
+                <span class="hm-v" style="color:#eab308;font-size:11px">{kmh(asos.observed_max_gust_kmh)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Negativos</span>
+                <span class="hm-v" style="color:#22c55e">{int(asos.n_negative)}</span>
+              </div>
+            </div>
+
+            <div class="bm-specs" style="margin-top:6px">
+              <div class="bm-spec-row">
+                <span>Alcance:</span>
+                <span class="bm-tag" style="border-color:#38bdf8">Descriptivo · sin claim de skill</span>
+              </div>
+              <div class="bm-spec-row">
+                <span>Modo de datos:</span>
+                <span class="bm-tag" style="border-color:#64748b">{asos.data_mode ?? "—"}</span>
+              </div>
+            </div>
+
+            {#if asosRows.length}
+              <table style="width:100%;border-collapse:collapse;font-size:10.5px;margin-top:6px">
+                <thead>
+                  <tr style="color:var(--muted);text-align:left">
+                    <th style="font-weight:600;padding:2px 4px">Estación</th>
+                    <th style="font-weight:600;padding:2px 4px">Rep.</th>
+                    <th style="font-weight:600;padding:2px 4px">Ráfaga</th>
+                    <th style="font-weight:600;padding:2px 4px">Hora</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each asosRows as row (row.id)}
+                    <tr style="border-top:1px solid var(--border)">
+                      <td style="padding:2px 4px">{row.id}</td>
+                      <td style="padding:2px 4px">{int(row.n_reports)}</td>
+                      <td style="padding:2px 4px">{kmh(row.max_gust_kmh, 0)}</td>
+                      <td style="padding:2px 4px">{shortTime(row.max_gust_utc)}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            {:else}
+              <p class="al-impact-note" style="margin:6px 0 0">Sin ventana de verdad por estación en este ciclo.</p>
+            {/if}
+            <p class="al-impact-note" style="margin:4px 0 0">
+              Verdad: {asos.truth_source ?? "ASOS"} · índice 0–100 no calibrado.
+            </p>
+          {:else}
+            <p class="al-impact-note" style="margin:4px 0 0">{availability(asosState)}</p>
+          {/if}
+        </section>
+      {/if}
+
+      <!-- P4a: short-range ensemble verification -->
+      <button
+        type="button"
+        class="bm-tab"
+        style="width:100%;justify-content:space-between;border-radius:8px;margin-top:6px"
+        aria-expanded={openEns}
+        aria-controls="science-ens"
+        onclick={() => (openEns = !openEns)}
+      >
+        <span>🌀 Ensamble de corto plazo (0–60 min)</span>
+        <span aria-hidden="true">{openEns ? "▾" : "▸"}</span>
+      </button>
+      {#if openEns}
+        <section id="science-ens" style="margin-top:6px">
+          {#if ensState === "ok" && ens}
+            <div class="verif-grid" style="grid-template-columns:repeat(3,1fr)">
+              <div class="hm-cell">
+                <span class="hm-k">Casos</span>
+                <span class="hm-v">{int(ens.n_cases)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">CRPS medio</span>
+                <span class="hm-v" style="color:#38bdf8">{num(ens.summary?.mean_crps, 2)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Brier medio</span>
+                <span class="hm-v" style="color:#22c55e">{num(ens.summary?.mean_brier, 3)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">RMSE (°C)</span>
+                <span class="hm-v" style="color:#eab308">{num(ens.summary?.mean_rmse, 2)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Spread medio (°C)</span>
+                <span class="hm-v">{num(ens.summary?.mean_spread_c, 2)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Inflación spread</span>
+                <span class="hm-v">{num(ens.spread_inflation, 1)}×</span>
+              </div>
+            </div>
+
+            <div class="bm-specs" style="margin-top:6px">
+              <div class="bm-spec-row">
+                <span>Claim de skill:</span>
+                <span class="bm-tag" style="border-color:#ef4444">
+                  is_skill_claim = {String(ens.is_skill_claim ?? false)}
+                </span>
+              </div>
+              <div class="bm-spec-row">
+                <span>Miembros / umbral:</span>
+                <span class="bm-tag" style="border-color:#64748b">
+                  {int(ens.members)} miembros · {num(ens.threshold_c, 0)} °C
+                </span>
+              </div>
+            </div>
+
+            <div style="margin-top:6px">
+              <span class="hm-k" style="font-size:9px">Histograma de rangos (frecuencia)</span>
+              <div
+                style="display:flex;align-items:flex-end;gap:2px;height:38px;margin-top:3px"
+                role="img"
+                aria-label="Histograma de rangos del ensamble"
+              >
+                {#each rankBars as h, i}
+                  <div
+                    title={`bin ${i}: ${num(ens.summary?.rank_histogram?.frequency?.[i] ?? ens.rank_histogram?.frequency?.[i], 3)}`}
+                    style={`flex:1;height:${h.toFixed(1)}%;min-height:2px;background:#38bdf8;border-radius:2px 2px 0 0;opacity:0.85`}
+                  ></div>
+                {/each}
+              </div>
+              {#if rankBars.length}
+                <p class="al-impact-note" style="margin:2px 0 0">
+                  Frecuencia por bin de rango (0 = miembro más frío).
+                </p>
+              {:else}
+                <p class="al-impact-note" style="margin:2px 0 0">Histograma no disponible.</p>
+              {/if}
+            </div>
+
+            <p class="al-impact-note" style="margin:4px 0 0">
+              No calibrado; muestra pequeña. {ens.limitations?.[0] ?? ""}
+            </p>
+          {:else}
+            <p class="al-impact-note" style="margin:4px 0 0">{availability(ensState)}</p>
+          {/if}
+        </section>
+      {/if}
+
+      <!-- P4b: shadow-season coverage gate -->
+      <button
+        type="button"
+        class="bm-tab"
+        style="width:100%;justify-content:space-between;border-radius:8px;margin-top:6px"
+        aria-expanded={openShadow}
+        aria-controls="science-shadow"
+        onclick={() => (openShadow = !openShadow)}
+      >
+        <span>🌓 Temporada en sombra</span>
+        <span aria-hidden="true">{openShadow ? "▾" : "▸"}</span>
+      </button>
+      {#if openShadow}
+        <section id="science-shadow" style="margin-top:6px">
+          {#if shadowState === "ok" && shadow}
+            <div class="verif-grid" style="grid-template-columns:repeat(2,1fr)">
+              <div class="hm-cell">
+                <span class="hm-k">Snapshots</span>
+                <span class="hm-v">{int(shadow.n_snapshots)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Cobertura</span>
+                <span class="hm-v" style="color:#38bdf8">{pct(shadow.coverage, 1)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">No-live</span>
+                <span class="hm-v" style="color:#ef4444">{pct(shadow.non_live_fraction, 1)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Extensión</span>
+                <span class="hm-v">{num(shadow.span_days, 1)} d</span>
+              </div>
+            </div>
+
+            <div class="bm-specs" style="margin-top:6px">
+              <div class="bm-spec-row">
+                <span>Compuerta (cov ≥ 90% · no-live ≤ 10%):</span>
+                {#if shadowGate === null}
+                  <span class="bm-tag" style="border-color:#64748b">—</span>
+                {:else}
+                  <span
+                    class="bm-tag"
+                    style={`border-color:${shadowGate ? "#22c55e" : "#ef4444"};color:${shadowGate ? "#22c55e" : "#ef4444"}`}
+                  >{shadowGate ? "CUMPLIDA" : "NO CUMPLIDA"}</span>
+                {/if}
+              </div>
+              <div class="bm-spec-row">
+                <span>Brechas / frames PY faltantes:</span>
+                <span class="bm-tag" style="border-color:#eab308">
+                  {shadowGapCount === null ? "—" : shadowGapCount} · {int(shadow.missing_py_frames)}
+                </span>
+              </div>
+              <div class="bm-spec-row">
+                <span>Fracción demo:</span>
+                <span class="bm-tag" style="border-color:#64748b">{pct(shadow.demo_fraction, 1)}</span>
+              </div>
+            </div>
+
+            <p class="al-impact-note" style="margin:4px 0 0">
+              La temporada sigue abierta. Generado: {shortDate(shadow.generated_utc)}.
+            </p>
+          {:else}
+            <p class="al-impact-note" style="margin:4px 0 0">{availability(shadowState)}</p>
+          {/if}
+        </section>
       {/if}
 
       <section class="fast-3g">

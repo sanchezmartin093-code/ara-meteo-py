@@ -146,6 +146,7 @@ them changes the frozen SAP or `shadow_mode`.
 | 2026-12-13 | Alert sector block | `sectoral_impacts` in alert JSON/CAP uses static layers; hazard-only fallback if absent | agent |
 | 2026-12-13 | Live station truth | ASOS connector implemented; first live cycle 30 station-hours, 0 gust events, max 55.6 km/h; descriptive only | agent |
 | 2026-12-13 | Shadow audit clock | Fixed: uses filename issue time, not NWP cycle; real coverage 12.1%, non-live 0.93 | agent |
+| 2026-12-13 | UI P2-P4 | Sectoral alert cards; ASOS/ensemble/shadow sections; shadow-status endpoint | agent |
 | — | Fiscal sponsor | open | — |
 | — | Primary metric | open | — |
 | — | Barometer hosts | open | — |

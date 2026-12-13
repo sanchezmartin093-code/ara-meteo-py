@@ -206,7 +206,9 @@ The Rust server serves the artifacts without changing the alert engine:
 GET /api/nowcast/inputs          -> nowcast_inputs.json
 GET /api/nowcast/deterministic   -> deterministic_nowcast.json
 GET /api/nowcast/ensemble        -> short_range_ensemble.json
+GET /api/nowcast/live-verification -> live_station_verification.json
 GET /api/nowcast/verification    -> ensemble_verification.json
+GET /api/nowcast/shadow-status   -> shadow_status.json
 ```
 
 - `content-type: application/json; charset=utf-8`

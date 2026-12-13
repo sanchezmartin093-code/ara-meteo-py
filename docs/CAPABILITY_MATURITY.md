@@ -36,7 +36,7 @@ gate in `docs/PLAN_REVIEW.md` is passed. "Implemented" never means "validated".
 | GOES-19 ABI C13 + GLM | Yes | Yes | No | C13 + GLM points + BTD/cooling; gridded FED/MFA/TOE are unavailable in LCFA; flash-rate change and OT proxies are research diagnostics, not alert triggers |
 | Surface assimilation (+0h/+1h) + METAR | Yes | Yes | No | Station network is thin; OMBG single point of failure. Persisted 72 h EMA rain archive exposes `rain_24h_mm` for raudal |
 | Multisensor QC / sensor mask (nowcast inputs) | Yes | Yes | No | `nowcast_inputs.json` exposes freshness, sensor_mask, data_quality and derived steering/cooling/GLM/pressure; not wired to alerts (`docs/NOWCAST_INPUTS.md`) |
-| Read-only nowcast artifact API | Yes | Yes | No | `/api/nowcast/{inputs,deterministic,ensemble,verification}`; 404 pending when absent; no alerts |
+| Read-only nowcast artifact API | Yes | Yes | No | `/api/nowcast/{inputs,deterministic,ensemble,sectoral,live-verification,verification,shadow-status}`; 404 pending when absent; no alerts |
 | Wake-low pressure detector (S2-corrected) | Yes | Yes | No | Needs a dense barometer/PWS network to be meaningful |
 | Object detection / motion nowcast | Partial | Yes | No | Optical-flow motion exists; radar-dependent ML nowcast is not trainable without archive |
 | Deterministic advection nowcast (C13/GLM) | Yes | Yes | No | Prototype advects observed fields with steering/optical motion and physical gates; fail-closed, no skill claim (`docs/DETERMINISTIC_NOWCAST.md`) |
@@ -105,3 +105,4 @@ A capability moves to **Shadow-verified** only when:
 | 2026-12-13 | `sectoral_impacts` in alert JSON/CAP now uses the static layers with a hazard-only fallback |
 | 2026-12-13 | First live snapshot cycle verified against public ASOS station truth; 30 station-hours, no gust event, no skill claim |
 | 2026-12-13 | Shadow audit now uses the snapshot issue time (filename), not the NWP cycle; adds non-live fraction |
+| 2026-12-13 | PWA: sectoral cards in alerts, ASOS/ensemble/shadow sections in the science panel, `/api/nowcast/shadow-status` |

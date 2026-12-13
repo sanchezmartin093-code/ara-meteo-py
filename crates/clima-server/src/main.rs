@@ -518,6 +518,19 @@ async fn get_ensemble_verification() -> axum::response::Response {
     .await
 }
 
+/// Shadow-season coverage gate (`datos/outputs/shadow_status.json`).
+///
+/// Reports snapshot coverage, demo/non-live fractions and archive gaps. It is a
+/// descriptive status artifact: it never asserts that the season is closed.
+async fn get_shadow_status() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_SHADOW_STATUS",
+        "shadow_status.json",
+        "shadow_status.json",
+    )
+    .await
+}
+
 async fn build_live_mvp(state: &AppState) -> MvpPayload {
     let mut out = (*state.payload).clone();
     let nwp_guard = state.nwp_data.read().await;
@@ -1462,6 +1475,7 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
             "/api/nowcast/verification",
             get(get_ensemble_verification),
         )
+        .route("/api/nowcast/shadow-status", get(get_shadow_status))
         .route("/api/reverse", get(geocode::reverse_geocode))
         .route("/api/search", get(geocode::search_place))
         .route("/api/goes/c13.png", get(goes_routes::get_goes_c13_png))

@@ -1135,6 +1135,31 @@
           }
         }
       }
+    },
+    "/api/nowcast/shadow-status": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getShadowStatus",
+        "summary": "Shadow-season snapshot coverage and gate status",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Coverage, demo/non-live fractions, span and archive gaps; descriptive only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not generated yet"
+          }
+        }
+      }
     }
   },
   "components": {

@@ -63,6 +63,27 @@ The app opens on **Amenaza**:
 - If the API artifacts are absent, **Minutos** stays disabled and the panel
   shows an explicit pending state.
 
+### Sectoral impacts in alerts
+
+- When the alert engine publishes `sectoral_impacts`, the alert panel adds four
+  cards: **Raudal**, **Red eléctrica**, **Movilidad** and **Aire libre**.
+- Each card shows the sector level, the `risk_index` (or the hazard index when
+  vulnerability is unavailable) and the overall sector level.
+- The note is explicit: static OSM exposure, uncalibrated with observed impacts,
+  not an alert.
+
+### Verification, ensemble and shadow season
+
+The science panel adds three collapsible sections, all descriptive and
+collapsed by default:
+
+- **ASOS station verification:** status, cycle, rows, positives, maximum
+  observed gust and a per-station table. Always "no skill claim".
+- **Short-range ensemble:** cases, mean CRPS/Brier/RMSE, spread, spread
+  inflation, rank histogram and `is_skill_claim = false`.
+- **Shadow season:** snapshots, coverage, non-live fraction, span, gaps and the
+  coverage gate (`CUMPLIDA` / `NO CUMPLIDA`). The season remains open.
+
 ## 4. Satellite legend
 
 The `Sat` button shows GOES-19 IR + GLM. The legend is a collapsible, scrollable
@@ -110,6 +131,9 @@ panel.
 - Added the **Ahora (0–60 min)** panel, the **Horas / Minutos** timeline toggle
   and the point-sheet cold-cloud card. Minute mode is uncalibrated and
   movement-only.
+- Added the sectoral impact cards to the alert panel and the ASOS / ensemble /
+  shadow-season sections to the science panel. All are descriptive, with no
+  skill or calibration claim.
 
 ## 7. Files
 
@@ -118,6 +142,8 @@ panel.
 | `web/src/App.svelte` | Tutorial section, default layer `threat`, tutorial persistence, short-range nowcast state |
 | `web/src/lib/NowcastNow.svelte` | New 0–60 min panel (p10/p50/p90, cold-cloud probability, QC) |
 | `web/src/lib/TimelineBar.svelte` | Horas / Minutos toggle and minute legend |
+| `web/src/lib/AlertsModal.svelte` | Sectoral impact cards from `sectoral_impacts` |
+| `web/src/lib/ScienceModal.svelte` | ASOS, ensemble and shadow-season sections |
 | `web/src/lib/LayerDrawer.svelte` | Amenaza button, renames, tooltips, collapsible Sat legend, removed rail buttons/domain toggle |
 | `web/src/lib/MapCanvas.svelte` | Composite field rendering, late GOES layer attachment, IR opacity/cache version |
 | `web/src/lib/geo.js` | `threat` metadata, `hazardIndex`, Paraguay-window mask |

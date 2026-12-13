@@ -34,7 +34,7 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
   - `GET /api/alerts.json` — Machine-readable alerts following [`schemas/alert.schema.json`](schemas/alert.schema.json) (optional `?dept=CEN`).
   - `GET /api/alerts.cap.xml` — **OASIS CAP 1.2** Common Alerting Protocol XML feed for civil defense, radio stations, and emergency services.
   - `GET /api/alerts.rss` — **RSS 2.0** feed for community media, Telegram/WhatsApp bots, and feed readers.
-  - `GET /api/nowcast/{inputs,deterministic,ensemble,sectoral,verification}` — **read-only** diagnostic artifacts with explicit QC/status; 404 `pending` when absent.
+  - `GET /api/nowcast/{inputs,deterministic,ensemble,sectoral,live-verification,verification,shadow-status}` — **read-only** diagnostic artifacts with explicit QC/status; 404 `pending` when absent.
 - **Structured Citizen Field Reports (ESWD-style):**
   - `POST /api/reports` & `GET /api/reports` (supports `?dept=CEN&format=csv|geojson|json`) for hail, *raudal* (flash flood), damaging wind, fallen trees, and ANDE power outages without storing personal identifiers or exact home GPS coordinates.
   - Abuse protection is built in: per-IP + global rate limits, a 15-minute duplicate window, a honeypot field, and an authenticated moderation workflow (`pending → accepted|rejected`) via `POST /api/reports/:id/moderate`.

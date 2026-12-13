@@ -285,6 +285,48 @@
   const actionLabel = (v) => ACTION_ES[v] ?? v ?? "—";
   const impactLabel = (v) => IMPACT_ES[v] ?? v ?? "—";
 
+  // Sectoral impacts (static OSM exposure × hazard). Rendered only when the
+  // alert engine publishes `sectoral_impacts`; never inferred client-side.
+  const SECTORAL_CARDS = [
+    { key: "urban_flash_flood_raudales", icon: "🌊", label: "Raudal" },
+    { key: "power_grid", icon: "⚡", label: "Red eléctrica" },
+    { key: "road_mobility", icon: "🚗", label: "Movilidad" },
+    { key: "outdoor_safety", icon: "🌳", label: "Aire libre" },
+  ];
+  const LEVEL_COLOR = {
+    informativo: "#22c55e",
+    amarillo: "#eab308",
+    naranja: "#f97316",
+    rojo: "#ef4444",
+  };
+  const levelColor = (v) => LEVEL_COLOR[v] ?? "#94a3b8";
+
+  const sectoralCards = $derived.by(() => {
+    const si = serverAlert?.sectoral_impacts;
+    if (!si) return [];
+    return SECTORAL_CARDS.map((card) => {
+      const sector = si[card.key];
+      if (!sector) return null;
+      const risk = typeof sector.risk_index === "number" ? sector.risk_index : null;
+      const hazard = typeof sector.index === "number" ? sector.index : null;
+      const value = risk ?? hazard;
+      return {
+        ...card,
+        level: sector.level,
+        levelText: actionLabel(sector.level),
+        color: levelColor(sector.level),
+        value,
+        valueKind: risk !== null ? "riesgo" : "peligro",
+        vulnerabilityStatus: sector.vulnerability_status ?? null,
+        driver: sector.driver ?? "",
+      };
+    }).filter(Boolean);
+  });
+  const sectoralOverall = $derived(serverAlert?.sectoral_impacts?.overall ?? null);
+  const sectoralVulnMissing = $derived(
+    sectoralCards.filter((c) => c.vulnerabilityStatus === "not_available").length
+  );
+
   $effect(() => {
     const id = String(deptId).toUpperCase();
     if (STATIC_MODE || typeof fetch !== "function") {
@@ -505,6 +547,66 @@
                 <li>{item}</li>
               {/each}
             </ul>
+          {/if}
+          {#if sectoralCards.length}
+            <div
+              role="group"
+              aria-label="Impactos sectoriales estimados"
+              style="display:flex;flex-direction:column;gap:5px;margin-top:2px;"
+            >
+              <div
+                class="al-prev-tag"
+                style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;text-transform:none;"
+              >
+                <span style="text-transform:uppercase;">Impactos sectoriales</span>
+                {#if sectoralOverall}
+                  <span
+                    style={`font-size:10px;font-weight:700;color:${levelColor(sectoralOverall)};border:1px solid ${levelColor(sectoralOverall)}66;border-radius:999px;padding:1px 7px;text-transform:capitalize;`}
+                    aria-label={`Nivel sectorial general: ${actionLabel(sectoralOverall)}`}
+                  >
+                    General: {actionLabel(sectoralOverall)}
+                  </span>
+                {/if}
+              </div>
+              <div
+                class="verif-grid"
+                style="grid-template-columns:repeat(2,minmax(0,1fr));"
+                role="list"
+              >
+                {#each sectoralCards as card (card.key)}
+                  <div
+                    class="hm-cell"
+                    role="listitem"
+                    style={`border-color:${card.color}55;border-left:3px solid ${card.color};padding:5px 6px;`}
+                    title={card.driver || undefined}
+                    aria-label={`${card.label}: nivel ${card.levelText}, ${card.valueKind} ${card.value ?? "sin dato"} de 100${card.driver ? ` (${card.driver})` : ""}`}
+                  >
+                    <span class="hm-k" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                      {card.icon} {card.label}
+                    </span>
+                    <span class="hm-v" style={`color:${card.color};`}>
+                      {card.value ?? "—"}
+                    </span>
+                    <span
+                      style={`display:block;font-size:10px;font-weight:700;color:${card.color};text-transform:capitalize;line-height:1.2;`}
+                    >
+                      {card.levelText}
+                    </span>
+                    <span style="display:block;font-size:9px;color:var(--muted);line-height:1.2;">
+                      {card.valueKind} · 0–100
+                    </span>
+                  </div>
+                {/each}
+              </div>
+              <small class="al-impact-note">
+                Exposición estática OSM; no calibrada con impactos observados. No es un aviso.
+                {#if sectoralVulnMissing > 0}
+                  Vulnerabilidad no disponible en {sectoralVulnMissing}
+                  {sectoralVulnMissing === 1 ? "sector" : "sectores"}: se muestra el índice de
+                  peligro.
+                {/if}
+              </small>
+            </div>
           {/if}
           {#if serverAlert.impact?.basis === "expert_defined_phase0_uncalibrated"}
             <small class="al-impact-note">
