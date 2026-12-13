@@ -111,6 +111,18 @@ async function resolveSkillQuery(context, queryText) {
         : { available: false, mode: "demo_fallback", disclaimer: DISCLAIMER },
     };
   }
+  if (q.includes("search") || q.includes("place") || q.includes("buscar") || q.includes("ciudad") || q.includes("barrio") || q.includes("where is") || q.includes("geocode")) {
+    const cleaned = queryText
+      .replace(/^(search|find|locate|buscar|place|geocode)\s*(for|place|city)?\s*/i, "")
+      .trim() || "Asunción";
+    const r = await apiGet(context, `/api/search?q=${encodeURIComponent(cleaned)}`);
+    const rows = Array.isArray(r.data) ? r.data.slice(0, 5) : r.data ?? [];
+    return {
+      skill: "place-search",
+      summary: `Place search results for "${cleaned}" in Paraguay. ${DISCLAIMER}`,
+      data: { query: cleaned, results: rows, disclaimer: DISCLAIMER },
+    };
+  }
   const r = await apiGet(context, "/api/alerts.json");
   return {
     skill: "current-alerts",
@@ -141,6 +153,16 @@ export async function onRequest(context) {
       return new Response(cardResp.body, { status: 200, headers: JSON_HEADERS });
     }
     return a2aError(404, "NOT_FOUND", "CARD_NOT_FOUND", "Agent card not found");
+  }
+
+  // GET /a2a/v1/tasks -> ListTasks (stateless agent returns empty list)
+  if (request.method === "GET" && subPath === "/v1/tasks") {
+    return json({
+      tasks: [],
+      nextPageToken: "",
+      pageSize: 0,
+      totalSize: 0,
+    });
   }
 
   // GET /a2a/v1/tasks/:id  or POST /a2a/v1/tasks/:id:cancel
