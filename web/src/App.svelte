@@ -50,6 +50,9 @@
   let nowcastOpen = $state(false);
   let nowcastDet = $state(null);
   let nowcastEns = $state(null);
+  let nowcastLoaded = $state(false);
+  let nowcastLoading = $state(false);
+  let nowcastStatus = $state("idle");
   let minuteMode = $state(false);
   let minuteIdx = $state(0);
 
@@ -142,25 +145,38 @@
   });
 
   async function loadNowcast() {
-    if (STATIC_MODE) return;
-    const [detResult, ensResult] = await Promise.allSettled([
-      fetch("/api/nowcast/deterministic"),
-      fetch("/api/nowcast/ensemble"),
-    ]);
-    if (detResult.status === "fulfilled" && detResult.value.ok) {
-      try {
-        nowcastDet = await detResult.value.json();
-      } catch {
-        /* pending */
+    if (STATIC_MODE || nowcastLoading) return;
+    nowcastLoading = true;
+    nowcastStatus = "loading";
+    try {
+      const [detResult, ensResult] = await Promise.allSettled([
+        fetch("/api/nowcast/deterministic"),
+        fetch("/api/nowcast/ensemble"),
+      ]);
+      if (detResult.status === "fulfilled" && detResult.value.ok) {
+        try {
+          nowcastDet = await detResult.value.json();
+        } catch {
+          /* pending */
+        }
       }
-    }
-    if (ensResult.status === "fulfilled" && ensResult.value.ok) {
-      try {
-        nowcastEns = await ensResult.value.json();
-      } catch {
-        /* pending */
+      if (ensResult.status === "fulfilled" && ensResult.value.ok) {
+        try {
+          nowcastEns = await ensResult.value.json();
+        } catch {
+          /* pending */
+        }
       }
+      nowcastStatus = nowcastEns?.leads?.length ? "ready" : "pending";
+    } finally {
+      nowcastLoaded = true;
+      nowcastLoading = false;
     }
+  }
+
+  async function ensureNowcast(activateMinutes = false) {
+    if (!nowcastLoaded) await loadNowcast();
+    if (activateMinutes && nowcastEns?.leads?.length) minuteMode = true;
   }
 
   const dataBadge = $derived.by(() => {
@@ -453,7 +469,6 @@
     }
 
     mvpData = loaded;
-    loadNowcast();
   });
 
   onDestroy(() => {
@@ -674,7 +689,7 @@
       <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">
         Alertas y reportes
       </div>
-      <button class="drawer-nav-btn" type="button" onclick={() => { nowcastOpen = true; drawerOpen = false; }}>
+      <button class="drawer-nav-btn" type="button" onclick={() => { nowcastOpen = true; drawerOpen = false; ensureNowcast(false); }}>
         <span>⏱ Ahora (0–60 min)</span>
         <span>›</span>
       </button>
@@ -816,7 +831,7 @@
           class="bm-tab"
           type="button"
           style="margin-top:6px;"
-          onclick={() => (nowcastOpen = true)}
+          onclick={() => { nowcastOpen = true; ensureNowcast(false); }}
         >
           Ver detalle →
         </button>
@@ -971,6 +986,8 @@
   {isPlaying}
   {dataBadge}
   {nowcastLeads}
+  nowcastStatus={nowcastStatus}
+  onRequestNowcast={() => ensureNowcast(true)}
   bind:minuteMode
   bind:minuteIdx
   onTogglePlay={togglePlay}

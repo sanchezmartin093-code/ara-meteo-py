@@ -9,10 +9,12 @@
     isPlaying = false,
     dataBadge = "",
     nowcastLeads = [],
+    nowcastStatus = "idle",
     minuteMode = $bindable(false),
     minuteIdx = $bindable(0),
     onTogglePlay = () => {},
     onOpenNowcast = () => {},
+    onRequestNowcast = () => {},
   } = $props();
 
   let legendHelpOpen = $state(false);
@@ -66,13 +68,20 @@
             class="bm-tab"
             class:active={minuteMode}
             style="padding:1px 7px;font-size:10.5px;"
-            disabled={!hasMinutes}
-            title={hasMinutes ? "Nowcast de movimiento 0–60 min" : "Nowcast de corto plazo pendiente"}
+            disabled={nowcastStatus === "loading" || nowcastStatus === "pending"}
+            title={hasMinutes
+              ? "Nowcast de movimiento 0–60 min"
+              : nowcastStatus === "loading"
+                ? "Cargando nowcast de corto plazo…"
+                : nowcastStatus === "pending"
+                  ? "Nowcast de corto plazo no disponible en este servidor"
+                  : "Cargar nowcast de corto plazo"}
             onclick={() => {
               if (hasMinutes) minuteMode = true;
+              else onRequestNowcast();
             }}
           >
-            Minutos
+            {nowcastStatus === "loading" ? "Cargando…" : "Minutos"}
           </button>
           {#if minuteMode}
             <button
