@@ -1,5 +1,6 @@
 <script>
   import { samplePhysicalValueOptional } from "./geo.js";
+  import DataStateNote from "./DataStateNote.svelte";
 
   let {
     open = false,
@@ -105,10 +106,11 @@
       </header>
 
       {#if !ens || !leads.length}
-        <div class="al-demo-warn" role="note">
-          ⚠ Nowcast de corto plazo pendiente. Requiere el servidor API y los artefactos
-          <code>deterministic_nowcast.json</code> y <code>short_range_ensemble.json</code>.
-        </div>
+        <DataStateNote
+          kind="pending"
+          title="Nowcast de corto plazo pendiente"
+          detail="Requiere el servidor API y los artefactos deterministic_nowcast.json y short_range_ensemble.json. No mostramos valores hasta que existan."
+        />
       {:else}
         <div class="bm-tabs" role="tablist" aria-label="Minutos de anticipación">
           {#each leads as item, index}

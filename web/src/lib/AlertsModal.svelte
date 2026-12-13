@@ -3,6 +3,7 @@
   import { PY_DEPARTMENTS } from "./departments.js";
   import { formatAsuncionHour, sampleGridValue } from "./geo.js";
   import { STATIC_MODE } from "./mode.js";
+  import DataStateNote from "./DataStateNote.svelte";
 
   let {
     open = false,
@@ -516,10 +517,11 @@
       </div>
 
       {#if mvpData?.meta?.data_mode === "demo_fallback"}
-        <section class="al-demo-warn" aria-label="Aviso de datos de demostración">
-          ⚠ Datos de demostración: no son un aviso real. Las alertas y la vista previa
-          permanecen deshabilitadas hasta que haya GFS live.
-        </section>
+        <DataStateNote
+          kind="demo"
+          title="Datos de demostración"
+          detail="No son un aviso real. Las alertas y la vista previa permanecen deshabilitadas hasta que haya GFS live."
+        />
       {/if}
 
       {#if serverAlert && mvpData?.meta?.data_mode !== "demo_fallback"}

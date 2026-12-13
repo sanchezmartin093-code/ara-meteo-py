@@ -103,12 +103,12 @@
         </strong>
         <span>
           {minuteMode
-            ? "Probabilidad de nube fría (0–100) · ensamble de movimiento"
+            ? "Ensamble de movimiento (0–60 min) · probabilidad de nube fría"
             : LAYER_META[layer].full}
         </span>
         <small class="slider-sub">
           {minuteMode
-            ? "Experimental · no calibrado · solo movimiento"
+            ? "Experimental · no calibrado · 10 miembros, solo movimiento"
             : `${dataBadge} · generado ${formatAsuncionHour(mvpData?.meta?.generated_utc, 0)} PY`}
         </small>
         {#if nowcastStatus === "loading"}

@@ -106,3 +106,4 @@ A capability moves to **Shadow-verified** only when:
 | 2026-12-13 | First live snapshot cycle verified against public ASOS station truth; 30 station-hours, no gust event, no skill claim |
 | 2026-12-13 | Shadow audit now uses the snapshot issue time (filename), not the NWP cycle; adds non-live fraction |
 | 2026-12-13 | PWA: sectoral cards in alerts, ASOS/ensemble/shadow sections in the science panel, `/api/nowcast/shadow-status` |
+| 2026-12-13 | PWA: GEFS vs motion-ensemble labels, unified demo/pending notes, composite follows the active domain (South America) |

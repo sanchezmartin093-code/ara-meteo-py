@@ -2,6 +2,7 @@
   import { PY_DEPARTMENTS } from "./departments.js";
   import { getBestGridForPoint, sampleGridValue } from "./geo.js";
   import { STATIC_MODE } from "./mode.js";
+  import DataStateNote from "./DataStateNote.svelte";
 
   let {
     open = false,
@@ -139,17 +140,14 @@
   }
 
   function availability(state) {
-    if (STATIC_MODE || state === "pending") {
-      return "Pendiente / no disponible en este servidor";
-    }
     if (state === "error") {
-      return "Pendiente / no disponible en este servidor (error de red)";
+      return "No se pudo leer el artefacto (error de red).";
     }
     if (state === "ok") {
       // Loaded a body without the expected payload shape.
-      return "Pendiente / no disponible en este servidor (artefacto vacío)";
+      return "El artefacto llegó vacío.";
     }
-    return "Pendiente / no disponible en este servidor";
+    return "El servidor todavía no publica este artefacto.";
   }
 
   const asosRows = $derived.by(() => {
@@ -234,11 +232,17 @@
       </div>
 
       {#if STATIC_MODE}
-        <p class="bm-sub" style="margin:0.2rem 0;">Modo demo: la verificación en vivo requiere el servidor API.</p>
+        <DataStateNote
+          kind="static"
+          title="Modo demo estático"
+          detail="La verificación en vivo, el ensamble de corto plazo y la temporada en sombra requieren el servidor API."
+        />
       {:else if mvpData?.meta?.data_mode === "demo_fallback"}
-        <div class="al-demo-warn" role="note">
-          ⚠ Datos de demostración: los valores del modo 3G no son operativos hasta que haya GFS live.
-        </div>
+        <DataStateNote
+          kind="demo"
+          title="Datos de demostración"
+          detail="Los valores del modo 3G no son operativos hasta que haya GFS live."
+        />
       {/if}
 
       {#if !STATIC_MODE && qc}
@@ -364,8 +368,12 @@
             <p class="al-impact-note" style="margin:4px 0 0">
               Verdad: {asos.truth_source ?? "ASOS"} · índice 0–100 no calibrado.
             </p>
-          {:else}
-            <p class="al-impact-note" style="margin:4px 0 0">{availability(asosState)}</p>
+          {:else if !STATIC_MODE}
+            <DataStateNote
+              kind="pending"
+              title="Verificación con estaciones pendiente"
+              detail={availability(asosState)}
+            />
           {/if}
         </section>
       {/if}
@@ -453,8 +461,12 @@
             <p class="al-impact-note" style="margin:4px 0 0">
               No calibrado; muestra pequeña. {ens.limitations?.[0] ?? ""}
             </p>
-          {:else}
-            <p class="al-impact-note" style="margin:4px 0 0">{availability(ensState)}</p>
+          {:else if !STATIC_MODE}
+            <DataStateNote
+              kind="pending"
+              title="Ensamble de corto plazo pendiente"
+              detail={availability(ensState)}
+            />
           {/if}
         </section>
       {/if}
@@ -520,8 +532,12 @@
             <p class="al-impact-note" style="margin:4px 0 0">
               La temporada sigue abierta. Generado: {shortDate(shadow.generated_utc)}.
             </p>
-          {:else}
-            <p class="al-impact-note" style="margin:4px 0 0">{availability(shadowState)}</p>
+          {:else if !STATIC_MODE}
+            <DataStateNote
+              kind="pending"
+              title="Temporada en sombra pendiente"
+              detail={availability(shadowState)}
+            />
           {/if}
         </section>
       {/if}

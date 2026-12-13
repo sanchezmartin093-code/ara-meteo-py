@@ -56,8 +56,8 @@
         class="rail-btn"
         class:active={layer === "rain"}
         onclick={() => (layer = "rain")}
-        aria-label="Lluvia intensa: probabilidad del ensemble, no convección"
-        title="Lluvia intensa — probabilidad de lluvia del ensemble. No mide convección."
+        aria-label="Lluvia intensa: probabilidad GEFS de lluvia, no convección"
+        title="Lluvia intensa — probabilidad GEFS de lluvia (≥1 mm/h, 31 miembros). No mide convección."
       >
         <span class="ico">🌧</span><span class="lbl">Lluvia</span>
       </button>

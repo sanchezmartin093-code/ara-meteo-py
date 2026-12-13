@@ -11,12 +11,12 @@ export const LAYER_META = {
   },
   rain: {
     short: "Lluvia intensa",
-    full: "Lluvia intensa — probabilidad del ensemble (0–100)",
+    full: "Lluvia intensa — probabilidad GEFS (0–100)",
     cuts: [
-      { color: "#22c55e", label: "<30 Bajo", meaning: "Índice bajo; lluvia estimada <2 mm/h. Sin color = por debajo del umbral." },
-      { color: "#eab308", label: "30–54 Moderado", meaning: "Índice moderado; lluvia estimada 2–10 mm/h." },
-      { color: "#f97316", label: "55–74 Alto", meaning: "Índice alto; lluvia estimada 10–25 mm/h y encharcamientos rápidos." },
-      { color: "#ef4444", label: "≥75 Muy alto", meaning: "Índice muy alto; lluvia estimada >25 mm/h, raudales y anegamientos." },
+      { color: "#22c55e", label: "<30 Bajo", meaning: "Probabilidad GEFS baja; lluvia estimada <2 mm/h. Sin color = por debajo del umbral." },
+      { color: "#eab308", label: "30–54 Moderado", meaning: "Probabilidad GEFS moderada; lluvia estimada 2–10 mm/h." },
+      { color: "#f97316", label: "55–74 Alto", meaning: "Probabilidad GEFS alta; lluvia estimada 10–25 mm/h y encharcamientos rápidos." },
+      { color: "#ef4444", label: "≥75 Muy alto", meaning: "Probabilidad GEFS muy alta; lluvia estimada >25 mm/h, raudales y anegamientos." },
     ],
   },
   storm: {
@@ -61,34 +61,25 @@ export const LAYER_META = {
   },
 };
 
-export const PY_THREAT_BBOX = [-63.5, -28.5, -53.5, -19.0]; // Paraguay national grid + sentinel belt
-
 /**
  * Conservative composite: the maximum of the five hazard fields (0–100),
- * limited to the Paraguay window + sentinel belt. It is a screening index,
- * not a probability and not a new model output.
+ * over the full active grid (South America in the macro view, Paraguay in the
+ * focus view). It is a screening index, not a probability and not a new model
+ * output.
  */
 export function hazardIndex(frame, grid) {
   if (!frame || !grid) return [];
-  const { bbox, nx, ny } = grid;
-  const [w, s, e, n] = bbox;
-  const [tw, ts, te, tn] = PY_THREAT_BBOX;
+  const { nx, ny } = grid;
   const fields = [frame.rain, frame.storm, frame.wind_gust, frame.hail_proxy, frame.flash_flood];
   const out = new Array(nx * ny).fill(0);
-  for (let iy = 0; iy < ny; iy++) {
-    const lat = n - (iy / (ny - 1)) * (n - s);
-    for (let ix = 0; ix < nx; ix++) {
-      const lon = w + (ix / (nx - 1)) * (e - w);
-      if (lon < tw || lon > te || lat < ts || lat > tn) continue;
-      const i = iy * nx + ix;
-      let v = 0;
-      for (const f of fields) {
-        if (Array.isArray(f) && Number.isFinite(f[i]) && f[i] > v) v = f[i];
-      }
-      // Screening view: hide sub-threshold values so a broad low-level
-      // probability does not wash the whole map.
-      out[i] = v >= 30 ? v : 0;
+  for (let i = 0; i < nx * ny; i++) {
+    let v = 0;
+    for (const f of fields) {
+      if (Array.isArray(f) && Number.isFinite(f[i]) && f[i] > v) v = f[i];
     }
+    // Screening view: hide sub-threshold values so a broad low-level
+    // probability does not wash the whole map.
+    out[i] = v >= 30 ? v : 0;
   }
   return out;
 }
@@ -335,12 +326,10 @@ export function extractThreatContoursGeoJSON(values, grid) {
   const [w, s, e, n] = bbox;
   const dlon = (e - w) / (nx - 1);
   const dlat = (n - s) / (ny - 1);
-  const [tw, ts, te, tn] = PY_THREAT_BBOX;
-
-  const ixMin = Math.max(0, Math.floor((tw - w) / dlon));
-  const ixMax = Math.min(nx - 2, Math.ceil((te - w) / dlon));
-  const iyMin = Math.max(0, Math.floor((n - tn) / dlat));
-  const iyMax = Math.min(ny - 2, Math.ceil((n - ts) / dlat));
+  const ixMin = 0;
+  const ixMax = nx - 2;
+  const iyMin = 0;
+  const iyMax = ny - 2;
 
   const thresholds = [
     { level: "amarillo", thr: 60 },

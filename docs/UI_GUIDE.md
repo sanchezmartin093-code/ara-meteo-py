@@ -10,8 +10,8 @@ shown in the left drawer.
 
 | Rail button | Key | What it represents | Main inputs |
 |---|---|---|---|
-| **Amen.** | `threat` | Conservative composite: maximum of the five hazard fields, limited to the Paraguay window + sentinel belt. Screening index, **not a probability**. | rain, storm, wind gust, hail proxy, raudal |
-| **Lluvia** | `rain` | Probability of rain from the ensemble, rendered as a 0–100 index. Does **not** measure convection. | GEFS/GFS/ECMWF/WRF, antecedent rain |
+| **Amen.** | `threat` | Conservative composite: maximum of the five hazard fields over the active domain (South America by default, Paraguay when focused). Screening index, **not a probability**. | rain, storm, wind gust, hail proxy, raudal |
+| **Lluvia** | `rain` | GEFS probability of rain ≥ 1 mm/h (31 members), rendered as a 0–100 index. Does **not** measure convection. | GEFS/GFS/ECMWF/WRF, antecedent rain |
 | **Convec.** | `storm` | Probability of organised convection. Does **not** measure rain amount. | CAPE/CIN, 0–6 km shear, ensemble rain, GOES/GLM cold tops, BTD and cooling |
 | **Viento** | `wind_gust` | Probability of gusts ≥ 70 km/h. It is not the expected wind speed. | GEFS gust ensemble |
 | **Granizo** | `hail_proxy` | Hail potential proxy without radar. | CAPE, shear, lapse rate, freezing level, storm probability |
@@ -35,9 +35,9 @@ The app opens on **Amenaza**:
 
 - Cell value = `max(rain, storm, wind_gust, hail_proxy, flash_flood)`.
 - Values below 30 are hidden to avoid washing the map with low probabilities.
-- The raster is masked to `PY_THREAT_BBOX` (`-63.5, -28.5, -53.5, -19.0`), the
-  Paraguay window + sentinel belt. Individual layers still cover the full
-  South America domain.
+- The composite covers the **active domain**: the South America grid in the
+  macro view and the higher-resolution Paraguay grid when the map focuses on
+  Paraguay. All five individual layers follow the same rule.
 - If the composite is high, open the individual layer to identify the driver.
 
 ## 3. Timeline vs satellite
@@ -49,9 +49,9 @@ The app opens on **Amenaza**:
 
 ### Short-range nowcast (0–60 min)
 
-- The **Horas / Minutos** toggle switches the dock to the motion-perturbation
-  ensemble. The slider then moves through `+15, +30, +45, +60 min` and the map
-  raster shows **P(cold cloud)** at the selected lead.
+- The **Horas / Minutos** toggle switches the dock to the 10-member
+  motion-perturbation ensemble. The slider then moves through `+15, +30, +45,
+  +60 min` and the map raster shows **P(cold cloud)** at the selected lead.
 - `Detalle →` opens the **Ahora (0–60 min)** panel with p10/p50/p90 brightness
   temperature, cold-cloud probability, lightning p90, motion vector, QC and the
   point-level evolution.
@@ -62,6 +62,23 @@ The app opens on **Amenaza**:
   so they are not confused with the minute field.
 - If the API artifacts are absent, **Minutos** stays disabled and the panel
   shows an explicit pending state.
+
+### Naming: two different “ensembles”
+
+The UI never calls both products an “ensemble” without qualification:
+
+| Label | Product | What it means |
+|---|---|---|
+| **Lluvia** / “Lluvia intensa — probabilidad GEFS” | Hourly `rain` hazard layer | GEFS 31-member probability of ≥ 1 mm/h at the forecast hour. Shown as a 0–100 index, not a rain amount. |
+| **Ensamble de movimiento (0–60 min)** | Short-range nowcast | 10-member C13 brightness-temperature ensemble that perturbs only cell motion. It is an uncalibrated cold-cloud probability, **not** a calibrated probability of rain, and it issues no alerts. |
+
+Rules for new copy:
+
+- The hourly layer is always “probabilidad GEFS”, never a bare “ensemble”.
+- The minute field is always “ensamble de movimiento”, qualified by its 0–60 min
+  window and by “no calibrado”.
+- Both keep the explicit negative: Lluvia does not measure convection; the
+  minute field does not measure rain.
 
 ### Sectoral impacts in alerts
 
@@ -127,7 +144,7 @@ panel.
 - Removed the **Paraguay/Sudamérica** domain toggle, the **Campo** button and
   the **Estac** button from the layer rail.
 - Added the **Tutorial rápido** section to the left drawer.
-- Constrained the composite raster to the Paraguay window and hid values < 30.
+- Let the composite raster follow the active domain (South America by default) and hid values < 30.
 - Added the **Ahora (0–60 min)** panel, the **Horas / Minutos** timeline toggle
   and the point-sheet cold-cloud card. Minute mode is uncalibrated and
   movement-only.

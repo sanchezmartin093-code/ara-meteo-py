@@ -15,6 +15,7 @@
   import ReportModal from "./lib/ReportModal.svelte";
   import ScienceModal from "./lib/ScienceModal.svelte";
   import NowcastNow from "./lib/NowcastNow.svelte";
+  import DataStateNote from "./lib/DataStateNote.svelte";
   import TimelineBar from "./lib/TimelineBar.svelte";
   import LocationSearch from "./lib/LocationSearch.svelte";
   import LayerDrawer from "./lib/LayerDrawer.svelte";
@@ -277,6 +278,14 @@
 
   const currentPick = $derived(pickerSeries[hourIdx] ?? null);
   const watchWarning = $derived(classifyWatchWarning(currentPick, activeHour));
+  // A demo fallback has no NWP behind it: its percentages are placeholders,
+  // never a forecast. The point sheet must say so instead of drawing zeros.
+  const isDemoData = $derived(mvpData?.meta?.data_mode === "demo_fallback");
+  const nowcastPending = $derived(
+    !isDemoData &&
+      !nowcastAtPoint.length &&
+      (nowcastLoading || (nowcastLoaded && nowcastStatus !== "ready"))
+  );
 
   const localSearchHits = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -813,7 +822,15 @@
       <button class="sheet-close" onclick={() => (sheetOpen = false)} aria-label="Cerrar panel">✕</button>
     </div>
 
-    {#if nowcastAtPoint.length}
+    {#if isDemoData}
+      <DataStateNote
+        kind="demo"
+        title="Datos de demostración — no usar como pronóstico"
+        detail="No hay GFS live para este punto: los porcentajes serían relleno, así que no mostramos lluvia, tormenta, viento, granizo ni raudal como si fueran ceros reales."
+      />
+    {/if}
+
+    {#if !isDemoData && nowcastAtPoint.length}
       <section class="al-impact" aria-label="Nowcast de corto plazo en el punto">
         <div class="al-prev-tag">⏱ Ahora (0–60 min) · ensamble de movimiento</div>
         <div class="drawer-stat-row">
@@ -836,94 +853,104 @@
           Ver detalle →
         </button>
       </section>
+    {:else if nowcastPending}
+      <DataStateNote
+        kind="pending"
+        title={nowcastLoading ? "Cargando nowcast 0–60 min" : "Nowcast 0–60 min pendiente"}
+        detail={nowcastLoading
+          ? "Consultando el ensamble de corto plazo para este punto."
+          : "El servidor todavía no publica los artefactos del ensamble 0–60 min; esta tarjeta no se muestra hasta que existan."}
+      />
     {/if}
 
-    {#if watchWarning}
-      <div class="ww-banner" style="border-left: 3px solid {watchWarning.color}">
-        <strong style="color:{watchWarning.color}">{watchWarning.badge}</strong>
-        <span>{watchWarning.action}</span>
-        <small style="opacity:0.8;display:block;margin-top:2px;">
-          Evidencia: {mvpData?.meta?.data_mode === "demo_fallback" ? "Datos demo · no usar como alerta" : mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19 + Estaciones" : "Grilla base"} · Experimental NO OFICIAL DMH
-        </small>
-      </div>
-    {:else if currentPick}
-      <div class="ww-banner" style="border-left: 3px solid #22c55e">
-        <strong style="color:#22c55e">🟢 SIN AMENAZA SIGNIFICATIVA (+{activeHour}h)</strong>
-        <span>Monitoreo continuo activo para esta zona. Sin señales de ráfagas o raudal sobre umbral.</span>
-        <small style="opacity:0.8;display:block;margin-top:2px;">
-          Fuentes: {mvpData?.meta?.data_mode === "demo_fallback" ? "Datos demo" : mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19" : "Base"} · NO OFICIAL DMH
-        </small>
-      </div>
-    {/if}
-
-    <div class="hazard-matrix">
-      {#each [["rain", "Lluvia"], ["storm", "Torm."], ["wind_gust", "Viento"], ["hail_proxy", "Granizo*"], ["flash_flood", "Raudal"]] as [k, lbl]}
-        {@const pct = Math.round(currentPick[k] * 100)}
-        {@const col = severityColor(currentPick[k])}
-        <div class="hm-cell" style="border-top: 2px solid {col}">
-          <span class="hm-k">{lbl}</span>
-          <span class="hm-v" style="color: {col}">{pct}%</span>
+    {#if !isDemoData}
+      {#if watchWarning}
+        <div class="ww-banner" style="border-left: 3px solid {watchWarning.color}">
+          <strong style="color:{watchWarning.color}">{watchWarning.badge}</strong>
+          <span>{watchWarning.action}</span>
+          <small style="opacity:0.8;display:block;margin-top:2px;">
+            Evidencia: {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19 + Estaciones" : "Grilla base"} · Experimental NO OFICIAL DMH
+          </small>
         </div>
-      {/each}
-    </div>
+      {:else if currentPick}
+        <div class="ww-banner" style="border-left: 3px solid #22c55e">
+          <strong style="color:#22c55e">🟢 SIN AMENAZA SIGNIFICATIVA (+{activeHour}h)</strong>
+          <span>Monitoreo continuo activo para esta zona. Sin señales de ráfagas o raudal sobre umbral.</span>
+          <small style="opacity:0.8;display:block;margin-top:2px;">
+            Fuentes: {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19" : "Base"} · NO OFICIAL DMH
+          </small>
+        </div>
+      {/if}
 
-    <div class="meteogram-box">
-      <div class="meteogram-title">
-        <span>
-          {currentPick.qnh != null ? `GFS Real: QNH ${currentPick.qnh.toFixed(1)} hPa` : "Meteograma"}
-          {currentPick.rainMmh != null ? ` · ${currentPick.rainMmh.toFixed(1)} mm/h` : ""}
-          {currentPick.gustKmh != null ? ` · ${currentPick.gustKmh.toFixed(0)} km/h` : ""}
-        </span>
-        <span>{LAYER_META[layer].full}</span>
-      </div>
-      <svg viewBox="0 0 320 72" width="100%" height="72">
-        {#each svgPoints as p, idx}
-          <rect
-            x={(p.x - 8).toFixed(1)}
-            y={p.y.toFixed(1)}
-            width="16"
-            height={p.barH.toFixed(1)}
-            rx="3"
-            fill={severityColor(p.val)}
-            opacity={idx === hourIdx ? 0.95 : 0.45}
-          />
-          <text x={p.x.toFixed(1)} y="70" text-anchor="middle" fill="#94a3b8" font-size="8">+{p.h}h</text>
+      <div class="hazard-matrix">
+        {#each [["rain", "Lluvia"], ["storm", "Torm."], ["wind_gust", "Viento"], ["hail_proxy", "Granizo*"], ["flash_flood", "Raudal"]] as [k, lbl]}
+          {@const pct = Math.round(currentPick[k] * 100)}
+          {@const col = severityColor(currentPick[k])}
+          <div class="hm-cell" style="border-top: 2px solid {col}">
+            <span class="hm-k">{lbl}</span>
+            <span class="hm-v" style="color: {col}">{pct}%</span>
+          </div>
         {/each}
-        {#if svgPoints.length}
-          {#if svgPoints.every((p) => p.yQnh != null)}
+      </div>
+
+      <div class="meteogram-box">
+        <div class="meteogram-title">
+          <span>
+            {currentPick.qnh != null ? `GFS Real: QNH ${currentPick.qnh.toFixed(1)} hPa` : "Meteograma"}
+            {currentPick.rainMmh != null ? ` · ${currentPick.rainMmh.toFixed(1)} mm/h` : ""}
+            {currentPick.gustKmh != null ? ` · ${currentPick.gustKmh.toFixed(0)} km/h` : ""}
+          </span>
+          <span>{LAYER_META[layer].full}</span>
+        </div>
+        <svg viewBox="0 0 320 72" width="100%" height="72">
+          {#each svgPoints as p, idx}
+            <rect
+              x={(p.x - 8).toFixed(1)}
+              y={p.y.toFixed(1)}
+              width="16"
+              height={p.barH.toFixed(1)}
+              rx="3"
+              fill={severityColor(p.val)}
+              opacity={idx === hourIdx ? 0.95 : 0.45}
+            />
+            <text x={p.x.toFixed(1)} y="70" text-anchor="middle" fill="#94a3b8" font-size="8">+{p.h}h</text>
+          {/each}
+          {#if svgPoints.length}
+            {#if svgPoints.every((p) => p.yQnh != null)}
+              <polyline
+                fill="none"
+                stroke="#38bdf8"
+                stroke-width="1.3"
+                stroke-dasharray="3 2"
+                points={svgPoints.map((p) => `${p.x.toFixed(1)},${p.yQnh.toFixed(1)}`).join(" ")}
+                opacity="0.9"
+              />
+            {/if}
             <polyline
               fill="none"
-              stroke="#38bdf8"
-              stroke-width="1.3"
-              stroke-dasharray="3 2"
-              points={svgPoints.map((p) => `${p.x.toFixed(1)},${p.yQnh.toFixed(1)}`).join(" ")}
-              opacity="0.9"
+              stroke="#ffffff"
+              stroke-width="1.6"
+              points={svgPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}
+              opacity="0.85"
+            />
+            <circle
+              cx={svgPoints[hourIdx].x.toFixed(1)}
+              cy={svgPoints[hourIdx].y.toFixed(1)}
+              r="4"
+              fill="#fff"
+              stroke="#e53935"
+              stroke-width="2"
             />
           {/if}
-          <polyline
-            fill="none"
-            stroke="#ffffff"
-            stroke-width="1.6"
-            points={svgPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}
-            opacity="0.85"
-          />
-          <circle
-            cx={svgPoints[hourIdx].x.toFixed(1)}
-            cy={svgPoints[hourIdx].y.toFixed(1)}
-            r="4"
-            fill="#fff"
-            stroke="#e53935"
-            stroke-width="2"
-          />
-        {/if}
-      </svg>
-      <div class="tracks-4">
-        <div><span>🌧 Lluvia</span><strong>{currentPick.rainMmh != null ? `${currentPick.rainMmh.toFixed(1)} mm/h` : "N/D"}</strong></div>
-        <div><span>💨 Ráfaga / 850hPa</span><strong>{currentPick.gustKmh != null ? `${currentPick.gustKmh.toFixed(0)} km/h` : "N/D"}{currentPick.salljKmh != null ? ` / ${currentPick.salljKmh.toFixed(0)}` : ""}</strong></div>
-        <div><span>⛈ CAPE</span><strong>{currentPick.cape != null ? `${Math.round(currentPick.cape)} J/kg` : "N/D"}</strong></div>
-        <div><span>🧭 QNH</span><strong>{currentPick.qnh != null ? `${currentPick.qnh.toFixed(1)} hPa` : "N/D"}</strong></div>
+        </svg>
+        <div class="tracks-4">
+          <div><span>🌧 Lluvia</span><strong>{currentPick.rainMmh != null ? `${currentPick.rainMmh.toFixed(1)} mm/h` : "N/D"}</strong></div>
+          <div><span>💨 Ráfaga / 850hPa</span><strong>{currentPick.gustKmh != null ? `${currentPick.gustKmh.toFixed(0)} km/h` : "N/D"}{currentPick.salljKmh != null ? ` / ${currentPick.salljKmh.toFixed(0)}` : ""}</strong></div>
+          <div><span>⛈ CAPE</span><strong>{currentPick.cape != null ? `${Math.round(currentPick.cape)} J/kg` : "N/D"}</strong></div>
+          <div><span>🧭 QNH</span><strong>{currentPick.qnh != null ? `${currentPick.qnh.toFixed(1)} hPa` : "N/D"}</strong></div>
+        </div>
       </div>
-    </div>
+    {/if}
 
     <div class="sheet-note">
       {#if pickedPoint.station?.source === "DMH_EMA" || pickedPoint.station?.source === "METAR"}
