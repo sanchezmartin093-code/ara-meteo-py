@@ -1,6 +1,8 @@
 # Notifications runbook — Telegram and Web Push
 
-**Status:** production pilot (2026-12-13), `shadow_mode=false` on the VPS. Ára Alert is **not**
+**Status:** shadow mode restored (2026-12-13T01:55Z). The VPS runs the fail-closed
+container with `SHADOW_MODE=true`; public dispatch stays disabled until the field leaves
+`demo_fallback` and the G2 gate is signed. Ára Alert is **not**
 an official warning service; DMH-DINAC is the authority. Message footers say **Experimental**;
 the bot profile, channel description and website carry the non-official disclaimer.
 **Owner:** on-call engineer (delivery) + science lead (gate decisions).
@@ -17,7 +19,30 @@ the bot profile, channel description and website carry the non-official disclaim
 | Public channel | `@ara_alert_py` (`-1005858479341`) |
 | Pages env | `ARA_API_ORIGIN=https://api.ara-alert.com` |
 | Web Push | VAPID configured on the VPS |
-| Mode | `shadow_mode=false`; kill switch available |
+| Mode | `shadow_mode=true`; kill switch available. Demo/fallback fields never dispatch. |
+
+### Runtime and rollback (2026-12-13)
+
+The API runs from the GHCR image, not from the old systemd binary:
+
+```bash
+docker run -d --name ara-alert-api --restart unless-stopped --network host \
+  --env-file /etc/ara-alert.env \
+  -e SHADOW_MODE=true \
+  -e ARA_WEB_DIR=/nix/store/<ara-alert-web>/ \
+  -v /var/lib/ara-alert:/var/lib/ara-alert \
+  ghcr.io/sanchezmartin093-code/ara-alert:latest
+```
+
+`ara-alert.service` is stopped and disabled. Rollback:
+
+```bash
+docker rm -f ara-alert-api
+systemctl enable --now ara-alert.service   # env file keeps SHADOW_MODE=true
+```
+
+Backups from the switch: `/opt/ara-alert/target/release/clima-server.bak-20261213-0155`
+and `/etc/ara-alert.env.bak-20261213-0155`.
 
 This runbook covers the two channels that exist in code today: **Telegram** (broadcast
 channels plus bot webhook) and **PWA Web Push** (VAPID). It also documents the subscriber
@@ -44,6 +69,22 @@ Non-negotiable gates:
 Push fan-out checks both the kill switch and `shadow_mode`: in shadow mode it sends zero
 notifications unless `ARA_PUSH_SHADOW=1` is set, which allows sends **only to test
 subscriptions** you control. Never enable it with real public subscribers.
+
+### Fail-closed on demo data
+
+Two independent guards prevent a `demo_fallback` field from reaching a public channel:
+
+1. `run_dispatch` returns before evaluating recipients when `data_mode` is not
+   `live_gfs_*`; no Telegram or push call is made.
+2. `evaluate_public_alerts` marks every alert as shadow (`shadow = true`) and the CAP
+   status as `Test` whenever `SHADOW_MODE=true` or `data_mode != live_gfs_gefs`.
+
+The Pages edge additionally suppresses demo alerts in `/api/alerts.json`, drops demo
+RSS items, and serves a valid no-alert CAP.
+
+**Do not** set `SHADOW_MODE=false` while `/api/health` reports `data_mode:
+demo_fallback`; the service would still refuse to dispatch, but the public status page
+would flag the mismatch.
 
 ---
 
