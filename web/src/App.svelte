@@ -524,11 +524,16 @@
         if (glmRes.ok) glmMeta = await glmRes.json();
       } catch { /* demo fallback */ }
       // Do not probe c13.png with a HEAD request: a missing IR artifact would
-      // still surface a 404 in the console. The GLM feed is the availability
-      // signal for the satellite control; IR is only added when the server
-      // actually starts publishing it (satIrAvailable stays false for now).
+      // still surface a 404 in the console. The quantitative products summary
+      // is the availability signal for C13; GLM can exist without the IR PNG.
+      try {
+        const prodRes = await fetch("/api/goes/products.json");
+        if (prodRes.ok) {
+          const products = await prodRes.json();
+          satIrAvailable = products?.bands?.C13?.status === "ok";
+        }
+      } catch { /* no IR */ }
       satGlmAvailable = (glmMeta?.n_flashes || 0) > 0;
-      satIrAvailable = false;
     }
     if (!loaded) {
       const dataRes = await fetch("./data/mvp_hourly.json");
