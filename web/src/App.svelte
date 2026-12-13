@@ -49,7 +49,7 @@
   let mvpData = $state(null);
   let sources = $state([]);
   let liveSnapshot = $state(null);
-  let domain = $state("focus_py");
+  let domain = $state("macro_sa");
   let layer = $state("rain");
   let hourIdx = $state(0);
   let isPlaying = $state(false);
@@ -534,8 +534,8 @@
     map = new maplibregl.Map({
       container: mapContainer,
       style: MAP_STYLE_URL,
-      center: [-57.6, -24.5],
-      zoom: 4.9,
+      center: [-59.0, -21.0],
+      zoom: 2.7,
       attributionControl: false,
     });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");

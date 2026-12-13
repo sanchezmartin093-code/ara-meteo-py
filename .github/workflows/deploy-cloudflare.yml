@@ -41,7 +41,7 @@ jobs:
 
       - if: steps.creds.outputs.ready == 'true'
         name: Build static PWA
-        run: cd web && npm ci && VITE_STATIC_MODE=true npm run build
+        run: cd web && npm ci && VITE_STATIC_MODE=false npm run build
 
       - if: steps.creds.outputs.ready == 'true'
         name: Deploy web/dist + Pages Functions

@@ -1,0 +1,39 @@
+name: Set Cloudflare Pages API origin
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  set-env:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check credentials
+        id: creds
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
+            echo "Cloudflare secrets are not configured."
+            exit 1
+          fi
+
+      - name: Set ARA_API_ORIGIN for production
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          API_ORIGIN: https://api.ara-alert.com
+        run: |
+          set -euo pipefail
+          payload=$(jq -n --arg origin "$API_ORIGIN" \
+            '{deployment_configs:{production:{env_vars:{ARA_API_ORIGIN:{value:$origin}}}}}')
+          curl -fsS -X PATCH \
+            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/pages/projects/ara-alert" \
+            -H "Authorization: Bearer ${CF_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data "$payload" \
+            | jq '{success, errors, project: .result.name}'
