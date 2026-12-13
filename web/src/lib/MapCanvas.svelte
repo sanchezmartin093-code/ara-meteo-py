@@ -62,7 +62,10 @@
   let layersReady = $state(false);
   let appliedSatVersion = "";
   let appliedGlmCount = -1;
-  let pilotData = $state(null);
+  // Plain variable, not `$state`: applyPilotKernel mutates each feature in
+  // place and refreshes the source. A reactive proxy here re-triggers the map
+  // effect on every property write, which hangs the renderer.
+  let pilotData = null;
 
   function createPulseMarkerEl() {
     const el = document.createElement("div");
