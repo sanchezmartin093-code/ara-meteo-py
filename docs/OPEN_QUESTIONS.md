@@ -16,6 +16,7 @@ the next design round. No question here requires code.
 | FAR | Use international standard | No single standard; target FAR ≤ 0.30–0.35, POD ≥ 0.70, publish curve |
 | Stack | AI-assisted, fast, not Python-heavy | Python + Polars control plane; Rust only if needed |
 | "Polar" | Ambiguous | Clarified: Polars / polar satellites / polarimetric radar |
+| Liability model | Informational-only (*as-is*, no binding instructions) | Non-binding informational output only, `NO OFICIAL DMH-DINAC` label, link to official DMH-DINAC/SEN warnings, terms & disclaimer at `/privacidad/#descargos` |
 
 ## 2. Questions that change the design
 
@@ -23,8 +24,10 @@ the next design round. No question here requires code.
 1. **Who is the fiscal sponsor?** A university, an NGO, a municipality or a foundation.
    Without one, the service cannot receive grants or sign data agreements.
    *Default: none → "experimental dashboard", no public alerts.*
-2. **What is the liability model?** Disclaimer + terms of service + insurance?
-   *Default: informational only, no actionable instructions.*
+2. **[RESOLVED 2026-12-13] What is the liability model?**
+   Adopted: **informational-only (*as-is*), no binding safety/evacuation/closure instructions**,
+   mandatory `NO OFICIAL DMH-DINAC` labelling across UI/API/MCP, and explicit terms of use and
+   liability disclaimer in `web/public/privacidad/index.html#descargos` (with non-imperative wording in `AlertsModal.svelte`). Insurance deferred until a fiscal sponsor exists for active public alerting.
 3. **Will the service be labelled "experimental" for 1–2 years?**
    *Default: yes.*
 4. **Do you want to integrate with DMH CAP or stay separate?**

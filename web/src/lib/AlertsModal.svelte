@@ -209,19 +209,19 @@
         bestVal = w;
         bestPhenom = "Viento / Wake Low";
         bestHour = h;
-        action = "Asegurá objetos sueltos y evitá zonas arboladas.";
+        action = "Señal informativa compatible con ráfagas fuertes; consultá avisos oficiales.";
       }
       if (fl >= minRaudal && fl > bestVal) {
         bestVal = fl;
         bestPhenom = "Riesgo de Raudal";
         bestHour = h;
-        action = "Evitá cruces de arroyos y calles anegables.";
+        action = "Señal informativa compatible con anegamiento urbano; consultá avisos oficiales.";
       }
       if (r >= minRain && r > bestVal) {
         bestVal = r;
         bestPhenom = "Lluvia Intensa / Tormenta";
         bestHour = h;
-        action = "Buscá resguardo seguro y desconectá equipos sensibles.";
+        action = "Señal informativa compatible con tormenta intensa; consultá avisos oficiales.";
       }
     }
 
