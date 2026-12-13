@@ -5,6 +5,9 @@
     mvpData = null,
     layer = "rain",
     windMode = "speed",
+    rainMode = "prob",
+    stormMode = "prob",
+    raudalMode = "risk",
     forecastHours = [],
     hourIdx = $bindable(0),
     isPlaying = false,
@@ -21,9 +24,13 @@
   let legendHelpOpen = $state(false);
 
   const hasMinutes = $derived(nowcastLeads.length > 0);
-  const activeMeta = $derived(
-    layer === "wind_gust" && windMode === "speed" ? LAYER_META.wind_speed : LAYER_META[layer]
-  );
+  const activeMeta = $derived.by(() => {
+    if (layer === "wind_gust" && windMode === "speed") return LAYER_META.wind_speed;
+    if (layer === "rain" && rainMode === "rate") return LAYER_META.rain_rate;
+    if (layer === "storm" && stormMode === "cape") return LAYER_META.storm_cape;
+    if (layer === "flash_flood" && raudalMode === "depth") return LAYER_META.raudal_depth;
+    return LAYER_META[layer];
+  });
   const activeMinute = $derived(
     nowcastLeads[Math.min(minuteIdx, Math.max(0, nowcastLeads.length - 1))] ?? null
   );

@@ -8,6 +8,9 @@
     sampleGridValue,
     renderGridToDataUrl,
     extractThreatContoursGeoJSON,
+    severityArray,
+    RAIN_THRESHOLDS,
+    CAPE_THRESHOLDS,
   } from "./geo.js";
   import { applyPilotKernel } from "./raudalKernel.js";
   import { PY_DEPARTMENTS } from "./departments.js";
@@ -32,6 +35,9 @@
     domain = "macro_sa",
     layer = "rain",
     windMode = "speed",
+    rainMode = "prob",
+    stormMode = "prob",
+    raudalMode = "risk",
     activeHour = 0,
     showFullField = false,
     raudalPointsVisible = false,
@@ -154,7 +160,7 @@
     });
     // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
     update?.catch?.(() => {});
-    if (nowcast?.grid || mode === "speed") {
+    if (nowcast?.grid || mode !== "hazard") {
       // Probability overlays and physical speed fields are not alert contours.
       map.getSource("alert-polygons")?.setData({ type: "FeatureCollection", features: [] });
     } else {
@@ -165,11 +171,28 @@
   function valuesForLayer(frame, layerKey, grid) {
     if (layerKey === "threat") return hazardIndex(frame, grid);
     if (layerKey === "wind_gust" && windMode === "speed") return frame.gust_kmh || frame.wind_gust;
+    if (layerKey === "rain" && rainMode === "rate") {
+      return severityArray(frame.rain_mmh, RAIN_THRESHOLDS);
+    }
+    if (layerKey === "storm" && stormMode === "cape") {
+      return severityArray(frame.cape_jkg, CAPE_THRESHOLDS);
+    }
+    if (layerKey === "flash_flood" && raudalMode === "depth") {
+      return new Array((grid?.nx || 0) * (grid?.ny || 0)).fill(0);
+    }
     return frame[layerKey];
   }
 
   function rasterMode() {
-    return layer === "wind_gust" && windMode === "speed" ? "speed" : "hazard";
+    if (layer === "wind_gust" && windMode === "speed") return "speed";
+    if (
+      (layer === "rain" && rainMode === "rate") ||
+      (layer === "storm" && stormMode === "cape") ||
+      (layer === "flash_flood" && raudalMode === "depth")
+    ) {
+      return "severity";
+    }
+    return "hazard";
   }
 
   /**
@@ -370,7 +393,7 @@
 
     map.addSource("alert-polygons", {
       type: "geojson",
-      data: nowcast?.grid || mode === "speed"
+      data: nowcast?.grid || mode !== "hazard"
         ? { type: "FeatureCollection", features: [] }
         : extractThreatContoursGeoJSON(values, grid),
     });
@@ -473,7 +496,7 @@
       source: "raudal-pilot",
       minzoom: 10.5,
       layout: {
-        visibility: layer === "flash_flood" ? "visible" : "none",
+        visibility: layer === "flash_flood" && raudalMode === "risk" ? "visible" : "none",
         "line-cap": "round",
         "line-join": "round",
       },
@@ -497,6 +520,28 @@
           0.10,
           0.9,
         ],
+      },
+    });
+    map.addLayer({
+      id: "raudal-pilot-depth",
+      type: "line",
+      source: "raudal-pilot",
+      minzoom: 10.5,
+      layout: {
+        visibility: layer === "flash_flood" && raudalMode === "depth" ? "visible" : "none",
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": [
+          "interpolate", ["linear"], ["coalesce", ["get", "depth_m"], 0],
+          0, "#22c55e", 0.1, "#eab308", 0.3, "#f97316", 0.5, "#ef4444", 1.0, "#b91c1c",
+        ],
+        "line-width": [
+          "interpolate", ["linear"], ["coalesce", ["get", "depth_m"], 0],
+          0, 1.2, 1.0, 4.5,
+        ],
+        "line-opacity": 0.9,
       },
     });
     map.addSource("raudal-sen", {
@@ -573,6 +618,16 @@
           p,
         );
       });
+      map.on("click", "raudal-pilot-depth", (ev) => {
+        ev.originalEvent.stopPropagation();
+        const p = ev.features[0].properties;
+        const [lon, lat] = ev.lngLat.toArray();
+        emitPick(
+          lon, lat,
+          `🌊 ${p.basin || "Mburicaó"} · profundidad ${Number(p.depth_m || 0).toFixed(2)} m`,
+          p,
+        );
+      });
       map.on("click", "raudal-sen-circle", (ev) => {
         ev.originalEvent.stopPropagation();
         const p = ev.features[0].properties;
@@ -640,6 +695,13 @@
             `${escapeHtml(p.basin || "Mburicaó")} · CN ${escapeHtml(p.cn_ajustado ?? p.cn ?? "—")}<br>` +
             `<span>riesgo ${escapeHtml(p.dynamic_risk ?? 0)}/100 · prof. ${escapeHtml(p.depth_m ?? 0)} m` +
             ` · ${escapeHtml(p.dynamic_source || "sin fuente")} · diagnóstico 1D, no calibrado</span>`,
+        },
+        {
+          id: "raudal-pilot-depth",
+          html: (p) =>
+            `<strong>🌊 Profundidad de calle</strong><br>` +
+            `${escapeHtml(p.basin || "Mburicaó")} · ${escapeHtml(Number(p.depth_m || 0).toFixed(2))} m<br>` +
+            `<span>${escapeHtml(p.dynamic_source || "sin fuente")} · diagnóstico 1D, no calibrado</span>`,
         },
         {
           id: "eta-vectors-line",
@@ -926,6 +988,9 @@
     void activeHour;
     void layer;
     void windMode;
+    void rainMode;
+    void stormMode;
+    void raudalMode;
     void domain;
     void data;
     void nowcast;
@@ -936,8 +1001,16 @@
     void layersReady;
     updateMapFrame();
     const raudalVisible = layer === "flash_flood" ? "visible" : "none";
-    for (const id of ["raudals-circle", "raudal-pilot-line", "citizen-reports-circle"]) {
+    for (const id of ["raudals-circle", "citizen-reports-circle"]) {
       if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", raudalVisible);
+    }
+    const riskLineVisible = layer === "flash_flood" && raudalMode === "risk" ? "visible" : "none";
+    if (map?.getLayer("raudal-pilot-line")) {
+      map.setLayoutProperty("raudal-pilot-line", "visibility", riskLineVisible);
+    }
+    const depthLineVisible = layer === "flash_flood" && raudalMode === "depth" ? "visible" : "none";
+    if (map?.getLayer("raudal-pilot-depth")) {
+      map.setLayoutProperty("raudal-pilot-depth", "visibility", depthLineVisible);
     }
     const pointsVisible = layer === "flash_flood" && raudalPointsVisible ? "visible" : "none";
     for (const id of ["raudal-sen-circle", "raudal-facilities-circle"]) {

@@ -22,6 +22,9 @@
     showFullField = $bindable(false),
     raudalPointsVisible = $bindable(false),
     windMode = $bindable("speed"),
+    rainMode = $bindable("prob"),
+    stormMode = $bindable("prob"),
+    raudalMode = $bindable("risk"),
     particlesEnabled = $bindable(true),
     satVisible = false,
     satAvailable = false,
@@ -183,6 +186,72 @@
           </div>
         {/if}
       </aside>
+      {#if layer === "rain"}
+        <aside class="sat-legend" aria-label="Leyenda de lluvia">
+          <div class="sat-legend-head" style="cursor:default">
+            <span class="sat-legend-title">💧 Lluvia</span>
+            <span class="sat-legend-sub">probabilidad o intensidad</span>
+          </div>
+          <div class="sat-legend-body">
+            <div class="bm-tabs" style="margin-bottom:6px;">
+              <button class="bm-tab" class:active={rainMode === "prob"} type="button" onclick={() => (rainMode = "prob")}>
+                Probabilidad
+              </button>
+              <button class="bm-tab" class:active={rainMode === "rate"} type="button" onclick={() => (rainMode = "rate")}>
+                Lluvia mm/h
+              </button>
+            </div>
+            {#if rainMode === "prob"}
+              <ul class="sat-rows">
+                {#each LAYER_META.rain.cuts as cut}
+                  <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
+                {/each}
+              </ul>
+              <p class="sat-note">P(lluvia ≥1 mm/h). Los porcentajes no son mm/h.</p>
+            {:else}
+              <ul class="sat-rows">
+                {#each LAYER_META.rain_rate.cuts as cut}
+                  <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
+                {/each}
+              </ul>
+              <p class="sat-note">Color = severidad; etiqueta = mm/h. GFS 0.25°, no calibrada.</p>
+            {/if}
+          </div>
+        </aside>
+      {/if}
+      {#if layer === "storm"}
+        <aside class="sat-legend" aria-label="Leyenda de convección">
+          <div class="sat-legend-head" style="cursor:default">
+            <span class="sat-legend-title">⛈ Convección</span>
+            <span class="sat-legend-sub">probabilidad o ambiente</span>
+          </div>
+          <div class="sat-legend-body">
+            <div class="bm-tabs" style="margin-bottom:6px;">
+              <button class="bm-tab" class:active={stormMode === "prob"} type="button" onclick={() => (stormMode = "prob")}>
+                Probabilidad
+              </button>
+              <button class="bm-tab" class:active={stormMode === "cape"} type="button" onclick={() => (stormMode = "cape")}>
+                CAPE J/kg
+              </button>
+            </div>
+            {#if stormMode === "prob"}
+              <ul class="sat-rows">
+                {#each LAYER_META.storm.cuts as cut}
+                  <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
+                {/each}
+              </ul>
+              <p class="sat-note">Probabilidad de tormenta organizada.</p>
+            {:else}
+              <ul class="sat-rows">
+                {#each LAYER_META.storm_cape.cuts as cut}
+                  <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
+                {/each}
+              </ul>
+              <p class="sat-note">CAPE = ambiente convectivo; no es intensidad de tormenta. No calibrado.</p>
+            {/if}
+          </div>
+        </aside>
+      {/if}
       {#if layer === "wind_gust"}
         <aside class="sat-legend wind-legend" aria-label="Leyenda de viento">
           <button
@@ -253,35 +322,65 @@
         </button>
         {#if raudalLegendOpen}
           <div class="sat-legend-body">
-            <div class="legend-group-title">Calles · riesgo</div>
-            <ul class="sat-rows">
-              <li><i class="line-swatch" style="background:#38bdf8"></i> Sin señal (azul tenue)</li>
-              <li><i class="line-swatch" style="background:#eab308"></i> Precaución</li>
-              <li><i class="line-swatch" style="background:#f97316"></i> Alto</li>
-              <li><i class="line-swatch" style="background:#ef4444"></i> Crítico</li>
-            </ul>
-            <div class="legend-group-title">Referencia</div>
-            <ul class="sat-rows">
-              <li><i class="dot" style="background:#f59e0b;box-shadow:none"></i> Ancla histórica de raudal</li>
-            </ul>
-            <label class="legend-toggle">
-              <input type="checkbox" bind:checked={raudalPointsVisible} />
-              Mostrar SEN y facilidades
-            </label>
-            {#if raudalPointsVisible}
+            <div class="bm-tabs" style="margin-bottom:6px;">
+              <button
+                class="bm-tab"
+                class:active={raudalMode === "risk"}
+                type="button"
+                onclick={() => (raudalMode = "risk")}
+              >
+                Riesgo
+              </button>
+              <button
+                class="bm-tab"
+                class:active={raudalMode === "depth"}
+                type="button"
+                onclick={() => (raudalMode = "depth")}
+              >
+                Profundidad m
+              </button>
+            </div>
+            {#if raudalMode === "risk"}
+              <div class="legend-group-title">Calles · riesgo</div>
               <ul class="sat-rows">
-                <li><i class="dot" style="background:#ef4444;box-shadow:none"></i> Punto crítico SEN</li>
-                <li><i class="dot" style="background:#a78bfa;box-shadow:none"></i> Escuela / facultad</li>
-                <li><i class="dot" style="background:#f472b6;box-shadow:none"></i> Hospital / salud</li>
-                <li><i class="dot" style="background:#facc15;box-shadow:none"></i> Energía</li>
+                <li><i class="line-swatch" style="background:#38bdf8"></i> Sin señal (azul tenue)</li>
+                <li><i class="line-swatch" style="background:#eab308"></i> Precaución</li>
+                <li><i class="line-swatch" style="background:#f97316"></i> Alto</li>
+                <li><i class="line-swatch" style="background:#ef4444"></i> Crítico</li>
               </ul>
+              <div class="legend-group-title">Referencia</div>
+              <ul class="sat-rows">
+                <li><i class="dot" style="background:#f59e0b;box-shadow:none"></i> Ancla histórica de raudal</li>
+              </ul>
+              <label class="legend-toggle">
+                <input type="checkbox" bind:checked={raudalPointsVisible} />
+                Mostrar SEN y facilidades
+              </label>
+              {#if raudalPointsVisible}
+                <ul class="sat-rows">
+                  <li><i class="dot" style="background:#ef4444;box-shadow:none"></i> Punto crítico SEN</li>
+                  <li><i class="dot" style="background:#a78bfa;box-shadow:none"></i> Escuela / facultad</li>
+                  <li><i class="dot" style="background:#f472b6;box-shadow:none"></i> Hospital / salud</li>
+                  <li><i class="dot" style="background:#facc15;box-shadow:none"></i> Energía</li>
+                </ul>
+              {/if}
+              <p class="sat-note">
+                Las <strong>líneas</strong> son calles y su color es el riesgo calculado.
+                Los <strong>puntos</strong> son lugares de referencia, no niveles de riesgo.
+                Diagnóstico 1D, no calibrado; azul tenue = sin señal, no es agua ni aviso.
+              </p>
+            {:else}
+              <div class="legend-group-title">Profundidad de calle</div>
+              <ul class="sat-rows">
+                {#each LAYER_META.raudal_depth.cuts as cut}
+                  <li><i class="line-swatch" style={`background:${cut.color}`}></i> {cut.label}</li>
+                {/each}
+              </ul>
+              <p class="sat-note">
+                Solo piloto Mburicaó. Color = severidad; etiqueta = metros.
+                Diagnóstico 1D, no es un modelo hidráulico ni un aviso.
+              </p>
             {/if}
-            <p class="sat-note">
-              Las <strong>líneas</strong> son calles y su color es el riesgo calculado.
-              Los <strong>puntos</strong> son lugares de referencia, no niveles de riesgo.
-              Diagnóstico 1D, no calibrado; azul tenue = sin señal, no es agua ni aviso.
-              Pasá el cursor sobre calles y puntos para ver qué son.
-            </p>
           </div>
         {/if}
       </aside>

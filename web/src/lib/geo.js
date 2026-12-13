@@ -19,6 +19,17 @@ export const LAYER_META = {
       { color: "#ef4444", label: "≥75 Muy alto", meaning: "Probabilidad GEFS muy alta; lluvia estimada >25 mm/h, raudales y anegamientos." },
     ],
   },
+  rain_rate: {
+    short: "Lluvia",
+    full: "Lluvia — intensidad GFS (mm/h)",
+    cuts: [
+      { color: "#22c55e", label: "0–2 mm/h", meaning: "Lluvia leve." },
+      { color: "#eab308", label: "2–10 mm/h", meaning: "Lluvia moderada." },
+      { color: "#f97316", label: "10–25 mm/h", meaning: "Lluvia intensa." },
+      { color: "#ef4444", label: "25–50 mm/h", meaning: "Lluvia muy intensa." },
+      { color: "#b91c1c", label: "≥50 mm/h", meaning: "Lluvia extrema." },
+    ],
+  },
   storm: {
     short: "Convección",
     full: "Convección — probabilidad de tormenta organizada (GFS+GOES)",
@@ -50,6 +61,17 @@ export const LAYER_META = {
       { color: "#b91c1c", label: "≥80 km/h", meaning: "Ráfaga muy dañina; árboles, techos y red eléctrica." },
     ],
   },
+  storm_cape: {
+    short: "Convección",
+    full: "Convección — CAPE GFS (J/kg)",
+    cuts: [
+      { color: "#22c55e", label: "<500 J/kg", meaning: "Ambiente estable." },
+      { color: "#eab308", label: "500–1500 J/kg", meaning: "Ambiente marginal." },
+      { color: "#f97316", label: "1500–3000 J/kg", meaning: "Ambiente favorable." },
+      { color: "#ef4444", label: "3000–4500 J/kg", meaning: "Ambiente muy favorable." },
+      { color: "#b91c1c", label: "≥4500 J/kg", meaning: "Ambiente extremo." },
+    ],
+  },
   hail_proxy: {
     short: "Granizo*",
     full: "Granizo — potencial (proxy sin radar)",
@@ -68,6 +90,17 @@ export const LAYER_META = {
       { color: "#eab308", label: "30–54% Precaución", meaning: "Acumulación en puntos bajos y bocacalles." },
       { color: "#f97316", label: "55–74% Alto", meaning: "Raudal activo en avenidas y arroyos urbanos; evitar cruces." },
       { color: "#ef4444", label: "≥75% Crítico", meaning: "Raudal peligroso capaz de arrastrar vehículos. No cruzar." },
+    ],
+  },
+  raudal_depth: {
+    short: "Raudal",
+    full: "Raudal — profundidad de calle (m, piloto Mburicaó)",
+    cuts: [
+      { color: "#22c55e", label: "0–0.1 m", meaning: "Calle sin agua o charco." },
+      { color: "#eab308", label: "0.1–0.3 m", meaning: "Agua en la calle." },
+      { color: "#f97316", label: "0.3–0.5 m", meaning: "Cruce peligroso." },
+      { color: "#ef4444", label: "0.5–1.0 m", meaning: "Profundidad alta; no cruzar." },
+      { color: "#b91c1c", label: "≥1.0 m", meaning: "Profundidad extrema; peligro." },
     ],
   },
 };
@@ -224,6 +257,46 @@ function sampleSpeedRamp(kmh) {
   return [255, 255, 200, 245];
 }
 
+const SEVERITY_LEVELS = [10, 40, 65, 85, 100];
+const SEVERITY_RAMP = [
+  [0,   34, 197,  94,   0],
+  [1,   34, 197,  94, 120],
+  [30, 234, 179,   8, 190],
+  [55, 249, 115,  22, 215],
+  [75, 239,  68,  68, 235],
+  [100,185,  28,  28, 245],
+];
+export const RAIN_THRESHOLDS = [2, 10, 25, 50];
+export const CAPE_THRESHOLDS = [500, 1500, 3000, 4500];
+
+/** Map a physical field to the shared 0-100 severity index. */
+export function severityArray(values, thresholds) {
+  if (!Array.isArray(values)) return [];
+  return values.map((value) => {
+    if (!Number.isFinite(value)) return 0;
+    let bin = 0;
+    while (bin < thresholds.length && value >= thresholds[bin]) bin += 1;
+    return SEVERITY_LEVELS[bin] ?? 0;
+  });
+}
+
+function sampleSeverityRamp(index) {
+  const v = Math.max(0, Math.min(100, Number(index) || 0));
+  for (let i = 0; i < SEVERITY_RAMP.length - 1; i++) {
+    const a = SEVERITY_RAMP[i], b = SEVERITY_RAMP[i + 1];
+    if (v <= b[0]) {
+      const t = (v - a[0]) / Math.max(1e-6, b[0] - a[0]);
+      return [
+        Math.round(a[1] + (b[1] - a[1]) * t),
+        Math.round(a[2] + (b[2] - a[2]) * t),
+        Math.round(a[3] + (b[3] - a[3]) * t),
+        Math.round(a[4] + (b[4] - a[4]) * t),
+      ];
+    }
+  }
+  return [185, 28, 28, 245];
+}
+
 function mercatorY(latDeg) {
   const rad = (latDeg * Math.PI) / 180;
   return Math.log(Math.tan(Math.PI / 4 + rad / 2));
@@ -275,7 +348,12 @@ export function renderGridToDataUrl(values, grid, options = {}) {
       const bot = v01 * (1 - tx) + v11 * tx;
       const val = top * (1 - ty) + bot * ty;
 
-      const [r, g, b, a] = options.mode === "speed" ? sampleSpeedRamp(val) : sampleRamp(val);
+      const [r, g, b, a] =
+        options.mode === "speed"
+          ? sampleSpeedRamp(val)
+          : options.mode === "severity"
+            ? sampleSeverityRamp(val)
+            : sampleRamp(val);
       // "Campo completo" reveals low-value cells with a faint tint instead of
       // hiding everything below the color threshold. Zero cells stay clear.
       const alpha = fullField && val > 0 ? Math.max(a, 42) : a;

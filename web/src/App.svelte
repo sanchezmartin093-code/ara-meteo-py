@@ -62,6 +62,9 @@
   let minuteIdx = $state(0);
   let raudalPointsVisible = $state(false);
   let windMode = $state("speed");
+  let rainMode = $state("prob");
+  let stormMode = $state("prob");
+  let raudalMode = $state("risk");
 
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
@@ -123,7 +126,13 @@
     };
   });
   const windSpeedMode = $derived(layer === "wind_gust" && windMode === "speed");
-  const nowcastOverlay = $derived(minuteMode && !windSpeedMode ? nowcastField : null);
+  const spectrumMode = $derived(
+    windSpeedMode ||
+      (layer === "rain" && rainMode === "rate") ||
+      (layer === "storm" && stormMode === "cape") ||
+      (layer === "flash_flood" && raudalMode === "depth")
+  );
+  const nowcastOverlay = $derived(minuteMode && !spectrumMode ? nowcastField : null);
   const nowcastPoint = $derived(
     pickedPoint
       ? { lon: pickedPoint.lon, lat: pickedPoint.lat, label: pickedPoint.label }
@@ -155,7 +164,7 @@
     minuteMode = false;
   });
   $effect(() => {
-    if (windSpeedMode) minuteMode = false;
+    if (spectrumMode) minuteMode = false;
   });
 
   async function loadNowcast() {
@@ -574,6 +583,9 @@
   nowcast={nowcastOverlay}
   raudalNowcast={nowcastField}
   {windMode}
+  {rainMode}
+  {stormMode}
+  {raudalMode}
   {domain}
   {layer}
   {activeHour}
@@ -831,6 +843,9 @@
   bind:showFullField
   bind:raudalPointsVisible
   bind:windMode
+  bind:rainMode
+  bind:stormMode
+  bind:raudalMode
   bind:particlesEnabled
   etaVectors={(mvpData?.eta_vectors || []).filter((v) => mvpData?.meta?.data_mode === "demo_fallback" || v.motion_source !== "demo")}
   {satVisible}
@@ -1127,6 +1142,9 @@
   {dataBadge}
   {nowcastLeads}
   {windMode}
+  {rainMode}
+  {stormMode}
+  {raudalMode}
   nowcastStatus={nowcastStatus}
   onRequestNowcast={() => ensureNowcast(true)}
   bind:minuteMode

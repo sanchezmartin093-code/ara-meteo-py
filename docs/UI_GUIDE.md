@@ -93,10 +93,17 @@ The intended pattern is one **primary probability** view plus an optional
 | Layer | Primary | Spectrum | Status |
 |---|---|---|---|
 | Viento | P(gust ≥ 70 km/h) | gust speed (km/h) | Implemented |
-| Lluvia | P(rain ≥ 1 mm/h) | rain rate (mm/h) | Data available; pending |
-| Convección | P(organised storm) | CAPE (J/kg) | Planned; CAPE is environment, not intensity |
-| Granizo | hail potential | no physical size | Not available |
-| Raudal | risk index | street depth (m) | Local pilot only |
+| Lluvia | P(rain ≥ 1 mm/h) | rain rate (mm/h) | Implemented |
+| Convección | P(organised storm) | CAPE (J/kg) | Implemented; CAPE is environment, not intensity |
+| Granizo | hail potential | no physical size | Not available; stays potential |
+| Raudal | risk index | street depth (m) | Implemented; local Mburicaó pilot only |
+
+The **Lluvia** toggle is `Probabilidad` / `Lluvia mm/h`; the storm toggle is
+`Probabilidad` / `CAPE J/kg`; the raudal toggle is `Riesgo` / `Profundidad m`.
+Rain rate and CAPE use the same severity colours with their own units. In the
+raudal depth view the national raster is cleared: depth exists only for the
+3,147 street segments of the Mburicaó pilot, so the map is intentionally empty
+outside Asunción until you zoom in.
 
 ### Wind: speed vs probability
 
