@@ -68,6 +68,36 @@ The app opens on **Amenaza**:
 - If the API artifacts are absent, **Minutos** stays disabled and the panel
   shows an explicit pending state.
 
+### Colour semantics
+
+All layers share one **severity** scale:
+
+| Colour | Meaning |
+|---|---|
+| Green | Low |
+| Yellow | Moderate |
+| Orange | High |
+| Red | Very high |
+| Dark red | Extreme |
+
+The legend label carries the unit: `%` for probability, `km/h` for wind speed,
+`mm/h` for rain rate. Yellow always means *moderate severity*, never "high" in
+one layer and "moderate" in another. Low probabilities (<30%) stay transparent;
+physical spectra show their low values in green.
+
+### Probability vs spectrum
+
+The intended pattern is one **primary probability** view plus an optional
+**physical spectrum** when the data exists:
+
+| Layer | Primary | Spectrum | Status |
+|---|---|---|---|
+| Viento | P(gust ≥ 70 km/h) | gust speed (km/h) | Implemented |
+| Lluvia | P(rain ≥ 1 mm/h) | rain rate (mm/h) | Data available; pending |
+| Convección | P(organised storm) | CAPE (J/kg) | Planned; CAPE is environment, not intensity |
+| Granizo | hail potential | no physical size | Not available |
+| Raudal | risk index | street depth (m) | Local pilot only |
+
 ### Wind: speed vs probability
 
 The **Viento** layer has a local toggle:

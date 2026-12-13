@@ -43,11 +43,11 @@ export const LAYER_META = {
     short: "Viento",
     full: "Viento — ráfaga GFS (km/h)",
     cuts: [
-      { color: "#440154", label: "0–20 km/h", meaning: "Ráfaga débil; sin impacto esperado." },
-      { color: "#3b528b", label: "20–40 km/h", meaning: "Ráfaga moderada; mueve objetos sueltos y ramas pequeñas." },
-      { color: "#21918c", label: "40–60 km/h", meaning: "Ráfaga fuerte; ramas en movimiento y dificultad para caminar." },
-      { color: "#5ec962", label: "60–80 km/h", meaning: "Ráfaga dañina; ramas, árboles jóvenes y cortes puntuales." },
-      { color: "#fde725", label: "≥80 km/h", meaning: "Ráfaga muy dañina; árboles, techos y red eléctrica." },
+      { color: "#22c55e", label: "0–20 km/h", meaning: "Ráfaga débil; sin impacto esperado." },
+      { color: "#eab308", label: "20–40 km/h", meaning: "Ráfaga moderada; mueve objetos sueltos y ramas pequeñas." },
+      { color: "#f97316", label: "40–60 km/h", meaning: "Ráfaga fuerte; ramas en movimiento y dificultad para caminar." },
+      { color: "#ef4444", label: "60–80 km/h", meaning: "Ráfaga dañina; ramas, árboles jóvenes y cortes puntuales." },
+      { color: "#b91c1c", label: "≥80 km/h", meaning: "Ráfaga muy dañina; árboles, techos y red eléctrica." },
     ],
   },
   hail_proxy: {
@@ -195,14 +195,16 @@ function sampleRamp(val0to100) {
 }
 
 // Sequential, colour-blind-safe ramp for physical gust speed (km/h).
+// Same severity semantics as the probability layers: green low, yellow
+// moderate, orange high, red very high, dark red extreme.
 const SPEED_RAMP = [
-  [0,   68,   1,  84,   0],
-  [5,   68,   1,  84, 100],
-  [20,  59,  82, 139, 170],
-  [40,  33, 145, 140, 195],
-  [60,  94, 201,  98, 215],
-  [80, 253, 231,  37, 232],
-  [120,255, 255, 200, 245],
+  [0,   34, 197,  94,   0],
+  [1,   34, 197,  94, 110],
+  [20, 234, 179,   8, 190],
+  [40, 249, 115,  22, 215],
+  [60, 239,  68,  68, 235],
+  [80, 185,  28,  28, 245],
+  [120,127,  29,  29, 250],
 ];
 
 function sampleSpeedRamp(kmh) {
