@@ -546,6 +546,10 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
         out.meta.py_grid = gfs.py_grid.clone();
         out.frames = gfs.frames.clone();
         out.py_frames = gfs.py_frames.clone();
+        // Demo ETA vectors are hard-coded in the fallback payload. Never carry
+        // them into a live view: they are replaced below only when a real storm
+        // station produces a usable motion vector.
+        out.eta_vectors.clear();
     }
     drop(nwp_guard);
 

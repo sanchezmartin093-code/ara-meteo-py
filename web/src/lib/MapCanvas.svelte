@@ -581,7 +581,10 @@
     // Live storm ETA trajectory vectors (Phase 2 cell tracking)
     const friendlyStation = (s) =>
       s.replace("SGAS", "Asunción").replace("SGES", "Ciudad del Este").replace("SARE", "Resistencia");
-    const etaFeatures = (data.eta_vectors || []).flatMap((v) => [
+    const demoMode = data?.meta?.data_mode === "demo_fallback";
+    const etaFeatures = (data.eta_vectors || [])
+      .filter((v) => demoMode || v.motion_source !== "demo")
+      .flatMap((v) => [
       {
         type: "Feature",
         properties: { label: friendlyStation(v.eta_label) },

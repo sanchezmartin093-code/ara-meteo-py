@@ -46,6 +46,11 @@ The app opens on **Amenaza**:
 - The satellite overlay is a **single current frame** (updated every ~10 min);
   it does not move with the timeline.
 - The timeline dock shows the active layer name and the model cycle.
+- Pink dashed lines are **live storm-station ETA vectors**: origin at the
+  station, direction from the blended motion, length at the +60 min lead. The
+  hard-coded demo vectors are only shown when `data_mode = demo_fallback`; the
+  client filters them out in live mode, and the server clears them when live
+  NWP is loaded.
 
 ### Short-range nowcast (0–60 min)
 

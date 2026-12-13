@@ -1013,3 +1013,34 @@ async fn test_reports_http_moderation_flow() {
 
     std::env::remove_var("ARA_ADMIN_TOKEN");
 }
+
+#[tokio::test]
+async fn test_live_mvp_clears_demo_eta_vectors() {
+    let state = test_state();
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 8,
+        ny: 8,
+    };
+    let frame = clima_core::compute_hourly_frame(&grid, 0);
+    let mut frames = std::collections::BTreeMap::new();
+    frames.insert("0".to_string(), frame.clone());
+    let mut py_frames = std::collections::BTreeMap::new();
+    py_frames.insert("0".to_string(), frame);
+
+    *state.nwp_data.write().await = Some(crate::ingest::LiveNwpDataset {
+        source: "GFS test".into(),
+        cycle_utc: "2026-12-13T00:00:00Z".into(),
+        grid: grid.clone(),
+        py_grid: grid,
+        frames,
+        py_frames,
+    });
+
+    let out = build_live_mvp(&state).await;
+    assert_eq!(out.meta.data_mode, "live_gfs_0p25");
+    assert!(
+        out.eta_vectors.is_empty(),
+        "live mode must not render the hard-coded demo ETA vectors"
+    );
+}
