@@ -9,7 +9,7 @@
     onClearRemote = () => {},
   } = $props();
 
-  let searchInput;
+  let searchInput = $state();
 
   $effect(() => {
     if (searchExpanded) queueMicrotask(() => searchInput?.focus());

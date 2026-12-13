@@ -1,21 +1,13 @@
 <script>
   import { onMount, onDestroy } from "svelte";
-  import "maplibre-gl/dist/maplibre-gl.css";
-
-  // MapLibre is ~800 kB: load it asynchronously so the shell (search, drawer,
-  // text summary) paints before the map engine is parsed on mobile.
-  let maplibregl = null;
   import {
     LAYER_META,
-    PY_RAUDAL_HOTSPOTS,
     classifyWatchWarning,
     getBestGridForPoint,
     getRenderGridForDomain,
     severityColor,
-    renderGridToDataUrl,
     sampleGridValue,
     samplePhysicalValue,
-    extractThreatContoursGeoJSON,
   } from "./lib/geo.js";
   import BulletinModal from "./lib/BulletinModal.svelte";
   import AlertsModal from "./lib/AlertsModal.svelte";
@@ -24,31 +16,11 @@
   import TimelineBar from "./lib/TimelineBar.svelte";
   import LocationSearch from "./lib/LocationSearch.svelte";
   import LayerDrawer from "./lib/LayerDrawer.svelte";
+  import MapCanvas from "./lib/MapCanvas.svelte";
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
   import { STATIC_MODE } from "./lib/mode.js";
 
-  const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
-  const MINIMAL_MAP_STYLE = {
-    version: 8,
-    sources: {},
-    layers: [
-      {
-        id: "background",
-        type: "background",
-        paint: { "background-color": "#0b0f17" },
-      },
-    ],
-  };
-
-  let mapContainer;
-  let windCanvas;
-  let map = null;
-  let pickerMarker = null;
   let playTimer = null;
-  let styleTimer = null;
-  let pendingDomainView = null;
-  let animFrameId = null;
-  let firstFrame = true;
 
   // Svelte 5 Runes reactive state
   let mvpData = $state(null);
@@ -61,7 +33,6 @@
   let particlesEnabled = $state(true);
   let stationsVisible = $state(false);
   let satVisible = $state(false);
-  let satelliteRequested = false;
   let satIrAvailable = $state(false);
   let satIrVersion = $state("");
   let satGlmAvailable = $state(false);
@@ -86,6 +57,13 @@
   let remoteHits = $state([]);
   let locating = $state(false);
   let geoError = $state("");
+
+  // Camera command for MapCanvas. Every flyTo replaces the object so the
+  // component can react to the monotonically increasing tick.
+  let mapView = $state({ lon: -59.0, lat: -21.0, zoom: 2.7, tick: 0 });
+  function flyTo(lon, lat, zoom) {
+    mapView = { lon, lat, zoom, tick: mapView.tick + 1 };
+  }
 
   const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
@@ -209,7 +187,7 @@
     searchQuery = "";
     remoteHits = [];
     domain = "focus_py";
-    map?.flyTo({ center: [hit.lon, hit.lat], zoom: 10.5 });
+    flyTo(hit.lon, hit.lat, 10.5);
     selectPoint(hit.lon, hit.lat, hit.label, null, false);
   }
 
@@ -230,90 +208,27 @@
     });
   });
 
-  function updateMapFrame() {
-    if (!mvpData || !map || !map.getSource("hazard-raster")) return;
-    // The image source already renders frame 0 on creation; skip the duplicate
-    // first update, which would abort the in-flight initial image.
-    if (firstFrame) { firstFrame = false; return; }
-    const { grid, frame } = getRenderGridForDomain(mvpData, activeHour, domain);
-    const [w, s, e, n] = grid.bbox;
-    const update = map.getSource("hazard-raster").updateImage({
-      url: renderGridToDataUrl(frame[layer], grid, { fullField: showFullField }),
-      coordinates: [[w, n], [e, n], [e, s], [w, s]],
-    });
-    // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
-    update?.catch?.(() => {});
-    map.getSource("alert-polygons")?.setData(extractThreatContoursGeoJSON(frame[layer], grid));
-  }
-
-  $effect(() => {
-    // Re-run whenever activeHour, layer, domain, or mvpData changes
-    void activeHour;
-    void layer;
-    void domain;
-    void mvpData;
-    void showFullField;
-    updateMapFrame();
-    if (map?.getLayer("raudals-circle")) {
-      map.setLayoutProperty("raudals-circle", "visibility", layer === "flash_flood" ? "visible" : "none");
-    }
-  });
-
   function toggleStations() {
     stationsVisible = !stationsVisible;
-    if (map?.getLayer("stations-circle")) {
-      map.setLayoutProperty("stations-circle", "visibility", stationsVisible ? "visible" : "none");
-      map.triggerRepaint();
-    }
-  }
-
-  function setSatellite(visible, silent = false) {
-    satelliteRequested = visible;
-    if (
-      !satAvailable ||
-      (!map?.getLayer("goes19-ir-layer") && !map?.getLayer("goes19-glm-layer"))
-    ) {
-      satVisible = false;
-      if (visible && !silent) {
-        geoError = "Satélite no disponible: el servidor no expone IR ni GLM.";
-      }
-      return;
-    }
-    satVisible = visible;
-    const vis = visible ? "visible" : "none";
-    if (map?.getLayer("goes19-ir-layer")) {
-      map.setLayoutProperty("goes19-ir-layer", "visibility", vis);
-    }
-    if (map?.getLayer("goes19-glm-layer")) {
-      map.setLayoutProperty("goes19-glm-layer", "visibility", vis);
-    }
-    map?.triggerRepaint();
   }
 
   function toggleSatellite() {
-    setSatellite(!satVisible);
-  }
-
-  function applyDomainView(next) {
-    if (!map) return;
-    if (next === "focus_py") {
-      map.flyTo({ center: [-57.6, -24.5], zoom: 4.9 });
-    } else {
-      map.flyTo({ center: [-59.0, -21.0], zoom: 2.7 });
-      // Continental context: show GOES-19 IR + GLM when entering the macro view.
-      if (!satVisible) setSatellite(true, true);
+    if (!satAvailable) {
+      geoError = "Satélite no disponible: el servidor no expone IR ni GLM.";
+      return;
     }
+    satVisible = !satVisible;
   }
 
   function switchDomain(next) {
     domain = next;
-    if (!map) {
-      // The user picked a domain before the map finished booting; apply the
-      // camera and satellite context once the style layers exist.
-      pendingDomainView = next;
-      return;
+    if (next === "focus_py") {
+      flyTo(-57.6, -24.5, 4.9);
+    } else {
+      flyTo(-59.0, -21.0, 2.7);
+      // Continental context: show GOES-19 IR + GLM when entering the macro view.
+      if (satAvailable && !satVisible) satVisible = true;
     }
-    applyDomainView(next);
   }
 
   function togglePlay() {
@@ -327,44 +242,6 @@
     playTimer = setInterval(() => {
       hourIdx = (hourIdx + 1) % forecastHours.length;
     }, 1100);
-  }
-
-  function createPulseMarkerEl() {
-    const el = document.createElement("div");
-    el.className = "precision-pin";
-    el.innerHTML = '<span class="pin-pulse"></span><span class="pin-core"></span>';
-    return el;
-  }
-
-  function makeCircleRing(lon, lat, radiusKm = 18, steps = 36) {
-    const coords = [];
-    const dLat = radiusKm / 111.32;
-    const dLon = radiusKm / (111.32 * Math.cos((lat * Math.PI) / 180));
-    for (let i = 0; i <= steps; i++) {
-      const a = (2 * Math.PI * i) / steps;
-      coords.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]);
-    }
-    return {
-      type: "FeatureCollection",
-      features: [
-        { type: "Feature", geometry: { type: "Polygon", coordinates: [coords] }, properties: {} },
-        { type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: {} },
-      ],
-    };
-  }
-
-  function nearestDeptLabel(lon, lat) {
-    let best = null;
-    let bestD = Infinity;
-    for (const d of PY_DEPARTMENTS) {
-      const dist = (d.lon - lon) ** 2 + (d.lat - lat) ** 2;
-      if (dist < bestD) {
-        bestD = dist;
-        best = d;
-      }
-    }
-    if (best && bestD < 4.5) return `Cerca de ${best.name} (${best.region})`;
-    return `Ubicación (${lat.toFixed(2)}°, ${lon.toFixed(2)}°)`;
   }
 
   async function resolveExactPlace(lon, lat, prefix = "") {
@@ -384,17 +261,13 @@
     geoError = "";
     pickedPoint = { lon, lat, label, station };
     sheetOpen = true;
-    if (!pickerMarker && map) {
-      pickerMarker = new maplibregl.Marker({ element: createPulseMarkerEl(), anchor: "center" })
-        .setLngLat([lon, lat])
-        .addTo(map);
-    } else {
-      pickerMarker?.setLngLat([lon, lat]);
-    }
-    map?.getSource("picked-ring")?.setData(makeCircleRing(lon, lat));
     if (resolvePlace) {
       resolveExactPlace(lon, lat, label.startsWith("📍") ? "📍" : "");
     }
+  }
+
+  function handleMapPick({ lon, lat, label, station = null, resolvePlace = false }) {
+    selectPoint(lon, lat, label, station, resolvePlace);
   }
 
   function locateUser() {
@@ -409,7 +282,7 @@
         locating = false;
         const { longitude: lon, latitude: lat, accuracy } = pos.coords;
         domain = "focus_py";
-        map?.flyTo({ center: [lon, lat], zoom: 9.2 });
+        flyTo(lon, lat, 9.2);
         selectPoint(lon, lat, `📍 Mi ubicación (±${Math.round(accuracy)} m)`, null, true);
       },
       (err) => {
@@ -426,7 +299,7 @@
   function handleSelectDepartment(dept) {
     bulletinOpen = false;
     domain = "focus_py";
-    map?.flyTo({ center: [dept.lon, dept.lat], zoom: 6.4 });
+    flyTo(dept.lon, dept.lat, 6.4);
     selectPoint(dept.lon, dept.lat, `${dept.name} (${dept.region})`);
   }
 
@@ -446,60 +319,6 @@
         sheetOpen = true;
       }
     }
-
-    // Wind particle canvas setup
-    const ctx = windCanvas.getContext("2d");
-    let particles = [];
-    const resize = () => {
-      windCanvas.width = window.innerWidth;
-      windCanvas.height = window.innerHeight;
-      const count = window.innerWidth < 640 ? 90 : 160;
-      particles = Array.from({ length: count }, () => ({
-        x: Math.random() * windCanvas.width,
-        y: Math.random() * windCanvas.height,
-        age: Math.random() * 60,
-        maxAge: 45 + Math.random() * 55,
-      }));
-    };
-    window.addEventListener("resize", resize);
-    resize();
-
-    const animate = () => {
-      if (!particlesEnabled) {
-        ctx.clearRect(0, 0, windCanvas.width, windCanvas.height);
-      } else {
-        ctx.globalCompositeOperation = "destination-in";
-        ctx.fillStyle = "rgba(0, 0, 0, 0.86)";
-        ctx.fillRect(0, 0, windCanvas.width, windCanvas.height);
-        ctx.globalCompositeOperation = "source-over";
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
-        ctx.lineWidth = 1.2;
-
-        const phase = hourIdx * 0.25;
-        ctx.beginPath();
-        for (const p of particles) {
-          const nx = p.x / windCanvas.width;
-          const ny = p.y / windCanvas.height;
-          const angle = -0.55 + Math.sin(nx * 4.2 + phase) * 0.45 + Math.cos(ny * 3.5) * 0.3;
-          const speed = 1.5 + 0.9 * Math.sin((nx + ny) * 3.0 + phase);
-          const nxPos = p.x + Math.cos(angle) * speed;
-          const nyPos = p.y + Math.sin(angle) * speed;
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(nxPos, nyPos);
-          p.x = nxPos;
-          p.y = nyPos;
-          p.age += 1;
-          if (p.age > p.maxAge || p.x < 0 || p.x > windCanvas.width || p.y < 0 || p.y > windCanvas.height) {
-            p.x = Math.random() * windCanvas.width;
-            p.y = Math.random() * windCanvas.height;
-            p.age = 0;
-          }
-        }
-        ctx.stroke();
-      }
-      animFrameId = requestAnimationFrame(animate);
-    };
-    animFrameId = requestAnimationFrame(animate);
 
     let loaded = null;
     if (!STATIC_MODE) {
@@ -537,354 +356,11 @@
       loaded = await dataRes.json();
     }
 
-    maplibregl = (await import("maplibre-gl")).default;
-    map = new maplibregl.Map({
-      container: mapContainer,
-      style: MAP_STYLE_URL,
-      center: [-59.0, -21.0],
-      zoom: 2.7,
-      attributionControl: false,
-    });
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
-
-    let styleFallback = false;
-    let handlersBound = false;
-
-    function addWeatherLayers() {
-      if (!map || map.getLayer("hazard-raster-layer")) return;
-      map.resize();
-      const { grid, frame: frame0 } = getRenderGridForDomain(loaded, 0, domain);
-      const [w, s, e, n] = grid.bbox;
-      const layers = map.getStyle().layers || [];
-      const firstLabel = layers.find((l) => l.type === "symbol")?.id;
-
-      map.addSource("hazard-raster", {
-        type: "image",
-        url: renderGridToDataUrl(frame0[layer], grid, { fullField: showFullField }),
-        coordinates: [[w, n], [e, n], [e, s], [w, s]],
-      });
-      map.addLayer(
-        {
-          id: "hazard-raster-layer",
-          type: "raster",
-          source: "hazard-raster",
-          paint: { "raster-opacity": 0.72, "raster-resampling": "linear", "raster-fade-duration": 0 },
-        },
-        firstLabel
-      );
-
-      // Live GOES-19 ABI C13 Infrared Satellite PNG + GLM Lightning Flashes
-      // (South America). Only add the sources that actually exist: the live
-      // server may expose GLM without the IR PNG.
-      if (satIrAvailable) {
-        map.addSource("goes19-ir", {
-          type: "image",
-          url: `/api/goes/c13.png?v=${encodeURIComponent(satIrVersion)}`,
-          coordinates: [[-82.0, 13.0], [-34.0, 13.0], [-34.0, -56.0], [-82.0, -56.0]],
-        });
-        map.addLayer(
-          {
-            id: "goes19-ir-layer",
-            type: "raster",
-            source: "goes19-ir",
-            layout: { visibility: satVisible ? "visible" : "none" },
-            paint: { "raster-opacity": 0.85, "raster-resampling": "linear" },
-          },
-          firstLabel
-        );
-      }
-
-      if (satGlmAvailable) {
-        const glmFeatures = (glmMeta?.flashes || []).map(([lon, lat]) => ({
-          type: "Feature",
-          geometry: { type: "Point", coordinates: [lon, lat] },
-          properties: {},
-        }));
-        map.addSource("goes19-glm", {
-          type: "geojson",
-          data: { type: "FeatureCollection", features: glmFeatures },
-        });
-        map.addLayer({
-          id: "goes19-glm-layer",
-          type: "circle",
-          source: "goes19-glm",
-          layout: { visibility: satVisible ? "visible" : "none" },
-          paint: {
-            "circle-radius": 2.4,
-            "circle-color": "#fde047",
-            "circle-opacity": 0.9,
-            "circle-stroke-width": 0.5,
-            "circle-stroke-color": "#ffffff",
-          },
-        });
-      }
-
-      if (satelliteRequested && satAvailable) {
-        if (map.getLayer("goes19-ir-layer")) {
-          map.setLayoutProperty("goes19-ir-layer", "visibility", "visible");
-        }
-        if (map.getLayer("goes19-glm-layer")) {
-          map.setLayoutProperty("goes19-glm-layer", "visibility", "visible");
-        }
-        satVisible = true;
-      }
-
-      // Paraguay administrative boundaries (Natural Earth 10m/50m, public domain).
-      // The national outline is emphasised; departments are a subtle reference grid.
-      map.addSource("py-departments", {
-        type: "geojson",
-        data: "/data/paraguay_adm1.geojson",
-      });
-      map.addLayer(
-        {
-          id: "py-departments-line",
-          type: "line",
-          source: "py-departments",
-          paint: {
-            "line-color": "#94a3b8",
-            "line-width": 0.6,
-            "line-opacity": 0.26,
-            "line-dasharray": [1.5, 3],
-          },
-        },
-        firstLabel
-      );
-
-      map.addSource("py-border", {
-        type: "geojson",
-        data: "/data/paraguay_adm0.geojson",
-      });
-      map.addLayer(
-        {
-          id: "py-border-glow",
-          type: "line",
-          source: "py-border",
-          paint: {
-            "line-color": "#bfdbfe",
-            "line-width": 7,
-            "line-opacity": 0.14,
-            "line-blur": 5,
-          },
-        },
-        firstLabel
-      );
-      map.addLayer(
-        {
-          id: "py-border-line",
-          type: "line",
-          source: "py-border",
-          paint: {
-            "line-color": "#e2e8f0",
-            "line-width": 2.1,
-            "line-opacity": 0.9,
-          },
-        },
-        firstLabel
-      );
-
-      map.addSource("alert-polygons", {
-        type: "geojson",
-        data: extractThreatContoursGeoJSON(frame0[layer], grid),
-      });
-      map.addLayer({
-        id: "alert-polygons-line",
-        type: "line",
-        source: "alert-polygons",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": ["match", ["get", "level"], "naranja", "#f97316", "#facc15"],
-          "line-width": ["match", ["get", "level"], "naranja", 2.6, 1.8],
-          "line-opacity": 0.92,
-        },
-      });
-
-      const stationList =
-        liveSnapshot?.stations?.length > 0 ? liveSnapshot.stations : loaded.stations;
-
-      map.addSource("stations", {
-        type: "geojson",
-        data: {
-          type: "FeatureCollection",
-          features: stationList.map((st) => ({
-            type: "Feature",
-            properties: st,
-            geometry: { type: "Point", coordinates: [st.lon, st.lat] },
-          })),
-        },
-      });
-      map.addLayer({
-        id: "stations-circle",
-        type: "circle",
-        source: "stations",
-        layout: { visibility: stationsVisible ? "visible" : "none" },
-        paint: {
-          "circle-radius": ["match", ["get", "severity"], "storm", 8, "rain", 7, 5.5],
-          "circle-color": [
-            "match",
-            ["get", "severity"],
-            "storm",
-            "#ef4444",
-            "rain",
-            "#eab308",
-            "#38bdf8",
-          ],
-          "circle-stroke-width": 2,
-          "circle-stroke-color": "#0b0f17",
-        },
-      });
-
-      if (!handlersBound) {
-        map.on("click", "stations-circle", (ev) => {
-          ev.originalEvent.stopPropagation();
-          const p = ev.features[0].properties;
-          selectPoint(Number(p.lon), Number(p.lat), `${p.id} — ${p.name}`, p);
-        });
-      }
-
-      map.addSource("raudals", {
-        type: "geojson",
-        data: {
-          type: "FeatureCollection",
-          features: PY_RAUDAL_HOTSPOTS.map((r) => ({
-            type: "Feature",
-            properties: r,
-            geometry: { type: "Point", coordinates: [r.lon, r.lat] },
-          })),
-        },
-      });
-      map.addLayer({
-        id: "raudals-circle",
-        type: "circle",
-        source: "raudals",
-        layout: { visibility: layer === "flash_flood" ? "visible" : "none" },
-        paint: {
-          "circle-radius": 6,
-          "circle-color": "#f59e0b",
-          "circle-stroke-width": 2,
-          "circle-stroke-color": "#0b0f17",
-        },
-      });
-      if (!handlersBound) {
-        map.on("click", "raudals-circle", (ev) => {
-          ev.originalEvent.stopPropagation();
-          const p = ev.features[0].properties;
-          selectPoint(Number(p.lon), Number(p.lat), `🌊 Punto Raudal: ${p.name}`);
-        });
-      }
-
-      map.addSource("picked-ring", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-      });
-
-      // Live storm ETA trajectory vectors (Phase 2 cell tracking)
-      const friendlyStation = (s) =>
-        s.replace("SGAS", "Asunción").replace("SGES", "Ciudad del Este").replace("SARE", "Resistencia");
-      const etaFeatures = (loaded.eta_vectors || []).flatMap((v) => [
-        {
-          type: "Feature",
-          properties: { label: friendlyStation(v.eta_label) },
-          geometry: { type: "LineString", coordinates: [[v.lon0, v.lat0], [v.lon1, v.lat1]] },
-        },
-        {
-          type: "Feature",
-          properties: { label: friendlyStation(v.eta_label) },
-          geometry: { type: "Point", coordinates: [v.lon1, v.lat1] },
-        },
-      ]);
-      map.addSource("eta-vectors", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: etaFeatures },
-      });
-      map.addLayer({
-        id: "eta-vectors-line",
-        type: "line",
-        source: "eta-vectors",
-        filter: ["==", "$type", "LineString"],
-        paint: {
-          "line-color": "#f472b6",
-          "line-width": 2.4,
-          "line-dasharray": [3, 2],
-        },
-      });
-      map.addLayer({
-        id: "eta-vectors-label",
-        type: "symbol",
-        source: "eta-vectors",
-        filter: ["==", "$type", "Point"],
-        layout: {
-          "text-field": ["get", "label"],
-          "text-size": 10,
-          "text-font": ["Noto Sans Bold"],
-          "text-offset": [0, -1.0],
-        },
-        paint: {
-          "text-color": "#f9a8d4",
-          "text-halo-color": "#0b0f17",
-          "text-halo-width": 1.5,
-        },
-      });
-      map.addLayer({
-        id: "picked-ring-fill",
-        type: "fill",
-        source: "picked-ring",
-        filter: ["==", "$type", "Polygon"],
-        paint: { "fill-color": "#ffffff", "fill-opacity": 0.08 },
-      });
-      map.addLayer({
-        id: "picked-ring-line",
-        type: "line",
-        source: "picked-ring",
-        filter: ["==", "$type", "Polygon"],
-        paint: { "line-color": "#ffffff", "line-width": 1.6, "line-dasharray": [3, 2], "line-opacity": 0.85 },
-      });
-
-      if (!handlersBound) {
-        map.on("click", (ev) => {
-          const feats = map.queryRenderedFeatures(ev.point, { layers: ["stations-circle", "raudals-circle"] });
-          if (feats.length > 0) return;
-          const { lng, lat } = ev.lngLat;
-          selectPoint(lng, lat, nearestDeptLabel(lng, lat), null, true);
-        });
-        handlersBound = true;
-      }
-
-      if (pendingDomainView) {
-        const next = pendingDomainView;
-        pendingDomainView = null;
-        applyDomainView(next);
-      }
-
-      mvpData = loaded;
-    }
-
-    map.on("load", addWeatherLayers);
-    map.on("style.load", addWeatherLayers);
-
-    // If the external basemap style stalls, fall back to a local dark style so
-    // the hazard raster and borders still render instead of a black map.
-    styleTimer = setTimeout(() => {
-      if (!map || map.isStyleLoaded() || styleFallback) return;
-      styleFallback = true;
-      map.setStyle(MINIMAL_MAP_STYLE);
-    }, 12000);
-    map.once("style.load", () => {
-      if (styleTimer) clearTimeout(styleTimer);
-    });
-    map.on("error", (e) => {
-      const msg = String(e?.error?.message || e?.error || "");
-      if (!styleFallback && !map.isStyleLoaded() && /style|sprite|glyphs|failed to fetch/i.test(msg)) {
-        styleFallback = true;
-        map.setStyle(MINIMAL_MAP_STYLE);
-      }
-    });
+    mvpData = loaded;
   });
 
   onDestroy(() => {
     if (playTimer) clearInterval(playTimer);
-    if (styleTimer) clearTimeout(styleTimer);
-    if (animFrameId) cancelAnimationFrame(animFrameId);
-    map?.remove();
   });
 </script>
 
@@ -905,8 +381,24 @@
   </nav>
 </div>
 
-<div id="map" bind:this={mapContainer}></div>
-<canvas id="wind-canvas" bind:this={windCanvas}></canvas>
+<MapCanvas
+  data={mvpData}
+  {domain}
+  {layer}
+  {activeHour}
+  {showFullField}
+  {particlesEnabled}
+  bind:stationsVisible
+  bind:satVisible
+  {satIrAvailable}
+  {satIrVersion}
+  {satGlmAvailable}
+  {glmMeta}
+  {liveSnapshot}
+  {pickedPoint}
+  view={mapView}
+  onPick={handleMapPick}
+/>
 
 <header class="topbar">
   <div style="display:flex;align-items:center;pointer-events:auto;">
