@@ -90,10 +90,12 @@
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
 
   const dataBadge = $derived.by(() => {
+    const mode = mvpData?.meta?.data_mode || "";
+    if (mode === "demo_fallback") return "⚠ DEMO · sin GFS live";
     const src = mvpData?.meta?.nwp_source || "";
     const gefs = src.match(/GEFS\s+([0-9T:Z-]+)/);
     const cycle = gefs ? `${gefs[1].slice(11, 16)}Z` : "";
-    return cycle ? `GFS/GEFS ${cycle}` : mvpData?.meta?.data_mode || "datos";
+    return cycle ? `GFS/GEFS ${cycle}` : mode || "datos";
   });
 
   const drawerSummary = $derived.by(() => {
@@ -1332,7 +1334,7 @@
         <strong style="color:{watchWarning.color}">{watchWarning.badge}</strong>
         <span>{watchWarning.action}</span>
         <small style="opacity:0.8;display:block;margin-top:2px;">
-          Evidencia: {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19 + Estaciones" : "Grilla base"} · Experimental NO OFICIAL DMH
+          Evidencia: {mvpData?.meta?.data_mode === "demo_fallback" ? "Datos demo · no usar como alerta" : mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19 + Estaciones" : "Grilla base"} · Experimental NO OFICIAL DMH
         </small>
       </div>
     {:else if currentPick}
@@ -1340,7 +1342,7 @@
         <strong style="color:#22c55e">🟢 SIN AMENAZA SIGNIFICATIVA (+{activeHour}h)</strong>
         <span>Monitoreo continuo activo para esta zona. Sin señales de ráfagas o raudal sobre umbral.</span>
         <small style="opacity:0.8;display:block;margin-top:2px;">
-          Fuentes: {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19" : "Base"} · NO OFICIAL DMH
+          Fuentes: {mvpData?.meta?.data_mode === "demo_fallback" ? "Datos demo" : mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19" : "Base"} · NO OFICIAL DMH
         </small>
       </div>
     {/if}

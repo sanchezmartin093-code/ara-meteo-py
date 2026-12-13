@@ -240,6 +240,16 @@ export async function onRequest(context) {
       }
       return json(data);
     }
+    // A shadow-only preview never dispatches, regardless of what the older
+    // server binary reports.
+    if (url.pathname === "/api/alerts/preview") {
+      const data = await upstream.clone().json().catch(() => null);
+      if (data && data.shadow_only === true) {
+        data.would_dispatch = false;
+        data.suppressed_reason = data.suppressed_reason || "shadow_mode";
+      }
+      return json(data, upstream.status);
+    }
     const responseHeaders = new Headers(upstream.headers);
     for (const [key, value] of Object.entries(CORS_HEADERS)) responseHeaders.set(key, value);
     if (!responseHeaders.has("link")) responseHeaders.set("link", DISCOVERY_LINK);

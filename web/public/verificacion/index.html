@@ -133,7 +133,7 @@
       </tbody>
     </table>
 
-    <h2>Reporte de demostración</h2>
+    <h2>Reporte de verificación</h2>
     <p id="report-note" class="meta">Cargando reporte…</p>
     <div class="status-grid">
       <div class="status-card"><span class="k">POD</span><span class="v" id="m-pod">—</span></div>
@@ -242,7 +242,12 @@
       const row = (cells) => "<tr>" + cells.map((c) => `<td>${c}</td>`).join("") + "</tr>";
 
       const render = (r) => {
-        if (!r || !r.overall) return;
+        if (!r) return;
+        if (!r.overall) {
+          set("report-badge", r.status === "insufficient_data" ? "Sin datos suficientes" : "Sin reporte");
+          set("report-note", r.note || "Aún no hay reporte de verificación publicado.");
+          return;
+        }
         const o = r.overall;
         set("report-threshold", num(r.threshold, 2));
         set("m-events", o.events ?? "—");
