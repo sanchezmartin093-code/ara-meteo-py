@@ -13,6 +13,10 @@
     SARE: "Resistencia",
   };
   const stationName = (id) => STATION_NAMES[id] || id;
+  const firstEtaSpeed = $derived.by(() => {
+    const match = String(etaVectors[0]?.eta_label || "").match(/([\d.]+)\s*km\/h/);
+    return match ? match[1] : null;
+  });
 
   let {
     layersOpen = $bindable(false),
@@ -175,8 +179,8 @@
             {/if}
             <p class="sat-note">
               <strong>+60m</strong> es el plazo de la proyección.
-              La velocidad que muestra la etiqueta (por ejemplo, 18 km/h) es la
-              velocidad de desplazamiento del núcleo, no la velocidad del viento.
+              La velocidad que muestra la etiqueta{#if firstEtaSpeed} ({firstEtaSpeed} km/h){/if}
+              es la velocidad de desplazamiento del núcleo, no la velocidad del viento.
               No es una alerta. Si no ves la nube, activá el satélite o mirá la
               capa Convección.
             </p>
