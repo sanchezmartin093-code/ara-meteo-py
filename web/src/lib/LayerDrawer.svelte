@@ -45,10 +45,19 @@
     <nav class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
       <button
         class="rail-btn"
+        class:active={layer === "threat"}
+        onclick={() => (layer = "threat")}
+        aria-label="Amenaza combinada: máximo de lluvia, convección, viento, granizo y raudal"
+        title="Amenaza — máximo de las cinco capas. Índice conservador, no probabilidad."
+      >
+        <span class="ico">⚠️</span><span class="lbl">Amen.</span>
+      </button>
+      <button
+        class="rail-btn"
         class:active={layer === "rain"}
         onclick={() => (layer = "rain")}
-        aria-label="Capa de lluvia intensa"
-        title="Lluvia intensa"
+        aria-label="Lluvia intensa: probabilidad del ensemble, no convección"
+        title="Lluvia intensa — probabilidad de lluvia del ensemble. No mide convección."
       >
         <span class="ico">🌧</span><span class="lbl">Lluvia</span>
       </button>
@@ -56,10 +65,10 @@
         class="rail-btn"
         class:active={layer === "storm"}
         onclick={() => (layer = "storm")}
-        aria-label="Capa de tormentas y convección"
-        title="Tormenta"
+        aria-label="Convección: probabilidad de tormenta organizada, no cantidad de lluvia"
+        title="Convección — probabilidad de tormenta organizada (CAPE, shear, GOES/GLM). No es cantidad de lluvia."
       >
-        <span class="ico">⛈</span><span class="lbl">Torm</span>
+        <span class="ico">⛈</span><span class="lbl">Convec.</span>
       </button>
       <button
         class="rail-btn"

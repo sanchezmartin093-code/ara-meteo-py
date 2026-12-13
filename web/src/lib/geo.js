@@ -1,7 +1,17 @@
 export const LAYER_META = {
+  threat: {
+    short: "Amenaza",
+    full: "Amenaza combinada — máximo de las 5 capas (0–100)",
+    cuts: [
+      { color: "#22c55e", label: "<30 Bajo", meaning: "Ninguna capa supera el umbral bajo." },
+      { color: "#eab308", label: "30–54 Moderado", meaning: "Al menos una capa alcanza nivel moderado." },
+      { color: "#f97316", label: "55–74 Alto", meaning: "Al menos una capa alcanza nivel alto; revisá cuál." },
+      { color: "#ef4444", label: "≥75 Muy alto", meaning: "Al menos una capa alcanza nivel muy alto. Es el máximo de lluvia, convección, viento, granizo y raudal; no es una probabilidad." },
+    ],
+  },
   rain: {
-    short: "Lluvia",
-    full: "Lluvia intensa — índice de peligro (0–100)",
+    short: "Lluvia intensa",
+    full: "Lluvia intensa — probabilidad del ensemble (0–100)",
     cuts: [
       { color: "#22c55e", label: "<30 Bajo", meaning: "Índice bajo; lluvia estimada <2 mm/h. Sin color = por debajo del umbral." },
       { color: "#eab308", label: "30–54 Moderado", meaning: "Índice moderado; lluvia estimada 2–10 mm/h." },
@@ -10,8 +20,8 @@ export const LAYER_META = {
     ],
   },
   storm: {
-    short: "Tormenta",
-    full: "Convección — probabilidad (GFS+GOES)",
+    short: "Convección",
+    full: "Convección — probabilidad de tormenta organizada (GFS+GOES)",
     cuts: [
       { color: "#22c55e", label: "<30% Baja", meaning: "Probabilidad baja de convección organizada." },
       { color: "#eab308", label: "30–54% Media", meaning: "Probabilidad media de tormentas aisladas." },
@@ -50,6 +60,26 @@ export const LAYER_META = {
     ],
   },
 };
+
+/**
+ * Conservative composite: the maximum of the five hazard fields (0–100).
+ * It is a screening index, not a probability and not a new model output.
+ */
+export function hazardIndex(frame) {
+  if (!frame) return [];
+  const fields = [frame.rain, frame.storm, frame.wind_gust, frame.hail_proxy, frame.flash_flood];
+  const n = fields.reduce((max, f) => (Array.isArray(f) && f.length > max ? f.length : max), 0);
+  if (!n) return [];
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = 0;
+    for (const f of fields) {
+      if (Array.isArray(f) && Number.isFinite(f[i]) && f[i] > v) v = f[i];
+    }
+    out[i] = v;
+  }
+  return out;
+}
 
 const PY_THREAT_BBOX = [-63.5, -28.5, -53.5, -19.0]; // Paraguay national grid + sentinel belt
 

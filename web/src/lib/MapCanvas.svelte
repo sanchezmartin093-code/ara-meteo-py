@@ -4,6 +4,7 @@
   import {
     PY_RAUDAL_HOTSPOTS,
     getRenderGridForDomain,
+    hazardIndex,
     renderGridToDataUrl,
     extractThreatContoursGeoJSON,
   } from "./geo.js";
@@ -129,12 +130,16 @@
     const { grid, frame } = getRenderGridForDomain(data, activeHour, domain);
     const [w, s, e, n] = grid.bbox;
     const update = map.getSource("hazard-raster").updateImage({
-      url: renderGridToDataUrl(frame[layer], grid, { fullField: showFullField }),
+      url: renderGridToDataUrl(valuesForLayer(frame, layer), grid, { fullField: showFullField }),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
     update?.catch?.(() => {});
-    map.getSource("alert-polygons")?.setData(extractThreatContoursGeoJSON(frame[layer], grid));
+    map.getSource("alert-polygons")?.setData(extractThreatContoursGeoJSON(valuesForLayer(frame, layer), grid));
+  }
+
+  function valuesForLayer(frame, layerKey) {
+    return layerKey === "threat" ? hazardIndex(frame) : frame[layerKey];
   }
 
   /**
@@ -219,7 +224,7 @@
 
     map.addSource("hazard-raster", {
       type: "image",
-      url: renderGridToDataUrl(frame0[layer], grid, { fullField: showFullField }),
+      url: renderGridToDataUrl(valuesForLayer(frame0, layer), grid, { fullField: showFullField }),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     map.addLayer(
@@ -291,7 +296,7 @@
 
     map.addSource("alert-polygons", {
       type: "geojson",
-      data: extractThreatContoursGeoJSON(frame0[layer], grid),
+      data: extractThreatContoursGeoJSON(valuesForLayer(frame0, layer), grid),
     });
     map.addLayer({
       id: "alert-polygons-line",
