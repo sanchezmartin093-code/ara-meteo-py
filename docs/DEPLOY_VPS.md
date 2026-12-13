@@ -17,8 +17,9 @@ after the container is recreated.
 ## 2. How to deploy
 
 ```bash
-make deploy-vps-dry   # prints the container plan and env variable names
-make deploy-vps       # pulls the image, recreates the container, health-checks it
+make deploy-vps-dry     # prints the container plan and env variable names
+make deploy-vps-verify  # only checks the live /health and stations contract
+make deploy-vps         # pulls the image, recreates the container, health-checks it
 ```
 
 Both wrap `scripts/redeploy_vps.sh`:
@@ -42,7 +43,14 @@ The script:
 Rollback after a successful deploy: the previous image stays tagged locally as
 `ara-alert:rollback`.
 
-## 3. Runtime contract
+## 3. Shutdown and downtime
+
+`clima-server` installs its own SIGTERM/SIGINT handler and drains connections
+before exiting. This matters because the process is PID 1 inside the container,
+where the kernel ignores default-action signals: without the handler `docker stop`
+waits the full grace period and then SIGKILLs the server mid-cycle.
+
+## 4. Runtime contract
 
 | Item | Value |
 | :--- | :--- |
@@ -55,7 +63,7 @@ Rollback after a successful deploy: the previous image stays tagged locally as
 | Rain archive | `/var/lib/ara-alert/archive/surface/rain_history.json` |
 | Restart policy | `unless-stopped` |
 
-## 4. Verifying a deploy
+## 5. Verifying a deploy
 
 ```bash
 curl -s https://api.ara-alert.com/health | jq
@@ -70,7 +78,7 @@ curl -s https://api.ara-alert.com/api/stations/live \
 (24 h). The archive retention is 120 h, so the field fills in on its own; nothing
 else needs to be restarted.
 
-## 5. What this deploy activated
+## 6. What this deploy activated
 
 - `api5_mm` (5-day antecedent precipitation index, 0.9 daily decay) on every
   station in `/api/stations/live`, plus `api5_hours` (archive span behind it).
@@ -81,7 +89,7 @@ The frontend already interpolates `api5_mm` by IDW and adjusts curve numbers by
 AMC; until the index has 24 h of history it falls back to `rain_24h_mm` with
 `api5_status = "fallback_24h"`.
 
-## 6. Notes and limits
+## 7. Notes and limits
 
 - The container has no compose file; its definition is the container itself.
   `redeploy_vps.sh` treats the running container as the source of truth.

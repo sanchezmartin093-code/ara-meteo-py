@@ -1714,7 +1714,31 @@ async fn main() {
         static_dir.display()
     );
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .unwrap();
+}
+
+/// Resolve on SIGTERM or SIGINT. PID 1 in a container ignores default-action
+/// signals, so an explicit handler is required: without it `docker stop` waits
+/// for the grace period and then SIGKILLs the server mid-cycle.
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut term = signal(SignalKind::terminate()).expect("install SIGTERM handler");
+        let mut int = signal(SignalKind::interrupt()).expect("install SIGINT handler");
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+    println!("shutdown signal received; draining connections");
 }
 
 #[cfg(test)]

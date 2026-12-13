@@ -15,6 +15,7 @@
 # Usage:
 #   bash scripts/redeploy_vps.sh                  # deploy to the default host
 #   bash scripts/redeploy_vps.sh --dry-run        # show the plan, change nothing
+#   bash scripts/redeploy_vps.sh --verify         # only check the live contract
 #   ARA_VPS_HOST=root@1.2.3.4 bash scripts/redeploy_vps.sh
 #
 # Requirements: ssh access to the VPS as root, `python3` and `docker` there.
@@ -26,6 +27,7 @@ IMAGE="${ARA_IMAGE:-ghcr.io/sanchezmartin093-code/ara-alert:latest}"
 CONTAINER="${ARA_CONTAINER:-ara-alert-api}"
 PORT="${ARA_PORT:-8766}"
 DRY_RUN=0
+VERIFY=0
 
 usage() {
   sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
@@ -37,6 +39,7 @@ while [[ $# -gt 0 ]]; do
     --image) IMAGE="$2"; shift 2 ;;
     --container) CONTAINER="$2"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --verify) VERIFY=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -46,13 +49,15 @@ echo "host:      $HOST"
 echo "image:     $IMAGE"
 echo "container: $CONTAINER"
 echo "dry run:   $DRY_RUN"
+echo "verify:    $VERIFY"
 
 ssh -o BatchMode=yes "$HOST" \
-  env IMAGE="$IMAGE" NAME="$CONTAINER" DRY="$DRY_RUN" PORT="$PORT" bash -s <<'REMOTE'
+  env IMAGE="$IMAGE" NAME="$CONTAINER" DRY="$DRY_RUN" VERIFY="$VERIFY" PORT="$PORT" \
+  bash -s <<'REMOTE'
 set -euo pipefail
 PREV="${NAME}-prev"
 
-python3 - "$IMAGE" "$NAME" "$DRY" "$PORT" <<'PY'
+python3 - "$IMAGE" "$NAME" "$DRY" "$VERIFY" "$PORT" <<'PY'
 import json
 import subprocess
 import sys
@@ -60,7 +65,14 @@ import time
 import urllib.error
 import urllib.request
 
-image, name, dry, port = sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4]
+image, name, dry, verify, port = (
+    sys.argv[1],
+    sys.argv[2],
+    sys.argv[3] == "1",
+    sys.argv[4] == "1",
+    sys.argv[5],
+)
+prev = f"{name}-prev"
 base = f"http://127.0.0.1:{port}"
 
 
@@ -84,12 +96,21 @@ def healthy(timeout=120):
     return False
 
 
-def stations_contract():
-    with urllib.request.urlopen(f"{base}/api/stations/live", timeout=20) as response:
-        payload = json.load(response)
-    stations = payload.get("stations") or []
+def stations_contract(timeout=120):
+    deadline = time.time() + timeout
+    stations = []
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(f"{base}/api/stations/live", timeout=20) as response:
+                payload = json.load(response)
+            stations = payload.get("stations") or []
+        except Exception:
+            stations = []
+        if stations:
+            break
+        time.sleep(4)
     if not stations:
-        return "no stations returned"
+        raise SystemExit("contract: /api/stations/live returned no stations")
     keys = set(stations[0].keys())
     with_api5 = sum(1 for station in stations if "api5_mm" in station)
     values = sum(1 for station in stations if station.get("api5_mm") is not None)
@@ -99,6 +120,10 @@ def stations_contract():
         f"non-null {values}{missing}"
     )
 
+
+if verify:
+    print("contract:", stations_contract())
+    raise SystemExit(0)
 
 run(["docker", "pull", image])
 
@@ -121,21 +146,28 @@ print("mounts:", mounts)
 if dry:
     raise SystemExit(0)
 
-run(["docker", "stop", name])
-run(["docker", "rename", name, PREV])
-started = run(cmd, check=False)
-if started.returncode != 0:
-    print(started.stderr.strip())
-    run(["docker", "rename", PREV, name])
-    run(["docker", "start", name])
-    raise SystemExit("rollback: the new container did not start")
-
-if not healthy():
-    print(run(["docker", "logs", name, "--tail", "40"], check=False).stdout)
+def rollback(message):
+    print(message)
     run(["docker", "rm", "-f", name], check=False)
-    run(["docker", "rename", PREV, name])
-    run(["docker", "start", name])
-    raise SystemExit("rollback: health check failed, previous container restarted")
+    run(["docker", "rename", prev, name], check=False)
+    run(["docker", "start", name], check=False)
+    raise SystemExit(1)
+
+
+run(["docker", "stop", name])
+run(["docker", "rename", name, prev])
+try:
+    started = run(cmd, check=False)
+    if started.returncode != 0:
+        print(started.stderr.strip())
+        rollback("rollback: the new container did not start")
+    if not healthy():
+        print(run(["docker", "logs", name, "--tail", "40"], check=False).stdout)
+        rollback("rollback: health check failed; previous container restarted")
+except SystemExit:
+    raise
+except Exception as error:  # noqa: BLE001 - never leave the API down
+    rollback(f"rollback: unexpected error: {error}")
 
 try:
     print("contract:", stations_contract())
@@ -144,7 +176,7 @@ except Exception as error:  # noqa: BLE001 - report, do not roll back on a probe
 
 previous_image = info["Image"]
 run(["docker", "tag", previous_image, "ara-alert:rollback"], check=False)
-run(["docker", "rm", PREV], check=False)
+run(["docker", "rm", prev], check=False)
 print("deployed:", image)
 print("rollback image tagged: ara-alert:rollback")
 PY
