@@ -57,6 +57,9 @@
   let stationsVisible = $state(false);
   let satVisible = $state(false);
   let satelliteRequested = false;
+  let satIrAvailable = $state(false);
+  let satGlmAvailable = $state(false);
+  let satAvailable = $derived(satIrAvailable || satGlmAvailable);
   let showFullField = $state(false);
   let glmMeta = $state(null);
   let pickedPoint = $state(null); // { lon, lat, label, station }
@@ -76,6 +79,9 @@
   let searchQuery = $state("");
   let searchExpanded = $state(false);
   let searchInput = $state(null);
+  $effect(() => {
+    if (searchExpanded) searchInput?.focus();
+  });
   let remoteHits = $state([]);
   let locating = $state(false);
   let geoError = $state("");
@@ -265,10 +271,13 @@
 
   function setSatellite(visible, silent = false) {
     satelliteRequested = visible;
-    if (!map?.getLayer("goes19-ir-layer")) {
+    if (
+      !satAvailable ||
+      (!map?.getLayer("goes19-ir-layer") && !map?.getLayer("goes19-glm-layer"))
+    ) {
       satVisible = false;
       if (visible && !silent) {
-        geoError = "Satélite GOES-19 aún no disponible; se activará al cargar la capa.";
+        geoError = "Satélite no disponible: el servidor no expone IR ni GLM.";
       }
       return;
     }
@@ -512,6 +521,13 @@
         const glmRes = await fetch("/api/goes/glm.json");
         if (glmRes.ok) glmMeta = await glmRes.json();
       } catch { /* demo fallback */ }
+      satGlmAvailable = (glmMeta?.n_flashes || 0) > 0;
+      try {
+        const irRes = await fetch("/api/goes/c13.png", { method: "HEAD" });
+        satIrAvailable = irRes.ok;
+      } catch {
+        satIrAvailable = false;
+      }
     }
     if (!loaded) {
       const dataRes = await fetch("./data/mvp_hourly.json");
@@ -553,52 +569,60 @@
         firstLabel
       );
 
-      // Live GOES-19 ABI C13 Infrared Satellite PNG + GLM Lightning Flashes (South America)
-      // Static Pages builds have no /api/goes/c13.png: do not request it.
-      if (glmMeta) {
-      map.addSource("goes19-ir", {
-        type: "image",
-        url: "/api/goes/c13.png",
-        coordinates: [[-82.0, 13.0], [-34.0, 13.0], [-34.0, -56.0], [-82.0, -56.0]],
-      });
-      map.addLayer(
-        {
-          id: "goes19-ir-layer",
-          type: "raster",
-          source: "goes19-ir",
-          layout: { visibility: satVisible ? "visible" : "none" },
-          paint: { "raster-opacity": 0.85, "raster-resampling": "linear" },
-        },
-        firstLabel
-      );
-
-      const glmFeatures = (glmMeta?.flashes || []).map(([lon, lat]) => ({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: [lon, lat] },
-        properties: {},
-      }));
-      map.addSource("goes19-glm", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: glmFeatures },
-      });
-      map.addLayer({
-        id: "goes19-glm-layer",
-        type: "circle",
-        source: "goes19-glm",
-        layout: { visibility: satVisible ? "visible" : "none" },
-        paint: {
-          "circle-radius": 2.4,
-          "circle-color": "#fde047",
-          "circle-opacity": 0.9,
-          "circle-stroke-width": 0.5,
-          "circle-stroke-color": "#ffffff",
-        },
-      });
-      if (satelliteRequested) {
-        map.setLayoutProperty("goes19-ir-layer", "visibility", "visible");
-        map.setLayoutProperty("goes19-glm-layer", "visibility", "visible");
-        satVisible = true;
+      // Live GOES-19 ABI C13 Infrared Satellite PNG + GLM Lightning Flashes
+      // (South America). Only add the sources that actually exist: the live
+      // server may expose GLM without the IR PNG.
+      if (satIrAvailable) {
+        map.addSource("goes19-ir", {
+          type: "image",
+          url: "/api/goes/c13.png",
+          coordinates: [[-82.0, 13.0], [-34.0, 13.0], [-34.0, -56.0], [-82.0, -56.0]],
+        });
+        map.addLayer(
+          {
+            id: "goes19-ir-layer",
+            type: "raster",
+            source: "goes19-ir",
+            layout: { visibility: satVisible ? "visible" : "none" },
+            paint: { "raster-opacity": 0.85, "raster-resampling": "linear" },
+          },
+          firstLabel
+        );
       }
+
+      if (satGlmAvailable) {
+        const glmFeatures = (glmMeta?.flashes || []).map(([lon, lat]) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [lon, lat] },
+          properties: {},
+        }));
+        map.addSource("goes19-glm", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: glmFeatures },
+        });
+        map.addLayer({
+          id: "goes19-glm-layer",
+          type: "circle",
+          source: "goes19-glm",
+          layout: { visibility: satVisible ? "visible" : "none" },
+          paint: {
+            "circle-radius": 2.4,
+            "circle-color": "#fde047",
+            "circle-opacity": 0.9,
+            "circle-stroke-width": 0.5,
+            "circle-stroke-color": "#ffffff",
+          },
+        });
+      }
+
+      if (satelliteRequested && satAvailable) {
+        if (map.getLayer("goes19-ir-layer")) {
+          map.setLayoutProperty("goes19-ir-layer", "visibility", "visible");
+        }
+        if (map.getLayer("goes19-glm-layer")) {
+          map.setLayoutProperty("goes19-glm-layer", "visibility", "visible");
+        }
+        satVisible = true;
       }
 
       // Paraguay administrative boundaries (Natural Earth 10m/50m, public domain).
@@ -1157,8 +1181,9 @@
         class="rail-btn"
         class:active={satVisible}
         onclick={toggleSatellite}
-        aria-label="Satélite GOES-19 IR y rayos GLM"
-        title="Satélite GOES-19 IR + rayos GLM"
+        disabled={!satAvailable}
+        aria-label={satAvailable ? "Satélite GOES-19 IR y rayos GLM" : "Satélite no disponible"}
+        title={satAvailable ? "Satélite GOES-19 IR + rayos GLM" : "El servidor no expone IR ni GLM"}
       >
         <span class="ico">🛰</span><span class="lbl">Sat</span>
       </button>
@@ -1224,7 +1249,6 @@
         type="search"
         placeholder="Buscar ciudad o barrio…"
         bind:value={searchQuery}
-        autofocus
         onkeydown={(e) => {
           if (e.key === "Enter") runRemoteSearch();
           if (e.key === "Escape") searchExpanded = false;

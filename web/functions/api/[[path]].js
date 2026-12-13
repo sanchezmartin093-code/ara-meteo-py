@@ -220,6 +220,26 @@ export async function onRequest(context) {
     const init = { method: request.method, headers, redirect: "follow" };
     if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
     const upstream = await fetch(target.toString(), init);
+    // Never expose synthetic harness metrics as the published verification
+    // report. The mock remains available at /data/verification_report.json for
+    // the demo page, but the canonical API says "insufficient_data".
+    if (url.pathname === "/api/verification/report") {
+      if (!upstream.ok) {
+        return json({
+          status: "insufficient_data",
+          note: "No verification report published yet.",
+        });
+      }
+      const data = await upstream.clone().json().catch(() => null);
+      if (data?.mock === true) {
+        return json({
+          status: "insufficient_data",
+          mock: true,
+          note: "No published verification report yet; synthetic demo metrics are not exposed by the API.",
+        });
+      }
+      return json(data);
+    }
     const responseHeaders = new Headers(upstream.headers);
     for (const [key, value] of Object.entries(CORS_HEADERS)) responseHeaders.set(key, value);
     if (!responseHeaders.has("link")) responseHeaders.set("link", DISCOVERY_LINK);

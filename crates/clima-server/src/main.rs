@@ -1501,6 +1501,15 @@ async fn subscribe_shadow(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let live = build_live_mvp(&state).await;
+    if !live.meta.data_mode.starts_with("live_gfs") {
+        return Json(ShadowSubscribeRes {
+            saved: false,
+            push_registered: false,
+            shadow_mode: true,
+            note: "Datos demo: suscripciones deshabilitadas hasta que haya GFS live.",
+        });
+    }
     let dept_id = subscribers::normalize_dept(&req.dept_id).unwrap_or_else(|| "CEN".into());
 
     let mut push_registered = false;
@@ -1550,11 +1559,16 @@ async fn subscribe_shadow(
             "shadow_saved",
         )
         .is_ok();
+    let shadow = runtime::shadow_mode();
     Json(ShadowSubscribeRes {
         saved: ok,
         push_registered,
-        shadow_mode: true,
-        note: "Preferencias guardadas sin GPS exacto (Ley 7593/2025). Sin envíos públicos mientras shadow_mode = true.",
+        shadow_mode: shadow,
+        note: if shadow {
+            "Preferencias guardadas sin GPS exacto (Ley 7593/2025). Sin envíos públicos mientras shadow_mode = true."
+        } else {
+            "Preferencias guardadas sin GPS exacto (Ley 7593/2025). Avisos públicos habilitados en el servidor."
+        },
     })
 }
 
@@ -1705,6 +1719,16 @@ async fn run_dispatch(state: &AppState) -> DispatchSummary {
         now_sec,
         None,
     );
+    // Fail closed: never dispatch demo/fallback fields as public warnings.
+    if !mvp.meta.data_mode.starts_with("live_gfs") {
+        return DispatchSummary {
+            evaluated_alerts: alerts.len(),
+            dispatched_after_hysteresis: 0,
+            telegram_sent: 0,
+            web_push_sent: 0,
+            skipped: alerts.len(),
+        };
+    }
     let to_dispatch: Vec<&feeds::PublicAlert> = {
         let mut tracker = state.alert_tracker.write().await;
         alerts

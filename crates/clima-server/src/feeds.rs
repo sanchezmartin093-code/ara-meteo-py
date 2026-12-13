@@ -4,7 +4,7 @@
 //! while the system operates in experimental shadow verification mode.
 
 use crate::archive::{compact_utc_stamp, format_epoch_utc};
-use crate::runtime::kill_switch_active;
+use crate::runtime::{kill_switch_active, shadow_mode};
 use clima_core::{
     assess_impacts, CivilProtectionLevel, GridSpec, HazardSeverity, HourlyFrame, ImpactAssessment,
 };
@@ -210,6 +210,9 @@ pub fn evaluate_public_alerts(
     if kill_switch_active() {
         return Vec::new();
     }
+    // Demo/fallback fields are never presented as live public warnings, even if
+    // the VPS environment forgot to set SHADOW_MODE=true.
+    let feed_shadow = shadow_mode() || data_mode != "live_gfs_gefs";
     let stamp = compact_utc_stamp(now_sec);
     let date_part = stamp.get(0..8).unwrap_or("20261211");
     let time_part = stamp.get(9..13).unwrap_or("0000");
@@ -374,7 +377,7 @@ pub fn evaluate_public_alerts(
             confidence: confidence.to_string(),
             impact_action,
             why,
-            shadow: true,
+            shadow: feed_shadow,
             cap_url: "https://www.ara-alert.com/api/alerts.cap.xml".to_string(),
             message: AlertMessage {
                 es: msg_es,
@@ -403,7 +406,7 @@ pub fn build_alerts_json(
         author: "Martín Sánchez",
         official_authority: "DMH / DINAC Paraguay",
         disclaimer: "Experimental shadow-mode feed. NOT an official DMH warning.",
-        shadow_mode: true,
+        shadow_mode: shadow_mode() || data_mode != "live_gfs_gefs",
         generated_utc: generated_utc.to_string(),
         data_mode: data_mode.to_string(),
         alerts_count: alerts.len(),
@@ -483,6 +486,7 @@ pub fn build_alerts_cap_xml(
     cell_broadcast_mode: bool,
 ) -> String {
     let alerts = evaluate_public_alerts(py_grid, py_frames, data_mode, now_sec, dept_filter);
+    let feed_shadow = shadow_mode() || data_mode != "live_gfs_gefs";
     let sent = format_epoch_utc(now_sec);
     let stamp = compact_utc_stamp(now_sec);
 
@@ -497,7 +501,10 @@ pub fn build_alerts_cap_xml(
         "  <sent>{}</sent>\n",
         xml_escape(&cap_time(&sent))
     ));
-    xml.push_str("  <status>Test</status>\n");
+    xml.push_str(&format!(
+        "  <status>{}</status>\n",
+        if feed_shadow { "Test" } else { "Actual" }
+    ));
     xml.push_str("  <msgType>Alert</msgType>\n");
     xml.push_str("  <scope>Public</scope>\n");
     xml.push_str("  <note>Experimental shadow-mode nowcasting by Ara Alert (Martin Sanchez). NOT an official DMH warning.</note>\n");

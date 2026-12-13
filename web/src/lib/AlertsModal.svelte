@@ -92,6 +92,10 @@
       pushStatus = "Modo demo: Web Push requiere el servidor API.";
       return;
     }
+    if (mvpData?.meta?.data_mode === "demo_fallback") {
+      pushStatus = "Datos demo: notificaciones deshabilitadas hasta que haya GFS live.";
+      return;
+    }
     if (typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator)) {
       pushStatus = "Este navegador no soporta Web Push.";
       return;
@@ -330,6 +334,10 @@
       saveMsg = "Preferencias guardadas localmente (modo demo).";
       return;
     }
+    if (mvpData?.meta?.data_mode === "demo_fallback") {
+      saveMsg = "Preferencias guardadas localmente. Sin envíos hasta que haya GFS live.";
+      return;
+    }
     try {
       const res = await fetch("/api/alerts/subscribe", {
         method: "POST",
@@ -523,7 +531,15 @@
         <button class="bm-jump-btn" onclick={savePreferences}>
           Guardar preferencias (Shadow)
         </button>
-        <button class="bm-tab" type="button" onclick={enableDevicePush}>
+        <button
+          class="bm-tab"
+          type="button"
+          onclick={enableDevicePush}
+          disabled={mvpData?.meta?.data_mode === "demo_fallback"}
+          title={mvpData?.meta?.data_mode === "demo_fallback"
+            ? "Datos demo: notificaciones deshabilitadas hasta que haya GFS live"
+            : "Activar notificaciones en este dispositivo"}
+        >
           🔔 Activar notificaciones en este dispositivo
         </button>
         {#if pushEndpoint}
