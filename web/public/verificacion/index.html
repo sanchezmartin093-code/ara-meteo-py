@@ -91,10 +91,10 @@
       negativos.
     </p>
 
-    <div class="notice">
-      <strong>Reporte de demostración.</strong> El reporte visible abajo usa datos
-      sintéticos para probar el arnés de verificación. <strong>No es skill real.</strong>
-      La temporada en sombra (octubre 2026 – marzo 2027) todavía no está completa.
+    <div class="notice" id="report-notice">
+      <strong>Sin reporte publicado aún.</strong> La temporada en sombra
+      (octubre 2026 – marzo 2027) todavía no está completa. Los datos sintéticos del
+      arnés de verificación no se publican como resultado de skill.
     </div>
 
     <div class="status-grid">
@@ -260,6 +260,12 @@
         set("m-brier", num(o.brier, 4));
         set("m-bss", num(o.brier_skill, 3));
         set("report-badge", r.mock ? "Demostración (datos sintéticos)" : "Reporte publicado");
+        const notice = $("report-notice");
+        if (notice) {
+          notice.innerHTML = r.mock
+            ? "<strong>Reporte de demostración.</strong> Datos sintéticos del arnés; <strong>no es skill real</strong>."
+            : "<strong>Reporte publicado.</strong> Métricas generadas por el pipeline de verificación.";
+        }
         set("report-note", (r.mock ? "Datos sintéticos de demostración. " : "") +
           `Modelo ${r.model_version || "—"} · generado ${r.generated_utc || "—"} · ` +
           (o.descriptive_only ? "< 30 eventos: solo descriptivo." : "Muestra suficiente por estrato."));
