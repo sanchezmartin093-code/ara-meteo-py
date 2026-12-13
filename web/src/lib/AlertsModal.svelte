@@ -579,7 +579,9 @@
       >
         <strong style="font-size:12px;">✈️ Otro canal: Telegram</strong>
         <p class="bm-sub" style="margin:0;">
-          {#if pushDenied}
+          {#if mvpData?.meta?.data_mode === "demo_fallback"}
+            Datos de demostración: los avisos por Telegram están deshabilitados hasta que haya GFS live.
+          {:else if pushDenied}
             Bloqueaste las notificaciones del navegador. El bot avisa por chat sin pedir permisos.
           {:else if pushEndpoint}
             Web Push ya está activo en este dispositivo. Podés sumar Telegram como respaldo.
@@ -587,26 +589,28 @@
             Sin instalar nada ni dar permisos al navegador: el bot te escribe por chat.
           {/if}
         </p>
-        <a
-          class="bm-tab"
-          style="justify-content:center;text-decoration:none;"
-          href={telegramBotUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Recibí avisos por Telegram para ${dept.name} (abre Telegram)`}
-        >
-          ✈️ Recibí avisos por Telegram
-        </a>
-        <a
-          class="bm-tab"
-          style="justify-content:center;text-decoration:none;"
-          href={telegramChannelUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Canal público de Telegram (abre Telegram)"
-        >
-          📣 Canal público · @ara_alert_py
-        </a>
+        {#if mvpData?.meta?.data_mode !== "demo_fallback"}
+          <a
+            class="bm-tab"
+            style="justify-content:center;text-decoration:none;"
+            href={telegramBotUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Recibí avisos por Telegram para ${dept.name} (abre Telegram)`}
+          >
+            ✈️ Recibí avisos por Telegram
+          </a>
+          <a
+            class="bm-tab"
+            style="justify-content:center;text-decoration:none;"
+            href={telegramChannelUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Canal público de Telegram (abre Telegram)"
+          >
+            📣 Canal público · @ara_alert_py
+          </a>
+        {/if}
         <small class="bm-sub">
           El bot abre con tu departamento: {dept.name}. No pedimos tu número ni tu ubicación exacta.
         </small>
