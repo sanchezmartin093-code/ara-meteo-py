@@ -737,7 +737,8 @@
               onclick={() => {
                 const d = PY_DEPARTMENTS.find((x) => x.id === drawerScope);
                 if (d) {
-                  pickLocation(d.lon, d.lat, `${d.name}, Paraguay`);
+                  flyTo(d.lon, d.lat, 7.2);
+                  selectPoint(d.lon, d.lat, `${d.name}, Paraguay`);
                   drawerOpen = false;
                 }
               }}

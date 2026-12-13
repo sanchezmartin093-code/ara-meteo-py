@@ -84,16 +84,17 @@ export function hazardIndex(frame, grid) {
   return out;
 }
 
+// Categorical ramp aligned with LAYER_META cuts:
+// <30 transparent, 30–54 yellow, 55–74 orange, ≥75 red.
 const RAMP = [
-  [0,   29,  78, 216,   0],
-  [12,  29,  78, 216,   0],
-  [22,  14, 165, 233, 120],
-  [40,   6, 182, 212, 165],
-  [55,  34, 197,  94, 185],
-  [70, 234, 179,   8, 205],
-  [84, 249, 115,  22, 225],
-  [95, 220,  38,  38, 238],
-  [100,192,  38, 211, 245],
+  [0,   34, 197,  94,   0],
+  [29,  34, 197,  94,   0],
+  [30, 234, 179,   8, 190],
+  [54, 234, 179,   8, 200],
+  [55, 249, 115,  22, 215],
+  [74, 249, 115,  22, 225],
+  [75, 239,  68,  68, 235],
+  [100,185,  28,  28, 245],
 ];
 
 // Keep these coordinates in sync with clima-core::urban_basin_weight.
