@@ -62,6 +62,7 @@
   let layersReady = $state(false);
   let appliedSatVersion = "";
   let appliedGlmCount = -1;
+  let hoverPopup = null;
   // Plain variable, not `$state`: applyPilotKernel mutates each feature in
   // place and refreshes the source. A reactive proxy here re-triggers the map
   // effect on every property write, which hangs the renderer.
@@ -72,6 +73,12 @@
     el.className = "precision-pin";
     el.innerHTML = '<span class="pin-pulse"></span><span class="pin-core"></span>';
     return el;
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[ch]);
   }
 
   function makeCircleRing(lon, lat, radiusKm = 18, steps = 36) {
@@ -465,10 +472,18 @@
             1, "#0ea5e9", 30, "#eab308", 55, "#f97316", 75, "#ef4444"],
         ],
         "line-width": [
-          "interpolate", ["linear"], ["coalesce", ["get", "dynamic_risk"], 0],
-          0, 1.2, 75, 4.2,
+          "case",
+          ["<=", ["coalesce", ["get", "dynamic_risk"], 0], 0],
+          0.8,
+          ["interpolate", ["linear"], ["coalesce", ["get", "dynamic_risk"], 0],
+            1, 1.2, 75, 4.2],
         ],
-        "line-opacity": 0.9,
+        "line-opacity": [
+          "case",
+          ["<=", ["coalesce", ["get", "dynamic_risk"], 0], 0],
+          0.10,
+          0.9,
+        ],
       },
     });
     map.addSource("raudal-sen", {
@@ -563,6 +578,68 @@
         const [lon, lat] = ev.lngLat.toArray();
         emitPick(lon, lat, `📣 Reporte: ${p.hazard || "evento"} · ${p.locality || p.dept_id || ""}`, p);
       });
+
+      // Hover explanations for the street-level diagnostic layers. They describe
+      // what the feature is; they never assert an impact or an alert.
+      hoverPopup = new maplibregl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        offset: 12,
+        className: "ara-hover",
+      });
+      const categoryLabel = {
+        health: "Salud",
+        education: "Educación",
+        energy: "Energía",
+      };
+      const tooltips = [
+        {
+          id: "raudals-circle",
+          html: (p) =>
+            `<strong>🌊 Ancla de raudal</strong><br>${escapeHtml(p.name || p.id)}<br>` +
+            `<span>Punto histórico de referencia · no es un aviso</span>`,
+        },
+        {
+          id: "raudal-sen-circle",
+          html: (p) =>
+            `<strong>⚠️ Punto crítico SEN</strong><br>${escapeHtml(p.name)}<br>` +
+            `<span>${escapeHtml(p.municipality || "Paraguay")} · ${escapeHtml(p.verified || "sin verificar")}` +
+            ` · referencia preventiva, no evento observado</span>`,
+        },
+        {
+          id: "raudal-facilities-circle",
+          html: (p) =>
+            `<strong>${p.category === "health" ? "🏥" : p.category === "energy" ? "⚡" : "🏫"} Facilidad crítica</strong><br>` +
+            `${escapeHtml(p.name || "Sin nombre")}<br>` +
+            `<span>${escapeHtml(categoryLabel[p.category] || p.category || "otra")} · exposición, no inundación</span>`,
+        },
+        {
+          id: "citizen-reports-circle",
+          html: (p) =>
+            `<strong>📣 Reporte ciudadano</strong><br>` +
+            `${escapeHtml(p.hazard || "evento")} · ${escapeHtml(p.severity || "sin severidad")}<br>` +
+            `<span>${escapeHtml(p.locality || p.dept_id || "")} · observación moderada, no pronóstico</span>`,
+        },
+        {
+          id: "raudal-pilot-line",
+          html: (p) =>
+            `<strong>🌊 Calle piloto</strong><br>` +
+            `${escapeHtml(p.basin || "Mburicaó")} · CN ${escapeHtml(p.cn_ajustado ?? p.cn ?? "—")}<br>` +
+            `<span>riesgo ${escapeHtml(p.dynamic_risk ?? 0)}/100 · prof. ${escapeHtml(p.depth_m ?? 0)} m` +
+            ` · diagnóstico 1D, no calibrado</span>`,
+        },
+      ];
+      for (const tip of tooltips) {
+        map.on("mousemove", tip.id, (ev) => {
+          map.getCanvas().style.cursor = "pointer";
+          const p = ev.features?.[0]?.properties || {};
+          hoverPopup.setLngLat(ev.lngLat).setHTML(tip.html(p)).addTo(map);
+        });
+        map.on("mouseleave", tip.id, () => {
+          map.getCanvas().style.cursor = "";
+          hoverPopup.remove();
+        });
+      }
     }
 
     map.addSource("picked-ring", {
@@ -637,7 +714,7 @@
 
     if (!handlersBound) {
       map.on("click", (ev) => {
-        const layers = ["stations-circle", "raudals-circle"].filter((id) => map.getLayer(id));
+        const layers = ["stations-circle", "raudals-circle", "raudal-sen-circle", "raudal-facilities-circle", "citizen-reports-circle"].filter((id) => map.getLayer(id));
         const feats = map.queryRenderedFeatures(ev.point, { layers });
         if (feats.length > 0) return;
         const { lng, lat } = ev.lngLat;

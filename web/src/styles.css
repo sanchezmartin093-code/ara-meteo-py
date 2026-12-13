@@ -1705,3 +1705,19 @@ input[type="range"] {
   border-color: rgba(148, 163, 184, 0.4);
   color: #e2e8f0;
 }
+
+/* Map hover tooltip for street-level raudal features */
+.ara-hover .maplibregl-popup-content {
+  padding: 7px 9px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.96);
+  color: #e2e8f0;
+  font-size: 11px;
+  line-height: 1.35;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.ara-hover .maplibregl-popup-content strong { color: #f8fafc; }
+.ara-hover .maplibregl-popup-content span { color: #cbd5e1; }
+.ara-hover .maplibregl-popup-tip { border-top-color: rgba(15, 23, 42, 0.96); }
