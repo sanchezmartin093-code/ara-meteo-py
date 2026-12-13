@@ -58,6 +58,7 @@
   let satVisible = $state(false);
   let satelliteRequested = false;
   let satIrAvailable = $state(false);
+  let satIrVersion = $state("");
   let satGlmAvailable = $state(false);
   let satAvailable = $derived(satIrAvailable || satGlmAvailable);
   let showFullField = $state(false);
@@ -531,6 +532,7 @@
         if (prodRes.ok) {
           const products = await prodRes.json();
           satIrAvailable = products?.bands?.C13?.status === "ok";
+          satIrVersion = products?.generated_utc || products?.frame_utc || "";
         }
       } catch { /* no IR */ }
       satGlmAvailable = (glmMeta?.n_flashes || 0) > 0;
@@ -581,7 +583,7 @@
       if (satIrAvailable) {
         map.addSource("goes19-ir", {
           type: "image",
-          url: "/api/goes/c13.png",
+          url: `/api/goes/c13.png?v=${encodeURIComponent(satIrVersion)}`,
           coordinates: [[-82.0, 13.0], [-34.0, 13.0], [-34.0, -56.0], [-82.0, -56.0]],
         });
         map.addLayer(
