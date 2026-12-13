@@ -612,7 +612,11 @@
           </a>
         {/if}
         <small class="bm-sub">
-          El bot abre con tu departamento: {dept.name}. No pedimos tu número ni tu ubicación exacta.
+          {#if mvpData?.meta?.data_mode === "demo_fallback"}
+            Sin enlaces activos mientras el campo sea demo.
+          {:else}
+            El bot abre con tu departamento: {dept.name}. No pedimos tu número ni tu ubicación exacta.
+          {/if}
         </small>
       </section>
 
