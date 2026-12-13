@@ -7,7 +7,6 @@
   let rainLegendOpen = $state(!smallScreen);
   let raudalLegendOpen = $state(!smallScreen);
   let satLegendOpen = $state(!smallScreen);
-  let scienceLegendOpen = $state(false);
 
 
   let {
@@ -142,7 +141,7 @@
             onclick={() => (rainLegendOpen = !rainLegendOpen)}
             aria-expanded={rainLegendOpen}
           >
-            <span class="sat-legend-title">💧 Lluvia</span>
+            <span class="sat-legend-title"><span class="legend-icon">💧</span><span class="legend-label"> Lluvia</span></span>
             <span class="sat-legend-sub">probabilidad o intensidad</span>
             <span class="sat-chev" aria-hidden="true">{rainLegendOpen ? "▾" : "▸"}</span>
           </button>
@@ -183,7 +182,7 @@
             onclick={() => (stormLegendOpen = !stormLegendOpen)}
             aria-expanded={stormLegendOpen}
           >
-            <span class="sat-legend-title">⛈ Convección</span>
+            <span class="sat-legend-title"><span class="legend-icon">⛈</span><span class="legend-label"> Convección</span></span>
             <span class="sat-legend-sub">probabilidad o ambiente</span>
             <span class="sat-chev" aria-hidden="true">{stormLegendOpen ? "▾" : "▸"}</span>
           </button>
@@ -224,7 +223,7 @@
             onclick={() => (windLegendOpen = !windLegendOpen)}
             aria-expanded={windLegendOpen}
           >
-            <span class="sat-legend-title">💨 Viento</span>
+            <span class="sat-legend-title"><span class="legend-icon">💨</span><span class="legend-label"> Viento</span></span>
             <span class="sat-legend-sub">velocidad o probabilidad</span>
             <span class="sat-chev" aria-hidden="true">{windLegendOpen ? "▾" : "▸"}</span>
           </button>
@@ -275,7 +274,7 @@
           onclick={() => (raudalLegendOpen = !raudalLegendOpen)}
           aria-expanded={raudalLegendOpen}
         >
-          <span class="sat-legend-title">🌊 Raudal calle</span>
+          <span class="sat-legend-title"><span class="legend-icon">🌊</span><span class="legend-label"> Raudal</span></span>
           <span class="sat-legend-sub">piloto Mburicaó · diagnóstico</span>
           <span class="sat-chev" aria-hidden="true">{raudalLegendOpen ? "▾" : "▸"}</span>
         </button>
@@ -337,29 +336,6 @@
         {/if}
       </aside>
     {/if}
-    <aside class="sat-legend" class:collapsed={!scienceLegendOpen} aria-label="Nota científica">
-      <button
-        class="sat-legend-head"
-        type="button"
-        onclick={() => (scienceLegendOpen = !scienceLegendOpen)}
-        aria-expanded={scienceLegendOpen}
-      >
-        <span class="sat-legend-title">ⓘ Nota científica</span>
-        <span class="sat-legend-sub">límites de los datos</span>
-        <span class="sat-chev" aria-hidden="true">{scienceLegendOpen ? "▾" : "▸"}</span>
-      </button>
-      {#if scienceLegendOpen}
-        <div class="sat-legend-body">
-          <ul class="sat-rows">
-            <li>Lluvia, viento y CAPE: GFS determinístico, no calibrado.</li>
-            <li>CAPE = ambiente convectivo, no intensidad de tormenta.</li>
-            <li>Raudal: diagnóstico 1D del piloto Mburicaó.</li>
-            <li>Granizo: potencial; no hay tamaño físico.</li>
-            <li>No cambia alertas ni emite avisos.</li>
-          </ul>
-        </div>
-      {/if}
-    </aside>
     {#if satVisible}
       <aside class="sat-legend" class:collapsed={!satLegendOpen} aria-label="Leyenda del satélite GOES-19">
         <button
@@ -368,7 +344,7 @@
           onclick={() => (satLegendOpen = !satLegendOpen)}
           aria-expanded={satLegendOpen}
         >
-          <span class="sat-legend-title">🛰 IR GOES-19</span>
+          <span class="sat-legend-title"><span class="legend-icon">🛰</span><span class="legend-label"> GOES-19</span></span>
           <span class="sat-legend-sub">cima de nubes</span>
           <span class="sat-chev" aria-hidden="true">{satLegendOpen ? "▾" : "▸"}</span>
         </button>
