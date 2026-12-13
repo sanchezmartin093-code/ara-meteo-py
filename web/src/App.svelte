@@ -1089,37 +1089,86 @@
       </button>
     </div>
     <nav class="layer-rail" aria-label="Capas meteorológicas">
-      <button class="rail-btn" class:active={layer === "rain"} onclick={() => (layer = "rain")}>
+      <button
+        class="rail-btn"
+        class:active={layer === "rain"}
+        onclick={() => (layer = "rain")}
+        aria-label="Capa de lluvia intensa"
+        title="Lluvia intensa"
+      >
         <span class="ico">🌧</span><span class="lbl">Lluvia</span>
       </button>
-      <button class="rail-btn" class:active={layer === "storm"} onclick={() => (layer = "storm")}>
-        <span class="ico">⛈</span><span class="lbl">Torm</span>
+      <button
+        class="rail-btn"
+        class:active={layer === "storm"}
+        onclick={() => (layer = "storm")}
+        aria-label="Capa de tormentas y convección"
+        title="Tormenta"
+      >
+        <span class="ico">⛈</span><span class="lbl">Tormenta</span>
       </button>
-      <button class="rail-btn" class:active={layer === "wind_gust"} onclick={() => (layer = "wind_gust")}>
+      <button
+        class="rail-btn"
+        class:active={layer === "wind_gust"}
+        onclick={() => (layer = "wind_gust")}
+        aria-label="Capa de ráfagas de viento"
+        title="Viento / ráfagas"
+      >
         <span class="ico">💨</span><span class="lbl">Viento</span>
       </button>
-      <button class="rail-btn" class:active={layer === "hail_proxy"} onclick={() => (layer = "hail_proxy")}>
+      <button
+        class="rail-btn"
+        class:active={layer === "hail_proxy"}
+        onclick={() => (layer = "hail_proxy")}
+        aria-label="Capa de potencial de granizo"
+        title="Granizo (proxy sin radar)"
+      >
         <span class="ico">🧊</span><span class="lbl">Granizo</span>
       </button>
-      <button class="rail-btn" class:active={layer === "flash_flood"} onclick={() => (layer = "flash_flood")}>
+      <button
+        class="rail-btn"
+        class:active={layer === "flash_flood"}
+        onclick={() => (layer = "flash_flood")}
+        aria-label="Capa de riesgo de raudal"
+        title="Raudal urbano"
+      >
         <span class="ico">🌊</span><span class="lbl">Raudal</span>
       </button>
       <button
         class="rail-btn"
         class:active={showFullField}
         onclick={() => (showFullField = !showFullField)}
+        aria-label="Mostrar u ocultar los valores bajos del campo"
         title="Mostrar también los valores bajos del campo, no solo los que superan el umbral"
       >
         <span class="ico">▦</span><span class="lbl">Campo</span>
       </button>
       <div class="rail-sep"></div>
-      <button class="rail-btn" class:active={particlesEnabled} onclick={() => (particlesEnabled = !particlesEnabled)}>
+      <button
+        class="rail-btn"
+        class:active={particlesEnabled}
+        onclick={() => (particlesEnabled = !particlesEnabled)}
+        aria-label="Mostrar u ocultar flujo de viento"
+        title="Flujo de viento"
+      >
         <span class="ico">🌀</span><span class="lbl">Flujo</span>
       </button>
-      <button class="rail-btn" class:active={satVisible} onclick={toggleSatellite} aria-label="Sat: satélite GOES-19 IR y rayos">
+      <button
+        class="rail-btn"
+        class:active={satVisible}
+        onclick={toggleSatellite}
+        aria-label="Satélite GOES-19 IR y rayos GLM"
+        title="Satélite GOES-19 IR + rayos GLM"
+      >
         <span class="ico">🛰</span><span class="lbl">Sat</span>
       </button>
-      <button class="rail-btn" class:active={stationsVisible} onclick={toggleStations}>
+      <button
+        class="rail-btn"
+        class:active={stationsVisible}
+        onclick={toggleStations}
+        aria-label="Mostrar u ocultar estaciones"
+        title="Estaciones de superficie"
+      >
         <span class="ico">📡</span><span class="lbl">Estac</span>
       </button>
     </nav>

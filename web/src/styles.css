@@ -222,6 +222,19 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  max-height: calc(100vh - 460px);
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+
+.layer-rail::-webkit-scrollbar {
+  width: 3px;
+}
+
+.layer-rail::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 3px;
 }
 
 .rail-btn {
