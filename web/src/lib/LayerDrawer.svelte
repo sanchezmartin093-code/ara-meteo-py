@@ -88,15 +88,6 @@
       >
         <span class="ico">🌊</span><span class="lbl">Raudal</span>
       </button>
-      <button
-        class="rail-btn"
-        class:active={showFullField}
-        onclick={() => (showFullField = !showFullField)}
-        aria-label="Mostrar u ocultar los valores bajos del campo"
-        title="Mostrar también los valores bajos del campo, no solo los que superan el umbral"
-      >
-        <span class="ico">▦</span><span class="lbl">Campo</span>
-      </button>
       <div class="rail-sep"></div>
       <button
         class="rail-btn"
@@ -116,15 +107,6 @@
         title={satAvailable ? "Satélite GOES-19 IR + rayos GLM" : "El servidor no expone IR ni GLM"}
       >
         <span class="ico">🛰</span><span class="lbl">Sat</span>
-      </button>
-      <button
-        class="rail-btn"
-        class:active={stationsVisible}
-        onclick={onToggleStations}
-        aria-label="Mostrar u ocultar estaciones"
-        title="Estaciones de superficie"
-      >
-        <span class="ico">📡</span><span class="lbl">Estac</span>
       </button>
     </nav>
 
