@@ -592,17 +592,6 @@ pub fn urban_basin_weight(lon: f64, lat: f64) -> f64 {
         (-46.63, -23.55, 0.85, 1.8),
         (-51.23, -30.03, 0.80, 1.5),
     ];
-    // Expert hotspot anchors from the public map (web/src/lib/geo.js). They are
-    // not a drainage/DEM model; they only keep the known Asunción crossings at
-    // full susceptibility inside the broad metro background.
-    let raudal_hotspots = [
-        (-57.602_f64, -25.286_f64),
-        (-57.547, -25.276),
-        (-57.575, -25.308),
-        (-57.612, -25.271),
-        (-57.624, -25.344),
-        (-57.515, -25.341),
-    ];
     let mut w = 0.22_f64;
     for &(ux, uy, w_val, rad) in &urban_centers {
         let dx = (lon - ux) * lat.to_radians().cos();
@@ -610,7 +599,23 @@ pub fn urban_basin_weight(lon: f64, lat: f64) -> f64 {
         let d = dx.hypot(dy);
         w = w.max(w_val * (-(d / rad).powi(2)).exp());
     }
-    for &(ux, uy) in &raudal_hotspots {
+    w.max(raudal_hotspot_weight(lon, lat))
+}
+
+/// Expert hotspot anchors from the public map (`web/src/lib/geo.js`). They are
+/// not a drainage/DEM model; they keep the six known Asunción crossings at full
+/// susceptibility when a static built-up layer would otherwise lower them.
+pub fn raudal_hotspot_weight(lon: f64, lat: f64) -> f64 {
+    let hotspots = [
+        (-57.602_f64, -25.286_f64),
+        (-57.547, -25.276),
+        (-57.575, -25.308),
+        (-57.612, -25.271),
+        (-57.624, -25.344),
+        (-57.515, -25.341),
+    ];
+    let mut w = 0.0_f64;
+    for &(ux, uy) in &hotspots {
         let dx = (lon - ux) * lat.to_radians().cos();
         let dy = lat - uy;
         let d = dx.hypot(dy);
@@ -1085,6 +1090,7 @@ fn is_quiet_hour(local_hour: u8, start: u8, end: u8) -> bool {
 }
 
 /// Evaluate anti-fatigue notification rules (thresholds, quiet hours, hysteresis, daily cap).
+#[allow(clippy::too_many_arguments)]
 pub fn evaluate_alert_rules(
     dept_name: &str,
     wind_pct: u8,
@@ -1292,6 +1298,8 @@ mod tests {
         assert!(urban_basin_weight(-57.602, -25.286) > 0.99);
         assert!(urban_basin_weight(-57.515, -25.341) > 0.99);
         assert!(urban_basin_weight(-57.60, -25.29) > urban_basin_weight(-57.10, -25.29));
+        assert!(raudal_hotspot_weight(-57.602, -25.286) > 0.99);
+        assert!(raudal_hotspot_weight(-60.0, -25.3) < 0.01);
     }
 
     #[test]
