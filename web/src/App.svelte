@@ -8,11 +8,13 @@
     severityColor,
     sampleGridValue,
     samplePhysicalValue,
+    samplePhysicalValueOptional,
   } from "./lib/geo.js";
   import BulletinModal from "./lib/BulletinModal.svelte";
   import AlertsModal from "./lib/AlertsModal.svelte";
   import ReportModal from "./lib/ReportModal.svelte";
   import ScienceModal from "./lib/ScienceModal.svelte";
+  import NowcastNow from "./lib/NowcastNow.svelte";
   import TimelineBar from "./lib/TimelineBar.svelte";
   import LocationSearch from "./lib/LocationSearch.svelte";
   import LayerDrawer from "./lib/LayerDrawer.svelte";
@@ -45,6 +47,11 @@
   let alertsOpen = $state(false);
   let reportOpen = $state(false);
   let scienceOpen = $state(false);
+  let nowcastOpen = $state(false);
+  let nowcastDet = $state(null);
+  let nowcastEns = $state(null);
+  let minuteMode = $state(false);
+  let minuteIdx = $state(0);
 
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
@@ -83,6 +90,78 @@
 
   const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
+
+  const nowcastLeads = $derived(
+    (nowcastEns?.leads ?? [])
+      .slice()
+      .sort((a, b) => a.lead_min - b.lead_min)
+      .map((lead) => ({ lead_min: lead.lead_min, valid_utc: lead.valid_utc }))
+  );
+  const activeNowcastLead = $derived.by(() => {
+    const leads = (nowcastEns?.leads ?? []).slice().sort((a, b) => a.lead_min - b.lead_min);
+    return leads[Math.min(minuteIdx, Math.max(0, leads.length - 1))] ?? null;
+  });
+  const nowcastOverlay = $derived.by(() => {
+    if (!minuteMode || !nowcastEns?.target_grid || !activeNowcastLead?.p_cold_cloud) return null;
+    return {
+      grid: nowcastEns.target_grid,
+      values: activeNowcastLead.p_cold_cloud.map((value) =>
+        value == null ? 0 : Math.round(value * 100)
+      ),
+    };
+  });
+  const nowcastPoint = $derived(
+    pickedPoint
+      ? { lon: pickedPoint.lon, lat: pickedPoint.lat, label: pickedPoint.label }
+      : { lon: -57.635, lat: -25.282, label: "Asunción" }
+  );
+  const nowcastAtPoint = $derived.by(() => {
+    const grid = nowcastEns?.target_grid;
+    if (!grid) return [];
+    return (nowcastEns?.leads ?? [])
+      .slice()
+      .sort((a, b) => a.lead_min - b.lead_min)
+      .map((lead) => ({
+        lead: lead.lead_min,
+        pCold: samplePhysicalValueOptional(
+          lead.p_cold_cloud,
+          grid,
+          nowcastPoint.lon,
+          nowcastPoint.lat
+        ),
+        p50: samplePhysicalValueOptional(lead.bt_p50_c, grid, nowcastPoint.lon, nowcastPoint.lat),
+      }));
+  });
+
+  // Hourly layer/domain changes leave minute mode; the minute raster is its
+  // own probability field, not an hourly hazard layer.
+  $effect(() => {
+    void layer;
+    void domain;
+    minuteMode = false;
+  });
+
+  async function loadNowcast() {
+    if (STATIC_MODE) return;
+    const [detResult, ensResult] = await Promise.allSettled([
+      fetch("/api/nowcast/deterministic"),
+      fetch("/api/nowcast/ensemble"),
+    ]);
+    if (detResult.status === "fulfilled" && detResult.value.ok) {
+      try {
+        nowcastDet = await detResult.value.json();
+      } catch {
+        /* pending */
+      }
+    }
+    if (ensResult.status === "fulfilled" && ensResult.value.ok) {
+      try {
+        nowcastEns = await ensResult.value.json();
+      } catch {
+        /* pending */
+      }
+    }
+  }
 
   const dataBadge = $derived.by(() => {
     const mode = mvpData?.meta?.data_mode || "";
@@ -169,13 +248,14 @@
       const wind_gust = sampleGridValue(f.wind_gust, grid, pickedPoint.lon, pickedPoint.lat);
       const hail_proxy = sampleGridValue(f.hail_proxy, grid, pickedPoint.lon, pickedPoint.lat);
       const flash_flood = sampleGridValue(f.flash_flood, grid, pickedPoint.lon, pickedPoint.lat);
+      const threat = Math.max(rain, storm, wind_gust, hail_proxy, flash_flood);
       // Real physical values from NOAA GFS 0.25 deg (never fabricate QNH)
       const qnh = f.qnh_hpa ? samplePhysicalValue(f.qnh_hpa, grid, pickedPoint.lon, pickedPoint.lat) : null;
       const rainMmh = f.rain_mmh ? samplePhysicalValue(f.rain_mmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
       const gustKmh = f.gust_kmh ? samplePhysicalValue(f.gust_kmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
       const salljKmh = f.sallj_kmh ? samplePhysicalValue(f.sallj_kmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
       const cape = f.cape_jkg ? samplePhysicalValue(f.cape_jkg, grid, pickedPoint.lon, pickedPoint.lat) : null;
-      return { h, rain, storm, wind_gust, hail_proxy, flash_flood, qnh, rainMmh, gustKmh, salljKmh, cape };
+      return { h, rain, storm, wind_gust, hail_proxy, flash_flood, threat, qnh, rainMmh, gustKmh, salljKmh, cape };
     });
   });
 
@@ -214,7 +294,7 @@
     const usableH = hSvg - padY * 2 - 12;
     const stepX = usableW / (pickerSeries.length - 1);
     return pickerSeries.map((s, idx) => {
-      const val = s[layer];
+      const val = Number.isFinite(s[layer]) ? s[layer] : 0;
       const x = padX + idx * stepX;
       const y = padY + usableH * (1 - val);
       const yQnh = s.qnh != null
@@ -373,6 +453,7 @@
     }
 
     mvpData = loaded;
+    loadNowcast();
   });
 
   onDestroy(() => {
@@ -399,6 +480,7 @@
 
 <MapCanvas
   data={mvpData}
+  nowcast={nowcastOverlay}
   {domain}
   {layer}
   {activeHour}
@@ -592,6 +674,10 @@
       <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">
         Alertas y reportes
       </div>
+      <button class="drawer-nav-btn" type="button" onclick={() => { nowcastOpen = true; drawerOpen = false; }}>
+        <span>⏱ Ahora (0–60 min)</span>
+        <span>›</span>
+      </button>
       <button class="drawer-nav-btn" type="button" onclick={() => { alertsOpen = true; drawerOpen = false; }}>
         <span>🔔 Configurar alertas</span>
         <span>›</span>
@@ -711,6 +797,31 @@
       </div>
       <button class="sheet-close" onclick={() => (sheetOpen = false)} aria-label="Cerrar panel">✕</button>
     </div>
+
+    {#if nowcastAtPoint.length}
+      <section class="al-impact" aria-label="Nowcast de corto plazo en el punto">
+        <div class="al-prev-tag">⏱ Ahora (0–60 min) · ensamble de movimiento</div>
+        <div class="drawer-stat-row">
+          {#each nowcastAtPoint as row}
+            <div class="drawer-stat">
+              <span>+{row.lead} min</span>
+              <strong>{row.pCold == null ? "N/D" : `${Math.round(row.pCold * 100)}%`}</strong>
+            </div>
+          {/each}
+        </div>
+        <small class="al-impact-note">
+          Probabilidad de nube fría (BT C13 ≤ −35 °C). Experimental, no calibrada; no emite avisos.
+        </small>
+        <button
+          class="bm-tab"
+          type="button"
+          style="margin-top:6px;"
+          onclick={() => (nowcastOpen = true)}
+        >
+          Ver detalle →
+        </button>
+      </section>
+    {/if}
 
     {#if watchWarning}
       <div class="ww-banner" style="border-left: 3px solid {watchWarning.color}">
@@ -844,6 +955,14 @@
   onClose={() => (scienceOpen = false)}
 />
 
+<NowcastNow
+  open={nowcastOpen}
+  det={nowcastDet}
+  ens={nowcastEns}
+  point={nowcastPoint}
+  onClose={() => (nowcastOpen = false)}
+/>
+
 <TimelineBar
   {mvpData}
   {layer}
@@ -851,5 +970,9 @@
   bind:hourIdx
   {isPlaying}
   {dataBadge}
+  {nowcastLeads}
+  bind:minuteMode
+  bind:minuteIdx
   onTogglePlay={togglePlay}
+  onOpenNowcast={() => (nowcastOpen = true)}
 />

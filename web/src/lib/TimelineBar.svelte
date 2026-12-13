@@ -8,53 +8,155 @@
     hourIdx = $bindable(0),
     isPlaying = false,
     dataBadge = "",
+    nowcastLeads = [],
+    minuteMode = $bindable(false),
+    minuteIdx = $bindable(0),
     onTogglePlay = () => {},
+    onOpenNowcast = () => {},
   } = $props();
 
   let legendHelpOpen = $state(false);
+
+  const hasMinutes = $derived(nowcastLeads.length > 0);
+  const activeMinute = $derived(
+    nowcastLeads[Math.min(minuteIdx, Math.max(0, nowcastLeads.length - 1))] ?? null
+  );
+  const minuteCuts = [
+    { color: "#22c55e", label: "<30% Baja", meaning: "Probabilidad baja de nube fría (BT C13 ≤ −35 °C) en la celda." },
+    { color: "#eab308", label: "30–54% Media", meaning: "Probabilidad media; la celda fría puede alcanzar el punto." },
+    { color: "#f97316", label: "55–74% Alta", meaning: "Probabilidad alta; núcleo frío probable en el punto." },
+    { color: "#ef4444", label: "≥75% Muy alta", meaning: "Probabilidad muy alta; no es una certeza ni un aviso." },
+  ];
+
+  function pyTime(iso) {
+    if (!iso) return "—";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleTimeString("es-PY", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "America/Asuncion",
+    });
+  }
 </script>
 
 <footer class="timeline-dock">
   <div class="dock-row">
-    <button class="play-fab" onclick={onTogglePlay} aria-label="Reproducir animación">
+    <button
+      class="play-fab"
+      onclick={onTogglePlay}
+      disabled={minuteMode}
+      aria-label="Reproducir animación por horas"
+      title={minuteMode ? "La animación por horas está desactivada en modo minutos" : "Reproducir horas"}
+    >
       {isPlaying ? "⏸" : "▶"}
     </button>
     <div class="slider-wrap">
       <div class="slider-meta">
+        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+          <button
+            class="bm-tab"
+            class:active={!minuteMode}
+            style="padding:1px 7px;font-size:10.5px;"
+            onclick={() => (minuteMode = false)}
+          >
+            Horas
+          </button>
+          <button
+            class="bm-tab"
+            class:active={minuteMode}
+            style="padding:1px 7px;font-size:10.5px;"
+            disabled={!hasMinutes}
+            title={hasMinutes ? "Nowcast de movimiento 0–60 min" : "Nowcast de corto plazo pendiente"}
+            onclick={() => {
+              if (hasMinutes) minuteMode = true;
+            }}
+          >
+            Minutos
+          </button>
+          {#if minuteMode}
+            <button
+              class="bm-tab"
+              style="padding:1px 7px;font-size:10.5px;"
+              onclick={onOpenNowcast}
+              title="Ver detalle del nowcast de corto plazo"
+            >
+              Detalle →
+            </button>
+          {/if}
+        </div>
         <strong>
-          +{forecastHours[hourIdx] ?? 0}h · {formatAsuncionHour(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY
+          {#if minuteMode && activeMinute}
+            +{activeMinute.lead_min} min · {pyTime(activeMinute.valid_utc)} PY
+          {:else}
+            +{forecastHours[hourIdx] ?? 0}h · {formatAsuncionHour(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY
+          {/if}
         </strong>
-        <span>{LAYER_META[layer].full}</span>
+        <span>
+          {minuteMode
+            ? "Probabilidad de nube fría (0–100) · ensamble de movimiento"
+            : LAYER_META[layer].full}
+        </span>
         <small class="slider-sub">
-          {dataBadge} · generado {formatAsuncionHour(mvpData?.meta?.generated_utc, 0)} PY
+          {minuteMode
+            ? "Experimental · no calibrado · solo movimiento"
+            : `${dataBadge} · generado ${formatAsuncionHour(mvpData?.meta?.generated_utc, 0)} PY`}
         </small>
       </div>
-      <input type="range" min="0" max={forecastHours.length - 1} step="1" bind:value={hourIdx} aria-label="Hora del pronóstico" />
+      <input
+        type="range"
+        min="0"
+        max={(minuteMode ? nowcastLeads.length : forecastHours.length) - 1}
+        step="1"
+        value={minuteMode ? minuteIdx : hourIdx}
+        oninput={(event) => {
+          const value = Number(event.currentTarget.value);
+          if (minuteMode) minuteIdx = value;
+          else hourIdx = value;
+        }}
+        aria-label={minuteMode ? "Minutos de anticipación" : "Hora del pronóstico"}
+      />
       <div class="ticks">
-        {#each forecastHours as h}
-          <span>+{h}h</span>
-        {/each}
+        {#if minuteMode}
+          {#each nowcastLeads as item}
+            <span>+{item.lead_min}m</span>
+          {/each}
+        {:else}
+          {#each forecastHours as h}
+            <span>+{h}h</span>
+          {/each}
+        {/if}
       </div>
     </div>
   </div>
   <div class="legend-strip" style="flex-wrap:wrap;gap:6px;align-items:center;">
-    {#each LAYER_META[layer].cuts as cut}
-      <span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;" title={cut.meaning}>
-        <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;"></i>
-        {cut.label}
-      </span>
-    {/each}
-    <button
-      type="button"
-      class="bm-tab"
-      style="padding:1px 6px;font-size:10px;"
-      onclick={() => (legendHelpOpen = !legendHelpOpen)}
-      aria-label="Explicar niveles de la leyenda"
-    >
-      {legendHelpOpen ? "Ocultar ?" : "¿Qué significa?"}
-    </button>
+    {#if minuteMode}
+      {#each minuteCuts as cut}
+        <span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;" title={cut.meaning}>
+          <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;"></i>
+          {cut.label}
+        </span>
+      {/each}
+      <span class="bm-sub" style="margin:0;font-size:10px;">No es una probabilidad calibrada.</span>
+    {:else}
+      {#each LAYER_META[layer].cuts as cut}
+        <span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;" title={cut.meaning}>
+          <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;"></i>
+          {cut.label}
+        </span>
+      {/each}
+      <button
+        type="button"
+        class="bm-tab"
+        style="padding:1px 6px;font-size:10px;"
+        onclick={() => (legendHelpOpen = !legendHelpOpen)}
+        aria-label="Explicar niveles de la leyenda"
+      >
+        {legendHelpOpen ? "Ocultar ?" : "¿Qué significa?"}
+      </button>
+    {/if}
   </div>
-  {#if legendHelpOpen}
+  {#if legendHelpOpen && !minuteMode}
     <div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.94);border:1px solid var(--border);display:grid;gap:4px;font-size:11px;color:#cbd5e1;">
       <div class="legend-help-head">
         <strong style="color:#f8fafc;">{LAYER_META[layer].full}</strong>

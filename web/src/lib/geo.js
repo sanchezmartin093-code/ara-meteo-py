@@ -300,6 +300,36 @@ export function samplePhysicalValue(values, grid, lon, lat) {
   return (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
 }
 
+/**
+ * Bilinear sample that returns null when the four neighbouring cells have no
+ * finite value. Used by the short-range nowcast, whose target grid carries
+ * nulls outside the observed satellite window; a null must not be rendered as
+ * 0 °C or 0% probability.
+ */
+export function samplePhysicalValueOptional(values, grid, lon, lat) {
+  if (!values || !grid) return null;
+  const { bbox, nx, ny } = grid;
+  const [w, s, e, n] = bbox;
+  if (lon < w || lon > e || lat < s || lat > n) return null;
+
+  const fx = ((lon - w) / (e - w)) * (nx - 1);
+  const fy = ((n - lat) / (n - s)) * (ny - 1);
+  const x0 = Math.floor(fx), y0 = Math.floor(fy);
+  const x1 = Math.min(nx - 1, x0 + 1), y1 = Math.min(ny - 1, y0 + 1);
+  const tx = fx - x0, ty = fy - y0;
+
+  const cells = [
+    [values[y0 * nx + x0], (1 - tx) * (1 - ty)],
+    [values[y0 * nx + x1], tx * (1 - ty)],
+    [values[y1 * nx + x0], (1 - tx) * ty],
+    [values[y1 * nx + x1], tx * ty],
+  ].filter(([v, wgt]) => Number.isFinite(v) && wgt > 0);
+  if (!cells.length) return null;
+  const totalW = cells.reduce((sum, [, wgt]) => sum + wgt, 0);
+  if (totalW <= 0) return null;
+  return cells.reduce((sum, [v, wgt]) => sum + v * wgt, 0) / totalW;
+}
+
 export function extractThreatContoursGeoJSON(values, grid) {
   const { bbox, nx, ny } = grid;
   const [w, s, e, n] = bbox;

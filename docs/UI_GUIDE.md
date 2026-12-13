@@ -47,6 +47,22 @@ The app opens on **Amenaza**:
   it does not move with the timeline.
 - The timeline dock shows the active layer name and the model cycle.
 
+### Short-range nowcast (0–60 min)
+
+- The **Horas / Minutos** toggle switches the dock to the motion-perturbation
+  ensemble. The slider then moves through `+15, +30, +45, +60 min` and the map
+  raster shows **P(cold cloud)** at the selected lead.
+- `Detalle →` opens the **Ahora (0–60 min)** panel with p10/p50/p90 brightness
+  temperature, cold-cloud probability, lightning p90, motion vector, QC and the
+  point-level evolution.
+- The point sheet adds a compact **Ahora (0–60 min)** card with the cold-cloud
+  probability at each lead.
+- Minute mode is explicitly labelled **experimental, uncalibrated, movement
+  only**. It does not issue alerts and it hides the hourly station ETA vectors
+  so they are not confused with the minute field.
+- If the API artifacts are absent, **Minutos** stays disabled and the panel
+  shows an explicit pending state.
+
 ## 4. Satellite legend
 
 The `Sat` button shows GOES-19 IR + GLM. The legend is a collapsible, scrollable
@@ -91,12 +107,17 @@ panel.
   the **Estac** button from the layer rail.
 - Added the **Tutorial rápido** section to the left drawer.
 - Constrained the composite raster to the Paraguay window and hid values < 30.
+- Added the **Ahora (0–60 min)** panel, the **Horas / Minutos** timeline toggle
+  and the point-sheet cold-cloud card. Minute mode is uncalibrated and
+  movement-only.
 
 ## 7. Files
 
 | File | Change |
 |---|---|
-| `web/src/App.svelte` | Tutorial section, default layer `threat`, tutorial persistence |
+| `web/src/App.svelte` | Tutorial section, default layer `threat`, tutorial persistence, short-range nowcast state |
+| `web/src/lib/NowcastNow.svelte` | New 0–60 min panel (p10/p50/p90, cold-cloud probability, QC) |
+| `web/src/lib/TimelineBar.svelte` | Horas / Minutos toggle and minute legend |
 | `web/src/lib/LayerDrawer.svelte` | Amenaza button, renames, tooltips, collapsible Sat legend, removed rail buttons/domain toggle |
 | `web/src/lib/MapCanvas.svelte` | Composite field rendering, late GOES layer attachment, IR opacity/cache version |
 | `web/src/lib/geo.js` | `threat` metadata, `hazardIndex`, Paraguay-window mask |

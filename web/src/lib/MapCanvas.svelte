@@ -25,6 +25,7 @@
 
   let {
     data = null,
+    nowcast = null,
     domain = "macro_sa",
     layer = "rain",
     activeHour = 0,
@@ -120,26 +121,44 @@
   }
 
   function updateMapFrame() {
-    if (!data || !map || !layersReady || !map.getSource("hazard-raster")) return;
+    if (!map || !layersReady || !map.getSource("hazard-raster")) return;
     // The image source already renders the current frame on creation; skip the
     // duplicate first update, which would abort the in-flight initial image.
     if (firstFrame) {
       firstFrame = false;
       return;
     }
-    const { grid, frame } = getRenderGridForDomain(data, activeHour, domain);
+    const { grid, values } = currentGridValues();
     const [w, s, e, n] = grid.bbox;
     const update = map.getSource("hazard-raster").updateImage({
-      url: renderGridToDataUrl(valuesForLayer(frame, layer, grid), grid, { fullField: showFullField }),
+      url: renderGridToDataUrl(values, grid, { fullField: showFullField }),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
     update?.catch?.(() => {});
-    map.getSource("alert-polygons")?.setData(extractThreatContoursGeoJSON(valuesForLayer(frame, layer, grid), grid));
+    if (nowcast?.grid) {
+      // Minute mode is a probability field, not an alert: clear the alert
+      // contour layer instead of reusing it with a different meaning.
+      map.getSource("alert-polygons")?.setData({ type: "FeatureCollection", features: [] });
+    } else {
+      map.getSource("alert-polygons")?.setData(extractThreatContoursGeoJSON(values, grid));
+    }
   }
 
   function valuesForLayer(frame, layerKey, grid) {
     return layerKey === "threat" ? hazardIndex(frame, grid) : frame[layerKey];
+  }
+
+  /**
+   * Active raster for the map. The short-range nowcast override takes
+   * precedence over the hourly MVP grid when the user selects minute mode.
+   */
+  function currentGridValues() {
+    if (nowcast?.grid && Array.isArray(nowcast.values)) {
+      return { grid: nowcast.grid, values: nowcast.values };
+    }
+    const { grid, frame } = getRenderGridForDomain(data, activeHour, domain);
+    return { grid, values: valuesForLayer(frame, layer, grid) };
   }
 
   /**
@@ -211,20 +230,20 @@
   }
 
   function addWeatherLayers() {
-    if (!map || !data || map.getLayer("hazard-raster-layer")) {
-      if (map && data) syncPicked(pickedPoint);
+    if (!map || (!data && !nowcast) || map.getLayer("hazard-raster-layer")) {
+      if (map && (data || nowcast)) syncPicked(pickedPoint);
       return;
     }
     layersReady = false;
     map.resize();
-    const { grid, frame: frame0 } = getRenderGridForDomain(data, activeHour, domain);
+    const { grid, values } = currentGridValues();
     const [w, s, e, n] = grid.bbox;
     const styleLayers = map.getStyle().layers || [];
     const firstLabel = styleLayers.find((l) => l.type === "symbol")?.id;
 
     map.addSource("hazard-raster", {
       type: "image",
-      url: renderGridToDataUrl(valuesForLayer(frame0, layer, grid), grid, { fullField: showFullField }),
+      url: renderGridToDataUrl(values, grid, { fullField: showFullField }),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     map.addLayer(
@@ -296,7 +315,9 @@
 
     map.addSource("alert-polygons", {
       type: "geojson",
-      data: extractThreatContoursGeoJSON(valuesForLayer(frame0, layer, grid), grid),
+      data: nowcast?.grid
+        ? { type: "FeatureCollection", features: [] }
+        : extractThreatContoursGeoJSON(values, grid),
     });
     map.addLayer({
       id: "alert-polygons-line",
@@ -674,8 +695,9 @@
   // the map style and the payload are available.
   $effect(() => {
     void data;
+    void nowcast;
     void mapReady;
-    if (mapReady && data) addWeatherLayers();
+    if (mapReady && (data || nowcast)) addWeatherLayers();
   });
 
   // Re-render the hazard image whenever the hour, layer, domain or field mode
@@ -685,12 +707,19 @@
     void layer;
     void domain;
     void data;
+    void nowcast;
     void showFullField;
     void layersReady;
     updateMapFrame();
     const raudalVisible = layer === "flash_flood" ? "visible" : "none";
     for (const id of ["raudals-circle", "raudal-pilot-line", "raudal-sen-circle", "raudal-facilities-circle"]) {
       if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", raudalVisible);
+    }
+    // Station ETA vectors belong to the hourly hazard view; hide them so the
+    // minute probability field is not confused with an ETA forecast.
+    const etaVisible = nowcast?.grid ? "none" : "visible";
+    for (const id of ["eta-vectors-line", "eta-vectors-label"]) {
+      if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", etaVisible);
     }
   });
 
