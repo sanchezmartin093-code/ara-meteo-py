@@ -825,6 +825,7 @@
   bind:showFullField
   bind:raudalPointsVisible
   bind:particlesEnabled
+  etaVectors={mvpData?.eta_vectors || []}
   {satVisible}
   {satAvailable}
   {stationsVisible}

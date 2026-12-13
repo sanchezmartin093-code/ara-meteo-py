@@ -1749,3 +1749,19 @@ input[type="range"] {
   cursor: pointer;
 }
 .legend-toggle input { accent-color: #38bdf8; }
+
+.storm-legend { width: 238px; }
+.storm-vector {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
+  padding: 6px 7px;
+  border: 1px solid rgba(244, 114, 182, 0.35);
+  border-radius: 8px;
+  background: rgba(244, 114, 182, 0.08);
+  font-size: 10px;
+}
+.storm-vector strong { color: #f9a8d4; font-size: 10.5px; }
+.storm-vector span { color: #cbd5e1; }
+.storm-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }

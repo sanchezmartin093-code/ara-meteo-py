@@ -633,6 +633,22 @@
             `<span>riesgo ${escapeHtml(p.dynamic_risk ?? 0)}/100 · prof. ${escapeHtml(p.depth_m ?? 0)} m` +
             ` · ${escapeHtml(p.dynamic_source || "sin fuente")} · diagnóstico 1D, no calibrado</span>`,
         },
+        {
+          id: "eta-vectors-line",
+          html: (p) =>
+            `<strong>🌩 Vector de tormenta</strong><br>` +
+            `${escapeHtml(p.eta || "desplazamiento estimado")}<br>` +
+            `<span>${escapeHtml(p.origin || "origen no disponible")}<br>` +
+            `Movimiento del núcleo, no velocidad del viento · no es un aviso</span>`,
+        },
+        {
+          id: "eta-vectors-label",
+          html: (p) =>
+            `<strong>🌩 Vector de tormenta</strong><br>` +
+            `${escapeHtml(p.eta || "desplazamiento estimado")}<br>` +
+            `<span>${escapeHtml(p.origin || "origen no disponible")}<br>` +
+            `Movimiento del núcleo, no velocidad del viento · no es un aviso</span>`,
+        },
       ];
       for (const tip of tooltips) {
         map.on("mousemove", tip.id, (ev) => {
@@ -661,12 +677,22 @@
       .flatMap((v) => [
       {
         type: "Feature",
-        properties: { label: friendlyStation(v.eta_label) },
+        properties: {
+          label: friendlyStation(v.eta_label),
+          eta: v.eta_label,
+          origin: v.origin_label,
+          source: v.motion_source,
+        },
         geometry: { type: "LineString", coordinates: [[v.lon0, v.lat0], [v.lon1, v.lat1]] },
       },
       {
         type: "Feature",
-        properties: { label: friendlyStation(v.eta_label) },
+        properties: {
+          label: friendlyStation(v.eta_label),
+          eta: v.eta_label,
+          origin: v.origin_label,
+          source: v.motion_source,
+        },
         geometry: { type: "Point", coordinates: [v.lon1, v.lat1] },
       },
     ]);

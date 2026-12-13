@@ -1,6 +1,15 @@
 <script>
   let satLegendOpen = $state(true);
   let raudalLegendOpen = $state(true);
+  let stormLegendOpen = $state(true);
+  const STATION_NAMES = {
+    SGAS: "Asunción",
+    SGES: "Ciudad del Este",
+    SARP: "Posadas",
+    SARC: "Corrientes",
+    SARE: "Resistencia",
+  };
+  const stationName = (id) => STATION_NAMES[id] || id;
 
   let {
     layersOpen = $bindable(false),
@@ -11,6 +20,7 @@
     particlesEnabled = $bindable(true),
     satVisible = false,
     satAvailable = false,
+    etaVectors = [],
     stationsVisible = false,
     sheetOpen = false,
     onSwitchDomain = () => {},
@@ -121,7 +131,61 @@
       </button>
     </nav>
 
-    {#if layer === "flash_flood" && !satVisible}
+    {#if etaVectors.length && stormLegendOpen}
+      <aside class="sat-legend storm-legend" aria-label="Explicación del vector de tormenta">
+        <button
+          class="sat-legend-head"
+          type="button"
+          onclick={() => (stormLegendOpen = !stormLegendOpen)}
+          aria-expanded={stormLegendOpen}
+        >
+          <span class="sat-legend-title">🌩 Tormenta en movimiento</span>
+          <span class="sat-legend-sub">vector ETA · no es un aviso</span>
+          <span class="sat-chev" aria-hidden="true">{stormLegendOpen ? "▾" : "▸"}</span>
+        </button>
+        {#if stormLegendOpen}
+          <div class="sat-legend-body">
+            <p class="sat-note" style="margin-top:0">
+              La línea rosada no dibuja la tormenta: muestra hacia dónde se mueve
+              un núcleo detectado en una estación.
+            </p>
+            {#each etaVectors.slice(0, 2) as v}
+              {@const parts = (v.origin_label || "").split(" · ")}
+              <div class="storm-vector">
+                <strong>{stationName(parts[0])} · {parts[1] || "tormenta"}</strong>
+                <span>{v.eta_label}</span>
+                <span>Estación de origen: {parts[0]} · fenómeno METAR: {parts[1] || "—"}</span>
+                <span>Fuente del movimiento: {v.motion_source}</span>
+              </div>
+            {/each}
+            {#if etaVectors.length > 2}
+              <p class="sat-note">y {etaVectors.length - 2} vector(es) más.</p>
+            {/if}
+            <p class="sat-note">
+              <strong>+60m</strong> es el plazo de la proyección.
+              La velocidad que muestra la etiqueta (por ejemplo, 18 km/h) es la
+              velocidad de desplazamiento del núcleo, no la velocidad del viento.
+              No es una alerta. Si no ves la nube, activá el satélite o mirá la
+              capa Convección.
+            </p>
+            <div class="storm-actions">
+              <button
+                class="bm-tab"
+                type="button"
+                disabled={!satAvailable}
+                onclick={() => { if (!satVisible) onToggleSatellite(); }}
+              >
+                Ver satélite
+              </button>
+              <button class="bm-tab" type="button" onclick={() => (layer = "storm")}>
+                Ver convección
+              </button>
+            </div>
+          </div>
+        {/if}
+      </aside>
+    {/if}
+    {#if layer === "flash_flood" && !satVisible && (!etaVectors.length || !stormLegendOpen)}
       <aside class="sat-legend raudal-legend" aria-label="Leyenda del piloto de raudal">
         <button
           class="sat-legend-head"
@@ -168,7 +232,7 @@
         {/if}
       </aside>
     {/if}
-    {#if satVisible}
+    {#if satVisible && (!etaVectors.length || !stormLegendOpen)}
       <aside class="sat-legend" aria-label="Leyenda del satélite GOES-19">
         <button
           class="sat-legend-head"
