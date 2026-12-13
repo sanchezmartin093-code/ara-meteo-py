@@ -240,6 +240,19 @@ export async function onRequest(context) {
       }
       return json(data);
     }
+    // Fail closed at the edge while the VPS runs demo data: public alerts are
+    // suppressed even if the older binary still evaluates them.
+    if (url.pathname === "/api/alerts.json") {
+      const data = await upstream.clone().json().catch(() => null);
+      if (data && data.data_mode === "demo_fallback") {
+        data.alerts = [];
+        data.alerts_count = 0;
+        data.shadow_mode = true;
+        data.suppressed_reason = "demo_data";
+        data.note = "Demo field: public alerts are suppressed until live GFS/GEFS data is available.";
+      }
+      return json(data, upstream.status);
+    }
     // A shadow-only preview never dispatches, regardless of what the older
     // server binary reports.
     if (url.pathname === "/api/alerts/preview") {
