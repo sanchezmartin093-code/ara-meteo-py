@@ -177,7 +177,7 @@
           type: "raster",
           source: "goes19-ir",
           layout: { visibility: satVisible ? "visible" : "none" },
-          paint: { "raster-opacity": 0.85, "raster-resampling": "linear" },
+          paint: { "raster-opacity": 1.0, "raster-resampling": "linear" },
         },
         firstLabel
       );

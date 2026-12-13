@@ -83,6 +83,29 @@ the next design round. No question here requires code.
 25. **Do you want to open-source the model and the verification?**
     *Default: yes (MIT/CC BY), except personal data.*
 
+### G. Evolution roadmap (2026-12-13)
+
+These questions come from `docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md`. None of
+them changes the frozen SAP or `shadow_mode`.
+
+26. **Compute for the physics-informed phase:** CPU-only or GPU?
+    *Default: CPU/ONNX on the existing VPS; GPU only with a funded research
+    partner and a measured bottleneck.*
+27. **Which sectors first:** raudales/mobility, power grid, or all four?
+    *Default: raudales + mobility + power grid first; outdoor events after the
+    lightning calibration.*
+28. **Geographic scope of the subbasin grid:** Asunción/Gran Asunción or national?
+    *Default: Asunción and Gran Asunción microbasins first; national display grid
+    remains read-only.*
+29. **CAP `<certainty>`:** keep the confidence mapping or move to probability
+    ranges?
+    *Default: keep confidence-based until the probabilities are calibrated and a
+    versioned contract test exists.*
+30. **When to train the PINN/learned residual:** now or after the archive?
+    *Default: after the SAP Phase 3 archive condition (two full seasons of radar
+    and pressure, or a formal amendment) and the ablation plan; deterministic
+    physics first.*
+
 ## 3. What I need first (priority order)
 
 1. Fiscal sponsor or explicit "experimental, no alerts" decision.
@@ -99,6 +122,11 @@ the next design round. No question here requires code.
 | 2026-12-09 | Stack | AI-assisted, fast, not Python-heavy | user |
 | 2026-12-09 | Baseline | no CAP archive | user |
 | 2026-12-11 | Runtime & Infra | Rust (+ minimal C++ FFI: `netcdf` Phase 1) + SQLite WAL + `rstar` + WASM on existing Contabo VPS (`systemd`, built in CI/Nix) + Cloudflare Pages/R2 (USD 0 marginal); R/Quarto kept for scientific exploration | user |
+| 2026-12-13 | Evolution roadmap | Adopted as Phase 0–4 roadmap; learned/probabilistic/sectoral components deferred to Phase 2–4; deterministic physics before PINN | agent (pending user) |
+| 2026-12-13 | Evolution compute | open (default CPU/ONNX) | — |
+| 2026-12-13 | First sectors | open (default raudales + mobility + power grid) | — |
+| 2026-12-13 | Subbasin scope | open (default Asunción/Gran Asunción first) | — |
+| 2026-12-13 | CAP certainty | open (default keep confidence mapping) | — |
 | — | Fiscal sponsor | open | — |
 | — | Primary metric | open | — |
 | — | Barometer hosts | open | — |

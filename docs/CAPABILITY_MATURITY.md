@@ -1,6 +1,6 @@
 # Capability maturity — single source of truth
 
-**Status:** authoritative for implementation claims. **Date:** 2026-12-12.
+**Status:** authoritative for implementation claims. **Date:** 2026-12-13.
 **Supersedes:** the status line in `ARCHITECTURE_V1.md` and any capability wording in
 the README that is not reflected here.
 
@@ -37,6 +37,11 @@ gate in `docs/PLAN_REVIEW.md` is passed. "Implemented" never means "validated".
 | Surface assimilation (+0h/+1h) + METAR | Yes | Yes | No | Station network is thin; OMBG single point of failure. Persisted 72 h EMA rain archive exposes `rain_24h_mm` for raudal |
 | Wake-low pressure detector (S2-corrected) | Yes | Yes | No | Needs a dense barometer/PWS network to be meaningful |
 | Object detection / motion nowcast | Partial | Yes | No | Optical-flow motion exists; radar-dependent ML nowcast is not trainable without archive |
+| Physics-informed / learned nowcast (PINN) | No | No | No | Planned after the SAP Phase 3 archive condition; deterministic physics nowcast comes first (`docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md`) |
+| Multi-model probabilistic blend (1–18 h) | Partial | Partial | No | GEFS member fractions exist; IFS/AIFS/ICON are probes, not an operational blend; BMA/calibration planned |
+| Sectoral impact matrix (MAZU-style) | Partial | Partial | No | IBF wind/rain/raudal matrix is implemented; drainage, power-grid, mobility and outdoor-event layers are planned |
+| Stable 10 km verification-cell / subbasin catalogue | No | No | No | Planned Phase 0 deliverable; no `polygon_id`/`subbasin_id` exists yet |
+| Probabilistic/sectoral MCP tools | No | No | n/a | Planned Phase 4; the current MCP server proxies the existing REST surface only |
 | Two-layer hazard/action model | Yes | Yes | No | `docs/HAZARD_ACTION_LAYERS.md` |
 | Impact-based matrix (wind/rain/raudal) | Yes | Yes | No | Expert-defined, explicitly uncalibrated (`docs/IBF.md`); raudal uses GFS soil moisture + static urban weight and 3-hourly GEFS rain (`docs/RAUDAL.md`) |
 | CAP 1.2 feed (JSON+RSS+CAP) | Yes | Yes (XSD) | No | `<status>Test</status>`; action/impact as `ARA:*` parameters |
@@ -78,3 +83,4 @@ A capability moves to **Shadow-verified** only when:
 | Date | Change |
 |---|---|
 | 2026-12-12 | First version; fixes the ARCHITECTURE_V1 / README drift |
+| 2026-12-13 | Added planned rows for the physics-informed, probabilistic and sectoral evolution; no capability promoted |

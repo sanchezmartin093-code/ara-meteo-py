@@ -60,6 +60,7 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 - [Auditoría científica 2026-12-11](SCIENTIFIC_AUDIT_2026-12-11.html)
 - [Movimiento de nowcast: Corfidi y blending](NOWCAST_MOTION.html)
 - [Flujo óptico GOES para nowcasting](NOWCAST_OPTICAL_FLOW.html)
+- [Plan de evolución verificado: nowcast físico, probabilidades e impacto sectorial](NOWCAST_EVOLUTION_PLAN_2026-12-13.html)
 - [Calibración de umbrales](CALIBRATION.html)
 - [Constructor de datasets de verificación](VERIFICATION_DATASET.html)
 - [Monitoreo externo](MONITORING.html)

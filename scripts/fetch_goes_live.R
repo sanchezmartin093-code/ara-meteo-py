@@ -89,25 +89,25 @@ t4 <- pmin(1, pmax(0, (-68 - bt_mat) / 20))
 rgba[,,1][m1] <- 0.25 + 0.15 * t1[m1]
 rgba[,,2][m1] <- 0.55 + 0.25 * t1[m1]
 rgba[,,3][m1] <- 0.85
-rgba[,,4][m1] <- 0.20 + 0.35 * t1[m1]
+rgba[,,4][m1] <- 0.45 + 0.40 * t1[m1]
 
 # Moderate convection (-35 to -52 C): yellow -> orange
 rgba[,,1][m2] <- 0.95
 rgba[,,2][m2] <- 0.85 - 0.35 * t2[m2]
 rgba[,,3][m2] <- 0.15
-rgba[,,4][m2] <- 0.65 + 0.15 * t2[m2]
+rgba[,,4][m2] <- 0.80 + 0.15 * t2[m2]
 
 # Severe cold tops (-52 to -68 C): orange -> deep red
 rgba[,,1][m3] <- 0.92
 rgba[,,2][m3] <- 0.45 - 0.38 * t3[m3]
 rgba[,,3][m3] <- 0.10 + 0.10 * t3[m3]
-rgba[,,4][m3] <- 0.85
+rgba[,,4][m3] <- 0.92
 
 # Overshooting tops (< -68 C): magenta -> bright white
 rgba[,,1][m4] <- 0.85 + 0.15 * t4[m4]
 rgba[,,2][m4] <- 0.15 + 0.75 * t4[m4]
 rgba[,,3][m4] <- 0.85 + 0.15 * t4[m4]
-rgba[,,4][m4] <- 0.92
+rgba[,,4][m4] <- 0.98
 
 tmp_png <- paste0(out_png, ".tmp.png")
 grDevices::png(tmp_png, width = nc, height = nr, bg = "transparent")

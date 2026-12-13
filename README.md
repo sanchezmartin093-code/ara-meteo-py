@@ -154,6 +154,7 @@ in the `api-contract` job.
 | [`docs/SAP.md`](docs/SAP.md) | Pre-registered statistical analysis plan and verification gates |
 | [`docs/VERIFICATION_PROTOCOL.md`](docs/VERIFICATION_PROTOCOL.md) | POD/FAR/CSI/Brier definitions and shadow-season protocol |
 | [`docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md`](docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md) | Claim-by-claim check of an external radar-free nowcasting roadmap, and what was applied |
+| [`docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md`](docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md) | Verified evolution roadmap: physics-informed nowcast, probabilistic engine and sectoral impact, with corrections, phases and gates |
 | [`docs/SHADOW_SEASON.md`](docs/SHADOW_SEASON.md) | 10-min compact archive, coverage audit and end-of-season gate |
 | [`docs/INDEPENDENT_TRUTH.md`](docs/INDEPENDENT_TRUTH.md) | IMERG Final, SINARAME recorder and DMH EMA truth |
 | [`docs/PUBLIC_ALERT_GATE.md`](docs/PUBLIC_ALERT_GATE.md) | Readiness checklist and fail-closed public-alert guard |

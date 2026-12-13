@@ -154,6 +154,11 @@ Plus people time. The "zero cost" framing is not realistic for an operational se
 | 3 | 12 months | public web + email (read-only alerts) | DMH MOU + legal |
 | 4 | 18 months | push + SMS, expansion | ops + privacy audit |
 
+The post-Phase-2 evolution — deterministic physics nowcast, calibrated
+probabilities and MAZU-style sectoral impact — is specified in
+`docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md`. It does not change the Phase 0–2
+gates or the frozen SAP; it adds Phase 0 prerequisites before any learned model.
+
 ## 13. What is deliberately not built
 
 - A black-box ML model trained on one event.
