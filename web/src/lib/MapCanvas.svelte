@@ -5,6 +5,7 @@
     PY_RAUDAL_HOTSPOTS,
     getRenderGridForDomain,
     hazardIndex,
+    sampleGridValue,
     renderGridToDataUrl,
     extractThreatContoursGeoJSON,
   } from "./geo.js";
@@ -38,6 +39,7 @@
     satGlmAvailable = false,
     glmMeta = null,
     liveSnapshot = null,
+    reports = [],
     pickedPoint = null,
     view = null,
     onPick = () => {},
@@ -59,6 +61,7 @@
   let layersReady = $state(false);
   let appliedSatVersion = "";
   let appliedGlmCount = -1;
+  let pilotData = $state(null);
 
   function createPulseMarkerEl() {
     const el = document.createElement("div");
@@ -227,6 +230,46 @@
       if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
     }
     map.triggerRepaint();
+  }
+
+  function currentRaudalField() {
+    if (nowcast?.grid && Array.isArray(nowcast.values)) {
+      return { grid: nowcast.grid, values: nowcast.values, source: "nowcast" };
+    }
+    if (!data) return null;
+    const { grid, frame } = getRenderGridForDomain(data, activeHour, domain);
+    return { grid, values: frame.flash_flood, source: `+${activeHour}h` };
+  }
+
+  function refreshPilotDynamic() {
+    if (!map || !pilotData || !map.getSource("raudal-pilot")) return;
+    const field = currentRaudalField();
+    if (!field) return;
+    for (const feature of pilotData.features || []) {
+      const coords = feature.geometry?.coordinates || [];
+      if (coords.length < 2) continue;
+      const lon = (coords[0][0] + coords[coords.length - 1][0]) / 2;
+      const lat = (coords[0][1] + coords[coords.length - 1][1]) / 2;
+      const value = sampleGridValue(field.values, field.grid, lon, lat) * 100;
+      feature.properties = {
+        ...(feature.properties || {}),
+        dynamic_risk: Math.round(Number.isFinite(value) ? value : 0),
+        dynamic_source: field.source,
+      };
+    }
+    map.getSource("raudal-pilot").setData(pilotData);
+  }
+
+  function refreshCitizenReports() {
+    if (!map || !map.getSource("citizen-reports")) return;
+    const features = (reports || []).filter(
+      (r) => Number.isFinite(Number(r.approx_lon)) && Number.isFinite(Number(r.approx_lat)),
+    ).map((r) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [Number(r.approx_lon), Number(r.approx_lat)] },
+      properties: r,
+    }));
+    map.getSource("citizen-reports").setData({ type: "FeatureCollection", features });
   }
 
   function addWeatherLayers() {
@@ -410,7 +453,7 @@
     // hazard engine.
     map.addSource("raudal-pilot", {
       type: "geojson",
-      data: "/data/raudal_pilot_segments.geojson",
+      data: pilotData || "/data/raudal_pilot_segments.geojson",
     });
     map.addLayer({
       id: "raudal-pilot-line",
@@ -424,13 +467,16 @@
       },
       paint: {
         "line-color": [
-          "interpolate", ["linear"], ["coalesce", ["get", "population"], 0],
-          0, "#0ea5e9",
-          50, "#f59e0b",
-          150, "#ef4444",
+          "case",
+          ["<=", ["coalesce", ["get", "dynamic_risk"], 0], 0], "#0ea5e9",
+          ["interpolate", ["linear"], ["coalesce", ["get", "dynamic_risk"], 0],
+            1, "#0ea5e9", 30, "#eab308", 55, "#f97316", 75, "#ef4444"],
         ],
-        "line-width": ["interpolate", ["linear"], ["coalesce", ["get", "population"], 0], 0, 1.4, 150, 4],
-        "line-opacity": 0.86,
+        "line-width": [
+          "interpolate", ["linear"], ["coalesce", ["get", "dynamic_risk"], 0],
+          0, 1.2, 75, 4.2,
+        ],
+        "line-opacity": 0.9,
       },
     });
     map.addSource("raudal-sen", {
@@ -473,6 +519,29 @@
         "circle-stroke-color": "#0b0f17",
       },
     });
+    map.addSource("citizen-reports", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+    map.addLayer({
+      id: "citizen-reports-circle",
+      type: "circle",
+      source: "citizen-reports",
+      layout: { visibility: layer === "flash_flood" ? "visible" : "none" },
+      paint: {
+        "circle-radius": 6,
+        "circle-color": [
+          "match", ["get", "hazard"],
+          "raudal", "#f97316",
+          "granizo", "#a78bfa",
+          "viento_fuerte", "#38bdf8",
+          "#94a3b8",
+        ],
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#ffffff",
+        "circle-opacity": 0.9,
+      },
+    });
     if (!handlersBound) {
       map.on("click", "raudal-pilot-line", (ev) => {
         ev.originalEvent.stopPropagation();
@@ -495,6 +564,12 @@
         const p = ev.features[0].properties;
         const [lon, lat] = ev.lngLat.toArray();
         emitPick(lon, lat, `${p.category === "health" ? "🏥" : p.category === "energy" ? "⚡" : "🏫"} ${p.name || "Facilidad crítica"}`, p);
+      });
+      map.on("click", "citizen-reports-circle", (ev) => {
+        ev.originalEvent.stopPropagation();
+        const p = ev.features[0].properties;
+        const [lon, lat] = ev.lngLat.toArray();
+        emitPick(lon, lat, `📣 Reporte: ${p.hazard || "evento"} · ${p.locality || p.dept_id || ""}`, p);
       });
     }
 
@@ -577,6 +652,8 @@
     }
 
     layersReady = true;
+    refreshPilotDynamic();
+    refreshCitizenReports();
     addGoesLayers();
     syncPicked(pickedPoint);
     if (pendingView) {
@@ -648,6 +725,15 @@
     };
     animFrameId = requestAnimationFrame(animate);
 
+    // Street-level pilot layer is a static diagnostic; the dynamic risk is
+    // computed from the active hourly/nowcast field once it is loaded.
+    try {
+      const pilotRes = await fetch("/data/raudal_pilot_segments.geojson");
+      if (pilotRes.ok) pilotData = await pilotRes.json();
+    } catch {
+      /* optional layer */
+    }
+
     // MapLibre is ~800 kB: load it asynchronously so the shell (search, drawer,
     // text summary) paints before the map engine is parsed on mobile.
     maplibregl = (await import("maplibre-gl")).default;
@@ -696,8 +782,10 @@
   $effect(() => {
     void data;
     void nowcast;
+    void reports;
     void mapReady;
     if (mapReady && (data || nowcast)) addWeatherLayers();
+    refreshCitizenReports();
   });
 
   // Re-render the hazard image whenever the hour, layer, domain or field mode
@@ -712,9 +800,11 @@
     void layersReady;
     updateMapFrame();
     const raudalVisible = layer === "flash_flood" ? "visible" : "none";
-    for (const id of ["raudals-circle", "raudal-pilot-line", "raudal-sen-circle", "raudal-facilities-circle"]) {
+    for (const id of ["raudals-circle", "raudal-pilot-line", "raudal-sen-circle", "raudal-facilities-circle", "citizen-reports-circle"]) {
       if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", raudalVisible);
     }
+    refreshPilotDynamic();
+    refreshCitizenReports();
     // Station ETA vectors belong to the hourly hazard view; hide them so the
     // minute probability field is not confused with an ETA forecast.
     const etaVisible = nowcast?.grid ? "none" : "visible";

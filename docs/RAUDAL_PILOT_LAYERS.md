@@ -26,17 +26,41 @@ The same GeoJSON files are copied to `web/public/data/` for the static PWA:
 The layers are shown only when the active hazard layer is **Raudal**
 (`flash_flood`):
 
-- street segments: line colour and width scale with modelled population;
+- street segments: line colour and width track the **current raudal field**
+  sampled at the segment midpoint; population and CN remain in the popup;
 - SEN points: red circles;
-- facilities: purple (education), pink (health), yellow (energy).
+- facilities: purple (education), pink (health), yellow (energy);
+- citizen reports: orange (raudal), violet (hail), blue (wind) when the live
+  reports API is available.
+
+The street layer is updated when the user changes the forecast hour or the
+10-minute nowcast field. This is **street sampling of the coarse field**, not a
+physical downscaling: the coarse cell still has ~6 km resolution and the segment
+inherits its value.
 
 Street and facility layers use a minimum zoom so the national view stays clean.
-Clicking a feature opens the existing point panel with its attributes.
+Clicking a feature opens the existing point panel with its attributes and a
+short “why” explanation.
+
+### 2.1 Dynamic state
+
+The app opens on the **Raudal** layer when the +0 h field has any cell ≥30.
+Otherwise it keeps the composite threat view. The timeline exposes the hourly
+forecast and, when the nowcast artifacts exist, the 0–90 minute ensemble.
+
+### 2.2 Citizen reports
+
+When the Rust API is available, the app polls
+`/api/reports?format=geojson` every 60 seconds and draws recent moderated
+reports. Reports are observations, not forecast; they are never used to trigger
+an alert in this layer.
 
 ## 3. Provenance and caveats
 
 - The street layer is a **diagnostic** product of the Mburicaó pilot; it is not
   used by the national `flash_flood` grid.
+- The dynamic colour is the coarse `flash_flood` value sampled at the segment
+  midpoint. It is not a street-scale hydraulic simulation.
 - Population is a modelled allocation from INE 2022 barrio totals to blocks and
   segments; it is not a census count per segment.
 - CN is a building-footprint imperviousness proxy, not a calibrated land-cover

@@ -24,6 +24,8 @@
   import { STATIC_MODE } from "./lib/mode.js";
 
   let playTimer = null;
+  let reportsTimer = null;
+  let recentReports = $state([]);
 
   // Svelte 5 Runes reactive state
   let mvpData = $state(null);
@@ -478,10 +480,36 @@
     }
 
     mvpData = loaded;
+
+    // If the live field has a raudal signal, open on Raudal instead of the
+    // broad "threat" composite. This makes the dynamic layer visible without
+    // hiding the other hazards.
+    const frame0 = loaded?.py_frames?.["0"]?.flash_flood || [];
+    if (layer === "threat" && frame0.some((v) => Number(v) >= 30)) {
+      layer = "flash_flood";
+    }
+
+    if (!STATIC_MODE) {
+      ensureNowcast(false);
+      const loadReports = async () => {
+        try {
+          const res = await fetch("/api/reports?format=geojson");
+          if (res.ok) {
+            const payload = await res.json();
+            recentReports = payload.features || [];
+          }
+        } catch {
+          /* reports are optional */
+        }
+      };
+      loadReports();
+      reportsTimer = setInterval(loadReports, 60000);
+    }
   });
 
   onDestroy(() => {
     if (playTimer) clearInterval(playTimer);
+    if (reportsTimer) clearInterval(reportsTimer);
   });
 </script>
 
@@ -517,6 +545,7 @@
   {satGlmAvailable}
   {glmMeta}
   {liveSnapshot}
+  reports={recentReports}
   {pickedPoint}
   view={mapView}
   onPick={handleMapPick}
@@ -869,7 +898,7 @@
           <strong style="color:{watchWarning.color}">{watchWarning.badge}</strong>
           <span>{watchWarning.action}</span>
           <small style="opacity:0.8;display:block;margin-top:2px;">
-            Evidencia: {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19 + Estaciones" : "Grilla base"} · Experimental NO OFICIAL DMH
+            Evidencia: {mvpData?.meta?.data_mode?.startsWith("live") ? "GFS 0.25 + GOES-19 + Estaciones" : "Grilla base"} · Experimental NO OFICIAL DMH
           </small>
         </div>
       {:else if currentPick}
@@ -877,7 +906,7 @@
           <strong style="color:#22c55e">🟢 SIN AMENAZA SIGNIFICATIVA (+{activeHour}h)</strong>
           <span>Monitoreo continuo activo para esta zona. Sin señales de ráfagas o raudal sobre umbral.</span>
           <small style="opacity:0.8;display:block;margin-top:2px;">
-            Fuentes: {mvpData?.meta?.data_mode === "live_gfs_0p25" ? "GFS 0.25 + GOES-19" : "Base"} · NO OFICIAL DMH
+            Fuentes: {mvpData?.meta?.data_mode?.startsWith("live") ? "GFS 0.25 + GOES-19" : "Base"} · NO OFICIAL DMH
           </small>
         </div>
       {/if}
@@ -892,6 +921,35 @@
           </div>
         {/each}
       </div>
+
+      <div class="sheet-note">
+        <strong>Por qué:</strong> Raudal {Math.round((currentPick.flash_flood || 0) * 100)}% combina lluvia
+        {Math.round((currentPick.rain || 0) * 100)}%, humedad antecedente y susceptibilidad estática del terreno.
+        Es un índice de screening, no una probabilidad calibrada ni una profundidad de inundación.
+      </div>
+
+      {#if pickedPoint.station?.edge_id}
+        <div class="sheet-note">
+          <strong>Tramo piloto Mburicaó:</strong>
+          población {Math.round(Number(pickedPoint.station.population) || 0)} ·
+          CN {pickedPoint.station.cn ?? "—"} ·
+          HAND {pickedPoint.station.hand_m ?? "—"} m ·
+          TWI {pickedPoint.station.twi ?? "—"} ·
+          escuelas {pickedPoint.station.schools ?? 0}, salud {pickedPoint.station.health ?? 0},
+          subestaciones {pickedPoint.station.substations ?? 0}.
+          Riesgo dinámico actual: {pickedPoint.station.dynamic_risk ?? 0}% ({pickedPoint.station.dynamic_source || "sin dato"}).
+        </div>
+      {/if}
+
+      {#if pickedPoint.station?.hazard}
+        <div class="sheet-note">
+          <strong>Reporte ciudadano:</strong> {pickedPoint.station.hazard} ·
+          {pickedPoint.station.locality || pickedPoint.station.dept_id || ""} ·
+          {pickedPoint.station.severity || "sin severidad"}
+          {pickedPoint.station.water_depth_cm != null ? ` · ${pickedPoint.station.water_depth_cm} cm` : ""}
+          {pickedPoint.station.impassable ? " · paso intransitable" : ""}.
+        </div>
+      {/if}
 
       <div class="meteogram-box">
         <div class="meteogram-title">
