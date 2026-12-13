@@ -52,3 +52,27 @@ make ingest-worker ARGS=--loop
 The HTTP server no longer shells out to `curl` for any request: geocoding,
 Telegram and ingest HTTP calls use one pooled `reqwest::Client`
 (`crates/clima-server/src/http.rs`).
+
+## VPS artifact timers
+
+The production reader is the GHCR container; the R fetchers run in a separate
+image so the public process stays small. Build the fetcher image once:
+
+```bash
+docker build -f scripts/R-geo.Dockerfile -t ara-r-geo:4.6.2 .
+```
+
+`scripts/refresh_live_artifacts.sh` writes into `ARA_ARCHIVE_DIR` (default
+`/var/lib/ara-alert/archive`) and supports four modes:
+
+| Mode | Cadence | Artifacts |
+|---|---|---|
+| `goes-live` | 10 min | `goes19_c13_sa_latest.png`, `goes19_glm_latest.json` |
+| `goes-products` | 30 min | `goes19_products_latest.json`, `goes19_numeric_latest.json` |
+| `nwp` | 6 h | GFS, GEFS and ECMWF latest artifacts; restarts the reader |
+| `all` | manual | all of the above |
+
+The systemd units `ara-live-goes.timer`, `ara-live-goes-products.timer` and
+`ara-live-nwp.timer` call those modes. The base `rocker/geospatial:4.6.2`
+image does not ship `curl`; the products fetcher needs it for the S3 listing,
+which is why `scripts/R-geo.Dockerfile` installs `curl` and `netcdf-bin`.

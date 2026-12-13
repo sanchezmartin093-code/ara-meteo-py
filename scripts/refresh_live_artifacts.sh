@@ -14,14 +14,14 @@
 # Environment:
 #   ARA_ARCHIVE_DIR   default /var/lib/ara-alert/archive
 #   ARA_REPO_DIR      default /opt/ara-alert
-#   ARA_R_IMAGE       default rocker/geospatial:4.4.1
+#   ARA_R_IMAGE       default ara-r-geo:4.6.2 (rocker/geospatial + curl)
 #   ARA_RESTART_SERVER default 1 (restart the API after an NWP refresh)
 set -euo pipefail
 
 MODE="${1:-all}"
 ARCHIVE="${ARA_ARCHIVE_DIR:-/var/lib/ara-alert/archive}"
 REPO="${ARA_REPO_DIR:-/opt/ara-alert}"
-IMAGE="${ARA_R_IMAGE:-rocker/geospatial:4.4.1}"
+IMAGE="${ARA_R_IMAGE:-ara-r-geo:4.6.2}"
 RESTART="${ARA_RESTART_SERVER:-1}"
 
 mkdir -p "${ARCHIVE}/nwp/ecmwf_open" "${ARCHIVE}/goes/products"
