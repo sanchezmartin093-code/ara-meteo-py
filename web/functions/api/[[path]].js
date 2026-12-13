@@ -264,6 +264,17 @@ export async function onRequest(context) {
       }
       return json(data, upstream.status);
     }
+    // Verification counters may include demo-season alarms; label them so no
+    // consumer mistakes them for skill on live data.
+    if (url.pathname === "/api/verification" && (await demoField(env))) {
+      const data = await upstream.clone().json().catch(() => null);
+      if (data) {
+        data.data_mode = "demo_fallback";
+        data.demo = true;
+        data.note = "Shadow counters include demo_fallback alerts; not a live skill result.";
+      }
+      return json(data, upstream.status);
+    }
     // CAP carries status=Test, but a demo field must not publish 15 red areas.
     // Keep a valid CAP 1.2 envelope with a single "no alerts" info block.
     if (url.pathname === "/api/alerts.cap.xml" && (await demoField(env))) {
