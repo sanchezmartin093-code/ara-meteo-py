@@ -131,7 +131,7 @@
       </button>
     </nav>
 
-    {#if etaVectors.length && stormLegendOpen}
+    <div class="legend-stack">
       <aside class="sat-legend storm-legend" aria-label="Explicación del vector de tormenta">
         <button
           class="sat-legend-head"
@@ -149,17 +149,25 @@
               La línea rosada no dibuja la tormenta: muestra hacia dónde se mueve
               un núcleo detectado en una estación.
             </p>
-            {#each etaVectors.slice(0, 2) as v}
-              {@const parts = (v.origin_label || "").split(" · ")}
-              <div class="storm-vector">
-                <strong>{stationName(parts[0])} · {parts[1] || "tormenta"}</strong>
-                <span>{v.eta_label}</span>
-                <span>Estación de origen: {parts[0]} · fenómeno METAR: {parts[1] || "—"}</span>
-                <span>Fuente del movimiento: {v.motion_source}</span>
-              </div>
-            {/each}
-            {#if etaVectors.length > 2}
-              <p class="sat-note">y {etaVectors.length - 2} vector(es) más.</p>
+            {#if etaVectors.length}
+              {#each etaVectors.slice(0, 2) as v}
+                {@const parts = (v.origin_label || "").split(" · ")}
+                <div class="storm-vector">
+                  <strong>{stationName(parts[0])} · {parts[1] || "tormenta"}</strong>
+                  <span>{v.eta_label}</span>
+                  <span>Estación de origen: {parts[0]} · fenómeno METAR: {parts[1] || "—"}</span>
+                  <span>Fuente del movimiento: {v.motion_source}</span>
+                </div>
+              {/each}
+              {#if etaVectors.length > 2}
+                <p class="sat-note">y {etaVectors.length - 2} vector(es) más.</p>
+              {/if}
+            {:else}
+              <p class="sat-note">
+                No hay una tormenta con vector activo en este momento. Cuando una
+                estación reporte tormenta, aparecerá la línea rosada y acá verás
+                su origen y desplazamiento.
+              </p>
             {/if}
             <p class="sat-note">
               <strong>+60m</strong> es el plazo de la proyección.
@@ -184,8 +192,7 @@
           </div>
         {/if}
       </aside>
-    {/if}
-    {#if layer === "flash_flood" && !satVisible && (!etaVectors.length || !stormLegendOpen)}
+    {#if layer === "flash_flood"}
       <aside class="sat-legend raudal-legend" aria-label="Leyenda del piloto de raudal">
         <button
           class="sat-legend-head"
@@ -232,7 +239,7 @@
         {/if}
       </aside>
     {/if}
-    {#if satVisible && (!etaVectors.length || !stormLegendOpen)}
+    {#if satVisible}
       <aside class="sat-legend" aria-label="Leyenda del satélite GOES-19">
         <button
           class="sat-legend-head"
@@ -265,5 +272,6 @@
         {/if}
       </aside>
     {/if}
+    </div>
   {/if}
 </div>

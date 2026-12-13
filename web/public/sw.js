@@ -1,4 +1,4 @@
-const CACHE_NAME = "ara-alert-v7";
+const CACHE_NAME = "ara-alert-v8";
 const CORE_ASSETS = [
   "/manifest.webmanifest",
   "/data/mvp_hourly.json",
