@@ -75,6 +75,7 @@
   let nowcastLoaded = $state(false);
   let nowcastLoading = $state(false);
   let nowcastStatus = $state("idle");
+  let refreshing = $state(false);
   let minuteMode = $state(false);
   let minuteIdx = $state(0);
   let raudalPointsVisible = $state(false);
@@ -286,6 +287,43 @@
     } finally {
       nowcastLoaded = true;
       nowcastLoading = false;
+    }
+  }
+
+  async function refreshMapData() {
+    if (refreshing) return;
+    refreshing = true;
+    nowTick = Date.now();
+    try {
+      if (!STATIC_MODE) {
+        const [mvpRes, liveRes, repRes] = await Promise.allSettled([
+          fetch("/api/mvp_hourly.json", { cache: "no-store" }),
+          fetch("/api/stations/live", { cache: "no-store" }),
+          fetch("/api/reports", { cache: "no-store" }),
+        ]);
+        if (mvpRes.status === "fulfilled" && mvpRes.value?.ok) {
+          const payload = await mvpRes.value.json();
+          if (payload?.meta) {
+            mvpData = payload;
+            if (followNow && !isPlaying && !minuteMode) hourIdx = closestLeadIndex(payload);
+          }
+        }
+        if (liveRes.status === "fulfilled" && liveRes.value?.ok) {
+          liveSnapshot = await liveRes.value.json();
+        }
+        if (repRes.status === "fulfilled" && repRes.value?.ok) {
+          recentReports = await repRes.value.json();
+        }
+        await loadNowcast();
+      } else {
+        const res = await fetch(`./data/mvp_hourly.json?t=${Date.now()}`, { cache: "no-store" });
+        if (res.ok) mvpData = await res.json();
+      }
+    } catch {
+      /* keep current state */
+    } finally {
+      nowTick = Date.now();
+      refreshing = false;
     }
   }
 
@@ -1028,28 +1066,54 @@
 {/if}
 
 <header class="topbar">
-  <div style="display:flex;align-items:center;pointer-events:auto;">
-    <button
-      class="circle-icon-btn"
-      onclick={() => (drawerOpen = !drawerOpen)}
-      aria-label="Abrir menú de Ára Alert"
-      title="Menú Ára Alert (Experimental · NO OFICIAL DMH)"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        width="20"
-        height="20"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        aria-hidden="true"
+  <div style="display:flex;align-items:flex-start;pointer-events:auto;">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+      <button
+        class="circle-icon-btn"
+        onclick={() => (drawerOpen = !drawerOpen)}
+        aria-label="Abrir menú de Ára Alert"
+        title="Menú Ára Alert (Experimental · NO OFICIAL DMH)"
       >
-        <line x1="4" y1="7" x2="20" y2="7" />
-        <line x1="4" y1="12" x2="20" y2="12" />
-        <line x1="4" y1="17" x2="20" y2="17" />
-      </svg>
-    </button>
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+        </svg>
+      </button>
+      <button
+        class="circle-icon-btn top-refresh-btn"
+        class:spinning={refreshing}
+        disabled={refreshing}
+        onclick={refreshMapData}
+        aria-label="Actualizar datos del mapa"
+        title="Actualizar pronóstico y capas del mapa"
+        style="width:36px;height:36px;opacity:0.78;"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="17"
+          height="17"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.1"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <polyline points="23 4 23 10 17 10" />
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+        </svg>
+      </button>
+    </div>
     {#if activeSaved && activeSavedDept}
       <button
         type="button"
@@ -1216,6 +1280,10 @@
       <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">
         Alertas y reportes
       </div>
+      <button class="drawer-nav-btn" type="button" onclick={() => { refreshMapData(); drawerOpen = false; }}>
+        <span>🔄 Actualizar mapa</span>
+        <span>›</span>
+      </button>
       <button class="drawer-nav-btn" type="button" onclick={() => { nowcastOpen = true; drawerOpen = false; ensureNowcast(false); }}>
         <span>⏱ Ahora (0–60 min)</span>
         <span>›</span>
@@ -1698,6 +1766,7 @@
   bind:hourIdx
   {isPlaying}
   {layersOpen}
+  {sheetOpen}
   severitySeries={hourSeverity}
   {dataBadge}
   {nowcastLeads}

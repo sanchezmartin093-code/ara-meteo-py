@@ -2156,12 +2156,29 @@ input[type="range"] {
   }
 
   .sheet {
-    bottom: calc(238px + var(--safe-bottom));
-    max-height: 44dvh;
+    bottom: calc(10px + var(--safe-bottom));
+    max-height: 58dvh;
+    border-radius: 20px;
+  }
+
+  .timeline-dock {
+    border-radius: 20px;
+    background: rgba(11, 15, 23, 0.80);
+  }
+
+  .timeline-dock.sheet-open {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(24px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+
+  .top-refresh-btn {
+    display: none !important;
   }
 
   .locate-fab {
-    bottom: calc(238px + var(--safe-bottom));
+    bottom: calc(136px + var(--safe-bottom));
   }
 
   .locate-fab.sheet-open {
@@ -2306,6 +2323,12 @@ input[type="range"] {
   .boot-skeleton .boot-bar { animation: none; }
 }
 
+.maplibregl-ctrl-top-left {
+  top: 102px !important;
+}
+.circle-icon-btn.spinning svg {
+  animation: locate-spin 0.8s linear infinite;
+}
 .maplibregl-ctrl-attrib {
   background: rgba(15, 23, 42, 0.72) !important;
   color: #94a3b8 !important;

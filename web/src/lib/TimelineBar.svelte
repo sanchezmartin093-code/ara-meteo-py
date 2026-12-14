@@ -18,6 +18,7 @@
     hourIdx = $bindable(0),
     isPlaying = false,
     layersOpen = false,
+    sheetOpen = false,
     severitySeries = [],
     dataBadge = "",
     nowcastLeads = [],
@@ -80,6 +81,17 @@
     });
   }
 
+  const FRIENDLY_LAYER = {
+    threat: "Resumen",
+    rain: "Lluvia",
+    storm: "Tormentas",
+    wind_gust: "Viento",
+    hail_proxy: "Granizo",
+    flash_flood: "Raudal",
+  };
+  const friendlyLayerName = $derived(
+    minuteMode ? "Corto plazo (0–60m)" : (FRIENDLY_LAYER[layer] || activeMeta?.short || "Clima")
+  );
   const baseUtc = $derived(effectiveForecastBaseUtc(mvpData?.meta, nowTick || Date.now()));
   const forecastExpired = $derived(isForecastExpired(mvpData?.meta, forecastHours, nowTick || Date.now()));
 
@@ -164,33 +176,7 @@
   });
 </script>
 
-<footer class="timeline-dock" class:collapsed>
-  <button
-    class="dock-status"
-    type="button"
-    onclick={onOpenStatus}
-    title={`Datos experimentales (${dataBadge || "sin datos"}). La autoridad oficial es DMH-DINAC.`}
-    aria-label={`Estado: experimental, sin avisos oficiales. ${dataBadge}${dataStatus.age ? `, hace ${dataStatus.age}` : ""}`}
-  >
-    <span class="status-dot" class:live={dataStatus.live && !cycleStale}></span>
-    <span class="status-exp">
-      <span class="exp-full">Experimental · no oficial DMH</span>
-      <span class="exp-short">Experimental · no oficial</span>
-    </span>
-    {#if mvpData?.meta?.data_mode === "demo_fallback"}
-      <span class="status-sep">·</span>
-      <span class="status-age" style="color:#f59e0b;">⚠ Modo demo</span>
-    {:else if forecastExpired}
-      <span class="status-sep">·</span>
-      <span class="status-age" style="color:#ef4444;">⚠ Pronóstico vencido (hace {cycleAgeHours?.toFixed(0)} h)</span>
-    {:else if cycleStale && cycleAgeHours != null}
-      <span class="status-sep">·</span>
-      <span class="status-age" style="color:#f59e0b;">⚠ Modelo de hace {cycleAgeHours.toFixed(0)} h</span>
-    {:else if dataStatus.age}
-      <span class="status-sep">·</span>
-      <span class="status-age">En vivo · hace {dataStatus.age}</span>
-    {/if}
-  </button>
+<footer class="timeline-dock" class:collapsed class:sheet-open={sheetOpen}>
   <div class="dock-row">
     <button
       class="play-fab"
@@ -204,35 +190,34 @@
       <div class="timeline-compact">
         <strong>
           {minuteMode && activeMinute
-            ? `${pyDateTime(activeMinute.valid_utc)} PY · +${activeMinute.lead_min} min`
-            : `${formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)} PY · +${forecastHours[hourIdx] ?? 0}h`}
+            ? `${pyDateTime(activeMinute.valid_utc)} PY`
+            : `${formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · ${formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)}`}
         </strong>
-        <span>
-          {minuteMode
-            ? "Ensamble de movimiento"
-            : `${formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · ${activeMeta.short}`}
-          {#if forecastExpired} · ⚠ vencido{:else if cycleStale} · ⚠ ciclo viejo{/if}
-        </span>
+        <span>{friendlyLayerName}</span>
       </div>
     {/if}
     <div class="slider-wrap">
       <div class="slider-meta">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;flex-wrap:wrap;">
-          <strong>
+          <button
+            type="button"
+            onclick={snapToNow}
+            title="Tocar para volver a la hora actual"
+            style="background:transparent;border:0;padding:0;color:#f8fafc;font-size:13.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;"
+          >
             {#if minuteMode && activeMinute}
-              {pyDateTime(activeMinute.valid_utc)} PY
-              <span class="lead-badge">+{activeMinute.lead_min} min</span>
+              <span>{pyDateTime(activeMinute.valid_utc)}</span>
             {:else}
-              {formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · {formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)} PY
-              <span class="lead-badge">+{forecastHours[hourIdx] ?? 0}h</span>
+              <span>{formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · {formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)}</span>
             {/if}
-          </strong>
+            <span style="font-weight:500;color:#94a3b8;font-size:12px;">· {friendlyLayerName}</span>
+          </button>
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
             {#if hasMinutes || nowcastStatus === "loading"}
               <button
                 class="bm-tab"
                 class:active={!minuteMode}
-                style="padding:1px 7px;font-size:10.5px;"
+                style="padding:2px 7px;font-size:10.5px;"
                 onclick={() => (minuteMode = false)}
               >
                 24h
@@ -240,69 +225,40 @@
               <button
                 class="bm-tab"
                 class:active={minuteMode}
-                style="padding:1px 7px;font-size:10.5px;"
+                style="padding:2px 7px;font-size:10.5px;"
                 disabled={nowcastStatus === "loading"}
                 onclick={() => {
                   if (hasMinutes) minuteMode = true;
                   else onRequestNowcast();
                 }}
               >
-                {nowcastStatus === "loading" ? "Cargando…" : "0–60m"}
+                {nowcastStatus === "loading" ? "…" : "0–60m"}
               </button>
             {/if}
             {#if !minuteMode}
-              <button
-                class="bm-tab"
-                class:following={followNow}
-                style="padding:1px 7px;font-size:10.5px;"
-                title={followNow
-                  ? "Siguiendo el paso más cercano a la hora actual"
-                  : "Volver al paso más cercano a la hora actual y seguirlo"}
-                onclick={snapToNow}
-              >
-                {followNow ? "Siguiendo" : "Ahora"}
-              </button>
-            {:else}
-              <button
-                class="bm-tab"
-                style="padding:1px 7px;font-size:10.5px;"
-                onclick={onOpenNowcast}
-                title="Ver detalle del nowcast de corto plazo"
-              >
-                Detalle →
-              </button>
+              {#if layer === "rain"}
+                <div class="bm-tabs" style="gap:2px;">
+                  <button class="bm-tab" class:active={rainMode === "rate"} style="padding:2px 6px;font-size:10px;" type="button" onclick={() => (rainMode = "rate")}>mm/h</button>
+                  <button class="bm-tab" class:active={rainMode === "prob"} style="padding:2px 6px;font-size:10px;" type="button" onclick={() => (rainMode = "prob")}>%</button>
+                </div>
+              {:else if layer === "storm"}
+                <div class="bm-tabs" style="gap:2px;">
+                  <button class="bm-tab" class:active={stormMode === "cape"} style="padding:2px 6px;font-size:10px;" type="button" onclick={() => (stormMode = "cape")}>CAPE</button>
+                  <button class="bm-tab" class:active={stormMode === "prob"} style="padding:2px 6px;font-size:10px;" type="button" onclick={() => (stormMode = "prob")}>%</button>
+                </div>
+              {:else if layer === "wind_gust"}
+                <div class="bm-tabs" style="gap:2px;">
+                  <button class="bm-tab" class:active={windMode === "speed"} style="padding:2px 6px;font-size:10px;" type="button" onclick={() => (windMode = "speed")}>km/h</button>
+                  <button class="bm-tab" class:active={windMode !== "speed"} style="padding:2px 6px;font-size:10px;" type="button" onclick={() => (windMode = "prob")}>%</button>
+                </div>
+              {:else if layer === "flash_flood"}
+                <div class="bm-tabs" style="gap:2px;">
+                  <button class="bm-tab" class:active={raudalMode === "risk"} style="padding:2px 6px;font-size:10px;" type="button" onclick={() => (raudalMode = "risk")}>Riesgo</button>
+                  <button class="bm-tab" class:active={raudalMode === "depth"} style="padding:2px 6px;font-size:10px;" type="button" onclick={() => (raudalMode = "depth")}>Prof.</button>
+                </div>
+              {/if}
             {/if}
           </div>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;flex-wrap:wrap;">
-          <span>
-            {minuteMode
-              ? "Ensamble de movimiento (0–60 min) · nube fría"
-              : activeMeta.full}
-          </span>
-          {#if !minuteMode}
-            {#if layer === "rain"}
-              <div class="bm-tabs" style="gap:3px;">
-                <button class="bm-tab" class:active={rainMode === "rate"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (rainMode = "rate")}>mm/h</button>
-                <button class="bm-tab" class:active={rainMode === "prob"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (rainMode = "prob")}>Prob. %</button>
-              </div>
-            {:else if layer === "storm"}
-              <div class="bm-tabs" style="gap:3px;">
-                <button class="bm-tab" class:active={stormMode === "cape"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (stormMode = "cape")}>CAPE</button>
-                <button class="bm-tab" class:active={stormMode === "prob"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (stormMode = "prob")}>Prob. %</button>
-              </div>
-            {:else if layer === "wind_gust"}
-              <div class="bm-tabs" style="gap:3px;">
-                <button class="bm-tab" class:active={windMode === "speed"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (windMode = "speed")}>km/h</button>
-                <button class="bm-tab" class:active={windMode !== "speed"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (windMode = "prob")}>Prob. %</button>
-              </div>
-            {:else if layer === "flash_flood"}
-              <div class="bm-tabs" style="gap:3px;">
-                <button class="bm-tab" class:active={raudalMode === "risk"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (raudalMode = "risk")}>Riesgo</button>
-                <button class="bm-tab" class:active={raudalMode === "depth"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (raudalMode = "depth")}>Prof. m</button>
-              </div>
-            {/if}
-          {/if}
         </div>
       </div>
       <div class="slider-track">
@@ -352,33 +308,17 @@
     </button>
   </div>
   {#if !layersOpen || minuteMode}
-  <div class="legend-strip" style="flex-wrap:wrap;gap:6px;align-items:center;">
-    {#if minuteMode}
-      {#each minuteCuts as cut}
-        <span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;" title={cut.meaning}>
-          <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;"></i>
-          {cut.label}
-        </span>
-      {/each}
-      <span class="bm-sub" style="margin:0;font-size:10px;">No es una probabilidad calibrada.</span>
-    {:else}
-      {#each activeMeta.cuts as cut}
-        <span style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;" title={cut.meaning}>
-          <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;"></i>
-          {cut.label}
-        </span>
-      {/each}
-      <button
-        type="button"
-        class="bm-tab"
-        style="padding:1px 6px;font-size:10px;"
-        onclick={() => (legendHelpOpen = !legendHelpOpen)}
-        aria-label="Explicar niveles de la leyenda"
-      >
-        {legendHelpOpen ? "Ocultar ?" : "¿Qué significa?"}
-      </button>
-    {/if}
-  </div>
+  <button
+    type="button"
+    class="legend-strip"
+    onclick={() => { if (!minuteMode) legendHelpOpen = !legendHelpOpen; }}
+    style="width:100%;background:transparent;border:0;padding:4px 0 0;cursor:pointer;display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:10.5px;"
+    aria-label="Ver detalles de la escala"
+  >
+    <span>Suave</span>
+    <span style="flex:1;height:4px;border-radius:999px;background:linear-gradient(90deg,#22c55e,#eab308,#f97316,#ef4444);"></span>
+    <span>Intenso</span>
+  </button>
   {/if}
   {#if legendHelpOpen && !minuteMode && !layersOpen}
     <div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.94);border:1px solid var(--border);display:grid;gap:4px;font-size:11px;color:#cbd5e1;">

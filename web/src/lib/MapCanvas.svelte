@@ -167,23 +167,19 @@
       update?.catch?.(() => {});
     };
 
-    // South America first (always), then the high-resolution Paraguay overlay.
-    const macro = gridValuesFor("macro_sa");
+    // Single seamless South America raster so Paraguay has no brighter double-stacked box.
+    const macro = gridValuesFor("macro_sa") || gridValuesFor("focus_py");
     if (macro) applyImage("hazard-raster-macro", macro.grid, macro.values, true);
 
-    const py = gridValuesFor("focus_py");
-    const pyVisible = Boolean(py) && !nowcast?.grid && domain === "focus_py";
-    if (pyVisible) {
-      applyImage("hazard-raster", py.grid, py.values);
-    } else if (nowcast?.grid && Array.isArray(nowcast.values)) {
+    const hasNowcast = Boolean(nowcast?.grid && Array.isArray(nowcast.values));
+    if (hasNowcast) {
       applyImage("hazard-raster", nowcast.grid, nowcast.values);
     }
     if (map?.getLayer("hazard-raster-layer")) {
-      map.setLayoutProperty(
-        "hazard-raster-layer",
-        "visibility",
-        pyVisible || Boolean(nowcast?.grid) ? "visible" : "none",
-      );
+      map.setLayoutProperty("hazard-raster-layer", "visibility", hasNowcast ? "visible" : "none");
+    }
+    if (map?.getLayer("hazard-raster-macro-layer")) {
+      map.setLayoutProperty("hazard-raster-macro-layer", "visibility", hasNowcast ? "none" : "visible");
     }
 
     const active = currentGridValues();
@@ -414,14 +410,14 @@
         id: "hazard-raster-layer",
         type: "raster",
         source: "hazard-raster",
-        layout: { visibility: domain === "focus_py" ? "visible" : "none" },
+        layout: { visibility: "none" },
         paint: { "raster-opacity": 0.72, "raster-resampling": "linear", "raster-fade-duration": 0 },
       },
       firstLabel
     );
 
-    // Macro layer underneath: paints all of South America even in the Paraguay view.
-    const macro = gridValuesFor("macro_sa");
+    // Seamless South America raster (uniform across Paraguay and neighbours).
+    const macro = gridValuesFor("macro_sa") || initial;
     if (macro) {
       const [mw, ms, me, mn] = macro.grid.bbox;
       map.addSource("hazard-raster-macro", {
@@ -434,7 +430,7 @@
           id: "hazard-raster-macro-layer",
           type: "raster",
           source: "hazard-raster-macro",
-          paint: { "raster-opacity": 0.55, "raster-resampling": "linear", "raster-fade-duration": 0 },
+          paint: { "raster-opacity": 0.65, "raster-resampling": "linear", "raster-fade-duration": 0 },
         },
         "hazard-raster-layer"
       );
@@ -978,12 +974,56 @@
       for (const layer of map.getStyle().layers || []) {
         if (layer.type !== "symbol") continue;
         try {
-          map.setPaintProperty(layer.id, "text-halo-color", "#0b0f17");
-          map.setPaintProperty(layer.id, "text-halo-width", 1.6);
-          map.setPaintProperty(layer.id, "text-halo-blur", 0);
-          if (/(place|city|town|village|settlement|capital|country|state|label)/i.test(layer.id)) {
+          const isPrimary = /(country|state|city|capital)/i.test(layer.id);
+          const isSettlement = /(place|town|village|suburb|neighbourhood|quarter|settlement)/i.test(layer.id);
+          map.setPaintProperty(layer.id, "text-halo-blur", 0.2);
+          if (isPrimary) {
             map.setPaintProperty(layer.id, "text-color", "#f8fafc");
+            map.setPaintProperty(layer.id, "text-halo-color", "rgba(11, 15, 23, 0.94)");
+            map.setPaintProperty(layer.id, "text-halo-width", [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              4, 1.2,
+              12, 2.0,
+            ]);
             map.setPaintProperty(layer.id, "text-opacity", 1);
+          } else if (isSettlement) {
+            map.setPaintProperty(layer.id, "text-color", [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              8, "#94a3b8",
+              12, "#ffffff",
+            ]);
+            map.setPaintProperty(layer.id, "text-halo-color", "#0b0f17");
+            map.setPaintProperty(layer.id, "text-halo-width", [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              8, 1.0,
+              12, 2.0,
+            ]);
+            map.setPaintProperty(layer.id, "text-opacity", [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              6, 0,
+              9, 0.55,
+              11.5, 1,
+            ]);
+          } else {
+            // Streets, roads, POIs: hidden far away, crisp white + dark halo when zooming in
+            map.setPaintProperty(layer.id, "text-color", "#ffffff");
+            map.setPaintProperty(layer.id, "text-halo-color", "#0b0f17");
+            map.setPaintProperty(layer.id, "text-halo-width", 2.0);
+            map.setPaintProperty(layer.id, "text-opacity", [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              10.5, 0,
+              13, 1,
+            ]);
           }
         } catch {
           /* a symbol layer may not expose this paint property */
