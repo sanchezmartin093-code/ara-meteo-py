@@ -60,7 +60,7 @@ understand and cite.
   `stations/live`, `goes/glm.json`, `verification`, `alerts.json`, `alerts.rss`,
   `alerts.cap.xml`, `reports`, `search` and `reverse`. No `/api/*` 404s.
 
-The UI stays on local demo data because the Pages build uses `VITE_STATIC_MODE=true`.
+Production Pages builds with `VITE_STATIC_MODE=false` and proxies `/api/*` to `ARA_API_ORIGIN`; `true` is only for the offline demo.
 To use live data in the UI, set `ARA_API_ORIGIN` and build with `VITE_STATIC_MODE=false`.
 
 ## Agent discovery (B2A / A2A)
@@ -191,7 +191,7 @@ back to `/` and to each other.
 ## Local verification
 
 ```bash
-cd web && VITE_STATIC_MODE=true npm run build   # regenerate dist/ for static Pages
+cd web && VITE_STATIC_MODE=false npm run build  # regenerate the production dist/
 cd .. && make llms-full && python3 scripts/verify_seo.py --dist
 ```
 
@@ -216,7 +216,7 @@ The Cloudflare Pages project `ara-alert` is connected to GitHub
 | Setting | Value |
 |---|---|
 | Root directory | `web` |
-| Build command | `npm ci && VITE_STATIC_MODE=true npm run build` |
+| Build command | `npm ci && VITE_STATIC_MODE=false npm run build` |
 | Output directory | `dist` |
 
 If the Cloudflare GitHub App has access to this repository, a push to `main` deploys
@@ -225,11 +225,11 @@ GitHub check named `pages build and deployment` belongs to GitHub Pages (docs), 
 Cloudflare. Manual deploy (run from `web/`, so `functions/` is included):
 
 ```bash
-cd web && VITE_STATIC_MODE=true npm run build
+cd web && VITE_STATIC_MODE=false npm run build
 npx wrangler pages deploy dist --project-name ara-alert --branch main
 ```
 
-`VITE_STATIC_MODE=true` disables `/api/*` calls in the static demo, so the console stays
+`VITE_STATIC_MODE=false` enables `/api/*` calls through the Pages proxy; `true` disables them for an offline demo, so the console stays
 clean; the Rust server build omits it to keep live data and GOES-19. The canonical host is
 enforced by a Cloudflare Redirect Rule (`ara-alert.com/*` → `https://www.ara-alert.com`,
 301, path and query preserved). `web/public/_redirects` is kept as a fallback.

@@ -13,7 +13,7 @@ means the repository does not issue public alerts.
 npm install
 npm run dev      # http://localhost:8766
 npm run build    # local / Rust-server build (live /api)
-VITE_STATIC_MODE=true npm run build   # static Cloudflare Pages build (demo, no /api calls)
+VITE_STATIC_MODE=false npm run build  # production build; Pages proxies /api to ARA_API_ORIGIN
 ```
 
 `web/dist/` is a build artifact and must not be edited by hand. Cloudflare Pages is
