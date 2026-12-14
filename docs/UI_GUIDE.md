@@ -43,6 +43,10 @@ The app opens on **Amenaza**:
 ## 3. Timeline vs satellite
 
 - The bottom timeline (`+0h … +24h`) changes the **forecast hazard fields**.
+- `+0h` is the **model cycle start** (a GFS 00Z cycle starts at 21:00 PY the
+  previous day), not the current clock. On load the app selects the step whose
+  valid time is closest to now, and the **Ahora** button returns to that step
+  after scrubbing. The dock always prints the valid date and time in PY.
 - The satellite overlay is a **single current frame** (updated every ~10 min);
   it does not move with the timeline.
 - The timeline dock shows the active layer name and the model cycle.
