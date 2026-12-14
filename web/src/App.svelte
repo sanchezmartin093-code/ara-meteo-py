@@ -1556,6 +1556,7 @@
   onClose={() => (alertsOpen = false)}
 />
 
+{#key reportOpen}
 <ReportModal
   open={reportOpen}
   initialDept={pickedPoint ? nearestDepartment(pickedPoint.lon, pickedPoint.lat).id : null}
@@ -1565,6 +1566,7 @@
     : null}
   onClose={() => (reportOpen = false)}
 />
+{/key}
 
 <ScienceModal
   open={scienceOpen}

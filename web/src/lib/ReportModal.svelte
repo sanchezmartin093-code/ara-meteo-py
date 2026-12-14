@@ -25,15 +25,22 @@
     { id: "severo", label: "Severo" },
   ];
 
-  let deptId = $state("CEN");
+  let deptId = $state(initialDept || "CEN");
   let locality = $state("");
   let hazard = $state("tormenta");
   let severity = $state("moderado");
   let waterDepth = $state(0);
   let impassable = $state(false);
-  let note = $state("");
-  let shareApproxGeo = $state(false);
-  let approxCoords = $state(null);
+  let note = $state(initialNote || "");
+  let shareApproxGeo = $state(Boolean(initialCoords));
+  let approxCoords = $state(
+    initialCoords
+      ? {
+          lat: Math.round(initialCoords.lat * 100) / 100,
+          lon: Math.round(initialCoords.lon * 100) / 100,
+        }
+      : null,
+  );
   let statusMsg = $state("");
   let reports = $state([]);
 
@@ -45,25 +52,8 @@
     } catch { /* offline */ }
   }
 
-  let wasOpen = false;
   $effect(() => {
-    if (!open) {
-      wasOpen = false;
-      return;
-    }
-    if (!wasOpen) {
-      wasOpen = true;
-      if (initialDept) deptId = initialDept;
-      if (initialNote) note = initialNote;
-      if (initialCoords) {
-        approxCoords = {
-          lat: Math.round(initialCoords.lat * 100) / 100,
-          lon: Math.round(initialCoords.lon * 100) / 100,
-        };
-        shareApproxGeo = true;
-      }
-      loadReports();
-    }
+    if (open) loadReports();
   });
 
   function toggleApproxGeo() {
