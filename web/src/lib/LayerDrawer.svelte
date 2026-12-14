@@ -19,6 +19,49 @@
   let raudalLegendOpen = $state(!smallScreen);
   let satLegendOpen = $state(!smallScreen);
 
+  // On phones the rail becomes a thumb-reachable bottom sheet; desktop keeps
+  // the vertical rail on the right edge. Mirrors the `max-width: 700px` query.
+  let narrow = $state(typeof window !== "undefined" && window.innerWidth <= 700);
+  let closeBtn = $state(null);
+  let triggerBtn = $state(null);
+
+  $effect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 700px)");
+    narrow = mq.matches;
+    const onChange = (event) => (narrow = event.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  });
+
+  // Move focus into the sheet when it opens on a narrow screen.
+  $effect(() => {
+    if (!layersOpen || !narrow) return;
+    queueMicrotask(() => closeBtn?.focus({ preventScroll: true }));
+  });
+
+  function closePanel() {
+    if (!layersOpen) return;
+    layersOpen = false;
+    if (narrow) queueMicrotask(() => triggerBtn?.focus({ preventScroll: true }));
+  }
+
+  // Selecting a layer on a phone also reveals its legend inside the sheet.
+  function selectLayer(next) {
+    layer = next;
+    if (!narrow) return;
+    if (next === "rain") rainLegendOpen = true;
+    if (next === "storm") stormLegendOpen = true;
+    if (next === "wind_gust") windLegendOpen = true;
+    if (next === "flash_flood") raudalLegendOpen = true;
+  }
+
+  function handlePanelKeydown(event) {
+    if (narrow && event.key === "Escape") {
+      event.stopPropagation();
+      closePanel();
+    }
+  }
 
   let {
     layersOpen = $bindable(false),
@@ -41,9 +84,10 @@
   } = $props();
 </script>
 
-<div class="left-layers-wrap">
+<div class="left-layers-wrap" class:layers-open={layersOpen}>
   <button
     class="circle-icon-btn"
+    bind:this={triggerBtn}
     onclick={() => (layersOpen = !layersOpen)}
     aria-label="Mostrar u ocultar capas meteorológicas"
     title="Capas y herramientas"
@@ -66,11 +110,44 @@
   </button>
 
   {#if layersOpen}
-    <nav class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
+    {#if narrow}
+      <button
+        class="layers-sheet-backdrop"
+        type="button"
+        onclick={closePanel}
+        aria-label="Cerrar capas meteorológicas"
+      ></button>
+    {/if}
+
+    <!-- Rail + legend panel: bottom sheet on phones, unchanged rail on desktop. -->
+    <div
+      class="layers-panel"
+      class:mobile-sheet={narrow}
+      role={narrow ? "dialog" : undefined}
+      aria-modal={narrow ? "true" : undefined}
+      aria-label={narrow ? "Capas meteorológicas y leyenda" : undefined}
+      onkeydown={handlePanelKeydown}
+    >
+      {#if narrow}
+        <div class="sheet-head">
+          <button class="sheet-handle" type="button" onclick={closePanel} aria-label="Cerrar capas meteorológicas">
+            <span class="sheet-grip" aria-hidden="true"></span>
+          </button>
+          <span class="sheet-title">Capas</span>
+          <button
+            class="sheet-close"
+            type="button"
+            bind:this={closeBtn}
+            onclick={closePanel}
+            aria-label="Cerrar capas meteorológicas"
+          >✕</button>
+        </div>
+      {/if}
+      <nav class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
       <button
         class="rail-btn"
         class:active={layer === "threat"}
-        onclick={() => (layer = "threat")}
+        onclick={() => selectLayer("threat")}
         aria-label="Amenaza combinada: máximo de lluvia, convección, viento, granizo y raudal"
         title="Amenaza — máximo de las cinco capas. Índice conservador, no probabilidad."
       >
@@ -79,7 +156,7 @@
       <button
         class="rail-btn"
         class:active={layer === "rain"}
-        onclick={() => (layer = "rain")}
+        onclick={() => selectLayer("rain")}
         aria-label="Lluvia intensa: probabilidad GEFS de lluvia, no convección"
         title="Lluvia intensa — probabilidad GEFS de lluvia (≥1 mm/h, 31 miembros). No mide convección."
       >
@@ -88,7 +165,7 @@
       <button
         class="rail-btn"
         class:active={layer === "storm"}
-        onclick={() => (layer = "storm")}
+        onclick={() => selectLayer("storm")}
         aria-label="Convección: probabilidad de tormenta organizada, no cantidad de lluvia"
         title="Convección — probabilidad de tormenta organizada (CAPE, shear, GOES/GLM). No es cantidad de lluvia."
       >
@@ -97,7 +174,7 @@
       <button
         class="rail-btn"
         class:active={layer === "wind_gust"}
-        onclick={() => (layer = "wind_gust")}
+        onclick={() => selectLayer("wind_gust")}
         aria-label="Capa de ráfagas de viento"
         title="Viento / ráfagas"
       >
@@ -106,7 +183,7 @@
       <button
         class="rail-btn"
         class:active={layer === "hail_proxy"}
-        onclick={() => (layer = "hail_proxy")}
+        onclick={() => selectLayer("hail_proxy")}
         aria-label="Capa de potencial de granizo"
         title="Granizo (proxy sin radar)"
       >
@@ -115,7 +192,7 @@
       <button
         class="rail-btn"
         class:active={layer === "flash_flood"}
-        onclick={() => (layer = "flash_flood")}
+        onclick={() => selectLayer("flash_flood")}
         aria-label="Capa de riesgo de raudal"
         title="Raudal urbano"
       >
@@ -143,7 +220,7 @@
       </button>
     </nav>
 
-    <div class="legend-stack" style={`top:${legendTop}px`}>
+    <div class="legend-stack" style={`--legend-top:${legendTop}px`}>
       {#if layer === "rain"}
         <aside class="sat-legend" class:collapsed={!rainLegendOpen} aria-label="Leyenda de lluvia">
           <button
@@ -380,6 +457,7 @@
         {/if}
       </aside>
     {/if}
+    </div>
     </div>
   {/if}
 </div>

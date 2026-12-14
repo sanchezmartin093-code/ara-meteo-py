@@ -836,10 +836,28 @@
     }
   }
 
+  function boostLabelContrast() {
+    if (!map) return;
+    try {
+      for (const layer of map.getStyle().layers || []) {
+        if (layer.type !== "symbol") continue;
+        try {
+          map.setPaintProperty(layer.id, "text-halo-color", "rgba(11, 15, 23, 0.92)");
+          map.setPaintProperty(layer.id, "text-halo-width", 1.1);
+        } catch {
+          /* a symbol layer may not expose this paint property */
+        }
+      }
+    } catch {
+      /* style not ready */
+    }
+  }
+
   function handleStyleReady() {
     if (!map) return;
     mapReady = true;
     map.resize();
+    boostLabelContrast();
     addWeatherLayers();
   }
 
@@ -918,6 +936,11 @@
       attributionControl: false,
     });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
+    // Metric scale above the timeline dock; CSS offsets it below the menu.
+    map.addControl(
+      new maplibregl.ScaleControl({ maxWidth: 80, unit: "metric" }),
+      "top-left"
+    );
 
     let styleFallback = false;
 
@@ -1064,3 +1087,18 @@
 
 <div id="map" bind:this={mapContainer}></div>
 <canvas id="wind-canvas" bind:this={windCanvas}></canvas>
+
+<style>
+  /* ScaleControl is created by MapLibre outside Svelte's scoped DOM. */
+  :global(.maplibregl-ctrl-top-left) {
+    margin-top: 52px;
+  }
+  :global(.maplibregl-ctrl-scale) {
+    background: rgba(8, 15, 25, 0.72);
+    border-color: rgba(148, 163, 184, 0.5);
+    border-radius: 3px;
+    color: #cbd5e1;
+    font-size: 9px;
+  }
+</style>
+

@@ -24,6 +24,7 @@
   import MapCanvas from "./lib/MapCanvas.svelte";
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
   import { STATIC_MODE } from "./lib/mode.js";
+  import { readViewState, writeViewState } from "./lib/urlState.js";
 
   let playTimer = null;
   let reportsTimer = null;
@@ -99,6 +100,13 @@
   let remoteHits = $state([]);
   let locating = $state(false);
   let geoError = $state("");
+  let shareStatus = $state("idle"); // "idle" | "copied" | "error"
+  let shareTimer = null;
+
+  // A shared link is read once, before the first effect can rewrite the URL,
+  // and applied after the hourly payload loads (see applySharedView). The
+  // camera and any picked point are never serialized.
+  const sharedView = readViewState();
 
   // Camera command for MapCanvas. Every flyTo replaces the object so the
   // component can react to the monotonically increasing tick.
@@ -109,6 +117,20 @@
 
   const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
+
+  // Sub-mode of the active layer. Layers with a single rendering (threat,
+  // hail_proxy) have none; this is what the URL stores as `mode`.
+  const activeMode = $derived(
+    layer === "rain"
+      ? rainMode
+      : layer === "storm"
+        ? stormMode
+        : layer === "wind_gust"
+          ? windMode
+          : layer === "flash_flood"
+            ? raudalMode
+            : null
+  );
 
   const nowcastLeads = $derived(
     (nowcastEns?.leads ?? [])
@@ -171,6 +193,15 @@
   });
   $effect(() => {
     if (spectrumMode) minuteMode = false;
+  });
+
+  // Mirror the current view selection into the query string so the picture is
+  // shareable. Only layer, its sub-mode, domain and the forecast lead are
+  // written; the camera and the picked point stay local.
+  $effect(() => {
+    // While auto-follow owns the clock, omit `h` so a reload keeps following.
+    // A scrubbed/manual hour is explicit and is shared as `h`.
+    writeViewState({ layer, mode: activeMode, domain, h: followNow ? null : activeHour });
   });
 
   async function loadNowcast() {
@@ -518,6 +549,83 @@
     if (idx !== hourIdx) hourIdx = idx;
   }
 
+  /**
+   * Apply a validated `?layer=&mode=&domain=&h=` selection on top of the live
+   * defaults. `h` is matched against `meta.forecast_hours`, so a link from an
+   * older model cycle cannot point at a lead this cycle does not carry.
+   */
+  function applySharedView(shared, load) {
+    if (!shared) return;
+    if (shared.layer) {
+      layer = shared.layer;
+      if (shared.mode) {
+        if (shared.layer === "rain") rainMode = shared.mode;
+        else if (shared.layer === "storm") stormMode = shared.mode;
+        else if (shared.layer === "wind_gust") windMode = shared.mode;
+        else if (shared.layer === "flash_flood") raudalMode = shared.mode;
+      }
+    }
+    if (shared.domain) {
+      domain = shared.domain;
+      // The camera is not part of the shared state, but a focus link that
+      // opens on the continental view would look broken.
+      if (shared.domain === "focus_py") flyTo(-57.6, -24.5, 4.9);
+    }
+    if (shared.h != null) {
+      const leads = load?.meta?.forecast_hours ?? [];
+      const idx = leads.indexOf(shared.h);
+      if (idx >= 0) hourIdx = idx;
+      // A shared lead is an explicit choice: keep auto-follow from snapping
+      // the timeline back to "now" on the next tick.
+      followNow = false;
+    }
+  }
+
+  function fallbackCopy(text) {
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.top = "-1000px";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(area);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function flashShareStatus(status) {
+    shareStatus = status;
+    if (shareTimer) clearTimeout(shareTimer);
+    shareTimer = setTimeout(() => {
+      shareStatus = "idle";
+      shareTimer = null;
+    }, 1500);
+  }
+
+  async function copyShareLink() {
+    // Rewrite once more so the copied href reflects the current view even if
+    // the URL effect has not flushed yet.
+    writeViewState({ layer, mode: activeMode, domain, h: followNow ? null : activeHour });
+    const href = window.location.href;
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(href);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) ok = fallbackCopy(href);
+    flashShareStatus(ok ? "copied" : "error");
+  }
+
   onMount(async () => {
     const deptParam = new URLSearchParams(window.location.search).get("dept");
     if (deptParam) {
@@ -585,6 +693,10 @@
       layer = "flash_flood";
     }
 
+    // A shared link wins over both the defaults and the raudal heuristic:
+    // it encodes an explicit layer, sub-mode, domain and forecast lead.
+    applySharedView(sharedView, loaded);
+
     if (!STATIC_MODE) {
       const loadStations = async () => {
         try {
@@ -648,6 +760,7 @@
     if (nowcastTimer) clearInterval(nowcastTimer);
     if (nwpTimer) clearInterval(nwpTimer);
     if (followTimer) clearInterval(followTimer);
+    if (shareTimer) clearTimeout(shareTimer);
   });
 </script>
 
@@ -889,6 +1002,35 @@
         <span>📸 Reporte ciudadano (ESWD)</span>
         <span>›</span>
       </button>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
+      <button
+        type="button"
+        onclick={copyShareLink}
+        aria-label="Copiar el enlace de esta vista"
+        style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:10px 12px;border-radius:10px;border:1px solid {shareStatus === 'copied'
+          ? 'rgba(34,197,94,0.65)'
+          : shareStatus === 'error'
+            ? 'rgba(239,68,68,0.65)'
+            : 'rgba(148,163,184,0.3)'};background:{shareStatus === 'copied'
+          ? 'rgba(34,197,94,0.16)'
+          : shareStatus === 'error'
+            ? 'rgba(239,68,68,0.16)'
+            : 'rgba(30,41,59,0.7)'};color:#f8fafc;font-size:13px;font-weight:600;cursor:pointer;"
+      >
+        <span>{shareStatus === "copied" ? "✅ Copiado" : shareStatus === "error" ? "⚠️ No se pudo copiar" : "🔗 Copiar enlace"}</span>
+        <span aria-hidden="true" style="font-size:12px;opacity:0.85;">
+          {shareStatus === "copied" ? "listo" : shareStatus === "error" ? "manual" : "📋"}
+        </span>
+      </button>
+      <div aria-live="polite" style="font-size:11px;color:#94a3b8;line-height:1.35;">
+        {shareStatus === "copied"
+          ? "Enlace copiado: capa, modo, dominio y hora."
+          : shareStatus === "error"
+            ? "El navegador bloqueó el portapapeles. Copiá la dirección de la barra."
+            : "Comparte la capa, el modo, el dominio y la hora que estás viendo."}
+      </div>
     </div>
 
     <div class="drawer-acc">

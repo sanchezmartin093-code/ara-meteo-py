@@ -171,6 +171,10 @@ html, body {
   gap: 6px;
 }
 
+/* Wrapper for rail + legend. On desktop it adds no box, so the rail and the
+   absolutely positioned legend keep their current placement. */
+.layers-panel { display: contents; }
+
 .sat-legend {
   position: absolute;
   right: calc(100% + 8px);
@@ -1759,7 +1763,7 @@ input[type="range"] {
 .legend-stack {
   position: absolute;
   right: calc(100% + 8px);
-  top: 58px;
+  top: var(--legend-top, 58px);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1988,3 +1992,170 @@ input[type="range"] {
   z-index: 2;
 }
 
+
+/* ==========================================================================
+   Mobile layer bottom sheet (<= 700px)
+   The right-hand rail becomes a thumb-reachable panel anchored to the bottom
+   edge: a horizontal, scrollable row of layer buttons plus the active layer
+   legend underneath. Above 700px the rail/legend layout is unchanged.
+   ========================================================================== */
+@media (max-width: 700px) {
+  /* The sheet lives inside the fixed rail wrapper, which is itself a stacking
+     context; raise it while open so it clears the timeline dock (z-index 16). */
+  .left-layers-wrap.layers-open { z-index: 60; }
+
+  /* Keep the toggle button usable above the backdrop. */
+  .left-layers-wrap.layers-open .circle-icon-btn { z-index: 56; }
+
+  .layers-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 54;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: rgba(2, 6, 23, 0.55);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    cursor: default;
+  }
+
+  .layers-panel.mobile-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 55;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: auto;
+    max-height: min(64vh, 460px);
+    padding: 4px 10px calc(10px + var(--safe-bottom));
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    background: var(--glass-strong);
+    box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    animation: sheet-rise 0.2s ease-out;
+  }
+
+  @keyframes sheet-rise {
+    from { transform: translateY(20px); opacity: 0.5; }
+    to { transform: none; opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .layers-panel.mobile-sheet { animation: none; }
+  }
+
+  .sheet-head {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+  }
+
+  .sheet-handle {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    min-height: 24px;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .sheet-grip {
+    display: block;
+    width: 44px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.55);
+  }
+
+  .sheet-title {
+    flex: 0 0 auto;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .sheet-close {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.85);
+    color: #e2e8f0;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  /* Horizontal, scrollable layer row (no vertical rail on phones). */
+  .layers-panel.mobile-sheet .layer-rail,
+  .layers-panel.mobile-sheet .layer-rail.sheet-open {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-height: none;
+    padding: 2px 2px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .layers-panel.mobile-sheet .layer-rail::-webkit-scrollbar { height: 0; }
+
+  .layers-panel.mobile-sheet .rail-btn { flex: 0 0 auto; }
+
+  .layers-panel.mobile-sheet .rail-sep {
+    flex: 0 0 auto;
+    align-self: center;
+    width: 1px;
+    height: 30px;
+    margin: 0 2px;
+  }
+
+  /* The legend stops floating beside the rail and stacks below the buttons;
+     `legendTop` offsets are ignored here. */
+  .layers-panel.mobile-sheet .legend-stack {
+    position: static;
+    top: auto;
+    right: auto;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .layers-panel.mobile-sheet .legend-stack .sat-legend,
+  .layers-panel.mobile-sheet .legend-stack .storm-legend {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .layers-panel.mobile-sheet .legend-stack .sat-legend.collapsed {
+    width: fit-content;
+    max-width: 100%;
+    margin-left: auto;
+  }
+}
