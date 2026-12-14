@@ -27,8 +27,8 @@
     showFullField = $bindable(false),
     raudalPointsVisible = $bindable(false),
     windMode = $bindable("speed"),
-    rainMode = $bindable("prob"),
-    stormMode = $bindable("prob"),
+    rainMode = $bindable("rate"),
+    stormMode = $bindable("cape"),
     raudalMode = $bindable("risk"),
     particlesEnabled = $bindable(true),
     satVisible = false,
@@ -153,17 +153,17 @@
             aria-expanded={rainLegendOpen}
           >
             <span class="sat-legend-title"><span class="legend-icon">💧</span><span class="legend-label"> Lluvia</span></span>
-            <span class="sat-legend-sub">probabilidad o intensidad</span>
+            <span class="sat-legend-sub">intensidad mm/h · probabilidad después</span>
             <span class="sat-chev" aria-hidden="true">{rainLegendOpen ? "▾" : "▸"}</span>
           </button>
           {#if rainLegendOpen}
           <div class="sat-legend-body">
             <div class="bm-tabs" style="margin-bottom:6px;">
-              <button class="bm-tab" class:active={rainMode === "prob"} type="button" onclick={() => { rainMode = "prob"; rainLegendOpen = false; }}>
-                Probabilidad
-              </button>
               <button class="bm-tab" class:active={rainMode === "rate"} type="button" onclick={() => { rainMode = "rate"; rainLegendOpen = false; }}>
                 Lluvia mm/h
+              </button>
+              <button class="bm-tab" class:active={rainMode === "prob"} type="button" onclick={() => { rainMode = "prob"; rainLegendOpen = false; }}>
+                Probabilidad
               </button>
             </div>
             {#if rainMode === "prob"}
@@ -194,17 +194,17 @@
             aria-expanded={stormLegendOpen}
           >
             <span class="sat-legend-title"><span class="legend-icon">⛈</span><span class="legend-label"> Convección</span></span>
-            <span class="sat-legend-sub">probabilidad o ambiente</span>
+            <span class="sat-legend-sub">ambiente CAPE · probabilidad después</span>
             <span class="sat-chev" aria-hidden="true">{stormLegendOpen ? "▾" : "▸"}</span>
           </button>
           {#if stormLegendOpen}
           <div class="sat-legend-body">
             <div class="bm-tabs" style="margin-bottom:6px;">
-              <button class="bm-tab" class:active={stormMode === "prob"} type="button" onclick={() => { stormMode = "prob"; stormLegendOpen = false; }}>
-                Probabilidad
-              </button>
               <button class="bm-tab" class:active={stormMode === "cape"} type="button" onclick={() => { stormMode = "cape"; stormLegendOpen = false; }}>
                 CAPE J/kg
+              </button>
+              <button class="bm-tab" class:active={stormMode === "prob"} type="button" onclick={() => { stormMode = "prob"; stormLegendOpen = false; }}>
+                Probabilidad
               </button>
             </div>
             {#if stormMode === "prob"}
@@ -235,7 +235,7 @@
             aria-expanded={windLegendOpen}
           >
             <span class="sat-legend-title"><span class="legend-icon">💨</span><span class="legend-label"> Viento</span></span>
-            <span class="sat-legend-sub">velocidad o probabilidad</span>
+            <span class="sat-legend-sub">velocidad km/h · probabilidad después</span>
             <span class="sat-chev" aria-hidden="true">{windLegendOpen ? "▾" : "▸"}</span>
           </button>
           {#if windLegendOpen}
@@ -255,7 +255,7 @@
                   type="button"
                   onclick={() => { windMode = "prob"; windLegendOpen = false; }}
                 >
-                  Prob. ≥70%
+                  Probabilidad ≥70%
                 </button>
               </div>
               {#if windMode === "speed"}

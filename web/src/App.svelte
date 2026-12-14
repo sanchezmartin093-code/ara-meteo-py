@@ -67,8 +67,8 @@
   let minuteIdx = $state(0);
   let raudalPointsVisible = $state(false);
   let windMode = $state("speed");
-  let rainMode = $state("prob");
-  let stormMode = $state("prob");
+  let rainMode = $state("rate");
+  let stormMode = $state("cape");
   let raudalMode = $state("risk");
 
   let layersOpen = $state(false);

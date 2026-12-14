@@ -1841,7 +1841,7 @@ input[type="range"] {
   gap: 2px;
 }
 .sat-legend.collapsed .legend-label { display: none; }
-.sat-legend.collapsed .legend-icon { font-size: 12px; }
+.sat-legend.collapsed .legend-icon { font-size: 14px; }
 .sat-legend.collapsed .sat-chev { font-size: 9px; }
 .legend-stack { gap: 4px; }
 
@@ -1851,7 +1851,7 @@ input[type="range"] {
   gap: 1px;
   border-radius: 999px;
 }
-.sat-legend.collapsed .legend-icon { font-size: 11px; }
+.sat-legend.collapsed .legend-icon { font-size: 14px; }
 .sat-legend.collapsed .sat-chev { font-size: 8px; }
 /* Collapsed pills must shrink to their icon even inside the narrow mobile stack */
 .legend-stack .sat-legend.collapsed {
@@ -1861,4 +1861,39 @@ input[type="range"] {
 }
 @media (max-width: 640px) {
   .legend-stack .sat-legend.collapsed { width: fit-content; }
+}
+
+/* Legend icon: slightly larger and subtly alive. The pill border also
+   breathes so the collapsed legend is noticeable without taking space.
+   Both effects stop for users who prefer reduced motion. */
+.legend-icon {
+  display: inline-block;
+  font-size: 14px;
+  line-height: 1;
+  transform-origin: 50% 55%;
+  animation: legend-breathe 2.8s ease-in-out infinite;
+}
+@keyframes legend-breathe {
+  0%, 100% { opacity: 0.72; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.14); }
+}
+.sat-legend.collapsed {
+  animation: legend-border-pulse 3.2s ease-in-out infinite;
+}
+@keyframes legend-border-pulse {
+  0%, 100% { border-color: rgba(56, 189, 248, 0.28); }
+  50% { border-color: rgba(56, 189, 248, 0.85); }
+}
+/* Mode choices stack: physical field first, event probability below. */
+.sat-legend .bm-tabs {
+  flex-direction: column;
+  align-items: stretch;
+  overflow-x: visible;
+}
+.sat-legend .bm-tabs .bm-tab {
+  justify-content: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .legend-icon,
+  .sat-legend.collapsed { animation: none; }
 }

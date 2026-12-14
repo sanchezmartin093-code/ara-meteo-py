@@ -11,8 +11,8 @@ shown in the left drawer.
 | Rail button | Key | What it represents | Main inputs |
 |---|---|---|---|
 | **Amen.** | `threat` | Conservative composite: maximum of the five hazard fields over the active domain (South America by default, Paraguay when focused). Screening index, **not a probability**. | rain, storm, wind gust, hail proxy, raudal |
-| **Lluvia** | `rain` | GEFS probability of rain ≥ 1 mm/h (31 members), rendered as a 0–100 index. Does **not** measure convection. | GEFS/GFS/ECMWF/WRF, antecedent rain |
-| **Convec.** | `storm` | Probability of organised convection. Does **not** measure rain amount. | CAPE/CIN, 0–6 km shear, ensemble rain, GOES/GLM cold tops, BTD and cooling |
+| **Lluvia** | `rain` | Two modes: **GFS rain rate (mm/h)** by default, or **GEFS P(rain ≥ 1 mm/h)** as the secondary view. Probability is not a rain amount. | GEFS/GFS/ECMWF/WRF, antecedent rain |
+| **Convec.** | `storm` | Two modes: **CAPE (J/kg)** by default, or **probability of organised convection**. CAPE is the environment, not the intensity. | CAPE/CIN, 0–6 km shear, ensemble rain, GOES/GLM cold tops, BTD and cooling |
 | **Viento** | `wind_gust` | Two modes: **GFS gust speed (km/h)** or **P(gust ≥ 70 km/h)**. The probability is not a wind speed. | GFS 10 m gust, GEFS gust ensemble |
 | **Granizo** | `hail_proxy` | Hail potential proxy without radar. | CAPE, shear, lapse rate, freezing level, storm probability |
 | **Raudal** | `flash_flood` | Urban flash-flood risk index. | rain, P30, antecedent rain, urban basin weight, WRF |
@@ -108,23 +108,25 @@ physical spectra show their low values in green.
 
 ### Probability vs spectrum
 
-The intended pattern is one **primary probability** view plus an optional
-**physical spectrum** when the data exists:
+The intended pattern is one **primary physical field** view plus the specific
+**event probability** as the second option, stacked below it:
 
-| Layer | Primary | Spectrum | Status |
+| Layer | Physical (primary) | Probability / risk (secondary) | Status |
 |---|---|---|---|
-| Viento | P(gust ≥ 70 km/h) | gust speed (km/h) | Implemented |
-| Lluvia | P(rain ≥ 1 mm/h) | rain rate (mm/h) | Implemented |
-| Convección | P(organised storm) | CAPE (J/kg) | Implemented; CAPE is environment, not intensity |
-| Granizo | hail potential | no physical size | Not available; stays potential |
-| Raudal | risk index | street depth (m) | Implemented; local Mburicaó pilot only |
+| Viento | gust speed (km/h) | P(gust ≥ 70 km/h) | Implemented |
+| Lluvia | rain rate (mm/h) | P(rain ≥ 1 mm/h) | Implemented |
+| Convección | CAPE (J/kg) | P(organised storm) | Implemented; CAPE is environment, not intensity |
+| Granizo | no physical size | hail potential | Not available; stays potential |
+| Raudal | street depth (m) | risk index | Implemented; depth is local Mburicaó pilot only |
 
-The **Lluvia** toggle is `Probabilidad` / `Lluvia mm/h`; the storm toggle is
-`Probabilidad` / `CAPE J/kg`; the raudal toggle is `Riesgo` / `Profundidad m`.
-Rain rate and CAPE use the same severity colours with their own units. In the
-raudal depth view the national raster is cleared: depth exists only for the
-3,147 street segments of the Mburicaó pilot, so the map is intentionally empty
-outside Asunción until you zoom in.
+The **Lluvia** toggle is `Lluvia mm/h` / `Probabilidad`; the storm toggle is
+`CAPE J/kg` / `Probabilidad`; the wind toggle is `Velocidad km/h` /
+`Probabilidad ≥70%`. Rain, wind and convection open on the physical field by
+default; the probability is the second, lower option. Raudal keeps the national
+risk index as its default because depth exists only for the 3,147 street
+segments of the Mburicaó pilot; in the depth view the national raster is
+cleared, so the map is intentionally empty outside Asunción until you zoom in.
+Rain rate and CAPE use the same severity colours with their own units.
 
 ### Wind: speed vs probability
 
