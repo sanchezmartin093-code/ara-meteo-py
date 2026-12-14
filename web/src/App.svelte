@@ -5,6 +5,8 @@
     classifyWatchWarning,
     getBestGridForPoint,
     getRenderGridForDomain,
+    formatAsuncionDateTime,
+    formatUtcCycle,
     severityColor,
     sampleGridValue,
     samplePhysicalValue,
@@ -220,9 +222,13 @@
     const mode = mvpData?.meta?.data_mode || "";
     if (mode === "demo_fallback") return "⚠ DEMO · sin GFS live";
     const src = mvpData?.meta?.nwp_source || "";
-    const gefs = src.match(/GEFS\s+([0-9T:Z-]+)/);
-    const cycle = gefs ? `${gefs[1].slice(11, 16)}Z` : "";
-    return cycle ? `GFS/GEFS ${cycle}` : mode || "datos";
+    const gfsCycle = formatUtcCycle(mvpData?.meta?.generated_utc);
+    const gefsMatch = src.match(/GEFS\s+([0-9T:Z-]+)/);
+    const gefsCycle = gefsMatch ? formatUtcCycle(gefsMatch[1]) : "";
+    const parts = [];
+    if (gfsCycle) parts.push(`GFS ${gfsCycle}`);
+    if (gefsCycle && gefsCycle !== gfsCycle) parts.push(`GEFS ${gefsCycle}`);
+    return parts.length ? parts.join(" · ") : mode || "datos";
   });
 
   const drawerSummary = $derived.by(() => {
@@ -905,8 +911,9 @@
         <div class="sheet-title">{pickedPoint.label}</div>
         <div class="sheet-sub">
           {pickedPoint.station
-            ? `${pickedPoint.station.status} · Paso +${activeHour}h`
-            : `${pickedPoint.lat.toFixed(2)}°, ${pickedPoint.lon.toFixed(2)}° · Paso +${activeHour}h`}
+            ? `${pickedPoint.station.status} · `
+            : `${pickedPoint.lat.toFixed(2)}°, ${pickedPoint.lon.toFixed(2)}° · `}
+          Paso +{activeHour}h · {formatAsuncionDateTime(mvpData?.meta?.generated_utc, activeHour)} PY
         </div>
       </div>
       <button class="sheet-close" onclick={() => (sheetOpen = false)} aria-label="Cerrar panel">✕</button>

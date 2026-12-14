@@ -1,5 +1,5 @@
 <script>
-  import { LAYER_META, formatAsuncionHour } from "./geo.js";
+  import { LAYER_META, formatAsuncionDateTime } from "./geo.js";
 
   let {
     mvpData = null,
@@ -65,6 +65,28 @@
       timeZone: "America/Asuncion",
     });
   }
+
+  function pyDateTime(iso) {
+    if (!iso) return "—";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString("es-PY", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "America/Asuncion",
+    });
+  }
+
+  const cycleAgeHours = $derived.by(() => {
+    const base = mvpData?.meta?.generated_utc;
+    if (!base) return null;
+    const date = new Date(base);
+    if (Number.isNaN(date.getTime())) return null;
+    return Math.max(0, (Date.now() - date.getTime()) / 3600000);
+  });
+  const cycleStale = $derived(cycleAgeHours != null && cycleAgeHours > 8);
 </script>
 
 <footer class="timeline-dock" class:collapsed>
@@ -82,10 +104,13 @@
       <div class="timeline-compact">
         <strong>
           {minuteMode && activeMinute
-            ? `+${activeMinute.lead_min} min · ${pyTime(activeMinute.valid_utc)} PY`
-            : `+${forecastHours[hourIdx] ?? 0}h · ${formatAsuncionHour(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY`}
+            ? `+${activeMinute.lead_min} min · ${pyDateTime(activeMinute.valid_utc)} PY`
+            : `+${forecastHours[hourIdx] ?? 0}h · ${formatAsuncionDateTime(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY`}
         </strong>
-        <span>{minuteMode ? "Ensamble de movimiento" : activeMeta.short}</span>
+        <span>
+          {minuteMode ? "Ensamble de movimiento" : activeMeta.short}
+          {#if cycleStale} · ⚠ ciclo viejo{/if}
+        </span>
       </div>
     {/if}
     <div class="slider-wrap">
@@ -133,7 +158,7 @@
           {#if minuteMode && activeMinute}
             +{activeMinute.lead_min} min · {pyTime(activeMinute.valid_utc)} PY
           {:else}
-            +{forecastHours[hourIdx] ?? 0}h · {formatAsuncionHour(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY
+            +{forecastHours[hourIdx] ?? 0}h · {formatAsuncionDateTime(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY
           {/if}
         </strong>
         <span>
@@ -144,8 +169,13 @@
         <small class="slider-sub">
           {minuteMode
             ? "Experimental · no calibrado · 10 miembros, solo movimiento"
-            : `${dataBadge} · generado ${formatAsuncionHour(mvpData?.meta?.generated_utc, 0)} PY`}
+            : `${dataBadge} · generado ${formatAsuncionDateTime(mvpData?.meta?.generated_utc, 0)} PY`}
         </small>
+        {#if cycleStale}
+          <small class="slider-sub" style="color:#eab308;">
+            ⚠ Ciclo viejo: {cycleAgeHours.toFixed(0)} h desde el ciclo.
+          </small>
+        {/if}
         {#if nowcastStatus === "loading"}
           <small class="slider-sub" style="color:#38bdf8;">Cargando nowcast de corto plazo…</small>
         {:else if nowcastStatus === "pending"}
