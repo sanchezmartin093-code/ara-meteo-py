@@ -38,16 +38,29 @@ REQUIRED_PUBLIC = [
     ".well-known/security.txt",
     ".well-known/mcp.json",
     "schemas/alert.schema.json",
-    "icon.svg",
+    "favicon.ico",
+    "favicon-48.png",
+    "favicon-96.png",
     "icon-192.png",
     "icon-512.png",
+    "icon-maskable-512.png",
     "apple-touch-icon.png",
-    "favicon.ico",
     "og-image.png",
     "site.css",
     "_redirects",
     "_headers",
 ]
+
+# Icons Google Search can index: square rasters, side a multiple of 48px, stable URL.
+# Google never uses SVG favicons, so the site must expose raster icons first.
+FAVICON_PNGS = {
+    "favicon-48.png": 48,
+    "favicon-96.png": 96,
+    "icon-192.png": 192,
+    "icon-512.png": 512,
+    "apple-touch-icon.png": 180,
+}
+FAVICON_ICO_MIN_SIDE = 48
 
 # Machine-readable operations that agents depend on. path -> method.
 REQUIRED_OPERATIONS = {
@@ -88,6 +101,85 @@ def warn(msg: str) -> None:
 def meta(html: str, pattern: str) -> str | None:
     m = re.search(pattern, html, re.S | re.I)
     return m.group(1).strip() if m else None
+
+
+def png_size(path: Path) -> tuple[int, int] | None:
+    """Read width/height from a PNG IHDR chunk without extra dependencies."""
+    try:
+        head = path.read_bytes()[:33]
+    except OSError:
+        return None
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return None
+    width = int.from_bytes(head[16:20], "big")
+    height = int.from_bytes(head[20:24], "big")
+    return width, height
+
+
+def ico_sizes(path: Path) -> list[int] | None:
+    """Return the square sizes stored in an ICO file (0 means 256px)."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if len(data) < 6 or data[:4] != b"\x00\x00\x01\x00":
+        return None
+    count = int.from_bytes(data[4:6], "little")
+    sizes: list[int] = []
+    for index in range(count):
+        entry = 6 + index * 16
+        if len(data) < entry + 16:
+            return None
+        width = data[entry] or 256
+        height = data[entry + 1] or 256
+        if width == height:
+            sizes.append(width)
+    return sizes
+
+
+def audit_favicon_files() -> None:
+    """Google Search needs square raster icons served from stable URLs."""
+    for name, expected in FAVICON_PNGS.items():
+        path = PUBLIC / name
+        if not path.exists():
+            continue  # reported by the REQUIRED_PUBLIC loop
+        size = png_size(path)
+        if size is None:
+            fail(f"{name}: not a valid PNG")
+            continue
+        width, height = size
+        if width != height:
+            fail(f"{name}: favicon is not square ({width}x{height})")
+        if (width, height) != (expected, expected):
+            fail(f"{name}: expected {expected}x{expected}, found {width}x{height}")
+        if width < 48:
+            warn(f"{name}: side {width}px is below the 48px Google recommends")
+
+    sizes = ico_sizes(PUBLIC / "favicon.ico")
+    if sizes is None:
+        fail("favicon.ico: not a valid ICO container")
+    elif not any(size >= FAVICON_ICO_MIN_SIDE for size in sizes):
+        fail(f"favicon.ico: no icon of at least {FAVICON_ICO_MIN_SIDE}px (found {sizes})")
+
+
+def audit_page_icons(path: Path, html: str) -> None:
+    rel = path.relative_to(WEB)
+    icons = re.findall(r'<link\s+rel="(?:icon|apple-touch-icon)"[^>]*>', html, re.I)
+    if not icons:
+        fail(f"{rel}: no <link rel=\"icon\">")
+        return
+    for tag in icons:
+        type_attr = meta(tag, r'type="(.*?)"') or ""
+        if "svg" in type_attr.lower():
+            fail(f"{rel}: SVG favicon declared; Google Search ignores SVG ({tag.strip()})")
+        if "?" in tag:
+            fail(f"{rel}: favicon URL is not stable (query string): {tag.strip()}")
+        if "icon-1024" in tag:
+            warn(f"{rel}: references the 1 MB press icon as a favicon")
+    if not any("/favicon.ico" in tag for tag in icons):
+        fail(f"{rel}: no /favicon.ico fallback declared")
+    if not any(re.search(r'sizes="(?:48|96|192)x', tag) for tag in icons):
+        fail(f"{rel}: no 48px-or-larger PNG favicon declared")
 
 
 def audit_html(path: Path, html: str, *, is_index: bool = False) -> None:
@@ -394,7 +486,9 @@ def main() -> int:
             fail(f"public/: missing {name}")
 
     if INDEX.exists():
-        audit_html(INDEX, INDEX.read_text(encoding="utf-8"), is_index=True)
+        index_html = INDEX.read_text(encoding="utf-8")
+        audit_html(INDEX, index_html, is_index=True)
+        audit_page_icons(INDEX, index_html)
     else:
         fail("web/index.html: not found")
 
@@ -405,8 +499,12 @@ def main() -> int:
         if not path.exists():
             fail(f"public/{page}/index.html: not found")
             continue
-        audit_html(path, path.read_text(encoding="utf-8"))
+        html = path.read_text(encoding="utf-8")
+        audit_html(path, html)
+        audit_page_icons(path, html)
 
+    if (PUBLIC / "favicon.ico").exists():
+        audit_favicon_files()
     if (PUBLIC / "sitemap.xml").exists():
         audit_sitemap()
     if (PUBLIC / "robots.txt").exists():
