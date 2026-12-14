@@ -3,9 +3,17 @@
 **Status:** availability probe plus a multi-lead `--fetch` diagnostic artifact with a
 deterministic rolling snapshot archive and a model-to-model ECMWF-vs-GFS `--bias` report.
 `--model` selects **IFS** (default) or **AIFS Single**; `--resolution` selects **0.25°**
-(default) or the IFS-only **0.1°** surface split. ECMWF IFS and AIFS are **not** connected
-to `clima-server` yet and no field from them feeds an alert. This document records what
-was actually verified, not what the final ingestion is expected to do.
+(default) or the IFS-only **0.1°** surface split.
+
+> **Server blend (2026-12-14):** `clima-server` reads the pre-fetched
+> `ecmwf_open_latest.json` and per-cycle snapshots and blends `10fg`, `msl` and
+> `mucape` into the matching Paraguay frames. The blend is restricted to
+> artifacts whose `cycle_utc` equals the live GFS/GEFS cycle: a lead is
+> relative to its own cycle, so merging an 18Z f003 into a 00Z f003 would shift
+> the field by six hours. A mismatched artifact is skipped and reported in the
+> `ecmwf_ifs` source status; it never rewrites the payload `cycle_utc`. ECMWF is
+> still not used by the alert engine, and no threshold depends on it.
+
 
 Last probe: **2026-12-12T03:33Z** with `--probe --model aifs` (AIFS-only inventory) and
 **2026-12-12T03:02Z** with the default `--probe` (both models). Reports were written to

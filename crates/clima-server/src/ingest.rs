@@ -829,7 +829,8 @@ impl EcmwfArtifact {
 
 #[derive(Debug, Default)]
 struct EcmwfBlendSummary {
-    /// Cycle reported in the dataset provenance (newest applied artifact).
+    /// Cycle of the base dataset after the blend. It is always the GFS/GEFS
+    /// cycle: an ECMWF artifact from another cycle is never applied.
     cycle_utc: Option<String>,
     /// Human-readable reasons for leads that produced nothing.
     skipped: Vec<String>,
@@ -986,6 +987,26 @@ fn apply_ecmwf_artifact(
             .push(format!("{lead}h outside the 0/3/6 h blend"));
         return 0;
     }
+    // A lead is relative to its own cycle. Merging an 18Z IFS f003 into a 00Z
+    // GFS f003 would be a six-hour time shift, and publishing the IFS cycle as
+    // the payload timestamp would move the whole frame back in time. The
+    // deterministic blend is only valid on the exact same cycle, like WRF-SMN.
+    match artifact.cycle_utc.as_deref() {
+        Some(cycle) if cycle == base.cycle_utc => {}
+        Some(cycle) => {
+            summary.skipped.push(format!(
+                "{lead}h cycle {cycle} does not match base {}",
+                base.cycle_utc
+            ));
+            return 0;
+        }
+        None => {
+            summary
+                .skipped
+                .push(format!("{lead}h artifact without cycle_utc"));
+            return 0;
+        }
+    }
     let (Some(bbox), Some(nx), Some(ny)) = (artifact.bbox, artifact.nx, artifact.ny) else {
         summary
             .skipped
@@ -1051,11 +1072,12 @@ fn merge_ecmwf_provenance(source: &str, label: &str) -> String {
     }
 }
 
-/// Blend all loaded artifacts and update `source`/`cycle_utc` provenance.
+/// Blend all loaded artifacts and append ECMWF provenance.
 ///
-/// `cycle_utc` reports the newest *blended* cycle (the payload timestamp is
-/// derived from it); the original GFS/GEFS cycle stays visible in `source` and
-/// in the untouched fields, so the provenance of every array is traceable.
+/// `cycle_utc` is never changed here: the payload timestamp must stay the
+/// GFS/GEFS cycle that defines the valid time of every frame. Only artifacts
+/// from that same cycle are applied (see `apply_ecmwf_artifact`), so the label
+/// names the run that actually contributed fields.
 fn blend_ecmwf_artifacts(
     base: &mut LiveNwpDataset,
     artifacts: &BTreeMap<u32, EcmwfArtifact>,
@@ -1078,10 +1100,7 @@ fn blend_ecmwf_artifacts(
 
     if let Some(artifact) = best {
         base.source = merge_ecmwf_provenance(&base.source, &ecmwf_blend_label(artifact));
-        if let Some(cycle) = artifact.cycle_utc.clone() {
-            base.cycle_utc = cycle.clone();
-            summary.cycle_utc = Some(cycle);
-        }
+        summary.cycle_utc = Some(base.cycle_utc.clone());
     }
 
     summary
@@ -1680,7 +1699,7 @@ mod tests {
     #[test]
     fn test_ecmwf_blend_maps_deterministic_fields_and_provenance() {
         let mut nwp = synthetic_nwp(6, 9);
-        let summary = blend_one(&mut nwp, synthetic_artifact("2026-12-12T00:00:00Z"));
+        let summary = blend_one(&mut nwp, synthetic_artifact("2026-12-11T18:00:00Z"));
 
         assert_eq!(
             summary.fields_applied, 3,
@@ -1721,9 +1740,12 @@ mod tests {
         assert_eq!(macro_frame.qnh_hpa.as_ref().unwrap()[0], 1000.0);
         assert!(macro_frame.ens_gust_70kmh.is_none());
 
-        assert!(nwp.source.contains("+ ECMWF IFS 0.25 2026-12-12T00:00:00Z"));
+        assert!(nwp.source.contains("+ ECMWF IFS 0.25 2026-12-11T18:00:00Z"));
         assert!(nwp.source.contains("NOAA GFS"), "GFS provenance is kept");
-        assert_eq!(nwp.cycle_utc, "2026-12-12T00:00:00Z");
+        assert_eq!(
+            nwp.cycle_utc, "2026-12-11T18:00:00Z",
+            "the blend must never move the payload cycle"
+        );
     }
 
     #[test]
@@ -1731,7 +1753,7 @@ mod tests {
         let mut nwp = synthetic_nwp(6, 9);
         nwp.py_frames.get_mut("3").unwrap().ens_gust_70kmh = Some(vec![0.42; 9]);
 
-        let summary = blend_one(&mut nwp, synthetic_artifact("2026-12-14T00:00:00Z"));
+        let summary = blend_one(&mut nwp, synthetic_artifact("2026-12-11T18:00:00Z"));
 
         assert_eq!(summary.fields_applied, 3);
         assert_eq!(
@@ -1744,7 +1766,7 @@ mod tests {
     #[test]
     fn test_ecmwf_blend_ignores_invalid_length_and_non_ok_status() {
         let mut nwp = synthetic_nwp(6, 9);
-        let mut artifact = synthetic_artifact("2026-12-12T00:00:00Z");
+        let mut artifact = synthetic_artifact("2026-12-11T18:00:00Z");
         // Truncated field: 5 values cannot fill a 3 x 3 grid.
         artifact
             .fields
@@ -1777,7 +1799,7 @@ mod tests {
     fn test_ecmwf_blend_ignores_accumulation_only_and_unblended_leads() {
         let mut nwp = synthetic_nwp(6, 9);
 
-        let mut only_tp = synthetic_artifact("2026-12-12T00:00:00Z");
+        let mut only_tp = synthetic_artifact("2026-12-11T18:00:00Z");
         only_tp.fields.clear();
         only_tp
             .fields
@@ -1793,7 +1815,7 @@ mod tests {
         );
 
         // Lead 12 h is outside the 0/3/6 h blend even if the artifact is valid.
-        let mut lead12 = synthetic_artifact("2026-12-12T00:00:00Z");
+        let mut lead12 = synthetic_artifact("2026-12-11T18:00:00Z");
         lead12.step_hours = Some(12);
         let summary = blend_one(&mut nwp, lead12);
 
@@ -1804,7 +1826,7 @@ mod tests {
     #[test]
     fn test_ecmwf_blend_requires_verified_units() {
         let mut nwp = synthetic_nwp(6, 9);
-        let mut artifact = synthetic_artifact("2026-12-12T00:00:00Z");
+        let mut artifact = synthetic_artifact("2026-12-11T18:00:00Z");
         // "km/h" would need a division before km/h is stored: the blend does
         // not guess, it ignores the field.
         artifact
@@ -1815,6 +1837,31 @@ mod tests {
 
         assert_eq!(summary.fields_applied, 2);
         assert_eq!(nwp.py_frames["3"].gust_kmh.as_ref().unwrap()[0], 1.0);
+    }
+
+    #[test]
+    fn test_ecmwf_blend_skips_a_different_cycle_and_keeps_the_base_cycle() {
+        let mut nwp = synthetic_nwp(6, 9);
+        // A newer IFS cycle is not interchangeable with the GFS cycle that
+        // defines each frame's valid time. Applying it would shift the fields
+        // by six hours and rewind the payload timestamp.
+        let summary = blend_one(&mut nwp, synthetic_artifact("2026-12-12T00:00:00Z"));
+
+        assert_eq!(summary.fields_applied, 0);
+        assert!(
+            summary.skipped.iter().any(|s| s.contains("does not match")),
+            "the reason must say the cycles differ"
+        );
+        assert_eq!(nwp.py_frames["3"].gust_kmh.as_ref().unwrap()[0], 1.0);
+        assert!((nwp.py_frames["3"].qnh_hpa.as_ref().unwrap()[0] - 1000.0).abs() < 1e-4);
+        assert!(
+            !nwp.source.contains("+ ECMWF"),
+            "a skipped blend must not add provenance"
+        );
+        assert_eq!(
+            nwp.cycle_utc, "2026-12-11T18:00:00Z",
+            "the GFS/GEFS cycle is the only time origin of the payload"
+        );
     }
 
     #[test]

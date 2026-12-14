@@ -29,6 +29,7 @@
   let reportsTimer = null;
   let stationsTimer = null;
   let nowcastTimer = null;
+  let nwpTimer = null;
   let recentReports = $state([]);
 
   // Svelte 5 Runes reactive state
@@ -540,6 +541,20 @@
       };
       loadStations();
       stationsTimer = setInterval(loadStations, 300000);
+      // The NWP cycle changes every 6 h and the server reloads artifacts on a
+      // 10 min cadence. Poll the same cadence so an open tab never keeps a
+      // stale cycle until the user reloads the page.
+      const loadMvp = async () => {
+        try {
+          const res = await fetch("/api/mvp_hourly.json", { cache: "no-store" });
+          if (!res.ok) return;
+          const payload = await res.json();
+          if (payload?.meta) mvpData = payload;
+        } catch {
+          /* keep the last live payload */
+        }
+      };
+      nwpTimer = setInterval(loadMvp, 600000);
       ensureNowcast(false);
       nowcastTimer = setInterval(() => loadNowcast(), 600000);
       const loadReports = async () => {
@@ -563,6 +578,7 @@
     if (reportsTimer) clearInterval(reportsTimer);
     if (stationsTimer) clearInterval(stationsTimer);
     if (nowcastTimer) clearInterval(nowcastTimer);
+    if (nwpTimer) clearInterval(nwpTimer);
   });
 </script>
 

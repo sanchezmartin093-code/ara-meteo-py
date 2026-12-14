@@ -86,7 +86,20 @@
     if (Number.isNaN(date.getTime())) return null;
     return Math.max(0, (Date.now() - date.getTime()) / 3600000);
   });
-  const cycleStale = $derived(cycleAgeHours != null && cycleAgeHours > 8);
+  // GFS 0.25° cycles run every 6 h (00/06/12/18Z) and f024 is typically
+  // published ~4 h later. Compare against the newest cycle that should exist
+  // now instead of a fixed age, so a 00Z run at 09Z is not called stale.
+  const cycleStale = $derived.by(() => {
+    const base = mvpData?.meta?.generated_utc;
+    if (!base) return false;
+    const date = new Date(base);
+    if (Number.isNaN(date.getTime())) return false;
+    const sixHours = 6 * 3600000;
+    const publishLatency = 4 * 3600000;
+    const expected =
+      Math.floor((Date.now() - publishLatency) / sixHours) * sixHours;
+    return date.getTime() < expected - 30 * 60000;
+  });
 </script>
 
 <footer class="timeline-dock" class:collapsed>
