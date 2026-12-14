@@ -1010,6 +1010,9 @@
       attributionControl: false,
     });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
+    if (new URLSearchParams(window.location.search).has("debugMap")) {
+      window.__araMap = map;
+    }
     // Metric scale above the timeline dock; CSS offsets it below the menu.
     map.addControl(
       new maplibregl.ScaleControl({ maxWidth: 80, unit: "metric" }),
