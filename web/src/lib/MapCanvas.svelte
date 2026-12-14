@@ -175,11 +175,11 @@
         valuesLen: contour?.values?.length ?? null,
       };
     }
-    map.getSource("alert-polygons")?.setData(
-      contour
-        ? extractContours(contour.values, grid, contour.levels)
-        : { type: "FeatureCollection", features: [] }
-    );
+    const drawn = contour
+      ? extractContours(contour.values, grid, contour.levels)
+      : { lines: { type: "FeatureCollection", features: [] }, labels: { type: "FeatureCollection", features: [] } };
+    map.getSource("alert-polygons")?.setData(drawn.lines);
+    map.getSource("alert-contour-label-points")?.setData(drawn.labels);
   }
 
   /**
@@ -455,11 +455,16 @@
     );
 
     const initialContour = contourSpec(frame, grid);
+    const initialDrawn = initialContour
+      ? extractContours(initialContour.values, grid, initialContour.levels)
+      : { lines: { type: "FeatureCollection", features: [] }, labels: { type: "FeatureCollection", features: [] } };
     map.addSource("alert-polygons", {
       type: "geojson",
-      data: initialContour
-        ? extractContours(initialContour.values, grid, initialContour.levels)
-        : { type: "FeatureCollection", features: [] },
+      data: initialDrawn.lines,
+    });
+    map.addSource("alert-contour-label-points", {
+      type: "geojson",
+      data: initialDrawn.labels,
     });
     map.addLayer({
       id: "alert-polygons-line",
@@ -477,12 +482,12 @@
     map.addLayer({
       id: "alert-contour-labels",
       type: "symbol",
-      source: "alert-polygons",
-      filter: ["==", ["get", "kind"], "label"],
+      source: "alert-contour-label-points",
       minzoom: 4.5,
       layout: {
         "symbol-placement": "point",
         "text-field": ["get", "label"],
+        "text-font": ["Noto Sans Regular"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 5, 9, 9, 11.5],
         "text-rotate": ["get", "rotation"],
         "text-rotation-alignment": "viewport",

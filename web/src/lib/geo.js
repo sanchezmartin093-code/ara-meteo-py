@@ -533,7 +533,10 @@ export function samplePhysicalValueOptional(values, grid, lon, lat) {
 export function extractContours(values, grid, levels) {
   const { bbox, nx, ny } = grid || {};
   if (!Array.isArray(values) || !nx || !ny || values.length !== nx * ny) {
-    return { type: "FeatureCollection", features: [] };
+    return {
+      lines: { type: "FeatureCollection", features: [] },
+      labels: { type: "FeatureCollection", features: [] },
+    };
   }
   const [w, s, e, n] = bbox;
   const dlon = (e - w) / (nx - 1);
@@ -550,7 +553,8 @@ export function extractContours(values, grid, levels) {
     13: [[1, 2]], 14: [[2, 3]],
   };
 
-  const features = [];
+  const lines = [];
+  const labels = [];
   for (const level of levels || []) {
     const thr = Number(level.thr);
     if (!Number.isFinite(thr)) continue;
@@ -593,7 +597,7 @@ export function extractContours(values, grid, levels) {
         for (const [e1, e2] of table[mask] || []) {
           const p1 = edgePt(e1);
           const p2 = edgePt(e2);
-          features.push({
+          lines.push({
             type: "Feature",
             properties: { ...props, kind: "line" },
             geometry: { type: "LineString", coordinates: [p1, p2] },
@@ -603,7 +607,7 @@ export function extractContours(values, grid, levels) {
           // 24 segments so the numeric label has somewhere to sit.
           segIndex += 1;
           if (segIndex % 24 === 0) {
-            features.push({
+            labels.push({
               type: "Feature",
               properties: {
                 ...props,
@@ -620,13 +624,16 @@ export function extractContours(values, grid, levels) {
       }
     }
   }
-  return { type: "FeatureCollection", features };
+  return {
+    lines: { type: "FeatureCollection", features: lines },
+    labels: { type: "FeatureCollection", features: labels },
+  };
 }
 
-/** Alert contours for the 0–100 threat index (existing contract). */
+/** Alert contours for the 0–100 threat index (existing line contract). */
 export function extractThreatContoursGeoJSON(values, grid) {
   return extractContours(values, grid, [
     { thr: 60, label: "60", color: "#facc15", width: 2.2 },
     { thr: 75, label: "75", color: "#f97316", width: 2.6 },
-  ]);
+  ]).lines;
 }
