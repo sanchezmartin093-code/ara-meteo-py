@@ -1,4 +1,7 @@
 <script>
+  import { PY_DEPARTMENTS } from "./departments.js";
+  import { listPlaces, setActivePlace } from "./savedPlaces.js";
+
   let {
     searchExpanded = $bindable(false),
     searchQuery = $bindable(""),
@@ -10,10 +13,21 @@
   } = $props();
 
   let searchInput = $state();
+  let savedPlaces = $state([]);
 
   $effect(() => {
-    if (searchExpanded) queueMicrotask(() => searchInput?.focus());
+    if (searchExpanded) {
+      savedPlaces = listPlaces();
+      queueMicrotask(() => searchInput?.focus());
+    }
   });
+
+  function jumpSaved(place) {
+    const dept = PY_DEPARTMENTS.find((d) => d.id === place.deptId);
+    if (!dept) return;
+    setActivePlace(place.id);
+    onJump({ label: place.label, lon: dept.lon, lat: dept.lat });
+  }
 
   function clearOrClose() {
     if (searchQuery) {
@@ -51,9 +65,6 @@
     class="top-search"
     role="search"
     aria-label="Buscar ciudad o barrio"
-    onfocusout={(e) => {
-      if (!e.currentTarget.contains(e.relatedTarget)) searchExpanded = false;
-    }}
   >
     <div class="top-search-row">
       <svg
@@ -89,6 +100,16 @@
         ✕
       </button>
     </div>
+    {#if !searchQuery && savedPlaces.length}
+      <div class="top-search-hits">
+        <small style="display:block;color:#94a3b8;padding:4px 8px 2px;">Tus lugares</small>
+        {#each savedPlaces as place}
+          <button class="search-hit" onclick={() => jumpSaved(place)}>
+            ⭐ {place.label} · {PY_DEPARTMENTS.find((d) => d.id === place.deptId)?.name || place.deptId}
+          </button>
+        {/each}
+      </div>
+    {/if}
     {#if localSearchHits.length || remoteHits.length}
       <div class="top-search-hits">
         {#each localSearchHits as hit}

@@ -102,6 +102,7 @@
   let tutorialOpen = $state(tutorialFirstVisit());
   let slowBoot = $state(false);
   let slowBootTimer = null;
+  let meteogramTab = $state("threat");
   function dismissTutorial() {
     tutorialOpen = false;
     try {
@@ -395,6 +396,18 @@
     return m;
   });
 
+  // Severity per hourly step for the timeline sparkline (domain maximum).
+  const hourSeverity = $derived.by(() => {
+    if (!mvpData) return [];
+    return forecastHours.map((h) => {
+      const { frame } = getRenderGridForDomain(mvpData, h, domain);
+      const arr = frame?.[layer] ?? [];
+      let max = 0;
+      for (const value of arr) if (value > max) max = value;
+      return max;
+    });
+  });
+
   const sevDotColor = $derived(severityColor(maxPct / 100));
 
   const pickerSeries = $derived.by(() => {
@@ -464,7 +477,13 @@
     const usableH = hSvg - padY * 2 - 12;
     const stepX = usableW / (pickerSeries.length - 1);
     return pickerSeries.map((s, idx) => {
-      const val = Number.isFinite(s[layer]) ? s[layer] : 0;
+      const raw =
+        meteogramTab === "rain"
+          ? (s.rainMmh ?? 0) / 30
+          : meteogramTab === "wind"
+            ? (s.gustKmh ?? 0) / 120
+            : s.threat;
+      const val = Math.max(0, Math.min(1, raw));
       const x = padX + idx * stepX;
       const y = padY + usableH * (1 - val);
       const yQnh = s.qnh != null
@@ -1441,6 +1460,11 @@
           </span>
           <span>{LAYER_META[layer].full}</span>
         </div>
+        <div class="bm-tabs" style="margin-bottom:5px;" role="tablist" aria-label="Serie del meteograma">
+          <button class="bm-tab" class:active={meteogramTab === "threat"} type="button" onclick={() => (meteogramTab = "threat")}>Amenaza</button>
+          <button class="bm-tab" class:active={meteogramTab === "rain"} type="button" onclick={() => (meteogramTab = "rain")}>Lluvia</button>
+          <button class="bm-tab" class:active={meteogramTab === "wind"} type="button" onclick={() => (meteogramTab = "wind")}>Viento</button>
+        </div>
         <svg viewBox="0 0 320 72" width="100%" height="72">
           {#each svgPoints as p, idx}
             <rect
@@ -1534,6 +1558,11 @@
 
 <ReportModal
   open={reportOpen}
+  initialDept={pickedPoint ? nearestDepartment(pickedPoint.lon, pickedPoint.lat).id : null}
+  initialNote={pickedPoint ? `Reporte desde ${pickedPoint.label}` : ""}
+  initialCoords={pickedPoint
+    ? { lat: Math.round(pickedPoint.lat * 100) / 100, lon: Math.round(pickedPoint.lon * 100) / 100 }
+    : null}
   onClose={() => (reportOpen = false)}
 />
 
@@ -1557,6 +1586,7 @@
   {forecastHours}
   bind:hourIdx
   {isPlaying}
+  severitySeries={hourSeverity}
   {dataBadge}
   {nowcastLeads}
   {windMode}

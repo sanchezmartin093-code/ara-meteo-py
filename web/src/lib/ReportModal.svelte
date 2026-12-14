@@ -4,6 +4,9 @@
 
   let {
     open = false,
+    initialDept = null,
+    initialNote = "",
+    initialCoords = null,
     onClose = () => {},
   } = $props();
 
@@ -42,8 +45,25 @@
     } catch { /* offline */ }
   }
 
+  let wasOpen = false;
   $effect(() => {
-    if (open) loadReports();
+    if (!open) {
+      wasOpen = false;
+      return;
+    }
+    if (!wasOpen) {
+      wasOpen = true;
+      if (initialDept) deptId = initialDept;
+      if (initialNote) note = initialNote;
+      if (initialCoords) {
+        approxCoords = {
+          lat: Math.round(initialCoords.lat * 100) / 100,
+          lon: Math.round(initialCoords.lon * 100) / 100,
+        };
+        shareApproxGeo = true;
+      }
+      loadReports();
+    }
   });
 
   function toggleApproxGeo() {

@@ -1,5 +1,5 @@
 <script>
-  import { LAYER_META, formatAsuncionDate, formatAsuncionTime } from "./geo.js";
+  import { LAYER_META, formatAsuncionDate, formatAsuncionTime, severityColor } from "./geo.js";
 
   let {
     mvpData = null,
@@ -11,6 +11,7 @@
     forecastHours = [],
     hourIdx = $bindable(0),
     isPlaying = false,
+    severitySeries = [],
     dataBadge = "",
     nowcastLeads = [],
     nowcastStatus = "idle",
@@ -197,6 +198,17 @@
       </div>
     {/if}
     <div class="slider-wrap">
+      {#if severitySeries.length}
+        <div
+          aria-hidden="true"
+          style="display:flex;gap:1px;height:5px;margin:0 2px 3px;border-radius:2px;overflow:hidden;"
+          title="Severidad por hora"
+        >
+          {#each severitySeries as value}
+            <span style={`flex:1;background:${severityColor(value)};opacity:${value >= 0.3 ? 0.9 : 0.25};`}></span>
+          {/each}
+        </div>
+      {/if}
       <div class="slider-meta">
         <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
           <button
