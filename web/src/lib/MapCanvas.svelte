@@ -7,6 +7,7 @@
     hazardIndex,
     sampleGridValue,
     renderGridToDataUrl,
+    extractContours,
     extractThreatContoursGeoJSON,
     severityArray,
     RAIN_THRESHOLDS,
@@ -151,7 +152,7 @@
       firstFrame = false;
       return;
     }
-    const { grid, values } = currentGridValues();
+    const { grid, frame, values } = currentGridValues();
     const mode = rasterMode();
     const [w, s, e, n] = grid.bbox;
     const update = map.getSource("hazard-raster").updateImage({
@@ -160,12 +161,61 @@
     });
     // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
     update?.catch?.(() => {});
-    if (nowcast?.grid || mode !== "hazard") {
-      // Probability overlays and physical speed fields are not alert contours.
-      map.getSource("alert-polygons")?.setData({ type: "FeatureCollection", features: [] });
-    } else {
-      map.getSource("alert-polygons")?.setData(extractThreatContoursGeoJSON(values, grid));
+    const contour = contourSpec(frame, grid);
+    map.getSource("alert-polygons")?.setData(
+      contour
+        ? extractContours(contour.values, grid, contour.levels)
+        : { type: "FeatureCollection", features: [] }
+    );
+  }
+
+  /**
+   * Physical thresholds that get contour lines and numeric labels. They are a
+   * redundant, colour-blind-safe encoding of the raster: the line labels carry
+   * the units, so the map does not depend on hue alone.
+   */
+  function contourSpec(frame, grid) {
+    if (!frame) return null;
+    if (layer === "threat") {
+      return {
+        values: hazardIndex(frame, grid),
+        levels: [
+          { thr: 60, label: "60", color: "#facc15", width: 2.2 },
+          { thr: 75, label: "75", color: "#f97316", width: 2.6 },
+        ],
+      };
     }
+    if (layer === "rain" && rainMode === "rate" && Array.isArray(frame.rain_mmh)) {
+      return {
+        values: frame.rain_mmh,
+        levels: [
+          { thr: 10, label: "10 mm/h", color: "#f97316", width: 1.3 },
+          { thr: 25, label: "25 mm/h", color: "#ef4444", width: 1.5 },
+          { thr: 50, label: "50 mm/h", color: "#b91c1c", width: 1.8 },
+        ],
+      };
+    }
+    if (layer === "storm" && stormMode === "cape" && Array.isArray(frame.cape_jkg)) {
+      return {
+        values: frame.cape_jkg,
+        levels: [
+          { thr: 1500, label: "1500 J/kg", color: "#f97316", width: 1.3 },
+          { thr: 3000, label: "3000 J/kg", color: "#ef4444", width: 1.5 },
+          { thr: 4500, label: "4500 J/kg", color: "#b91c1c", width: 1.8 },
+        ],
+      };
+    }
+    if (layer === "wind_gust" && windMode === "speed" && Array.isArray(frame.gust_kmh)) {
+      return {
+        values: frame.gust_kmh,
+        levels: [
+          { thr: 40, label: "40 km/h", color: "#f97316", width: 1.3 },
+          { thr: 60, label: "60 km/h", color: "#ef4444", width: 1.5 },
+          { thr: 80, label: "80 km/h", color: "#b91c1c", width: 1.8 },
+        ],
+      };
+    }
+    return null;
   }
 
   function valuesForLayer(frame, layerKey, grid) {
@@ -204,7 +254,7 @@
       return { grid: nowcast.grid, values: nowcast.values };
     }
     const { grid, frame } = getRenderGridForDomain(data, activeHour, domain);
-    return { grid, values: valuesForLayer(frame, layer, grid) };
+    return { grid, frame, values: valuesForLayer(frame, layer, grid) };
   }
 
   /**
@@ -313,7 +363,7 @@
     }
     layersReady = false;
     map.resize();
-    const { grid, values } = currentGridValues();
+    const { grid, frame, values } = currentGridValues();
     const mode = rasterMode();
     const [w, s, e, n] = grid.bbox;
     const styleLayers = map.getStyle().layers || [];
@@ -391,11 +441,12 @@
       firstLabel
     );
 
+    const initialContour = contourSpec(frame, grid);
     map.addSource("alert-polygons", {
       type: "geojson",
-      data: nowcast?.grid || mode !== "hazard"
-        ? { type: "FeatureCollection", features: [] }
-        : extractThreatContoursGeoJSON(values, grid),
+      data: initialContour
+        ? extractContours(initialContour.values, grid, initialContour.levels)
+        : { type: "FeatureCollection", features: [] },
     });
     map.addLayer({
       id: "alert-polygons-line",
@@ -403,9 +454,31 @@
       source: "alert-polygons",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": ["match", ["get", "level"], "naranja", "#f97316", "#facc15"],
-        "line-width": ["match", ["get", "level"], "naranja", 2.6, 1.8],
-        "line-opacity": 0.92,
+        "line-color": ["coalesce", ["get", "color"], "#facc15"],
+        "line-width": ["coalesce", ["get", "width"], 1.4],
+        "line-opacity": 0.9,
+      },
+    });
+    // Numeric labels on the contour lines: the colour-blind-safe redundancy.
+    map.addLayer({
+      id: "alert-contour-labels",
+      type: "symbol",
+      source: "alert-polygons",
+      minzoom: 4.5,
+      layout: {
+        "symbol-placement": "line",
+        "symbol-spacing": 220,
+        "text-field": ["get", "label"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 8.5, 9, 11],
+        "text-rotation-alignment": "map",
+        "text-pitch-alignment": "map",
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+      },
+      paint: {
+        "text-color": "#f8fafc",
+        "text-halo-color": "rgba(11, 15, 23, 0.95)",
+        "text-halo-width": 1.4,
       },
     });
 

@@ -520,20 +520,29 @@ export function samplePhysicalValueOptional(values, grid, lon, lat) {
   return cells.reduce((sum, [v, wgt]) => sum + v * wgt, 0) / totalW;
 }
 
-export function extractThreatContoursGeoJSON(values, grid) {
-  const { bbox, nx, ny } = grid;
+/**
+ * Marching-squares contour lines for a gridded field.
+ *
+ * @param {number[]} values Row-major field on `grid`.
+ * @param {{bbox: number[], nx: number, ny: number}} grid
+ * @param {Array<{thr: number, label?: string, color?: string, width?: number}>} levels
+ * @returns {object} GeoJSON FeatureCollection of LineStrings. Every feature
+ *   carries `thr`, `label`, `color`, `width` and `level` so MapLibre can style
+ *   and label the line without a second lookup. Non-finite cells count as 0.
+ */
+export function extractContours(values, grid, levels) {
+  const { bbox, nx, ny } = grid || {};
+  if (!Array.isArray(values) || !nx || !ny || values.length !== nx * ny) {
+    return { type: "FeatureCollection", features: [] };
+  }
   const [w, s, e, n] = bbox;
   const dlon = (e - w) / (nx - 1);
   const dlat = (n - s) / (ny - 1);
-  const ixMin = 0;
-  const ixMax = nx - 2;
-  const iyMin = 0;
-  const iyMax = ny - 2;
-
-  const thresholds = [
-    { level: "amarillo", thr: 60 },
-    { level: "naranja", thr: 75 },
-  ];
+  const vals = new Array(values.length);
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    vals[i] = Number.isFinite(v) ? v : 0;
+  }
   const table = {
     1: [[3, 2]], 2: [[2, 1]], 3: [[3, 1]], 4: [[0, 1]],
     5: [[3, 0], [2, 1]], 6: [[0, 2]], 7: [[3, 0]], 8: [[0, 3]],
@@ -542,24 +551,37 @@ export function extractThreatContoursGeoJSON(values, grid) {
   };
 
   const features = [];
-  for (const { level, thr } of thresholds) {
-    for (let iy = iyMin; iy <= iyMax; iy++) {
+  for (const level of levels || []) {
+    const thr = Number(level.thr);
+    if (!Number.isFinite(thr)) continue;
+    const props = {
+      thr,
+      label: level.label ?? String(thr),
+      color: level.color ?? "#facc15",
+      width: level.width ?? 1.4,
+      level: String(thr),
+    };
+    for (let iy = 0; iy < ny - 1; iy++) {
       const lat0 = n - iy * dlat;
       const lat1 = n - (iy + 1) * dlat;
-      for (let ix = ixMin; ix <= ixMax; ix++) {
+      for (let ix = 0; ix < nx - 1; ix++) {
         const lon0 = w + ix * dlon;
         const lon1 = w + (ix + 1) * dlon;
-        const tl = values[iy * nx + ix];
-        const tr = values[iy * nx + (ix + 1)];
-        const br = values[(iy + 1) * nx + (ix + 1)];
-        const bl = values[(iy + 1) * nx + ix];
-        const mask = (tl >= thr ? 8 : 0) | (tr >= thr ? 4 : 0) | (br >= thr ? 2 : 0) | (bl >= thr ? 1 : 0);
+        const tl = vals[iy * nx + ix];
+        const tr = vals[iy * nx + ix + 1];
+        const br = vals[(iy + 1) * nx + ix + 1];
+        const bl = vals[(iy + 1) * nx + ix];
+        const mask =
+          (tl >= thr ? 8 : 0) |
+          (tr >= thr ? 4 : 0) |
+          (br >= thr ? 2 : 0) |
+          (bl >= thr ? 1 : 0);
         if (mask === 0 || mask === 15) continue;
 
         const interp = (v1, v2, p1, p2) => {
           const dv = v2 - v1;
-          const t = Math.abs(dv) < 1e-6 ? 0.5 : (thr - v1) / dv;
-          return p1 + Math.max(0, Math.min(1, t)) * (p2 - p1);
+          const tt = Math.abs(dv) < 1e-6 ? 0.5 : (thr - v1) / dv;
+          return p1 + Math.max(0, Math.min(1, tt)) * (p2 - p1);
         };
         const edgePt = (edge) => {
           if (edge === 0) return [interp(tl, tr, lon0, lon1), lat0];
@@ -570,7 +592,7 @@ export function extractThreatContoursGeoJSON(values, grid) {
         for (const [e1, e2] of table[mask] || []) {
           features.push({
             type: "Feature",
-            properties: { level, thr },
+            properties: { ...props },
             geometry: { type: "LineString", coordinates: [edgePt(e1), edgePt(e2)] },
           });
         }
@@ -578,4 +600,12 @@ export function extractThreatContoursGeoJSON(values, grid) {
     }
   }
   return { type: "FeatureCollection", features };
+}
+
+/** Alert contours for the 0–100 threat index (existing contract). */
+export function extractThreatContoursGeoJSON(values, grid) {
+  return extractContours(values, grid, [
+    { thr: 60, label: "60", color: "#facc15", width: 2.2 },
+    { thr: 75, label: "75", color: "#f97316", width: 2.6 },
+  ]);
 }

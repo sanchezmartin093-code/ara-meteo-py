@@ -116,6 +116,12 @@ button and the current-time marker use cyan/blue. The severity palette
 (green/yellow/orange/red/dark red) is reserved for data, so a red control is
 never mistaken for a red hazard.
 
+Physical fields also draw **contour lines with numeric labels** (`10/25/50
+mm/h`, `40/60/80 km/h`, `1500/3000/4500 J/kg`) from zoom 4.5, and the threat
+index labels its 60/75 contours. The labels are the colour-blind-safe redundancy:
+the map does not depend on hue alone. Labels carry units; the raster colour
+remains secondary.
+
 ### Probability vs spectrum
 
 The intended pattern is one **primary physical field** view plus the specific
