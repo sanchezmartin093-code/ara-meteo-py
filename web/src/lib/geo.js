@@ -561,6 +561,7 @@ export function extractContours(values, grid, levels) {
       width: level.width ?? 1.4,
       level: String(thr),
     };
+    let segIndex = 0;
     for (let iy = 0; iy < ny - 1; iy++) {
       const lat0 = n - iy * dlat;
       const lat1 = n - (iy + 1) * dlat;
@@ -590,11 +591,31 @@ export function extractContours(values, grid, levels) {
           return [lon0, interp(tl, bl, lat0, lat1)];
         };
         for (const [e1, e2] of table[mask] || []) {
+          const p1 = edgePt(e1);
+          const p2 = edgePt(e2);
           features.push({
             type: "Feature",
-            properties: { ...props },
-            geometry: { type: "LineString", coordinates: [edgePt(e1), edgePt(e2)] },
+            properties: { ...props, kind: "line" },
+            geometry: { type: "LineString", coordinates: [p1, p2] },
           });
+          // Line placement cannot label one-cell marching-squares segments
+          // (each is shorter than the text). Add sparse point anchors every
+          // 24 segments so the numeric label has somewhere to sit.
+          segIndex += 1;
+          if (segIndex % 24 === 0) {
+            features.push({
+              type: "Feature",
+              properties: {
+                ...props,
+                kind: "label",
+                rotation: (Math.atan2(p2[1] - p1[1], p2[0] - p1[0]) * 180) / Math.PI,
+              },
+              geometry: {
+                type: "Point",
+                coordinates: [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2],
+              },
+            });
+          }
         }
       }
     }

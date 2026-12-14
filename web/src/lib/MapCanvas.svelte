@@ -51,6 +51,7 @@
     glmMeta = null,
     liveSnapshot = null,
     reports = [],
+    reportsVisible = true,
     pickedPoint = null,
     view = null,
     onPick = () => {},
@@ -358,13 +359,13 @@
 
   function refreshCitizenReports() {
     if (!map || !map.getSource("citizen-reports")) return;
-    const features = (reports || []).filter(
+    const features = reportsVisible ? (reports || []).filter(
       (r) => Number.isFinite(Number(r.approx_lon)) && Number.isFinite(Number(r.approx_lat)),
     ).map((r) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [Number(r.approx_lon), Number(r.approx_lat)] },
       properties: r,
-    }));
+    })) : [];
     map.getSource("citizen-reports").setData({ type: "FeatureCollection", features });
   }
 
@@ -464,6 +465,7 @@
       id: "alert-polygons-line",
       type: "line",
       source: "alert-polygons",
+      filter: ["==", ["get", "kind"], "line"],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": ["coalesce", ["get", "color"], "#facc15"],
@@ -476,17 +478,17 @@
       id: "alert-contour-labels",
       type: "symbol",
       source: "alert-polygons",
+      filter: ["==", ["get", "kind"], "label"],
       minzoom: 4.5,
       layout: {
-        "symbol-placement": "line",
-        "symbol-spacing": 160,
+        "symbol-placement": "point",
         "text-field": ["get", "label"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 5, 9, 9, 11.5],
-        "text-rotation-alignment": "map",
-        "text-pitch-alignment": "map",
+        "text-rotate": ["get", "rotation"],
+        "text-rotation-alignment": "viewport",
         "text-padding": 2,
-        "text-allow-overlap": true,
-        "text-ignore-placement": true,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
       },
       paint: {
         "text-color": "#f8fafc",
@@ -1089,6 +1091,7 @@
     void data;
     void nowcast;
     void reports;
+    void reportsVisible;
     void mapReady;
     if (mapReady && (data || nowcast)) addWeatherLayers();
     refreshCitizenReports();
@@ -1113,8 +1116,11 @@
     void layersReady;
     updateMapFrame();
     const raudalVisible = layer === "flash_flood" ? "visible" : "none";
-    for (const id of ["raudals-circle", "citizen-reports-circle"]) {
+    for (const id of ["raudals-circle"]) {
       if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", raudalVisible);
+    }
+    if (map?.getLayer("citizen-reports-circle")) {
+      map.setLayoutProperty("citizen-reports-circle", "visibility", reportsVisible ? "visible" : "none");
     }
     const riskLineVisible = layer === "flash_flood" && raudalMode === "risk" ? "visible" : "none";
     if (map?.getLayer("raudal-pilot-line")) {
