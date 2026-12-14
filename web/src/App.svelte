@@ -100,6 +100,17 @@
     }
   }
   let tutorialOpen = $state(tutorialFirstVisit());
+  let mapHintOpen = $state(
+    typeof localStorage !== "undefined" ? localStorage.getItem("ara_map_hint_done") !== "1" : false
+  );
+  function dismissMapHint() {
+    mapHintOpen = false;
+    try {
+      localStorage.setItem("ara_map_hint_done", "1");
+    } catch {
+      /* private mode */
+    }
+  }
   let slowBoot = $state(false);
   let slowBootTimer = null;
   let meteogramTab = $state("threat");
@@ -617,6 +628,7 @@
   function selectPoint(lon, lat, label, station = null, resolvePlace = false) {
     geoError = "";
     saveStatus = "";
+    if (mapHintOpen) dismissMapHint();
     pickedPoint = { lon, lat, label, station };
     sheetOpen = true;
     if (resolvePlace) {
@@ -1432,6 +1444,23 @@
     </svg>
   {/if}
 </button>
+
+{#if mvpData && mapHintOpen && !sheetOpen && !drawerOpen}
+  <div
+    role="status"
+    style="position:fixed;left:50%;bottom:calc(126px + var(--safe-bottom));transform:translateX(-50%);z-index:14;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(11,15,23,0.88);border:1px solid rgba(56,189,248,0.35);color:#e2e8f0;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,0.45);max-width:calc(100vw - 24px);white-space:nowrap;"
+  >
+    <span style="overflow:hidden;text-overflow:ellipsis;">👆 Tocá cualquier punto del mapa para ver el detalle</span>
+    <button
+      type="button"
+      onclick={dismissMapHint}
+      aria-label="Cerrar sugerencia"
+      style="border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:13px;padding:0 2px;line-height:1;"
+    >
+      ✕
+    </button>
+  </div>
+{/if}
 
 <section class="sheet" class:open={sheetOpen} aria-live="polite">
   {#if pickedPoint && currentPick}

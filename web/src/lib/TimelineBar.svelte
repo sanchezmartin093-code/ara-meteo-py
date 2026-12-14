@@ -1,6 +1,7 @@
 <script>
   import {
     LAYER_META,
+    asuncionDateKey,
     effectiveForecastBaseUtc,
     formatAsuncionCalendarDay,
     formatAsuncionTime,
@@ -94,6 +95,18 @@
   );
   const baseUtc = $derived(effectiveForecastBaseUtc(mvpData?.meta, nowTick || Date.now()));
   const forecastExpired = $derived(isForecastExpired(mvpData?.meta, forecastHours, nowTick || Date.now()));
+  const dayChangeIdx = $derived.by(() => {
+    const t0 = Date.parse(baseUtc);
+    if (Number.isNaN(t0) || forecastHours.length < 2) return -1;
+    const prev0 = asuncionDateKey(new Date(t0 + forecastHours[0] * 3600000));
+    let prevKey = prev0;
+    for (let i = 1; i < forecastHours.length; i += 1) {
+      const k = asuncionDateKey(new Date(t0 + forecastHours[i] * 3600000));
+      if (k && prevKey && k !== prevKey) return i;
+      prevKey = k;
+    }
+    return -1;
+  });
 
   function snapToNow() {
     const base = baseUtc;
@@ -288,9 +301,12 @@
             <span>+{item.lead_min}m</span>
           {/each}
         {:else}
-          {#each forecastHours as h}
-            <span title={`${formatAsuncionCalendarDay(baseUtc, h, nowTick || Date.now())} · ${formatAsuncionTime(baseUtc, h)} PY`}>
-              {formatAsuncionTime(baseUtc, h).slice(0, 2)}h
+          {#each forecastHours as h, idx}
+            <span
+              title={`${formatAsuncionCalendarDay(baseUtc, h, nowTick || Date.now())} · ${formatAsuncionTime(baseUtc, h)} PY`}
+              style={idx === dayChangeIdx ? "color:#38bdf8;font-weight:700;" : undefined}
+            >
+              {idx === dayChangeIdx ? `Mañ·${formatAsuncionTime(baseUtc, h).slice(0, 2)}h` : `${formatAsuncionTime(baseUtc, h).slice(0, 2)}h`}
             </span>
           {/each}
         {/if}
