@@ -722,23 +722,6 @@
   </div>
 </header>
 
-<button
-  class="app-status"
-  class:demo={!dataStatus.live}
-  type="button"
-  onclick={() => (drawerOpen = true)}
-  title="Datos experimentales. La autoridad oficial es DMH-DINAC. Abrir estado y metodología."
-  aria-label={`Estado: experimental, sin avisos oficiales. ${dataStatus.label}${dataStatus.age ? `, hace ${dataStatus.age}` : ""}`}
->
-  <span class="status-dot" class:live={dataStatus.live}></span>
-  <span class="status-exp">
-    <span class="exp-full">Experimental · sin avisos oficiales</span>
-    <span class="exp-short">Experimental · no oficial</span>
-  </span>
-  <span class="status-sep">·</span>
-  <span class="status-data">{dataStatus.label}{dataStatus.age ? ` · hace ${dataStatus.age}` : ""}</span>
-</button>
-
 {#if drawerOpen}
   <div class="drawer-backdrop" onclick={() => (drawerOpen = false)} role="presentation"></div>
   <aside class="side-drawer" aria-label="Menú principal">
@@ -1262,6 +1245,8 @@
   bind:minuteIdx
   {followNow}
   {nowTick}
+  {dataStatus}
+  onOpenStatus={() => (drawerOpen = true)}
   onManualHour={() => (followNow = false)}
   onSnapToNow={() => {
     followNow = true;

@@ -18,6 +18,8 @@
     minuteIdx = $bindable(0),
     followNow = false,
     nowTick = 0,
+    dataStatus = { live: false, label: "datos", age: "" },
+    onOpenStatus = () => {},
     onManualHour = () => {},
     onSnapToNow = () => {},
     onTogglePlay = () => {},
@@ -152,6 +154,24 @@
 </script>
 
 <footer class="timeline-dock" class:collapsed>
+  <button
+    class="dock-status"
+    type="button"
+    onclick={onOpenStatus}
+    title="Datos experimentales. La autoridad oficial es DMH-DINAC. Abrir estado y metodología."
+    aria-label={`Estado: experimental, sin avisos oficiales. ${dataBadge}${dataStatus.age ? `, hace ${dataStatus.age}` : ""}`}
+  >
+    <span class="status-dot" class:live={dataStatus.live}></span>
+    <span class="status-exp">
+      <span class="exp-full">Experimental · sin avisos oficiales</span>
+      <span class="exp-short">Experimental · no oficial</span>
+    </span>
+    <span class="status-sep">·</span>
+    <span class="status-data">{dataBadge}</span>
+    {#if dataStatus.age}
+      <span class="status-age">· hace {dataStatus.age}</span>
+    {/if}
+  </button>
   <div class="dock-row">
     <button
       class="play-fab"
@@ -252,7 +272,7 @@
         <small class="slider-sub">
           {minuteMode
             ? "Experimental · no calibrado · 10 miembros, solo movimiento"
-            : `${formatAsuncionDate(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} · ${dataBadge} · ciclo ${formatAsuncionTime(mvpData?.meta?.generated_utc, 0)} PY`}
+            : `${formatAsuncionDate(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} · ciclo ${formatAsuncionTime(mvpData?.meta?.generated_utc, 0)} PY`}
         </small>
         {#if cycleStale}
           <small class="slider-sub" style="color:#eab308;">

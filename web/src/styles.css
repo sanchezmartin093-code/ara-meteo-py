@@ -1898,40 +1898,32 @@ input[type="range"] {
   .sat-legend.collapsed { animation: none; }
 }
 
-/* Persistent experimental / data-freshness status. Kept visible above the
-   timeline so a shadow-mode product never looks like an official alert. */
-.app-status {
-  position: fixed;
-  top: max(10px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 16;
+/* Persistent experimental / data-freshness status inside the timeline dock. */
+.dock-status {
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: min(92vw, 560px);
-  padding: 5px 10px;
-  border: 1px solid rgba(56, 189, 248, 0.26);
-  border-radius: 999px;
-  background: rgba(8, 15, 25, 0.84);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.38);
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 0 0 5px;
+  border: 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  background: transparent;
   color: #cbd5e1;
   font: inherit;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
+  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.app-status:hover,
-.app-status:focus-visible {
-  border-color: rgba(56, 189, 248, 0.6);
+.dock-status:hover,
+.dock-status:focus-visible {
   color: #f8fafc;
 }
-.app-status .status-dot {
+.dock-status .status-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -1939,29 +1931,34 @@ input[type="range"] {
   box-shadow: 0 0 6px #f59e0b;
   flex-shrink: 0;
 }
-.app-status .status-dot.live {
+.dock-status .status-dot.live {
   background: #22c55e;
   box-shadow: 0 0 6px #22c55e;
 }
-.app-status.demo {
-  border-color: rgba(245, 158, 11, 0.45);
-}
-.app-status .status-exp { color: #fbbf24; }
-.app-status .status-sep { color: #475569; }
-.app-status .status-data { color: #e2e8f0; font-variant-numeric: tabular-nums; }
-.app-status .exp-short { display: none; }
+.dock-status .status-exp { color: #fbbf24; }
+.dock-status .status-sep { color: #475569; }
+.dock-status .status-data { color: #e2e8f0; font-variant-numeric: tabular-nums; }
+.dock-status .status-age { color: var(--muted); }
+.dock-status .exp-short { display: none; }
 @media (max-width: 640px) {
-  .app-status {
-    top: max(10px, env(safe-area-inset-top));
-    max-width: calc(100vw - 170px);
-    padding: 4px 8px;
+  .dock-status {
+    font-size: 9px;
     gap: 5px;
-    font-size: 9.5px;
+    margin-bottom: 5px;
+    padding-bottom: 4px;
   }
-  .app-status .exp-full { display: none; }
-  .app-status .exp-short { display: inline; }
-  .app-status .status-sep,
-  .app-status .status-data { display: none; }
+  .dock-status .exp-full { display: none; }
+  .dock-status .exp-short { display: inline; }
+  .dock-status .status-age { display: none; }
+}
+.timeline-dock.collapsed .dock-status {
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+}
+.timeline-dock.collapsed .dock-status .status-sep,
+.timeline-dock.collapsed .dock-status .status-data,
+.timeline-dock.collapsed .dock-status .status-age {
+  display: none;
 }
 
 /* Clock-based timeline: lead badge and a marker for the real current time. */
