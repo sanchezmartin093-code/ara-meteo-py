@@ -151,7 +151,7 @@
         aria-label="Amenaza combinada: máximo de lluvia, convección, viento, granizo y raudal"
         title="Amenaza — máximo de las cinco capas. Índice conservador, no probabilidad."
       >
-        <span class="ico">⚠️</span><span class="lbl">Amen.</span>
+        <span class="ico">⚠️</span><span class="lbl">{narrow ? "Amenaza" : "Amen."}</span>
       </button>
       <button
         class="rail-btn"
@@ -169,7 +169,7 @@
         aria-label="Convección: probabilidad de tormenta organizada, no cantidad de lluvia"
         title="Convección — probabilidad de tormenta organizada (CAPE, shear, GOES/GLM). No es cantidad de lluvia."
       >
-        <span class="ico">⛈</span><span class="lbl">Convec.</span>
+        <span class="ico">⛈</span><span class="lbl">{narrow ? "Convección" : "Convec."}</span>
       </button>
       <button
         class="rail-btn"
@@ -216,7 +216,7 @@
         aria-label={satAvailable ? "Satélite GOES-19 IR y rayos GLM" : "Satélite no disponible"}
         title={satAvailable ? "Satélite GOES-19 IR + rayos GLM" : "El servidor no expone IR ni GLM"}
       >
-        <span class="ico">🛰</span><span class="lbl">Sat</span>
+        <span class="ico">🛰</span><span class="lbl">{narrow ? "Satélite" : "Sat"}</span>
       </button>
     </nav>
 

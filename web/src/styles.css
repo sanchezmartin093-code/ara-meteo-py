@@ -2124,7 +2124,20 @@ input[type="range"] {
 
   .layers-panel.mobile-sheet .layer-rail::-webkit-scrollbar { height: 0; }
 
-  .layers-panel.mobile-sheet .rail-btn { flex: 0 0 auto; }
+  .layers-panel.mobile-sheet .rail-btn {
+    flex: 0 0 auto;
+    width: 56px;
+    height: 52px;
+  }
+  .layers-panel.mobile-sheet .rail-btn .lbl {
+    max-width: 54px;
+    font-size: 8px;
+    line-height: 1.1;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
   .layers-panel.mobile-sheet .rail-sep {
     flex: 0 0 auto;

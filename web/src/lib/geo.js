@@ -395,6 +395,10 @@ export function renderGridToDataUrl(values, grid, options = {}) {
   offscreen.height = outH;
   const img = offCtx.createImageData(outW, outH);
   const d = img.data;
+  // Feather the outer 4% of the raster so the domain rectangle does not end
+  // in a hard green/orange wall against the basemap. The NWP bbox carries a
+  // buffer, so this only affects the least reliable border cells.
+  const feather = Math.max(6, Math.round(Math.min(outW, outH) * 0.04));
 
   for (let iy = 0; iy < outH; iy++) {
     const my = yNorth - (iy / (outH - 1)) * (yNorth - ySouth);
@@ -428,10 +432,15 @@ export function renderGridToDataUrl(values, grid, options = {}) {
       // hiding everything below the color threshold. Zero cells stay clear.
       const alpha = fullField && val > 0 ? Math.max(a, 42) : a;
       const o = (iy * outW + ix) * 4;
+      const edge = Math.min(
+        1,
+        Math.min(ix, outW - 1 - ix) / feather,
+        Math.min(iy, outH - 1 - iy) / feather
+      );
       d[o] = r;
       d[o + 1] = g;
       d[o + 2] = b;
-      d[o + 3] = alpha;
+      d[o + 3] = Math.round(alpha * Math.max(0, edge));
     }
   }
   offCtx.putImageData(img, 0, 0);
