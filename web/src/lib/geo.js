@@ -200,6 +200,67 @@ export function formatAsuncionDate(baseUtcStr, offsetHours) {
   }
 }
 
+/** YYYY-MM-DD key in America/Asuncion for a UTC Date. */
+export function asuncionDateKey(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Asuncion",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const get = (type) => parts.find((p) => p.type === type)?.value ?? "";
+    return `${get("year")}-${get("month")}-${get("day")}`;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Effective base timestamp for UI calendar display.
+ * When running in `demo_fallback` (static placeholder payload without live NWP),
+ * anchors the base to the current hour so the calendar never displays stale dates.
+ */
+export function effectiveForecastBaseUtc(meta, nowMs = Date.now()) {
+  if (meta?.data_mode === "demo_fallback" || !meta?.generated_utc) {
+    const d = new Date(nowMs);
+    d.setUTCMinutes(0, 0, 0);
+    return d.toISOString();
+  }
+  return meta.generated_utc;
+}
+
+/**
+ * True when even the farthest forecast lead (`generated_utc + maxHour`)
+ * is already in the past relative to `nowMs`.
+ */
+export function isForecastExpired(meta, forecastHours = [], nowMs = Date.now()) {
+  if (!meta?.generated_utc || meta?.data_mode === "demo_fallback") return false;
+  const t0 = new Date(meta.generated_utc).getTime();
+  if (Number.isNaN(t0)) return false;
+  const maxHour = Array.isArray(forecastHours) && forecastHours.length
+    ? Math.max(...forecastHours.filter((h) => Number.isFinite(h)))
+    : 24;
+  return t0 + maxHour * 3600 * 1000 < nowMs;
+}
+
+/** Calendar-aware day label in Paraguay ("Hoy (14 dic)", "Mañana (15 dic)", etc.). */
+export function formatAsuncionCalendarDay(baseUtcStr, offsetHours, nowMs = Date.now()) {
+  const base = baseUtcStr ? new Date(baseUtcStr) : new Date(nowMs);
+  if (Number.isNaN(base.getTime())) return "";
+  const target = new Date(base.getTime() + offsetHours * 3600 * 1000);
+  const shortDate = formatAsuncionDate(base.toISOString(), offsetHours);
+  const targetKey = asuncionDateKey(target);
+  const todayKey = asuncionDateKey(new Date(nowMs));
+  const tomorrowKey = asuncionDateKey(new Date(nowMs + 86400000));
+  const yesterdayKey = asuncionDateKey(new Date(nowMs - 86400000));
+  if (targetKey && targetKey === todayKey) return `Hoy (${shortDate})`;
+  if (targetKey && targetKey === tomorrowKey) return `Mañana (${shortDate})`;
+  if (targetKey && targetKey === yesterdayKey) return `Ayer (${shortDate})`;
+  return shortDate;
+}
+
 /** Date + time in Paraguay (e.g. "13 dic, 15:00") for a forecast lead. */
 export function formatAsuncionDateTime(baseUtcStr, offsetHours) {
   const base = baseUtcStr ? new Date(baseUtcStr) : new Date();
@@ -641,4 +702,52 @@ export function extractThreatContoursGeoJSON(values, grid) {
     { thr: 60, label: "60", color: "#facc15", width: 2.2 },
     { thr: 75, label: "75", color: "#f97316", width: 2.6 },
   ]).lines;
+}
+
+export function haversineKm(lon1, lat1, lon2, lat2) {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function nearestStation(stations, lon, lat, maxKm = 80) {
+  if (!Array.isArray(stations) || !stations.length) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const st of stations) {
+    const sLat = Number(st?.lat);
+    const sLon = Number(st?.lon);
+    if (!Number.isFinite(sLat) || !Number.isFinite(sLon)) continue;
+    const d = haversineKm(lon, lat, sLon, sLat);
+    if (d < bestDist) {
+      bestDist = d;
+      best = st;
+    }
+  }
+  return best && bestDist <= maxKm ? { station: best, distKm: bestDist } : null;
+}
+
+export function nearbyReports(reports, lon, lat, maxKm = 15) {
+  if (!Array.isArray(reports) || !reports.length) return [];
+  const hits = [];
+  for (const r of reports) {
+    const rLat = Number(r?.approx_lat);
+    const rLon = Number(r?.approx_lon);
+    if (!Number.isFinite(rLat) || !Number.isFinite(rLon)) continue;
+    const d = haversineKm(lon, lat, rLon, rLat);
+    if (d <= maxKm) hits.push({ report: r, distKm: d });
+  }
+  hits.sort((a, b) => a.distKm - b.distKm);
+  return hits;
+}
+
+const COMPASS_ES = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+export function compassDirection(deg) {
+  if (!Number.isFinite(deg)) return null;
+  const norm = ((deg % 360) + 360) % 360;
+  return COMPASS_ES[Math.round(norm / 45) % 8];
 }

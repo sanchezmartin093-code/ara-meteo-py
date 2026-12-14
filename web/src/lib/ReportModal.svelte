@@ -25,24 +25,18 @@
     { id: "severo", label: "Severo" },
   ];
 
-  let deptId = $state(initialDept || "CEN");
+  let deptId = $state("CEN");
   let locality = $state("");
   let hazard = $state("tormenta");
   let severity = $state("moderado");
   let waterDepth = $state(0);
   let impassable = $state(false);
-  let note = $state(initialNote || "");
-  let shareApproxGeo = $state(Boolean(initialCoords));
-  let approxCoords = $state(
-    initialCoords
-      ? {
-          lat: Math.round(initialCoords.lat * 100) / 100,
-          lon: Math.round(initialCoords.lon * 100) / 100,
-        }
-      : null,
-  );
+  let note = $state("");
+  let shareApproxGeo = $state(false);
+  let approxCoords = $state(null);
   let statusMsg = $state("");
   let reports = $state([]);
+  let wasOpen = false;
 
   async function loadReports() {
     if (STATIC_MODE) return;
@@ -53,7 +47,23 @@
   }
 
   $effect(() => {
-    if (open) loadReports();
+    if (open && !wasOpen) {
+      deptId = initialDept || "CEN";
+      note = initialNote || "";
+      if (initialCoords && Number.isFinite(initialCoords.lat) && Number.isFinite(initialCoords.lon)) {
+        approxCoords = {
+          lat: Math.round(initialCoords.lat * 100) / 100,
+          lon: Math.round(initialCoords.lon * 100) / 100,
+        };
+        shareApproxGeo = true;
+      } else {
+        approxCoords = null;
+        shareApproxGeo = false;
+      }
+      statusMsg = "";
+      loadReports();
+    }
+    wasOpen = open;
   });
 
   function toggleApproxGeo() {
@@ -221,8 +231,8 @@
       <div class="rep-list">
         <div class="al-prev-tag">
           Últimos reportes archivados ({reports.length}) ·
-          <a href="/api/reports?format=csv" target="_blank" rel="noopener">CSV</a> ·
-          <a href="/api/reports?format=geojson" target="_blank" rel="noopener">GeoJSON</a>
+          <a href="/api/reports?format=csv" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">CSV</a> ·
+          <a href="/api/reports?format=geojson" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">GeoJSON</a>
         </div>
         {#if reports.length === 0}
           <p class="bm-sub">Sin reportes recientes en esta sesión.</p>

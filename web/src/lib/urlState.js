@@ -36,7 +36,7 @@ export const LAYER_DEFAULT_MODES = {
 /** Domains accepted by `?domain=`. */
 export const VIEW_DOMAINS = ["macro_sa", "focus_py"];
 
-const EMPTY_STATE = { layer: null, mode: null, h: null, domain: null };
+const EMPTY_STATE = { layer: null, mode: null, h: null, domain: null, dept: null };
 
 function safeLocationSearch() {
   if (typeof window === "undefined") return "";
@@ -86,6 +86,9 @@ export function readViewState(search = safeLocationSearch()) {
 
   const domain = (params.get("domain") ?? "").trim();
   if (VIEW_DOMAINS.includes(domain)) out.domain = domain;
+
+  const dept = (params.get("dept") ?? "").trim().toUpperCase();
+  if (/^[A-Z]{2,4}$/.test(dept)) out.dept = dept;
 
   return out;
 }

@@ -978,8 +978,13 @@
       for (const layer of map.getStyle().layers || []) {
         if (layer.type !== "symbol") continue;
         try {
-          map.setPaintProperty(layer.id, "text-halo-color", "rgba(11, 15, 23, 0.92)");
-          map.setPaintProperty(layer.id, "text-halo-width", 1.1);
+          map.setPaintProperty(layer.id, "text-halo-color", "#0b0f17");
+          map.setPaintProperty(layer.id, "text-halo-width", 1.6);
+          map.setPaintProperty(layer.id, "text-halo-blur", 0);
+          if (/(place|city|town|village|settlement|capital|country|state|label)/i.test(layer.id)) {
+            map.setPaintProperty(layer.id, "text-color", "#f8fafc");
+            map.setPaintProperty(layer.id, "text-opacity", 1);
+          }
         } catch {
           /* a symbol layer may not expose this paint property */
         }

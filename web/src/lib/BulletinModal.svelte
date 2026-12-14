@@ -1,5 +1,6 @@
 <script>
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./departments.js";
+  import { activePlace, savePlace } from "./savedPlaces.js";
   import { formatAsuncionHour, getBestGridForPoint, sampleGridValue, samplePhysicalValue, severityColor } from "./geo.js";
 
   let {
@@ -15,7 +16,9 @@
   let scopeMode = $state("depts"); // "depts" | "districts"
 
   let pinnedId = $state(
-    (typeof localStorage !== "undefined" && localStorage.getItem("ara_pinned_dept")) || "CEN"
+    activePlace()?.deptId ||
+    (typeof localStorage !== "undefined" && localStorage.getItem("ara_pinned_dept")) ||
+    "CEN"
   );
   let metric = $state("all"); // all | rain | wind_gust | hail_proxy | storm | flash_flood
 
@@ -33,6 +36,8 @@
     if (typeof localStorage !== "undefined") {
       localStorage.setItem("ara_pinned_dept", id);
     }
+    const dept = PY_DEPARTMENTS.find((d) => d.id === id);
+    if (dept) savePlace({ id: `dept-${dept.id}`, label: dept.name, deptId: dept.id });
   }
 
   const WINDOW_INDICES = [0, 3, 4, 5, 6, 7];

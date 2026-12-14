@@ -23,7 +23,6 @@
   // the vertical rail on the right edge. Mirrors the `max-width: 700px` query.
   let narrow = $state(typeof window !== "undefined" && window.innerWidth <= 700);
   let closeBtn = $state(null);
-  let triggerBtn = $state(null);
 
   $effect(() => {
     if (typeof window === "undefined") return;
@@ -43,12 +42,15 @@
   function closePanel() {
     if (!layersOpen) return;
     layersOpen = false;
-    if (narrow) queueMicrotask(() => triggerBtn?.focus({ preventScroll: true }));
   }
 
-  // Selecting a layer on a phone also reveals its legend inside the sheet.
+  // Selecting a layer activates it; tapping the already-active layer toggles its detail/legend panel.
   function selectLayer(next) {
-    layer = next;
+    if (layer === next && ["rain", "storm", "wind_gust", "flash_flood"].includes(next)) {
+      layersOpen = !layersOpen;
+    } else {
+      layer = next;
+    }
     if (!narrow) return;
     if (next === "rain") rainLegendOpen = true;
     if (next === "storm") stormLegendOpen = true;
@@ -88,65 +90,7 @@
 </script>
 
 <div class="left-layers-wrap" class:layers-open={layersOpen}>
-  <button
-    class="circle-icon-btn"
-    bind:this={triggerBtn}
-    onclick={() => (layersOpen = !layersOpen)}
-    aria-label="Mostrar u ocultar capas meteorológicas"
-    title="Capas y herramientas"
-  >
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <polygon points="12 2 2 7 12 12 22 7 12 2" />
-      <polyline points="2 17 12 22 22 17" />
-      <polyline points="2 12 12 17 22 12" />
-    </svg>
-  </button>
-
-  {#if layersOpen}
-    {#if narrow}
-      <button
-        class="layers-sheet-backdrop"
-        type="button"
-        onclick={closePanel}
-        aria-label="Cerrar capas meteorológicas"
-      ></button>
-    {/if}
-
-    <!-- Rail + legend panel: bottom sheet on phones, unchanged rail on desktop. -->
-    <div
-      class="layers-panel"
-      class:mobile-sheet={narrow}
-      role={narrow ? "dialog" : undefined}
-      aria-modal={narrow ? "true" : undefined}
-      aria-label={narrow ? "Capas meteorológicas y leyenda" : undefined}
-      onkeydown={handlePanelKeydown}
-    >
-      {#if narrow}
-        <div class="sheet-head">
-          <button class="sheet-handle" type="button" onclick={closePanel} aria-label="Cerrar capas meteorológicas">
-            <span class="sheet-grip" aria-hidden="true"></span>
-          </button>
-          <span class="sheet-title">Capas</span>
-          <button
-            class="sheet-close"
-            type="button"
-            bind:this={closeBtn}
-            onclick={closePanel}
-            aria-label="Cerrar capas meteorológicas"
-          >✕</button>
-        </div>
-      {/if}
-      <nav class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
+  <nav class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
       <button
         class="rail-btn"
         class:active={layer === "threat"}
@@ -154,7 +98,7 @@
         aria-label="Amenaza combinada: máximo de lluvia, convección, viento, granizo y raudal"
         title="Amenaza — máximo de las cinco capas. Índice conservador, no probabilidad."
       >
-        <span class="ico">⚠️</span><span class="lbl">{narrow ? "Amenaza" : "Amen."}</span>
+        <span class="ico">⚠️</span><span class="lbl">Amen.</span>
       </button>
       <button
         class="rail-btn"
@@ -172,7 +116,7 @@
         aria-label="Convección: probabilidad de tormenta organizada, no cantidad de lluvia"
         title="Convección — probabilidad de tormenta organizada (CAPE, shear, GOES/GLM). No es cantidad de lluvia."
       >
-        <span class="ico">⛈</span><span class="lbl">{narrow ? "Convección" : "Convec."}</span>
+        <span class="ico">⛈</span><span class="lbl">Convec.</span>
       </button>
       <button
         class="rail-btn"
@@ -219,7 +163,7 @@
         aria-label={satAvailable ? "Satélite GOES-19 IR y rayos GLM" : "Satélite no disponible"}
         title={satAvailable ? "Satélite GOES-19 IR + rayos GLM" : "El servidor no expone IR ni GLM"}
       >
-        <span class="ico">🛰</span><span class="lbl">{narrow ? "Satélite" : "Sat"}</span>
+        <span class="ico">🛰</span><span class="lbl">Sat</span>
       </button>
       <div class="rail-sep"></div>
       <button
@@ -229,7 +173,7 @@
         aria-label="Mostrar u ocultar estaciones"
         title="Estaciones DMH/METAR"
       >
-        <span class="ico">📡</span><span class="lbl">{narrow ? "Estaciones" : "Est."}</span>
+        <span class="ico">📡</span><span class="lbl">Est.</span>
       </button>
       <button
         class="rail-btn"
@@ -238,12 +182,47 @@
         aria-label="Mostrar u ocultar reportes ciudadanos"
         title="Reportes ciudadanos (ESWD)"
       >
-        <span class="ico">📸</span><span class="lbl">{narrow ? "Reportes" : "Rep."}</span>
+        <span class="ico">📸</span><span class="lbl">Rep.</span>
         {#if reportsCount > 0}
           <span style="position:absolute;top:2px;right:4px;background:#eab308;color:#1e293b;border-radius:9px;font-size:9px;line-height:1;padding:2px 4px;font-weight:800;">{reportsCount}</span>
         {/if}
       </button>
-    </nav>
+  </nav>
+
+  {#if layersOpen}
+    {#if narrow}
+      <button
+        class="layers-sheet-backdrop"
+        type="button"
+        onclick={closePanel}
+        aria-label="Cerrar capas meteorológicas"
+      ></button>
+    {/if}
+
+    <!-- Legend & sub-mode panel: bottom sheet on phones, floating legend on desktop. -->
+    <div
+      class="layers-panel"
+      class:mobile-sheet={narrow}
+      role={narrow ? "dialog" : undefined}
+      aria-modal={narrow ? "true" : undefined}
+      aria-label={narrow ? "Leyenda y submodos de capas" : undefined}
+      onkeydown={handlePanelKeydown}
+    >
+      {#if narrow}
+        <div class="sheet-head">
+          <button class="sheet-handle" type="button" onclick={closePanel} aria-label="Cerrar capas meteorológicas">
+            <span class="sheet-grip" aria-hidden="true"></span>
+          </button>
+          <span class="sheet-title">Leyenda y modos</span>
+          <button
+            class="sheet-close"
+            type="button"
+            bind:this={closeBtn}
+            onclick={closePanel}
+            aria-label="Cerrar capas meteorológicas"
+          >✕</button>
+        </div>
+      {/if}
 
     <div class="legend-stack" style={`--legend-top:${legendTop}px`}>
       {#if layer === "rain"}
@@ -423,6 +402,18 @@
               <ul class="sat-rows">
                 <li><i class="dot" style="background:#f59e0b;box-shadow:none"></i> Ancla histórica de raudal</li>
               </ul>
+              <button
+                class="bm-tab"
+                type="button"
+                class:active={raudalPointsVisible && reportsVisible}
+                style="width:100%;margin-bottom:6px;text-align:left;white-space:normal;line-height:1.25;"
+                onclick={() => {
+                  raudalPointsVisible = true;
+                  if (!reportsVisible) onToggleReports();
+                }}
+              >
+                🚧 Tránsito y raudales
+              </button>
               <label class="legend-toggle">
                 <input type="checkbox" bind:checked={raudalPointsVisible} />
                 Mostrar SEN y facilidades

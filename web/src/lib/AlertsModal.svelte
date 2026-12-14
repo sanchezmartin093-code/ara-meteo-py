@@ -1,6 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { PY_DEPARTMENTS } from "./departments.js";
+  import { activePlace, savePlace } from "./savedPlaces.js";
   import { formatAsuncionHour, sampleGridValue } from "./geo.js";
   import { STATIC_MODE } from "./mode.js";
   import DataStateNote from "./DataStateNote.svelte";
@@ -18,7 +19,9 @@
   }
 
   let deptId = $state(
-    (typeof localStorage !== "undefined" && localStorage.getItem("ara_alert_dept")) || "CEN"
+    activePlace()?.deptId ||
+    (typeof localStorage !== "undefined" && localStorage.getItem("ara_alert_dept")) ||
+    "CEN"
   );
   let minWind = $state(loadPref("ara_alert_wind", 70));
   let minRain = $state(loadPref("ara_alert_rain", 75));
@@ -372,6 +375,8 @@
       localStorage.setItem("ara_alert_qstart", String(quietStart));
       localStorage.setItem("ara_alert_qend", String(quietEnd));
     }
+    const savedDept = PY_DEPARTMENTS.find((d) => d.id === deptId);
+    if (savedDept) savePlace({ id: `dept-${savedDept.id}`, label: savedDept.name, deptId: savedDept.id });
     saveMsg = "Guardando...";
     if (STATIC_MODE) {
       saveMsg = "Preferencias guardadas localmente (modo demo).";

@@ -3,20 +3,19 @@
   import {
     LAYER_META,
     classifyWatchWarning,
+    compassDirection,
+    effectiveForecastBaseUtc,
     getBestGridForPoint,
     getRenderGridForDomain,
     formatAsuncionDateTime,
     formatUtcCycle,
+    nearbyReports,
+    nearestStation,
     severityColor,
     sampleGridValue,
     samplePhysicalValue,
     samplePhysicalValueOptional,
   } from "./lib/geo.js";
-  import BulletinModal from "./lib/BulletinModal.svelte";
-  import AlertsModal from "./lib/AlertsModal.svelte";
-  import ReportModal from "./lib/ReportModal.svelte";
-  import ScienceModal from "./lib/ScienceModal.svelte";
-  import NowcastNow from "./lib/NowcastNow.svelte";
   import DataStateNote from "./lib/DataStateNote.svelte";
   import TimelineBar from "./lib/TimelineBar.svelte";
   import LocationSearch from "./lib/LocationSearch.svelte";
@@ -435,6 +434,30 @@
     if (!pickerSeries.length) return null;
     return pickerSeries.reduce((best, item) => (item.threat > best.threat ? item : best));
   });
+  const nearbyStationHit = $derived.by(() => {
+    if (!pickedPoint || pickedPoint.station) return null;
+    const list = liveSnapshot?.stations?.length ? liveSnapshot.stations : (mvpData?.stations ?? []);
+    return nearestStation(list, pickedPoint.lon, pickedPoint.lat, 80);
+  });
+  const nearbyReportHits = $derived.by(() => {
+    if (!pickedPoint || pickedPoint.station?.hazard) return [];
+    return nearbyReports(recentReports, pickedPoint.lon, pickedPoint.lat, 15);
+  });
+  const nowcastMotionSummary = $derived.by(() => {
+    const motion = nowcastEns?.motion ?? nowcastDet?.motion;
+    if (!motion) return "";
+    const speed =
+      motion.base_speed_kmh ??
+      (Number.isFinite(motion.candidates?.blend?.u_kmh) && Number.isFinite(motion.candidates?.blend?.v_kmh)
+        ? Math.hypot(motion.candidates.blend.u_kmh, motion.candidates.blend.v_kmh)
+        : null);
+    const dir = compassDirection(motion.base_dir_to_deg ?? motion.dir_to_deg);
+    if (speed == null && !dir) return "";
+    const parts = [];
+    if (dir) parts.push(`hacia el ${dir}`);
+    if (speed != null) parts.push(`~${Math.round(speed)} km/h`);
+    return `Desplazamiento: ${parts.join(" a ")}.`;
+  });
   const watchWarning = $derived(classifyWatchWarning(currentPick, activeHour));
   // A demo fallback has no NWP behind it: its percentages are placeholders,
   // never a forecast. The point sheet must say so instead of drawing zeros.
@@ -483,13 +506,19 @@
           : meteogramTab === "wind"
             ? (s.gustKmh ?? 0) / 120
             : s.threat;
+      const displayLabel =
+        meteogramTab === "rain"
+          ? (s.rainMmh != null ? `${s.rainMmh.toFixed(1)} mm/h` : "N/D")
+          : meteogramTab === "wind"
+            ? (s.gustKmh != null ? `${Math.round(s.gustKmh)} km/h` : "N/D")
+            : `${Math.round(Math.max(0, Math.min(1, s.threat ?? 0)) * 100)}%`;
       const val = Math.max(0, Math.min(1, raw));
       const x = padX + idx * stepX;
       const y = padY + usableH * (1 - val);
       const yQnh = s.qnh != null
         ? padY + usableH * (1 - Math.max(0, Math.min(1, (s.qnh - 996) / 18)))
         : null;
-      return { x, y, yQnh, val, qnh: s.qnh, h: s.h, barH: Math.max(2, padY + usableH - y) };
+      return { x, y, yQnh, val, displayLabel, qnh: s.qnh, h: s.h, barH: Math.max(2, padY + usableH - y) };
     });
   });
 
@@ -549,6 +578,7 @@
 
   function selectPoint(lon, lat, label, station = null, resolvePlace = false) {
     geoError = "";
+    saveStatus = "";
     pickedPoint = { lon, lat, label, station };
     sheetOpen = true;
     if (resolvePlace) {
@@ -622,17 +652,32 @@
   }
 
   function whatsAppSummary() {
-    const dept =
-      activeSavedDept ||
-      (pickedPoint ? nearestDepartment(pickedPoint.lon, pickedPoint.lat) : PY_DEPARTMENTS[1]);
-    const pct = hudThreat.pct;
+    const usePoint = Boolean(sheetOpen && pickedPoint && currentPick);
+    const dept = usePoint
+      ? nearestDepartment(pickedPoint.lon, pickedPoint.lat)
+      : (activeSavedDept || PY_DEPARTMENTS[1]);
+    const placeName = usePoint
+      ? `${pickedPoint.label.replace(/^📍\s*/, "")} (${dept.name})`
+      : dept.name;
+    const pct = usePoint
+      ? Math.round((currentPick.threat ?? 0) * 100)
+      : hudThreat.pct;
     const level = pct >= 75 ? "🔴 Alto" : pct >= 50 ? "🟠 Medio" : pct >= 30 ? "🟡 Vigilar" : "🟢 Sin amenaza";
     const lines = [
-      `*Ára Alert · ${dept.name}*`,
+      `*Ára Alert · ${placeName}*`,
       `${level} · ${pct}% de amenaza (+${activeHour}h)`,
     ];
     if (isDemoData) {
       lines.push("⚠ Datos de demostración: no usar como pronóstico.");
+    } else if (usePoint) {
+      const extras = [];
+      if (currentPick.rainMmh != null && currentPick.rainMmh >= 0.5) {
+        extras.push(`lluvia ~${currentPick.rainMmh.toFixed(1)} mm/h`);
+      }
+      if (currentPick.gustKmh != null && currentPick.gustKmh >= 30) {
+        extras.push(`ráfagas ~${Math.round(currentPick.gustKmh)} km/h`);
+      }
+      if (extras.length) lines.push(`Estimado: ${extras.join(" · ")}`);
     } else if (drawerSummary?.headline) {
       lines.push(drawerSummary.headline);
     }
@@ -711,6 +756,14 @@
       // the timeline back to "now" on the next tick.
       followNow = false;
     }
+    if (shared.dept) {
+      const dept = PY_DEPARTMENTS.find((d) => d.id === shared.dept);
+      if (dept) {
+        domain = "focus_py";
+        flyTo(dept.lon, dept.lat, 7.2);
+        selectPoint(dept.lon, dept.lat, `${dept.name}, Paraguay`, null, false);
+      }
+    }
   }
 
   function fallbackCopy(text) {
@@ -765,7 +818,11 @@
     slowBootTimer = setTimeout(() => {
       if (!mvpData) slowBoot = true;
     }, 4000);
-    const deptParam = new URLSearchParams(window.location.search).get("dept");
+    const searchParams = new URLSearchParams(window.location.search);
+    if (searchParams.get("avisos") === "1") {
+      alertsOpen = true;
+    }
+    const deptParam = searchParams.get("dept");
     if (deptParam) {
       const targetDept = PY_DEPARTMENTS.find(
         (d) => d.id.toUpperCase() === deptParam.trim().toUpperCase()
@@ -998,7 +1055,7 @@
         type="button"
         onclick={openActiveSaved}
         aria-label={`Ver ${activeSaved.label}: ${hudThreat.label}`}
-        style="display:flex;align-items:center;gap:6px;margin-left:8px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.82);color:#e2e8f0;font-size:12px;cursor:pointer;pointer-events:auto;max-width:190px;"
+        style="display:flex;align-items:center;gap:6px;margin-left:8px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.82);color:#e2e8f0;font-size:12px;cursor:pointer;pointer-events:auto;max-width:min(195px, calc(100vw - 175px));"
       >
         <span style="width:9px;height:9px;border-radius:50%;background:{hudThreat.color};flex-shrink:0;"></span>
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{activeSaved.label}</span>
@@ -1280,6 +1337,7 @@
 <button
   class="locate-fab"
   class:busy={locating}
+  class:sheet-open={sheetOpen}
   onclick={locateUser}
   aria-label="Ubicar mi ubicación exacta"
   title="Mi ubicación"
@@ -1316,7 +1374,7 @@
           {pickedPoint.station
             ? `${pickedPoint.station.status} · `
             : `${pickedPoint.lat.toFixed(2)}°, ${pickedPoint.lon.toFixed(2)}° · `}
-          Paso +{activeHour}h · {formatAsuncionDateTime(mvpData?.meta?.generated_utc, activeHour)} PY
+          Paso +{activeHour}h · {formatAsuncionDateTime(effectiveForecastBaseUtc(mvpData?.meta, nowTick), activeHour)} PY
         </div>
       </div>
       <button class="sheet-close" onclick={() => (sheetOpen = false)} aria-label="Cerrar panel">✕</button>
@@ -1361,6 +1419,7 @@
         </div>
         <small class="al-impact-note">
           Probabilidad de nube fría (BT C13 ≤ −35 °C). Experimental, no calibrada; no emite avisos.
+          {#if nowcastMotionSummary} {nowcastMotionSummary}{/if}
         </small>
         <button
           class="bm-tab"
@@ -1416,6 +1475,28 @@
         {Math.round((currentPick.rain || 0) * 100)}%, humedad antecedente y susceptibilidad estática del terreno.
         Es un índice de screening, no una probabilidad calibrada ni una profundidad de inundación.
       </div>
+
+      {#if nearbyStationHit}
+        {@const st = nearbyStationHit.station}
+        <div class="sheet-note">
+          <strong>Estación cercana ({Math.round(nearbyStationHit.distKm)} km):</strong>
+          {st.name || st.id}
+          {st.temp_c != null ? ` · ${st.temp_c}°C` : ""}
+          {st.wind_kmh != null ? ` · Viento ${st.wind_kmh} km/h` : ""}
+          {st.precip_mm != null ? ` · Lluvia ${st.precip_mm} mm` : ""}
+          {st.qnh_hpa != null ? ` · QNH ${st.qnh_hpa} hPa` : ""}
+        </div>
+      {/if}
+
+      {#if nearbyReportHits.length}
+        {@const impassableCount = nearbyReportHits.filter((x) => x.report?.impassable).length}
+        <div class="sheet-note">
+          <strong>Reportes cercanos (&lt;15 km):</strong>
+          {nearbyReportHits.length} {nearbyReportHits.length === 1 ? "reporte ciudadano" : "reportes ciudadanos"}
+          (más cercano: {nearbyReportHits[0].report.hazard} a {Math.max(1, Math.round(nearbyReportHits[0].distKm))} km)
+          {impassableCount > 0 ? ` · ⚠ ${impassableCount} con paso intransitable` : ""}.
+        </div>
+      {/if}
 
       {#if pickedPoint.station?.edge_id}
         <details class="sheet-note">
@@ -1475,10 +1556,20 @@
               rx="3"
               fill={severityColor(p.val)}
               opacity={idx === hourIdx ? 0.95 : 0.45}
-              onclick={() => (hourIdx = idx)}
+              role="button"
+              tabindex="0"
+              aria-label={`Ver pronóstico +${p.h}h (${p.displayLabel})`}
+              onclick={() => { hourIdx = idx; followNow = false; }}
+              onkeydown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  hourIdx = idx;
+                  followNow = false;
+                }
+              }}
               style="cursor:pointer;"
             >
-              <title>+{p.h}h · {Math.round(p.val * 100)}%</title>
+              <title>+{p.h}h · {p.displayLabel}</title>
             </rect>
             <text x={p.x.toFixed(1)} y="70" text-anchor="middle" fill="#94a3b8" font-size="8">+{p.h}h</text>
           {/each}
@@ -1537,50 +1628,68 @@
   {/if}
 </section>
 
-<BulletinModal
-  open={bulletinOpen}
-  {mvpData}
-  {sources}
-  activeHourIdx={hourIdx}
-  onClose={() => (bulletinOpen = false)}
-  onSelectDepartment={handleSelectDepartment}
-  onSelectHourIdx={(idx) => {
-    hourIdx = idx;
-    followNow = false;
-  }}
-/>
+{#if bulletinOpen}
+  {#await import("./lib/BulletinModal.svelte") then { default: BulletinModal }}
+    <BulletinModal
+      open={bulletinOpen}
+      {mvpData}
+      {sources}
+      activeHourIdx={hourIdx}
+      onClose={() => (bulletinOpen = false)}
+      onSelectDepartment={handleSelectDepartment}
+      onSelectHourIdx={(idx) => {
+        hourIdx = idx;
+        followNow = false;
+      }}
+    />
+  {/await}
+{/if}
 
-<AlertsModal
-  open={alertsOpen}
-  {mvpData}
-  onClose={() => (alertsOpen = false)}
-/>
+{#if alertsOpen}
+  {#await import("./lib/AlertsModal.svelte") then { default: AlertsModal }}
+    <AlertsModal
+      open={alertsOpen}
+      {mvpData}
+      onClose={() => (alertsOpen = false)}
+    />
+  {/await}
+{/if}
 
-{#key reportOpen}
-<ReportModal
-  open={reportOpen}
-  initialDept={pickedPoint ? nearestDepartment(pickedPoint.lon, pickedPoint.lat).id : null}
-  initialNote={pickedPoint ? `Reporte desde ${pickedPoint.label}` : ""}
-  initialCoords={pickedPoint
-    ? { lat: Math.round(pickedPoint.lat * 100) / 100, lon: Math.round(pickedPoint.lon * 100) / 100 }
-    : null}
-  onClose={() => (reportOpen = false)}
-/>
-{/key}
+{#if reportOpen}
+  {#await import("./lib/ReportModal.svelte") then { default: ReportModal }}
+    <ReportModal
+      open={reportOpen}
+      initialDept={pickedPoint ? nearestDepartment(pickedPoint.lon, pickedPoint.lat).id : null}
+      initialNote={pickedPoint ? `Reporte desde ${pickedPoint.label}` : ""}
+      initialCoords={pickedPoint
+        ? { lat: Math.round(pickedPoint.lat * 100) / 100, lon: Math.round(pickedPoint.lon * 100) / 100 }
+        : null}
+      onClose={() => (reportOpen = false)}
+    />
+  {/await}
+{/if}
 
-<ScienceModal
-  open={scienceOpen}
-  {mvpData}
-  onClose={() => (scienceOpen = false)}
-/>
+{#if scienceOpen}
+  {#await import("./lib/ScienceModal.svelte") then { default: ScienceModal }}
+    <ScienceModal
+      open={scienceOpen}
+      {mvpData}
+      onClose={() => (scienceOpen = false)}
+    />
+  {/await}
+{/if}
 
-<NowcastNow
-  open={nowcastOpen}
-  det={nowcastDet}
-  ens={nowcastEns}
-  point={nowcastPoint}
-  onClose={() => (nowcastOpen = false)}
-/>
+{#if nowcastOpen}
+  {#await import("./lib/NowcastNow.svelte") then { default: NowcastNow }}
+    <NowcastNow
+      open={nowcastOpen}
+      det={nowcastDet}
+      ens={nowcastEns}
+      point={nowcastPoint}
+      onClose={() => (nowcastOpen = false)}
+    />
+  {/await}
+{/if}
 
 <TimelineBar
   {mvpData}
@@ -1588,13 +1697,14 @@
   {forecastHours}
   bind:hourIdx
   {isPlaying}
+  {layersOpen}
   severitySeries={hourSeverity}
   {dataBadge}
   {nowcastLeads}
-  {windMode}
-  {rainMode}
-  {stormMode}
-  {raudalMode}
+  bind:windMode
+  bind:rainMode
+  bind:stormMode
+  bind:raudalMode
   nowcastStatus={nowcastStatus}
   onRequestNowcast={() => ensureNowcast(true)}
   bind:minuteMode

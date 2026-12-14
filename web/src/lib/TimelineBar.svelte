@@ -1,16 +1,23 @@
 <script>
-  import { LAYER_META, formatAsuncionDate, formatAsuncionTime, severityColor } from "./geo.js";
+  import {
+    LAYER_META,
+    effectiveForecastBaseUtc,
+    formatAsuncionCalendarDay,
+    formatAsuncionTime,
+    isForecastExpired,
+  } from "./geo.js";
 
   let {
     mvpData = null,
     layer = "rain",
-    windMode = "speed",
-    rainMode = "rate",
-    stormMode = "cape",
-    raudalMode = "risk",
+    windMode = $bindable("speed"),
+    rainMode = $bindable("rate"),
+    stormMode = $bindable("cape"),
+    raudalMode = $bindable("risk"),
     forecastHours = [],
     hourIdx = $bindable(0),
     isPlaying = false,
+    layersOpen = false,
     severitySeries = [],
     dataBadge = "",
     nowcastLeads = [],
@@ -73,8 +80,11 @@
     });
   }
 
+  const baseUtc = $derived(effectiveForecastBaseUtc(mvpData?.meta, nowTick || Date.now()));
+  const forecastExpired = $derived(isForecastExpired(mvpData?.meta, forecastHours, nowTick || Date.now()));
+
   function snapToNow() {
-    const base = mvpData?.meta?.generated_utc;
+    const base = baseUtc;
     if (!base || !forecastHours.length) return;
     const t0 = new Date(base).getTime();
     if (Number.isNaN(t0)) return;
@@ -116,7 +126,7 @@
   });
   // Position of "now" between the discrete leads, in slider index space.
   const nowPos = $derived.by(() => {
-    const base = mvpData?.meta?.generated_utc;
+    const base = baseUtc;
     if (!base || forecastHours.length < 2) return null;
     const t0 = new Date(base).getTime();
     if (Number.isNaN(t0)) return null;
@@ -159,18 +169,26 @@
     class="dock-status"
     type="button"
     onclick={onOpenStatus}
-    title="Datos experimentales. La autoridad oficial es DMH-DINAC. Abrir estado y metodología."
+    title={`Datos experimentales (${dataBadge || "sin datos"}). La autoridad oficial es DMH-DINAC.`}
     aria-label={`Estado: experimental, sin avisos oficiales. ${dataBadge}${dataStatus.age ? `, hace ${dataStatus.age}` : ""}`}
   >
-    <span class="status-dot" class:live={dataStatus.live}></span>
+    <span class="status-dot" class:live={dataStatus.live && !cycleStale}></span>
     <span class="status-exp">
-      <span class="exp-full">Experimental · sin avisos oficiales</span>
+      <span class="exp-full">Experimental · no oficial DMH</span>
       <span class="exp-short">Experimental · no oficial</span>
     </span>
-    <span class="status-sep">·</span>
-    <span class="status-data">{dataBadge}</span>
-    {#if dataStatus.age}
-      <span class="status-age">· hace {dataStatus.age}</span>
+    {#if mvpData?.meta?.data_mode === "demo_fallback"}
+      <span class="status-sep">·</span>
+      <span class="status-age" style="color:#f59e0b;">⚠ Modo demo</span>
+    {:else if forecastExpired}
+      <span class="status-sep">·</span>
+      <span class="status-age" style="color:#ef4444;">⚠ Pronóstico vencido (hace {cycleAgeHours?.toFixed(0)} h)</span>
+    {:else if cycleStale && cycleAgeHours != null}
+      <span class="status-sep">·</span>
+      <span class="status-age" style="color:#f59e0b;">⚠ Modelo de hace {cycleAgeHours.toFixed(0)} h</span>
+    {:else if dataStatus.age}
+      <span class="status-sep">·</span>
+      <span class="status-age">En vivo · hace {dataStatus.age}</span>
     {/if}
   </button>
   <div class="dock-row">
@@ -187,110 +205,105 @@
         <strong>
           {minuteMode && activeMinute
             ? `${pyDateTime(activeMinute.valid_utc)} PY · +${activeMinute.lead_min} min`
-            : `${formatAsuncionTime(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY · +${forecastHours[hourIdx] ?? 0}h`}
+            : `${formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)} PY · +${forecastHours[hourIdx] ?? 0}h`}
         </strong>
         <span>
           {minuteMode
             ? "Ensamble de movimiento"
-            : `${formatAsuncionDate(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} · ${activeMeta.short}`}
-          {#if cycleStale} · ⚠ ciclo viejo{/if}
+            : `${formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · ${activeMeta.short}`}
+          {#if forecastExpired} · ⚠ vencido{:else if cycleStale} · ⚠ ciclo viejo{/if}
         </span>
       </div>
     {/if}
     <div class="slider-wrap">
-      {#if severitySeries.length}
-        <div
-          aria-hidden="true"
-          style="display:flex;gap:1px;height:5px;margin:0 2px 3px;border-radius:2px;overflow:hidden;"
-          title="Severidad por hora"
-        >
-          {#each severitySeries as value}
-            <span style={`flex:1;background:${severityColor(value)};opacity:${value >= 0.3 ? 0.9 : 0.25};`}></span>
-          {/each}
-        </div>
-      {/if}
       <div class="slider-meta">
-        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
-          <button
-            class="bm-tab"
-            class:active={!minuteMode}
-            style="padding:1px 7px;font-size:10.5px;"
-            onclick={() => (minuteMode = false)}
-          >
-            Horas
-          </button>
-          <button
-            class="bm-tab"
-            class:active={minuteMode}
-            style="padding:1px 7px;font-size:10.5px;"
-            disabled={nowcastStatus === "loading" || nowcastStatus === "pending"}
-            title={hasMinutes
-              ? "Nowcast de movimiento 0–60 min"
-              : nowcastStatus === "loading"
-                ? "Cargando nowcast de corto plazo…"
-                : nowcastStatus === "pending"
-                  ? "Nowcast de corto plazo no disponible en este servidor"
-                  : "Cargar nowcast de corto plazo"}
-            onclick={() => {
-              if (hasMinutes) minuteMode = true;
-              else onRequestNowcast();
-            }}
-          >
-            {nowcastStatus === "loading"
-              ? "Cargando…"
-              : nowcastStatus === "pending"
-                ? "Minutos · pendiente"
-                : "Minutos"}
-          </button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;flex-wrap:wrap;">
+          <strong>
+            {#if minuteMode && activeMinute}
+              {pyDateTime(activeMinute.valid_utc)} PY
+              <span class="lead-badge">+{activeMinute.lead_min} min</span>
+            {:else}
+              {formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · {formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)} PY
+              <span class="lead-badge">+{forecastHours[hourIdx] ?? 0}h</span>
+            {/if}
+          </strong>
+          <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+            {#if hasMinutes || nowcastStatus === "loading"}
+              <button
+                class="bm-tab"
+                class:active={!minuteMode}
+                style="padding:1px 7px;font-size:10.5px;"
+                onclick={() => (minuteMode = false)}
+              >
+                24h
+              </button>
+              <button
+                class="bm-tab"
+                class:active={minuteMode}
+                style="padding:1px 7px;font-size:10.5px;"
+                disabled={nowcastStatus === "loading"}
+                onclick={() => {
+                  if (hasMinutes) minuteMode = true;
+                  else onRequestNowcast();
+                }}
+              >
+                {nowcastStatus === "loading" ? "Cargando…" : "0–60m"}
+              </button>
+            {/if}
+            {#if !minuteMode}
+              <button
+                class="bm-tab"
+                class:following={followNow}
+                style="padding:1px 7px;font-size:10.5px;"
+                title={followNow
+                  ? "Siguiendo el paso más cercano a la hora actual"
+                  : "Volver al paso más cercano a la hora actual y seguirlo"}
+                onclick={snapToNow}
+              >
+                {followNow ? "Siguiendo" : "Ahora"}
+              </button>
+            {:else}
+              <button
+                class="bm-tab"
+                style="padding:1px 7px;font-size:10.5px;"
+                onclick={onOpenNowcast}
+                title="Ver detalle del nowcast de corto plazo"
+              >
+                Detalle →
+              </button>
+            {/if}
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;flex-wrap:wrap;">
+          <span>
+            {minuteMode
+              ? "Ensamble de movimiento (0–60 min) · nube fría"
+              : activeMeta.full}
+          </span>
           {#if !minuteMode}
-            <button
-              class="bm-tab"
-              class:following={followNow}
-              style="padding:1px 7px;font-size:10.5px;"
-              title={followNow
-                ? "Siguiendo el paso más cercano a la hora actual"
-                : "Volver al paso más cercano a la hora actual y seguirlo"}
-              onclick={snapToNow}
-            >
-              {followNow ? "Siguiendo" : "Ahora"}
-            </button>
-          {/if}
-          {#if minuteMode}
-            <button
-              class="bm-tab"
-              style="padding:1px 7px;font-size:10.5px;"
-              onclick={onOpenNowcast}
-              title="Ver detalle del nowcast de corto plazo"
-            >
-              Detalle →
-            </button>
+            {#if layer === "rain"}
+              <div class="bm-tabs" style="gap:3px;">
+                <button class="bm-tab" class:active={rainMode === "rate"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (rainMode = "rate")}>mm/h</button>
+                <button class="bm-tab" class:active={rainMode === "prob"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (rainMode = "prob")}>Prob. %</button>
+              </div>
+            {:else if layer === "storm"}
+              <div class="bm-tabs" style="gap:3px;">
+                <button class="bm-tab" class:active={stormMode === "cape"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (stormMode = "cape")}>CAPE</button>
+                <button class="bm-tab" class:active={stormMode === "prob"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (stormMode = "prob")}>Prob. %</button>
+              </div>
+            {:else if layer === "wind_gust"}
+              <div class="bm-tabs" style="gap:3px;">
+                <button class="bm-tab" class:active={windMode === "speed"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (windMode = "speed")}>km/h</button>
+                <button class="bm-tab" class:active={windMode !== "speed"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (windMode = "prob")}>Prob. %</button>
+              </div>
+            {:else if layer === "flash_flood"}
+              <div class="bm-tabs" style="gap:3px;">
+                <button class="bm-tab" class:active={raudalMode === "risk"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (raudalMode = "risk")}>Riesgo</button>
+                <button class="bm-tab" class:active={raudalMode === "depth"} style="padding:1px 6px;font-size:10px;" type="button" onclick={() => (raudalMode = "depth")}>Prof. m</button>
+              </div>
+            {/if}
           {/if}
         </div>
-        <strong>
-          {#if minuteMode && activeMinute}
-            {pyTime(activeMinute.valid_utc)} PY
-            <span class="lead-badge">+{activeMinute.lead_min} min</span>
-          {:else}
-            {formatAsuncionTime(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY
-            <span class="lead-badge">+{forecastHours[hourIdx] ?? 0}h</span>
-          {/if}
-        </strong>
-        <span>
-          {minuteMode
-            ? "Ensamble de movimiento (0–60 min) · probabilidad de nube fría"
-            : activeMeta.full}
-        </span>
-        <small class="slider-sub">
-          {minuteMode
-            ? "Experimental · no calibrado · 10 miembros, solo movimiento"
-            : `${formatAsuncionDate(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} · ciclo ${formatAsuncionTime(mvpData?.meta?.generated_utc, 0)} PY`}
-        </small>
-        {#if cycleStale}
-          <small class="slider-sub" style="color:#eab308;">
-            ⚠ Ciclo viejo: {cycleAgeHours.toFixed(0)} h desde el ciclo.
-          </small>
-        {/if}
-
       </div>
       <div class="slider-track">
         <input
@@ -320,8 +333,8 @@
           {/each}
         {:else}
           {#each forecastHours as h}
-            <span title={`${formatAsuncionTime(mvpData?.meta?.generated_utc, h)} PY`}>
-              {formatAsuncionTime(mvpData?.meta?.generated_utc, h).slice(0, 2)}h
+            <span title={`${formatAsuncionCalendarDay(baseUtc, h, nowTick || Date.now())} · ${formatAsuncionTime(baseUtc, h)} PY`}>
+              {formatAsuncionTime(baseUtc, h).slice(0, 2)}h
             </span>
           {/each}
         {/if}
@@ -338,6 +351,7 @@
       {collapsed ? "▴" : "▾"}
     </button>
   </div>
+  {#if !layersOpen || minuteMode}
   <div class="legend-strip" style="flex-wrap:wrap;gap:6px;align-items:center;">
     {#if minuteMode}
       {#each minuteCuts as cut}
@@ -365,7 +379,8 @@
       </button>
     {/if}
   </div>
-  {#if legendHelpOpen && !minuteMode}
+  {/if}
+  {#if legendHelpOpen && !minuteMode && !layersOpen}
     <div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.94);border:1px solid var(--border);display:grid;gap:4px;font-size:11px;color:#cbd5e1;">
       <div class="legend-help-head">
         <strong style="color:#f8fafc;">{activeMeta.full}</strong>
