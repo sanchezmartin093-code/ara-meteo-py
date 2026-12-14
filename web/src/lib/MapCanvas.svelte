@@ -467,13 +467,14 @@
       minzoom: 4.5,
       layout: {
         "symbol-placement": "line",
-        "symbol-spacing": 220,
+        "symbol-spacing": 160,
         "text-field": ["get", "label"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 8.5, 9, 11],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 9, 9, 11.5],
         "text-rotation-alignment": "map",
         "text-pitch-alignment": "map",
-        "text-allow-overlap": false,
-        "text-ignore-placement": false,
+        "text-padding": 2,
+        "text-allow-overlap": true,
+        "text-ignore-placement": true,
       },
       paint: {
         "text-color": "#f8fafc",
