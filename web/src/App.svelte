@@ -23,6 +23,13 @@
   import LayerDrawer from "./lib/LayerDrawer.svelte";
   import MapCanvas from "./lib/MapCanvas.svelte";
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
+  import {
+    activePlace,
+    listPlaces,
+    migrateLegacyPlaces,
+    nearestDepartment,
+    savePlace,
+  } from "./lib/savedPlaces.js";
   import { STATIC_MODE } from "./lib/mode.js";
   import { readViewState, writeViewState } from "./lib/urlState.js";
 
@@ -46,6 +53,10 @@
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
   let stationsVisible = $state(false);
+  let reportsVisible = $state(true);
+  let places = $state([]);
+  let activeSaved = $state(null);
+  let saveStatus = $state("");
   let satVisible = $state(false);
   let satIrAvailable = $state(false);
   let satIrVersion = $state("");
@@ -89,6 +100,8 @@
     }
   }
   let tutorialOpen = $state(tutorialFirstVisit());
+  let slowBoot = $state(false);
+  let slowBootTimer = null;
   function dismissTutorial() {
     tutorialOpen = false;
     try {
@@ -117,6 +130,34 @@
 
   const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
+
+  const activeSavedDept = $derived.by(() => {
+    if (!activeSaved) return null;
+    return PY_DEPARTMENTS.find((d) => d.id === activeSaved.deptId) || null;
+  });
+
+  // HUD pill: one number, one color, no map reading required.
+  const hudThreat = $derived.by(() => {
+    if (!mvpData || !activeSavedDept) {
+      return { pct: 0, color: "#64748b", label: "sin datos" };
+    }
+    const { grid, frame } = getBestGridForPoint(
+      mvpData,
+      activeHour,
+      activeSavedDept.lon,
+      activeSavedDept.lat,
+    );
+    const pct = Math.round(
+      Math.max(
+        ...["rain", "storm", "wind_gust", "hail_proxy", "flash_flood"].map((key) =>
+          sampleGridValue(frame[key], grid, activeSavedDept.lon, activeSavedDept.lat),
+        ),
+      ) * 100,
+    );
+    const label =
+      pct >= 75 ? "riesgo alto" : pct >= 50 ? "riesgo medio" : pct >= 30 ? "vigilar" : "sin amenaza";
+    return { pct, color: severityColor(pct / 100), label };
+  });
 
   // Sub-mode of the active layer. Layers with a single rendering (threat,
   // hail_proxy) have none; this is what the URL stores as `mode`.
@@ -377,6 +418,10 @@
   });
 
   const currentPick = $derived(pickerSeries[hourIdx] ?? null);
+  const peakPick = $derived.by(() => {
+    if (!pickerSeries.length) return null;
+    return pickerSeries.reduce((best, item) => (item.threat > best.threat ? item : best));
+  });
   const watchWarning = $derived(classifyWatchWarning(currentPick, activeHour));
   // A demo fallback has no NWP behind it: its percentages are placeholders,
   // never a forecast. The point sheet must say so instead of drawing zeros.
@@ -462,7 +507,11 @@
     followNow = false;
     isPlaying = true;
     playTimer = setInterval(() => {
-      hourIdx = (hourIdx + 1) % forecastHours.length;
+      if (minuteMode && nowcastLeads.length) {
+        minuteIdx = (minuteIdx + 1) % nowcastLeads.length;
+      } else {
+        hourIdx = (hourIdx + 1) % forecastHours.length;
+      }
     }, 1100);
   }
 
@@ -523,6 +572,69 @@
     domain = "focus_py";
     flyTo(dept.lon, dept.lat, 6.4);
     selectPoint(dept.lon, dept.lat, `${dept.name} (${dept.region})`);
+  }
+
+  function syncPlaces() {
+    places = listPlaces();
+    activeSaved = activePlace();
+  }
+
+  function openActiveSaved() {
+    if (!activeSavedDept) return;
+    flyTo(activeSavedDept.lon, activeSavedDept.lat, 6.4);
+    selectPoint(
+      activeSavedDept.lon,
+      activeSavedDept.lat,
+      `${activeSavedDept.name} (${activeSavedDept.region})`,
+    );
+  }
+
+  function savePickedPlace() {
+    if (!pickedPoint) return;
+    const dept = nearestDepartment(pickedPoint.lon, pickedPoint.lat);
+    const label = (pickedPoint.label || dept.name).split(",")[0].slice(0, 32);
+    savePlace({ label, deptId: dept.id });
+    syncPlaces();
+    saveStatus = `Guardado: ${label} (${dept.name})`;
+  }
+
+  function openReportHere() {
+    reportOpen = true;
+  }
+
+  function whatsAppSummary() {
+    const dept =
+      activeSavedDept ||
+      (pickedPoint ? nearestDepartment(pickedPoint.lon, pickedPoint.lat) : PY_DEPARTMENTS[1]);
+    const pct = hudThreat.pct;
+    const level = pct >= 75 ? "🔴 Alto" : pct >= 50 ? "🟠 Medio" : pct >= 30 ? "🟡 Vigilar" : "🟢 Sin amenaza";
+    const lines = [
+      `*Ára Alert · ${dept.name}*`,
+      `${level} · ${pct}% de amenaza (+${activeHour}h)`,
+    ];
+    if (isDemoData) {
+      lines.push("⚠ Datos de demostración: no usar como pronóstico.");
+    } else if (drawerSummary?.headline) {
+      lines.push(drawerSummary.headline);
+    }
+    lines.push(`Mapa: ${window.location.origin}/?dept=${dept.id}&h=${activeHour}`);
+    lines.push("Experimental · No oficial DMH-DINAC");
+    return lines.join("\n");
+  }
+
+  async function copyWhatsApp() {
+    const text = whatsAppSummary();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Ára Alert", text });
+        saveStatus = "Compartido.";
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      saveStatus = "Resumen copiado para WhatsApp.";
+    } catch {
+      saveStatus = "No se pudo copiar; seleccioná el texto manualmente.";
+    }
   }
 
   function closestLeadIndex(load, nowMs = Date.now()) {
@@ -628,6 +740,12 @@
   }
 
   onMount(async () => {
+    places = migrateLegacyPlaces();
+    activeSaved = activePlace();
+    window.addEventListener("ara-places-changed", syncPlaces);
+    slowBootTimer = setTimeout(() => {
+      if (!mvpData) slowBoot = true;
+    }, 4000);
     const deptParam = new URLSearchParams(window.location.search).get("dept");
     if (deptParam) {
       const targetDept = PY_DEPARTMENTS.find(
@@ -755,6 +873,9 @@
   });
 
   onDestroy(() => {
+    if (typeof window !== "undefined") {
+      window.removeEventListener("ara-places-changed", syncPlaces);
+    }
     if (playTimer) clearInterval(playTimer);
     if (reportsTimer) clearInterval(reportsTimer);
     if (stationsTimer) clearInterval(stationsTimer);
@@ -762,6 +883,7 @@
     if (nwpTimer) clearInterval(nwpTimer);
     if (followTimer) clearInterval(followTimer);
     if (shareTimer) clearTimeout(shareTimer);
+    if (slowBootTimer) clearTimeout(slowBootTimer);
   });
 </script>
 
@@ -804,6 +926,7 @@
   {glmMeta}
   {liveSnapshot}
   reports={recentReports}
+  {reportsVisible}
   {pickedPoint}
   {raudalPointsVisible}
   view={mapView}
@@ -815,6 +938,16 @@
     <span class="status-dot"></span>
     <span>Cargando pronóstico…</span>
     <span class="boot-bar" aria-hidden="true"></span>
+    {#if slowBoot}
+      <button
+        class="bm-tab"
+        type="button"
+        style="margin-left:6px;pointer-events:auto;"
+        onclick={() => { scienceOpen = true; slowBoot = false; }}
+      >
+        📶 ¿Conexión lenta? Abrir modo texto 3G
+      </button>
+    {/if}
   </div>
 {/if}
 
@@ -841,6 +974,18 @@
         <line x1="4" y1="17" x2="20" y2="17" />
       </svg>
     </button>
+    {#if activeSaved && activeSavedDept}
+      <button
+        type="button"
+        onclick={openActiveSaved}
+        aria-label={`Ver ${activeSaved.label}: ${hudThreat.label}`}
+        style="display:flex;align-items:center;gap:6px;margin-left:8px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.82);color:#e2e8f0;font-size:12px;cursor:pointer;pointer-events:auto;max-width:190px;"
+      >
+        <span style="width:9px;height:9px;border-radius:50%;background:{hudThreat.color};flex-shrink:0;"></span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{activeSaved.label}</span>
+        <small style="color:{hudThreat.color};white-space:nowrap;">{hudThreat.label}</small>
+      </button>
+    {/if}
   </div>
 </header>
 
@@ -1092,10 +1237,13 @@
   {satVisible}
   {satAvailable}
   {stationsVisible}
+  bind:reportsVisible
+  reportsCount={recentReports.length}
   {sheetOpen}
   onSwitchDomain={switchDomain}
   onToggleSatellite={toggleSatellite}
   onToggleStations={toggleStations}
+  onToggleReports={() => (reportsVisible = !reportsVisible)}
 />
 
 
@@ -1154,6 +1302,24 @@
       </div>
       <button class="sheet-close" onclick={() => (sheetOpen = false)} aria-label="Cerrar panel">✕</button>
     </div>
+
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px;">
+      <button class="bm-tab" type="button" onclick={savePickedPlace}>⭐ Guardar lugar</button>
+      <button class="bm-tab" type="button" onclick={openReportHere}>📸 Reportar aquí</button>
+      <button class="bm-tab" type="button" onclick={() => (alertsOpen = true)}>🔔 Alertas</button>
+      <button class="bm-tab" type="button" onclick={copyWhatsApp}>📋 WhatsApp</button>
+    </div>
+    {#if saveStatus}
+      <small class="sheet-note" style="display:block;color:#86efac;margin-bottom:8px;">{saveStatus}</small>
+    {/if}
+
+    {#if peakPick && !isDemoData}
+      <div class="sheet-note" style="border-left:3px solid {severityColor(peakPick.threat)};">
+        <strong>Pico previsto:</strong>
+        +{peakPick.h}h · {Math.round(peakPick.threat * 100)}% de amenaza
+        {#if peakPick.threat >= 0.5}· priorizá las acciones para esa ventana{/if}.
+      </div>
+    {/if}
 
     {#if isDemoData}
       <DataStateNote
@@ -1233,7 +1399,9 @@
       </div>
 
       {#if pickedPoint.station?.edge_id}
-        <div class="sheet-note">
+        <details class="sheet-note">
+          <summary style="cursor:pointer;font-weight:700;color:#e2e8f0;">Ver datos técnicos y diagnóstico hidráulico</summary>
+          <div style="margin-top:6px;">
           <strong>Tramo piloto Mburicaó:</strong>
           población {Math.round(Number(pickedPoint.station.population) || 0)} ·
           CN {pickedPoint.station.cn ?? "—"} (ajustado {pickedPoint.station.cn_ajustado ?? "—"}) ·
@@ -1250,7 +1418,8 @@
           (DMH {pickedPoint.station.observed_rain_mm_h ?? 0} mm/h · nowcast {pickedPoint.station.nowcast_p_cold ?? 0}%).
           h {pickedPoint.station.depth_m ?? 0} m · v {pickedPoint.station.velocity_ms ?? 0} m/s ·
           h×v {pickedPoint.station.hv ?? 0} m²/s.
-        </div>
+          </div>
+        </details>
       {/if}
 
       {#if pickedPoint.station?.hazard}
@@ -1282,7 +1451,11 @@
               rx="3"
               fill={severityColor(p.val)}
               opacity={idx === hourIdx ? 0.95 : 0.45}
-            />
+              onclick={() => (hourIdx = idx)}
+              style="cursor:pointer;"
+            >
+              <title>+{p.h}h · {Math.round(p.val * 100)}%</title>
+            </rect>
             <text x={p.x.toFixed(1)} y="70" text-anchor="middle" fill="#94a3b8" font-size="8">+{p.h}h</text>
           {/each}
           {#if svgPoints.length}

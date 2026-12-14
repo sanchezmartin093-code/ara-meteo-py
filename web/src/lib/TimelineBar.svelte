@@ -176,9 +176,8 @@
     <button
       class="play-fab"
       onclick={onTogglePlay}
-      disabled={minuteMode}
-      aria-label="Reproducir animación por horas"
-      title={minuteMode ? "La animación por horas está desactivada en modo minutos" : "Reproducir horas"}
+      aria-label={minuteMode ? "Reproducir nowcast 0–60 min" : "Reproducir animación por horas"}
+      title={minuteMode ? "Reproducir nowcast 0–60 min" : "Reproducir horas"}
     >
       {isPlaying ? "⏸" : "▶"}
     </button>

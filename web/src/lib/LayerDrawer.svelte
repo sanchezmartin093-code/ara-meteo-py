@@ -77,10 +77,13 @@
     satVisible = false,
     satAvailable = false,
     stationsVisible = false,
+    reportsVisible = $bindable(true),
+    reportsCount = 0,
     sheetOpen = false,
     onSwitchDomain = () => {},
     onToggleSatellite = () => {},
     onToggleStations = () => {},
+    onToggleReports = () => {},
   } = $props();
 </script>
 
@@ -218,6 +221,28 @@
       >
         <span class="ico">🛰</span><span class="lbl">{narrow ? "Satélite" : "Sat"}</span>
       </button>
+      <div class="rail-sep"></div>
+      <button
+        class="rail-btn"
+        class:active={stationsVisible}
+        onclick={onToggleStations}
+        aria-label="Mostrar u ocultar estaciones"
+        title="Estaciones DMH/METAR"
+      >
+        <span class="ico">📡</span><span class="lbl">{narrow ? "Estaciones" : "Est."}</span>
+      </button>
+      <button
+        class="rail-btn"
+        class:active={reportsVisible}
+        onclick={onToggleReports}
+        aria-label="Mostrar u ocultar reportes ciudadanos"
+        title="Reportes ciudadanos (ESWD)"
+      >
+        <span class="ico">📸</span><span class="lbl">{narrow ? "Reportes" : "Rep."}</span>
+        {#if reportsCount > 0}
+          <span style="position:absolute;top:2px;right:4px;background:#eab308;color:#1e293b;border-radius:9px;font-size:9px;line-height:1;padding:2px 4px;font-weight:800;">{reportsCount}</span>
+        {/if}
+      </button>
     </nav>
 
     <div class="legend-stack" style={`--legend-top:${legendTop}px`}>
@@ -236,10 +261,10 @@
           {#if rainLegendOpen}
           <div class="sat-legend-body">
             <div class="bm-tabs" style="margin-bottom:6px;">
-              <button class="bm-tab" class:active={rainMode === "rate"} type="button" onclick={() => { rainMode = "rate"; rainLegendOpen = false; }}>
+              <button class="bm-tab" class:active={rainMode === "rate"} type="button" onclick={() => { rainMode = "rate"; }}>
                 Lluvia mm/h
               </button>
-              <button class="bm-tab" class:active={rainMode === "prob"} type="button" onclick={() => { rainMode = "prob"; rainLegendOpen = false; }}>
+              <button class="bm-tab" class:active={rainMode === "prob"} type="button" onclick={() => { rainMode = "prob"; }}>
                 Probabilidad
               </button>
             </div>
@@ -277,10 +302,10 @@
           {#if stormLegendOpen}
           <div class="sat-legend-body">
             <div class="bm-tabs" style="margin-bottom:6px;">
-              <button class="bm-tab" class:active={stormMode === "cape"} type="button" onclick={() => { stormMode = "cape"; stormLegendOpen = false; }}>
+              <button class="bm-tab" class:active={stormMode === "cape"} type="button" onclick={() => { stormMode = "cape"; }}>
                 CAPE J/kg
               </button>
-              <button class="bm-tab" class:active={stormMode === "prob"} type="button" onclick={() => { stormMode = "prob"; stormLegendOpen = false; }}>
+              <button class="bm-tab" class:active={stormMode === "prob"} type="button" onclick={() => { stormMode = "prob"; }}>
                 Probabilidad
               </button>
             </div>
@@ -322,7 +347,7 @@
                   class="bm-tab"
                   class:active={windMode === "speed"}
                   type="button"
-                  onclick={() => { windMode = "speed"; windLegendOpen = false; }}
+                  onclick={() => { windMode = "speed"; }}
                 >
                   Velocidad km/h
                 </button>
@@ -330,7 +355,7 @@
                   class="bm-tab"
                   class:active={windMode !== "speed"}
                   type="button"
-                  onclick={() => { windMode = "prob"; windLegendOpen = false; }}
+                  onclick={() => { windMode = "prob"; }}
                 >
                   Probabilidad ≥70%
                 </button>
@@ -373,7 +398,7 @@
                 class="bm-tab"
                 class:active={raudalMode === "risk"}
                 type="button"
-                onclick={() => { raudalMode = "risk"; raudalLegendOpen = false; }}
+                onclick={() => { raudalMode = "risk"; }}
               >
                 Riesgo
               </button>
@@ -381,7 +406,7 @@
                 class="bm-tab"
                 class:active={raudalMode === "depth"}
                 type="button"
-                onclick={() => { raudalMode = "depth"; raudalLegendOpen = false; }}
+                onclick={() => { raudalMode = "depth"; }}
               >
                 Profundidad m
               </button>
