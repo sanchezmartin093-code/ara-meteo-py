@@ -187,6 +187,38 @@
       Math.floor(((nowTick || Date.now()) - publishLatency) / sixHours) * sixHours;
     return date.getTime() < expected - 30 * 60000;
   });
+  const SCALE_TICKS = {
+    threat: ["Bajo", "Moderado", "Alto", "Muy alto"],
+    rain_rate: ["0", "2", "10", "25+", "mm/h"],
+    rain: ["<30%", "30–54%", "55–74%", "≥75%"],
+    wind_speed: ["0", "20", "40", "60", "80+ km/h"],
+    wind_gust: ["<30%", "30–54%", "55–74%", "≥75%"],
+    storm_cape: ["<500", "1500", "3000", "4500+ J/kg"],
+    storm: ["<30%", "30–54%", "55–74%", "≥75%"],
+    hail_proxy: ["<30%", "30–54%", "55–74%", "≥75%"],
+    flash_flood: ["<30%", "30–54%", "55–74%", "≥75%"],
+    raudal_depth: ["0", "0.1", "0.3", "0.5", "1.0+ m"],
+  };
+
+  const activeScaleKey = $derived.by(() => {
+    if (minuteMode) return "storm";
+    if (layer === "wind_gust" && windMode === "speed") return "wind_speed";
+    if (layer === "rain" && rainMode === "rate") return "rain_rate";
+    if (layer === "storm" && stormMode === "cape") return "storm_cape";
+    if (layer === "flash_flood" && raudalMode === "depth") return "raudal_depth";
+    return layer;
+  });
+
+  const activeScaleTicks = $derived(
+    SCALE_TICKS[activeScaleKey] || ["Bajo", "Moderado", "Alto", "Muy alto"]
+  );
+
+  const activeLegendTitle = $derived(
+    minuteMode ? "Corto plazo (0–60m) — probabilidad de núcleo frío (GOES-19)" : activeMeta.full
+  );
+
+  const activeLegendCuts = $derived(minuteMode ? minuteCuts : activeMeta.cuts);
+
   const showTickLabel = (idx) => {
     if (forecastHours.length <= 12) return true;
     if (idx === 0 || idx === dayChangeIdx) return true;
@@ -347,35 +379,68 @@
   <button
     type="button"
     class="legend-strip"
-    onclick={() => { if (!minuteMode) legendHelpOpen = !legendHelpOpen; }}
-    style="width:100%;background:transparent;border:0;padding:4px 0 0;cursor:pointer;display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:10.5px;"
+    onclick={() => (legendHelpOpen = !legendHelpOpen)}
+    style="width:100%;background:transparent;border:0;padding:5px 0 0;cursor:pointer;display:flex;flex-direction:column;gap:4px;color:#cbd5e1;font-size:10.5px;"
     aria-label="Ver detalles de la escala"
+    aria-expanded={legendHelpOpen}
+    title="Tocar para ver qué significa cada color"
   >
-    <span>Suave</span>
-    <span style="flex:1;height:4px;border-radius:999px;background:linear-gradient(90deg,#22c55e,#eab308,#f97316,#ef4444);"></span>
-    <span>Intenso</span>
+    <span style="display:flex;align-items:center;gap:8px;width:100%;">
+      <span style="flex:1;height:5px;border-radius:999px;background:linear-gradient(90deg,#22c55e 0%,#eab308 35%,#f97316 68%,#ef4444 100%);"></span>
+      <span style="padding:1px 7px;border-radius:999px;border:1px solid rgba(148,163,184,0.35);background:rgba(30,41,59,0.85);color:#e2e8f0;font-size:10px;font-weight:600;white-space:nowrap;">? Escala</span>
+    </span>
+    <span style="display:flex;justify-content:space-between;width:calc(100% - 62px);font-size:10px;color:#94a3b8;font-variant-numeric:tabular-nums;">
+      {#each activeScaleTicks as tick}
+        <span>{tick}</span>
+      {/each}
+    </span>
   </button>
   {/if}
-  {#if legendHelpOpen && !minuteMode && !layersOpen}
-    <div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.94);border:1px solid var(--border);display:grid;gap:4px;font-size:11px;color:#cbd5e1;">
-      <div class="legend-help-head">
-        <strong style="color:#f8fafc;">{activeMeta.full}</strong>
-        <button
-          class="legend-help-close"
-          type="button"
-          onclick={() => (legendHelpOpen = false)}
-          aria-label="Cerrar explicación de la leyenda"
-          title="Cerrar"
-        >
-          ✕
-        </button>
-      </div>
-      {#each activeMeta.cuts as cut}
-        <div style="display:flex;align-items:flex-start;gap:6px;">
-          <i style="width:8px;height:8px;border-radius:50%;background:{cut.color};display:inline-block;margin-top:4px;flex-shrink:0;"></i>
-          <span><strong style="color:#f8fafc;">{cut.label}:</strong> {cut.meaning}</span>
+  {#if legendHelpOpen && (!layersOpen || minuteMode)}
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Explicación de la escala"
+      tabindex="-1"
+      style="position:fixed;inset:0;z-index:40;background:rgba(2,6,23,0.62);backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center;padding:16px;"
+      onclick={(e) => { if (e.target === e.currentTarget) legendHelpOpen = false; }}
+      onkeydown={(e) => { if (e.key === "Escape") legendHelpOpen = false; }}
+    >
+      <div style="width:min(440px,100%);margin-bottom:84px;padding:14px 16px;border-radius:14px;background:#0f172a;border:1px solid rgba(56,189,248,0.35);box-shadow:0 20px 50px rgba(0,0,0,0.6);display:grid;gap:10px;font-size:12.5px;color:#cbd5e1;">
+        <div class="legend-help-head" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+          <div>
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#38bdf8;font-weight:700;">¿Cómo leer esta escala?</div>
+            <strong style="color:#f8fafc;font-size:14px;">{activeLegendTitle}</strong>
+          </div>
+          <button
+            class="legend-help-close"
+            type="button"
+            onclick={() => (legendHelpOpen = false)}
+            aria-label="Cerrar explicación de la leyenda"
+            title="Cerrar"
+          >
+            ✕
+          </button>
         </div>
-      {/each}
+        <div style="display:grid;gap:8px;">
+          {#each activeLegendCuts as cut}
+            <div style="display:flex;align-items:flex-start;gap:9px;padding:7px 9px;border-radius:9px;background:rgba(30,41,59,0.65);border:1px solid rgba(148,163,184,0.14);">
+              <i style="width:11px;height:11px;border-radius:50%;background:{cut.color};display:inline-block;margin-top:3px;flex-shrink:0;box-shadow:0 0 8px {cut.color}88;"></i>
+              <span><strong style="color:#f8fafc;">{cut.label}:</strong> {cut.meaning}</span>
+            </div>
+          {/each}
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:2px;font-size:11px;color:#94a3b8;">
+          <span>Sin color en el mapa = debajo del umbral mínimo.</span>
+          <button
+            type="button"
+            onclick={() => (legendHelpOpen = false)}
+            style="padding:5px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.15);color:#e0f2fe;font-weight:600;cursor:pointer;"
+          >
+            Entendido
+          </button>
+        </div>
+      </div>
     </div>
   {/if}
 </footer>

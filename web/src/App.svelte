@@ -51,7 +51,7 @@
   let nowTick = $state(Date.now());
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
-  let stationsVisible = $state(false);
+  let stationsVisible = $state(true);
   let reportsVisible = $state(true);
   let places = $state([]);
   let activeSaved = $state(null);
@@ -370,11 +370,10 @@
       ageMin == null
         ? ""
         : ageMin < 60
-          ? `${ageMin} min`
-          : `${Math.floor(ageMin / 60)} h ${ageMin % 60} min`;
-    const cycleHour = base.length >= 13 ? `${base.slice(11, 13)}Z` : "";
+          ? `hace ${ageMin} min`
+          : `hace ${Math.floor(ageMin / 60)} h`;
     const label = live
-      ? `GFS ${cycleHour}`.trim()
+      ? "Pronóstico"
       : mode === "demo_fallback"
         ? "DEMO"
         : "datos";
