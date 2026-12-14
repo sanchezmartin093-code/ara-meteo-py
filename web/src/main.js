@@ -2,9 +2,18 @@ import { mount } from "svelte";
 import "./styles.css";
 import App from "./App.svelte";
 
-const app = mount(App, {
-  target: document.getElementById("app"),
-});
+let app;
+try {
+  app = mount(App, {
+    target: document.getElementById("app"),
+  });
+  window.__araMounted = true;
+  document.getElementById("boot-fallback")?.remove();
+} catch (error) {
+  // Keep the static fallback visible instead of a blank page.
+  console.error("Ára Alert boot failed", error);
+  document.getElementById("boot-fallback")?.classList.add("late");
+}
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
