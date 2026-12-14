@@ -162,6 +162,18 @@
     // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
     update?.catch?.(() => {});
     const contour = contourSpec(frame, grid);
+    if (window.__araMap) {
+      window.__araDebugContour = {
+        layer,
+        windMode,
+        domain,
+        hasFrame: !!frame,
+        gust: Array.isArray(frame?.gust_kmh),
+        gustLen: frame?.gust_kmh?.length ?? null,
+        levels: contour ? contour.levels.length : null,
+        valuesLen: contour?.values?.length ?? null,
+      };
+    }
     map.getSource("alert-polygons")?.setData(
       contour
         ? extractContours(contour.values, grid, contour.levels)
