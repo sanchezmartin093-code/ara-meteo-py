@@ -49,6 +49,9 @@ PNG_TARGETS = {
 }
 # Sizes emitted by the maskable icon instead of the default crop.
 MASKABLE_TARGETS = {"icon-maskable-512.png"}
+# Legacy URLs that Google/browsers may still have cached from earlier deploys; keep
+# them alive so no crawler sees a 404 where it used to find an icon.
+LEGACY_ALIASES = {"favicon-32.png": 32}
 ICO_SIZES = [(16, 16), (32, 32), (48, 48)]
 
 
@@ -96,6 +99,9 @@ def main() -> int:
 
     for name, size in PNG_TARGETS.items():
         save_png(maskable if name in MASKABLE_TARGETS else square, size, PUBLIC / name)
+
+    for name, size in LEGACY_ALIASES.items():
+        save_png(square, size, PUBLIC / name)
 
     # Windows/legacy fallback: 16/32/48 in one file at the stable /favicon.ico URL.
     ico_path = PUBLIC / "favicon.ico"
