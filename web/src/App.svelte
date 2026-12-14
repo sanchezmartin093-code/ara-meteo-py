@@ -51,7 +51,7 @@
   let nowTick = $state(Date.now());
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
-  let stationsVisible = $state(true);
+  let stationsVisible = $state(false);
   let reportsVisible = $state(true);
   let places = $state([]);
   let activeSaved = $state(null);
