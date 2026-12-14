@@ -66,6 +66,25 @@
     });
   }
 
+  function snapToNow() {
+    const base = mvpData?.meta?.generated_utc;
+    if (!base || !forecastHours.length) return;
+    const t0 = new Date(base).getTime();
+    if (Number.isNaN(t0)) return;
+    const now = Date.now();
+    let best = 0;
+    let bestDiff = Infinity;
+    forecastHours.forEach((h, i) => {
+      const diff = Math.abs(t0 + h * 3600000 - now);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = i;
+      }
+    });
+    hourIdx = best;
+    minuteMode = false;
+  }
+
   function pyDateTime(iso) {
     if (!iso) return "—";
     const date = new Date(iso);
@@ -156,6 +175,16 @@
           >
             {nowcastStatus === "loading" ? "Cargando…" : "Minutos"}
           </button>
+          {#if !minuteMode}
+            <button
+              class="bm-tab"
+              style="padding:1px 7px;font-size:10.5px;"
+              title="Ir al paso del pronóstico más cercano a la hora actual"
+              onclick={snapToNow}
+            >
+              Ahora
+            </button>
+          {/if}
           {#if minuteMode}
             <button
               class="bm-tab"

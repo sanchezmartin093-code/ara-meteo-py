@@ -467,6 +467,24 @@
     selectPoint(dept.lon, dept.lat, `${dept.name} (${dept.region})`);
   }
 
+  function closestLeadIndex(load, nowMs = Date.now()) {
+    const base = load?.meta?.generated_utc;
+    const leads = load?.meta?.forecast_hours ?? [];
+    if (!base || !leads.length) return 0;
+    const t0 = new Date(base).getTime();
+    if (Number.isNaN(t0)) return 0;
+    let best = 0;
+    let bestDiff = Infinity;
+    leads.forEach((h, i) => {
+      const diff = Math.abs(t0 + h * 3600000 - nowMs);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = i;
+      }
+    });
+    return best;
+  }
+
   onMount(async () => {
     const deptParam = new URLSearchParams(window.location.search).get("dept");
     if (deptParam) {
@@ -521,6 +539,10 @@
     }
 
     mvpData = loaded;
+    // Open on the step closest to the current time, not the cycle's +0 h.
+    // A GFS 00Z cycle starts at 21:00 PY the previous day; +0 h is the model
+    // initial time, not "now".
+    hourIdx = closestLeadIndex(loaded);
 
     // If the live field has a raudal signal, open on Raudal instead of the
     // broad "threat" composite. This makes the dynamic layer visible without
