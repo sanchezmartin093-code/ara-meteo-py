@@ -44,9 +44,15 @@ The app opens on **Amenaza**:
 
 - The bottom timeline (`+0h … +24h`) changes the **forecast hazard fields**.
 - `+0h` is the **model cycle start** (a GFS 00Z cycle starts at 21:00 PY the
-  previous day), not the current clock. On load the app selects the step whose
-  valid time is closest to now, and the **Ahora** button returns to that step
-  after scrubbing. The dock always prints the valid date and time in PY.
+  previous day), not the current clock. The live GFS artifact carries hourly
+  leads **0–6 h** plus 12/18/24 h; the app opens on the step whose valid time is
+  closest to now and **keeps following the clock** while it advances.
+- Scrubbing the slider or pressing play pauses auto-follow; the **Ahora** button
+  returns to the closest step and resumes it. The dock always prints the valid
+  date and time in PY.
+- GEFS is 3-hourly. Its ensemble fractions at 1/2/4/5 h are linearly
+  interpolated between the bracketing GEFS steps and labelled as derived; no
+  value is extrapolated beyond the available steps.
 - The satellite overlay is a **single current frame** (updated every ~10 min);
   it does not move with the timeline.
 - The timeline dock shows the active layer name and the model cycle.

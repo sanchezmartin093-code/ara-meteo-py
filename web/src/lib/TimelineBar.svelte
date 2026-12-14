@@ -16,6 +16,9 @@
     nowcastStatus = "idle",
     minuteMode = $bindable(false),
     minuteIdx = $bindable(0),
+    followNow = false,
+    onManualHour = () => {},
+    onSnapToNow = () => {},
     onTogglePlay = () => {},
     onOpenNowcast = () => {},
     onRequestNowcast = () => {},
@@ -83,6 +86,7 @@
     });
     hourIdx = best;
     minuteMode = false;
+    onSnapToNow();
   }
 
   function pyDateTime(iso) {
@@ -178,8 +182,11 @@
           {#if !minuteMode}
             <button
               class="bm-tab"
+              class:following={followNow}
               style="padding:1px 7px;font-size:10.5px;"
-              title="Ir al paso del pronóstico más cercano a la hora actual"
+              title={followNow
+                ? "Siguiendo el paso más cercano a la hora actual"
+                : "Volver al paso más cercano a la hora actual y seguirlo"}
               onclick={snapToNow}
             >
               Ahora
@@ -235,7 +242,10 @@
         oninput={(event) => {
           const value = Number(event.currentTarget.value);
           if (minuteMode) minuteIdx = value;
-          else hourIdx = value;
+          else {
+            onManualHour();
+            hourIdx = value;
+          }
         }}
         aria-label={minuteMode ? "Minutos de anticipación" : "Hora del pronóstico"}
       />

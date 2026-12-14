@@ -583,6 +583,20 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
         out.meta.py_grid = gfs.py_grid.clone();
         out.frames = gfs.frames.clone();
         out.py_frames = gfs.py_frames.clone();
+        // The reader must report the leads that actually exist in the live
+        // artifact. The GFS producer writes hourly 0-6 h plus 12/18/24 h, so
+        // the UI can open on the step that contains "now" instead of the
+        // cycle's +0 h. The demo payload keeps its own constant.
+        let mut hours: Vec<u32> = gfs
+            .frames
+            .keys()
+            .filter_map(|k| k.parse::<u32>().ok())
+            .collect();
+        hours.sort_unstable();
+        hours.dedup();
+        if !hours.is_empty() {
+            out.meta.forecast_hours = hours;
+        }
         // Demo ETA vectors are hard-coded in the fallback payload. Never carry
         // them into a live view: they are replaced below only when a real storm
         // station produces a usable motion vector.

@@ -683,10 +683,84 @@ fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) -> bool {
             bf.ens_gust_70kmh = ef.ens_gust_70kmh.clone();
         }
     }
+    // GEFS is 3-hourly; the deterministic GFS now carries hourly leads 0-6 h.
+    // Linearly interpolate each ensemble fraction between its two bracketing
+    // GEFS steps so every hourly frame has a probability instead of silently
+    // falling back to the deterministic proxy. No extrapolation is attempted.
+    interpolate_ensemble_frame_gaps(&mut base.frames, &ens.frames);
+    interpolate_ensemble_frame_gaps(&mut base.py_frames, &ens.py_frames);
     if !base.source.contains("GEFS") {
         base.source = format!("{} + GEFS {}", base.source, ens.cycle_utc);
     }
     true
+}
+
+/// Linear interpolation of one optional ensemble field at a fractional step.
+/// `None` in either bracketing frame means "no data", never zero.
+fn interpolate_ens_field(
+    lo: &Option<Vec<f32>>,
+    hi: &Option<Vec<f32>>,
+    t: f32,
+) -> Option<Vec<f32>> {
+    let (Some(lo), Some(hi)) = (lo, hi) else {
+        return None;
+    };
+    if lo.len() != hi.len() {
+        return None;
+    }
+    Some(
+        lo.iter()
+            .zip(hi.iter())
+            .map(|(a, b)| a + (b - a) * t)
+            .collect(),
+    )
+}
+
+fn interpolate_ensemble_frame_gaps(
+    base_frames: &mut BTreeMap<String, HourlyFrame>,
+    ens_frames: &BTreeMap<String, HourlyFrame>,
+) {
+    let mut ens_by_lead: BTreeMap<u32, &HourlyFrame> = BTreeMap::new();
+    for (key, frame) in ens_frames {
+        if let Ok(lead) = key.parse::<u32>() {
+            ens_by_lead.insert(lead, frame);
+        }
+    }
+    let leads: Vec<u32> = ens_by_lead.keys().copied().collect();
+    if leads.len() < 2 {
+        return;
+    }
+    for (key, frame) in base_frames.iter_mut() {
+        let Ok(lead) = key.parse::<u32>() else {
+            continue;
+        };
+        let Some(lo_lead) = leads.iter().copied().filter(|h| *h < lead).max() else {
+            continue;
+        };
+        let Some(hi_lead) = leads.iter().copied().filter(|h| *h > lead).min() else {
+            continue;
+        };
+        let (Some(lo), Some(hi)) = (
+            ens_by_lead.get(&lo_lead).copied(),
+            ens_by_lead.get(&hi_lead).copied(),
+        ) else {
+            continue;
+        };
+        let t = (lead - lo_lead) as f32 / (hi_lead - lo_lead) as f32;
+        if frame.ens_rain_1mm.is_none() {
+            frame.ens_rain_1mm = interpolate_ens_field(&lo.ens_rain_1mm, &hi.ens_rain_1mm, t);
+        }
+        if frame.ens_rain_15mm.is_none() {
+            frame.ens_rain_15mm = interpolate_ens_field(&lo.ens_rain_15mm, &hi.ens_rain_15mm, t);
+        }
+        if frame.ens_rain_30mm.is_none() {
+            frame.ens_rain_30mm = interpolate_ens_field(&lo.ens_rain_30mm, &hi.ens_rain_30mm, t);
+        }
+        if frame.ens_gust_70kmh.is_none() {
+            frame.ens_gust_70kmh =
+                interpolate_ens_field(&lo.ens_gust_70kmh, &hi.ens_gust_70kmh, t);
+        }
+    }
 }
 
 /// Load the NOAA GEFS probability fields (public domain, 31 members) and merge
@@ -1743,6 +1817,46 @@ mod tests {
             0.4
         );
         assert!(base.source.contains("+ GEFS 2026-12-11T18:00:00Z"));
+    }
+
+    #[test]
+    fn test_gefs_merge_interpolates_hourly_leads() {
+        let mut base = synthetic_nwp(3, 3);
+        base.frames.clear();
+        base.py_frames.clear();
+        for lead in [0u32, 1, 2, 3, 4, 5, 6, 12] {
+            base.frames.insert(lead.to_string(), seeded_frame(9));
+            base.py_frames.insert(lead.to_string(), seeded_frame(9));
+        }
+
+        let mut ens = synthetic_nwp(3, 3);
+        ens.frames.clear();
+        ens.py_frames.clear();
+        for (lead, value) in [(0u32, 0.0f32), (3, 0.3), (6, 0.6)] {
+            let mut frame = seeded_frame(9);
+            frame.ens_rain_1mm = Some(vec![value; 9]);
+            frame.ens_rain_15mm = Some(vec![value / 2.0; 9]);
+            frame.ens_gust_70kmh = Some(vec![value; 9]);
+            ens.frames.insert(lead.to_string(), frame.clone());
+            ens.py_frames.insert(lead.to_string(), frame);
+        }
+
+        assert!(merge_ensemble(&mut base, &ens));
+        for lead in [0u32, 1, 2, 3, 4, 5, 6] {
+            let want = lead as f32 * 0.1;
+            let frame = &base.py_frames[&lead.to_string()];
+            let got = frame.ens_rain_1mm.as_ref().unwrap()[0];
+            assert!(
+                (got - want).abs() < 1e-5,
+                "lead {lead}: expected {want}, got {got}"
+            );
+            let gust = frame.ens_gust_70kmh.as_ref().unwrap()[0];
+            assert!((gust - want).abs() < 1e-5);
+        }
+        assert!(
+            base.py_frames["12"].ens_rain_1mm.is_none(),
+            "no extrapolation beyond the bracketing GEFS steps"
+        );
     }
 
     #[test]

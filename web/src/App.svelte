@@ -30,6 +30,7 @@
   let stationsTimer = null;
   let nowcastTimer = null;
   let nwpTimer = null;
+  let followTimer = null;
   let recentReports = $state([]);
 
   // Svelte 5 Runes reactive state
@@ -39,6 +40,7 @@
   let domain = $state("macro_sa");
   let layer = $state("threat");
   let hourIdx = $state(0);
+  let followNow = $state(true);
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
   let stationsVisible = $state(false);
@@ -402,6 +404,7 @@
       isPlaying = false;
       return;
     }
+    followNow = false;
     isPlaying = true;
     playTimer = setInterval(() => {
       hourIdx = (hourIdx + 1) % forecastHours.length;
@@ -483,6 +486,12 @@
       }
     });
     return best;
+  }
+
+  function applyClosestLead() {
+    if (!mvpData) return;
+    const idx = closestLeadIndex(mvpData);
+    if (idx !== hourIdx) hourIdx = idx;
   }
 
   onMount(async () => {
@@ -571,12 +580,23 @@
           const res = await fetch("/api/mvp_hourly.json", { cache: "no-store" });
           if (!res.ok) return;
           const payload = await res.json();
-          if (payload?.meta) mvpData = payload;
+          if (payload?.meta) {
+            mvpData = payload;
+            if (followNow && !isPlaying && !minuteMode) {
+              hourIdx = closestLeadIndex(payload);
+            }
+          }
         } catch {
           /* keep the last live payload */
         }
       };
       nwpTimer = setInterval(loadMvp, 600000);
+      // Keep the map on the step that contains "now" while the clock advances.
+      // Scrubbing the timeline or pressing play turns auto-follow off until the
+      // user presses "Ahora".
+      followTimer = setInterval(() => {
+        if (followNow && !isPlaying && !minuteMode) applyClosestLead();
+      }, 60000);
       ensureNowcast(false);
       nowcastTimer = setInterval(() => loadNowcast(), 600000);
       const loadReports = async () => {
@@ -601,6 +621,7 @@
     if (stationsTimer) clearInterval(stationsTimer);
     if (nowcastTimer) clearInterval(nowcastTimer);
     if (nwpTimer) clearInterval(nwpTimer);
+    if (followTimer) clearInterval(followTimer);
   });
 </script>
 
@@ -1149,7 +1170,10 @@
   activeHourIdx={hourIdx}
   onClose={() => (bulletinOpen = false)}
   onSelectDepartment={handleSelectDepartment}
-  onSelectHourIdx={(idx) => (hourIdx = idx)}
+  onSelectHourIdx={(idx) => {
+    hourIdx = idx;
+    followNow = false;
+  }}
 />
 
 <AlertsModal
@@ -1193,6 +1217,12 @@
   onRequestNowcast={() => ensureNowcast(true)}
   bind:minuteMode
   bind:minuteIdx
+  {followNow}
+  onManualHour={() => (followNow = false)}
+  onSnapToNow={() => {
+    followNow = true;
+    applyClosestLead();
+  }}
   onTogglePlay={togglePlay}
   onOpenNowcast={() => (nowcastOpen = true)}
 />
