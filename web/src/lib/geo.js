@@ -167,6 +167,39 @@ export function formatAsuncionHour(baseUtcStr, offsetHours) {
   }
 }
 
+/** Time only in Paraguay (e.g. "08:00") for a forecast lead. */
+export function formatAsuncionTime(baseUtcStr, offsetHours) {
+  const base = baseUtcStr ? new Date(baseUtcStr) : new Date();
+  if (Number.isNaN(base.getTime())) return `+${offsetHours}h`;
+  const target = new Date(base.getTime() + offsetHours * 3600 * 1000);
+  try {
+    return new Intl.DateTimeFormat("es-PY", {
+      timeZone: "America/Asuncion",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(target);
+  } catch {
+    return `+${offsetHours}h`;
+  }
+}
+
+/** Short date in Paraguay (e.g. "14-dic.") for a forecast lead. */
+export function formatAsuncionDate(baseUtcStr, offsetHours) {
+  const base = baseUtcStr ? new Date(baseUtcStr) : new Date();
+  if (Number.isNaN(base.getTime())) return "";
+  const target = new Date(base.getTime() + offsetHours * 3600 * 1000);
+  try {
+    return new Intl.DateTimeFormat("es-PY", {
+      timeZone: "America/Asuncion",
+      day: "2-digit",
+      month: "short",
+    }).format(target);
+  } catch {
+    return "";
+  }
+}
+
 /** Date + time in Paraguay (e.g. "13 dic, 15:00") for a forecast lead. */
 export function formatAsuncionDateTime(baseUtcStr, offsetHours) {
   const base = baseUtcStr ? new Date(baseUtcStr) : new Date();

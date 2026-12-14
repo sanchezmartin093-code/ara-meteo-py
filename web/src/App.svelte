@@ -41,6 +41,7 @@
   let layer = $state("threat");
   let hourIdx = $state(0);
   let followNow = $state(true);
+  let nowTick = $state(Date.now());
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
   let stationsVisible = $state(false);
@@ -232,6 +233,29 @@
     if (gfsCycle) parts.push(`GFS ${gfsCycle}`);
     if (gefsCycle && gefsCycle !== gfsCycle) parts.push(`GEFS ${gefsCycle}`);
     return parts.length ? parts.join(" · ") : mode || "datos";
+  });
+
+  const dataStatus = $derived.by(() => {
+    const mode = mvpData?.meta?.data_mode || "";
+    const live = mode.startsWith("live");
+    const base = mvpData?.meta?.generated_utc || "";
+    const t0 = base ? new Date(base).getTime() : NaN;
+    const ageMin = Number.isNaN(t0)
+      ? null
+      : Math.max(0, Math.round((nowTick - t0) / 60000));
+    const age =
+      ageMin == null
+        ? ""
+        : ageMin < 60
+          ? `${ageMin} min`
+          : `${Math.floor(ageMin / 60)} h ${ageMin % 60} min`;
+    const cycleHour = base.length >= 13 ? `${base.slice(11, 13)}Z` : "";
+    const label = live
+      ? `GFS ${cycleHour}`.trim()
+      : mode === "demo_fallback"
+        ? "DEMO"
+        : "datos";
+    return { live, label, age };
   });
 
   const drawerSummary = $derived.by(() => {
@@ -591,12 +615,6 @@
         }
       };
       nwpTimer = setInterval(loadMvp, 600000);
-      // Keep the map on the step that contains "now" while the clock advances.
-      // Scrubbing the timeline or pressing play turns auto-follow off until the
-      // user presses "Ahora".
-      followTimer = setInterval(() => {
-        if (followNow && !isPlaying && !minuteMode) applyClosestLead();
-      }, 60000);
       ensureNowcast(false);
       nowcastTimer = setInterval(() => loadNowcast(), 600000);
       const loadReports = async () => {
@@ -613,6 +631,14 @@
       loadReports();
       reportsTimer = setInterval(loadReports, 60000);
     }
+
+    // Keep the clock-based labels and the auto-follow state fresh even in
+    // static mode. Scrubbing the timeline or pressing play pauses auto-follow
+    // until the user presses Ahora.
+    followTimer = setInterval(() => {
+      nowTick = Date.now();
+      if (followNow && !isPlaying && !minuteMode) applyClosestLead();
+    }, 60000);
   });
 
   onDestroy(() => {
@@ -695,6 +721,23 @@
     </button>
   </div>
 </header>
+
+<button
+  class="app-status"
+  class:demo={!dataStatus.live}
+  type="button"
+  onclick={() => (drawerOpen = true)}
+  title="Datos experimentales. La autoridad oficial es DMH-DINAC. Abrir estado y metodología."
+  aria-label={`Estado: experimental, sin avisos oficiales. ${dataStatus.label}${dataStatus.age ? `, hace ${dataStatus.age}` : ""}`}
+>
+  <span class="status-dot" class:live={dataStatus.live}></span>
+  <span class="status-exp">
+    <span class="exp-full">Experimental · sin avisos oficiales</span>
+    <span class="exp-short">Experimental · no oficial</span>
+  </span>
+  <span class="status-sep">·</span>
+  <span class="status-data">{dataStatus.label}{dataStatus.age ? ` · hace ${dataStatus.age}` : ""}</span>
+</button>
 
 {#if drawerOpen}
   <div class="drawer-backdrop" onclick={() => (drawerOpen = false)} role="presentation"></div>
@@ -1218,6 +1261,7 @@
   bind:minuteMode
   bind:minuteIdx
   {followNow}
+  {nowTick}
   onManualHour={() => (followNow = false)}
   onSnapToNow={() => {
     followNow = true;

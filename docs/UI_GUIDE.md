@@ -47,9 +47,13 @@ The app opens on **Amenaza**:
   previous day), not the current clock. The live GFS artifact carries hourly
   leads **0–6 h** plus 12/18/24 h; the app opens on the step whose valid time is
   closest to now and **keeps following the clock** while it advances.
-- Scrubbing the slider or pressing play pauses auto-follow; the **Ahora** button
-  returns to the closest step and resumes it. The dock always prints the valid
-  date and time in PY.
+- The dock prints the **clock time first** (`08:00 PY`) with the lead as a small
+  badge (`+5h`); the slider ticks are absolute hours (`08h`, `09h`, …), and a
+  thin cyan marker shows where "now" falls between the discrete leads.
+- Scrubbing the slider or pressing play pauses auto-follow; the button reads
+  **Siguiendo** while following and **Ahora** when manual; pressing it returns to
+  the closest step and resumes. The dock always prints the valid date and time
+  in PY.
 - GEFS is 3-hourly. Its ensemble fractions at 1/2/4/5 h are linearly
   interpolated between the bracketing GEFS steps and labelled as derived; no
   value is extrapolated beyond the available steps.
@@ -105,6 +109,11 @@ The legend label carries the unit: `%` for probability, `km/h` for wind speed,
 `mm/h` for rain rate. Yellow always means *moderate severity*, never "high" in
 one layer and "moderate" in another. Low probabilities (<30%) stay transparent;
 physical spectra show their low values in green.
+
+The **interface accent is cyan**, not red: active layers, active tabs, the play
+button and the current-time marker use cyan/blue. The severity palette
+(green/yellow/orange/red/dark red) is reserved for data, so a red control is
+never mistaken for a red hazard.
 
 ### Probability vs spectrum
 
@@ -179,6 +188,14 @@ collapsed by default:
   inflation, rank histogram and `is_skill_claim = false`.
 - **Shadow season:** snapshots, coverage, non-live fraction, span, gaps and the
   coverage gate (`CUMPLIDA` / `NO CUMPLIDA`). The season remains open.
+
+## 3.1 Status and trust
+
+A persistent chip at the top centre reads **Experimental · sin avisos oficiales**
+and, on wide screens, the live cycle and its age (`GFS 06Z · hace 4 h 25 min`).
+The dot is green for live data and amber for demo/degraded. Tapping the chip
+opens the menu with the methodology and disclaimers. The nowcast pending state
+is a compact **Minutos · pendiente** button, not a permanent warning line.
 
 ## 4. Satellite legend
 

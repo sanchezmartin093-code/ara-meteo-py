@@ -1,12 +1,12 @@
 <script>
-  import { LAYER_META, formatAsuncionDateTime } from "./geo.js";
+  import { LAYER_META, formatAsuncionDate, formatAsuncionTime } from "./geo.js";
 
   let {
     mvpData = null,
     layer = "rain",
     windMode = "speed",
-    rainMode = "prob",
-    stormMode = "prob",
+    rainMode = "rate",
+    stormMode = "cape",
     raudalMode = "risk",
     forecastHours = [],
     hourIdx = $bindable(0),
@@ -17,6 +17,7 @@
     minuteMode = $bindable(false),
     minuteIdx = $bindable(0),
     followNow = false,
+    nowTick = 0,
     onManualHour = () => {},
     onSnapToNow = () => {},
     onTogglePlay = () => {},
@@ -103,16 +104,41 @@
   }
 
   const cycleAgeHours = $derived.by(() => {
+    void nowTick;
     const base = mvpData?.meta?.generated_utc;
     if (!base) return null;
     const date = new Date(base);
     if (Number.isNaN(date.getTime())) return null;
-    return Math.max(0, (Date.now() - date.getTime()) / 3600000);
+    return Math.max(0, ((nowTick || Date.now()) - date.getTime()) / 3600000);
+  });
+  // Position of "now" between the discrete leads, in slider index space.
+  const nowPos = $derived.by(() => {
+    const base = mvpData?.meta?.generated_utc;
+    if (!base || forecastHours.length < 2) return null;
+    const t0 = new Date(base).getTime();
+    if (Number.isNaN(t0)) return null;
+    const nowLead = ((nowTick || Date.now()) - t0) / 3600000;
+    if (
+      nowLead < forecastHours[0] ||
+      nowLead > forecastHours[forecastHours.length - 1]
+    ) {
+      return null;
+    }
+    for (let i = 0; i < forecastHours.length - 1; i += 1) {
+      const a = forecastHours[i];
+      const b = forecastHours[i + 1];
+      if (nowLead >= a && nowLead <= b) {
+        const frac = b === a ? 0 : (nowLead - a) / (b - a);
+        return ((i + frac) / (forecastHours.length - 1)) * 100;
+      }
+    }
+    return null;
   });
   // GFS 0.25° cycles run every 6 h (00/06/12/18Z) and f024 is typically
   // published ~4 h later. Compare against the newest cycle that should exist
   // now instead of a fixed age, so a 00Z run at 09Z is not called stale.
   const cycleStale = $derived.by(() => {
+    void nowTick;
     const base = mvpData?.meta?.generated_utc;
     if (!base) return false;
     const date = new Date(base);
@@ -120,7 +146,7 @@
     const sixHours = 6 * 3600000;
     const publishLatency = 4 * 3600000;
     const expected =
-      Math.floor((Date.now() - publishLatency) / sixHours) * sixHours;
+      Math.floor(((nowTick || Date.now()) - publishLatency) / sixHours) * sixHours;
     return date.getTime() < expected - 30 * 60000;
   });
 </script>
@@ -140,11 +166,13 @@
       <div class="timeline-compact">
         <strong>
           {minuteMode && activeMinute
-            ? `+${activeMinute.lead_min} min · ${pyDateTime(activeMinute.valid_utc)} PY`
-            : `+${forecastHours[hourIdx] ?? 0}h · ${formatAsuncionDateTime(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY`}
+            ? `${pyDateTime(activeMinute.valid_utc)} PY · +${activeMinute.lead_min} min`
+            : `${formatAsuncionTime(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY · +${forecastHours[hourIdx] ?? 0}h`}
         </strong>
         <span>
-          {minuteMode ? "Ensamble de movimiento" : activeMeta.short}
+          {minuteMode
+            ? "Ensamble de movimiento"
+            : `${formatAsuncionDate(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} · ${activeMeta.short}`}
           {#if cycleStale} · ⚠ ciclo viejo{/if}
         </span>
       </div>
@@ -177,7 +205,11 @@
               else onRequestNowcast();
             }}
           >
-            {nowcastStatus === "loading" ? "Cargando…" : "Minutos"}
+            {nowcastStatus === "loading"
+              ? "Cargando…"
+              : nowcastStatus === "pending"
+                ? "Minutos · pendiente"
+                : "Minutos"}
           </button>
           {#if !minuteMode}
             <button
@@ -189,7 +221,7 @@
                 : "Volver al paso más cercano a la hora actual y seguirlo"}
               onclick={snapToNow}
             >
-              Ahora
+              {followNow ? "Siguiendo" : "Ahora"}
             </button>
           {/if}
           {#if minuteMode}
@@ -205,9 +237,11 @@
         </div>
         <strong>
           {#if minuteMode && activeMinute}
-            +{activeMinute.lead_min} min · {pyTime(activeMinute.valid_utc)} PY
+            {pyTime(activeMinute.valid_utc)} PY
+            <span class="lead-badge">+{activeMinute.lead_min} min</span>
           {:else}
-            +{forecastHours[hourIdx] ?? 0}h · {formatAsuncionDateTime(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY
+            {formatAsuncionTime(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} PY
+            <span class="lead-badge">+{forecastHours[hourIdx] ?? 0}h</span>
           {/if}
         </strong>
         <span>
@@ -218,37 +252,36 @@
         <small class="slider-sub">
           {minuteMode
             ? "Experimental · no calibrado · 10 miembros, solo movimiento"
-            : `${dataBadge} · ciclo ${formatAsuncionDateTime(mvpData?.meta?.generated_utc, 0)} PY`}
+            : `${formatAsuncionDate(mvpData?.meta?.generated_utc, forecastHours[hourIdx] ?? 0)} · ${dataBadge} · ciclo ${formatAsuncionTime(mvpData?.meta?.generated_utc, 0)} PY`}
         </small>
         {#if cycleStale}
           <small class="slider-sub" style="color:#eab308;">
             ⚠ Ciclo viejo: {cycleAgeHours.toFixed(0)} h desde el ciclo.
           </small>
         {/if}
-        {#if nowcastStatus === "loading"}
-          <small class="slider-sub" style="color:#38bdf8;">Cargando nowcast de corto plazo…</small>
-        {:else if nowcastStatus === "pending"}
-          <small class="slider-sub" style="color:#f59e0b;">
-            Nowcast de corto plazo no disponible en este servidor.
-          </small>
+
+      </div>
+      <div class="slider-track">
+        <input
+          type="range"
+          min="0"
+          max={(minuteMode ? nowcastLeads.length : forecastHours.length) - 1}
+          step="1"
+          value={minuteMode ? minuteIdx : hourIdx}
+          oninput={(event) => {
+            const value = Number(event.currentTarget.value);
+            if (minuteMode) minuteIdx = value;
+            else {
+              onManualHour();
+              hourIdx = value;
+            }
+          }}
+          aria-label={minuteMode ? "Minutos de anticipación" : "Hora del pronóstico"}
+        />
+        {#if !minuteMode && nowPos != null}
+          <span class="now-marker" style={`left:${nowPos}%`} title="Hora actual" aria-hidden="true"></span>
         {/if}
       </div>
-      <input
-        type="range"
-        min="0"
-        max={(minuteMode ? nowcastLeads.length : forecastHours.length) - 1}
-        step="1"
-        value={minuteMode ? minuteIdx : hourIdx}
-        oninput={(event) => {
-          const value = Number(event.currentTarget.value);
-          if (minuteMode) minuteIdx = value;
-          else {
-            onManualHour();
-            hourIdx = value;
-          }
-        }}
-        aria-label={minuteMode ? "Minutos de anticipación" : "Hora del pronóstico"}
-      />
       <div class="ticks">
         {#if minuteMode}
           {#each nowcastLeads as item}
@@ -256,7 +289,9 @@
           {/each}
         {:else}
           {#each forecastHours as h}
-            <span>+{h}h</span>
+            <span title={`${formatAsuncionTime(mvpData?.meta?.generated_utc, h)} PY`}>
+              {formatAsuncionTime(mvpData?.meta?.generated_utc, h).slice(0, 2)}h
+            </span>
           {/each}
         {/if}
       </div>
