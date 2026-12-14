@@ -92,9 +92,11 @@ The systemd units `ara-live-goes.timer`, `ara-live-goes-products.timer` and
 `ara-live-nwp.timer` call those modes. The NWP timer runs at **04:45, 10:45,
 16:45 and 22:45 UTC** (with up to 5 min of randomized delay). GFS 0.25° f024 is
 normally published about four hours after the cycle, so the :45 slot avoids
-fetching the previous cycle; ECMWF has a longer latency and its blend is applied
-only when its cycle matches the GFS/GEFS cycle already loaded (see
-`docs/ECMWF_OPEN_DATA.md`). A timer run restarts the reader so the new cycle is
-loaded immediately. The base `rocker/geospatial:4.6.2`
+fetching the previous cycle. GFS, GEFS, WRF-SMN and ECMWF artifacts are merged
+only when their `cycle_utc` matches the live GFS cycle: every lead is relative
+to its own cycle, so a mismatched source is skipped and reported as degraded
+instead of shifting fields in time. ECMWF has a longer latency, so its blend
+usually waits for the next matching cycle (see `docs/ECMWF_OPEN_DATA.md`). A
+timer run restarts the reader so the new cycle is loaded immediately. The base `rocker/geospatial:4.6.2`
 image does not ship `curl`; the products fetcher needs it for the S3 listing,
 which is why `scripts/R-geo.Dockerfile` installs `curl` and `netcdf-bin`.

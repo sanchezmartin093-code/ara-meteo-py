@@ -182,7 +182,7 @@
         <small class="slider-sub">
           {minuteMode
             ? "Experimental · no calibrado · 10 miembros, solo movimiento"
-            : `${dataBadge} · generado ${formatAsuncionDateTime(mvpData?.meta?.generated_utc, 0)} PY`}
+            : `${dataBadge} · ciclo ${formatAsuncionDateTime(mvpData?.meta?.generated_utc, 0)} PY`}
         </small>
         {#if cycleStale}
           <small class="slider-sub" style="color:#eab308;">

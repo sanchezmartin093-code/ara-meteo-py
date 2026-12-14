@@ -657,9 +657,15 @@ pub async fn refresh_wrf_smn(store: &ArchiveStore, sources: &SharedSources, nwp_
     }
 }
 
-fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) {
+fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) -> bool {
+    // GEFS frames are keyed by lead relative to the GEFS cycle. Merging a 00Z
+    // ensemble into a 06Z deterministic base would shift every probability by
+    // six hours, so the cycles must match exactly.
+    if ens.cycle_utc != base.cycle_utc {
+        return false;
+    }
     if !same_grid(&base.grid, &ens.grid) || !same_grid(&base.py_grid, &ens.py_grid) {
-        return;
+        return false;
     }
     for (h, ef) in &ens.frames {
         if let Some(bf) = base.frames.get_mut(h) {
@@ -680,6 +686,7 @@ fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) {
     if !base.source.contains("GEFS") {
         base.source = format!("{} + GEFS {}", base.source, ens.cycle_utc);
     }
+    true
 }
 
 /// Load the NOAA GEFS probability fields (public domain, 31 members) and merge
@@ -711,27 +718,37 @@ pub async fn refresh_nwp_gefs(store: &ArchiveStore, sources: &SharedSources, nwp
     let cycle = parsed.cycle_utc.clone();
     let n_frames = parsed.frames.len();
     let mut guard = nwp_data.write().await;
-    if let Some(ref mut gfs) = *guard {
-        merge_ensemble(gfs, &parsed);
+    let merged = if let Some(ref mut gfs) = *guard {
+        merge_ensemble(gfs, &parsed)
     } else {
         *guard = Some(parsed);
-    }
+        true
+    };
+    let base_cycle = guard.as_ref().map(|d| d.cycle_utc.clone());
     drop(guard);
 
     let mut s_guard = sources.write().await;
     if let Some(st) = s_guard.get_mut("nwp_gefs") {
-        st.status = "live".into();
         st.last_attempt_utc = Some(format_epoch_utc(
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_secs())
                 .unwrap_or(0),
         ));
-        st.last_ok_utc = Some(cycle);
         st.last_bytes = bytes.len();
-        st.last_error = None;
-        if n_frames > 0 {
-            st.snapshots_saved += 1;
+        if merged {
+            st.status = "live".into();
+            st.last_ok_utc = Some(cycle);
+            st.last_error = None;
+            if n_frames > 0 {
+                st.snapshots_saved += 1;
+            }
+        } else {
+            st.status = "degraded".into();
+            st.last_error = Some(format!(
+                "GEFS cycle {cycle} does not match the live base cycle {}; not merged",
+                base_cycle.as_deref().unwrap_or("(none)")
+            ));
         }
     }
 }
@@ -1694,6 +1711,38 @@ mod tests {
         let mut artifacts = BTreeMap::new();
         artifacts.insert(artifact.step_hours.unwrap_or(3), artifact);
         blend_ecmwf_artifacts(nwp, &artifacts)
+    }
+
+    #[test]
+    fn test_gefs_merge_requires_matching_cycle() {
+        let mut base = synthetic_nwp(6, 9);
+        let mut ens = synthetic_nwp(6, 9);
+        ens.cycle_utc = "2026-12-12T00:00:00Z".into();
+        {
+            let f = ens.py_frames.get_mut("3").unwrap();
+            f.ens_rain_1mm = Some(vec![0.5; 9]);
+            f.ens_rain_15mm = Some(vec![0.3; 9]);
+            f.ens_rain_30mm = Some(vec![0.2; 9]);
+            f.ens_gust_70kmh = Some(vec![0.4; 9]);
+        }
+
+        assert!(
+            !merge_ensemble(&mut base, &ens),
+            "a 00Z ensemble must not be merged into an 18Z base"
+        );
+        assert!(base.py_frames["3"].ens_rain_1mm.is_none());
+        assert!(base.py_frames["3"].ens_gust_70kmh.is_none());
+        assert!(!base.source.contains("+ GEFS"), "no provenance when skipped");
+        assert_eq!(base.cycle_utc, "2026-12-11T18:00:00Z");
+
+        ens.cycle_utc = base.cycle_utc.clone();
+        assert!(merge_ensemble(&mut base, &ens));
+        assert_eq!(base.py_frames["3"].ens_rain_1mm.as_ref().unwrap()[0], 0.5);
+        assert_eq!(
+            base.py_frames["3"].ens_gust_70kmh.as_ref().unwrap()[0],
+            0.4
+        );
+        assert!(base.source.contains("+ GEFS 2026-12-11T18:00:00Z"));
     }
 
     #[test]
