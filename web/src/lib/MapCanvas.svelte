@@ -153,18 +153,43 @@
       firstFrame = false;
       return;
     }
-    const { grid, frame, values } = currentGridValues();
     const mode = rasterMode();
-    const [w, s, e, n] = grid.bbox;
-    const update = map.getSource("hazard-raster").updateImage({
-      url: renderGridToDataUrl(values, grid, { fullField: showFullField, mode }),
-      coordinates: [[w, n], [e, n], [e, s], [w, s]],
-    });
-    // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
-    update?.catch?.(() => {});
-    const contour = contourSpec(frame, grid);
+    const applyImage = (sourceId, grid, values, forceFull = false) => {
+      if (!map?.getSource(sourceId)) return;
+      const [w, s, e, n] = grid.bbox;
+      const update = map.getSource(sourceId).updateImage({
+        url: renderGridToDataUrl(values, grid, {
+          fullField: showFullField || forceFull,
+          mode,
+        }),
+        coordinates: [[w, n], [e, n], [e, s], [w, s]],
+      });
+      update?.catch?.(() => {});
+    };
+
+    // South America first (always), then the high-resolution Paraguay overlay.
+    const macro = gridValuesFor("macro_sa");
+    if (macro) applyImage("hazard-raster-macro", macro.grid, macro.values, true);
+
+    const py = gridValuesFor("focus_py");
+    const pyVisible = Boolean(py) && !nowcast?.grid && domain === "focus_py";
+    if (pyVisible) {
+      applyImage("hazard-raster", py.grid, py.values);
+    } else if (nowcast?.grid && Array.isArray(nowcast.values)) {
+      applyImage("hazard-raster", nowcast.grid, nowcast.values);
+    }
+    if (map?.getLayer("hazard-raster-layer")) {
+      map.setLayoutProperty(
+        "hazard-raster-layer",
+        "visibility",
+        pyVisible || Boolean(nowcast?.grid) ? "visible" : "none",
+      );
+    }
+
+    const active = currentGridValues();
+    const contour = contourSpec(active.frame, active.grid);
     const drawn = contour
-      ? extractContours(contour.values, grid, contour.levels)
+      ? extractContours(contour.values, active.grid, contour.levels)
       : { lines: { type: "FeatureCollection", features: [] }, labels: { type: "FeatureCollection", features: [] } };
     map.getSource("alert-polygons")?.setData(drawn.lines);
     map.getSource("alert-contour-label-points")?.setData(drawn.labels);
@@ -255,6 +280,14 @@
       return { grid: nowcast.grid, values: nowcast.values };
     }
     const { grid, frame } = getRenderGridForDomain(data, activeHour, domain);
+    return { grid, frame, values: valuesForLayer(frame, layer, grid) };
+  }
+
+  // Domain-specific layers: South America always paints the macro grid, while
+  // the high-resolution Paraguay grid is overlaid on top when available.
+  function gridValuesFor(domainKey) {
+    const { grid, frame } = getRenderGridForDomain(data, activeHour, domainKey);
+    if (!grid || !frame) return null;
     return { grid, frame, values: valuesForLayer(frame, layer, grid) };
   }
 
@@ -364,15 +397,16 @@
     }
     layersReady = false;
     map.resize();
-    const { grid, frame, values } = currentGridValues();
+    const initial = gridValuesFor("focus_py") || gridValuesFor("macro_sa");
+    if (!initial) return;
     const mode = rasterMode();
-    const [w, s, e, n] = grid.bbox;
+    const [w, s, e, n] = initial.grid.bbox;
     const styleLayers = map.getStyle().layers || [];
     const firstLabel = styleLayers.find((l) => l.type === "symbol")?.id;
 
     map.addSource("hazard-raster", {
       type: "image",
-      url: renderGridToDataUrl(values, grid, { fullField: showFullField, mode }),
+      url: renderGridToDataUrl(initial.values, initial.grid, { fullField: showFullField, mode }),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     map.addLayer(
@@ -380,10 +414,31 @@
         id: "hazard-raster-layer",
         type: "raster",
         source: "hazard-raster",
+        layout: { visibility: domain === "focus_py" ? "visible" : "none" },
         paint: { "raster-opacity": 0.72, "raster-resampling": "linear", "raster-fade-duration": 0 },
       },
       firstLabel
     );
+
+    // Macro layer underneath: paints all of South America even in the Paraguay view.
+    const macro = gridValuesFor("macro_sa");
+    if (macro) {
+      const [mw, ms, me, mn] = macro.grid.bbox;
+      map.addSource("hazard-raster-macro", {
+        type: "image",
+        url: renderGridToDataUrl(macro.values, macro.grid, { fullField: true, mode }),
+        coordinates: [[mw, mn], [me, mn], [me, ms], [mw, ms]],
+      });
+      map.addLayer(
+        {
+          id: "hazard-raster-macro-layer",
+          type: "raster",
+          source: "hazard-raster-macro",
+          paint: { "raster-opacity": 0.55, "raster-resampling": "linear", "raster-fade-duration": 0 },
+        },
+        "hazard-raster-layer"
+      );
+    }
 
     // Live GOES-19 ABI C13 Infrared Satellite PNG + GLM Lightning Flashes are
     // added by addGoesLayers(), which also runs when the asynchronous GOES
@@ -442,9 +497,9 @@
       firstLabel
     );
 
-    const initialContour = contourSpec(frame, grid);
+    const initialContour = contourSpec(initial.frame, initial.grid);
     const initialDrawn = initialContour
-      ? extractContours(initialContour.values, grid, initialContour.levels)
+      ? extractContours(initialContour.values, initial.grid, initialContour.levels)
       : { lines: { type: "FeatureCollection", features: [] }, labels: { type: "FeatureCollection", features: [] } };
     map.addSource("alert-polygons", {
       type: "geojson",

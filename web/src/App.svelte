@@ -45,7 +45,7 @@
   let mvpData = $state(null);
   let sources = $state([]);
   let liveSnapshot = $state(null);
-  let domain = $state(readViewState().domain ?? "focus_py");
+  let domain = $state(readViewState().domain ?? "macro_sa");
   let layer = $state("threat");
   let hourIdx = $state(0);
   let followNow = $state(true);
