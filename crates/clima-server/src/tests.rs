@@ -1061,3 +1061,24 @@ async fn test_live_mvp_clears_demo_eta_vectors() {
         "live mode must not render the hard-coded demo ETA vectors"
     );
 }
+
+#[test]
+fn trim_live_horizon_starts_at_current_hour_and_caps_at_24h() {
+    let hours: Vec<u32> = (0..=30).collect();
+    let cycle = "2026-12-14T06:00:00Z";
+    // 11.5 hours after 06:00Z = 17:30Z (14:30 PY) -> min_lead = 11
+    let now_sec = crate::surface::parse_utc_to_epoch("2026-12-14T17:30:00Z").unwrap();
+    let trimmed = crate::trim_live_horizon(&hours, cycle, now_sec);
+    assert_eq!(trimmed.first().copied(), Some(11));
+    assert_eq!(trimmed.last().copied(), Some(30));
+    assert_eq!(trimmed.len(), 20);
+}
+
+#[test]
+fn trim_live_horizon_keeps_all_when_cycle_is_stale() {
+    let hours: Vec<u32> = (0..=24).collect();
+    let cycle = "2026-12-10T06:00:00Z";
+    let now_sec = crate::surface::parse_utc_to_epoch("2026-12-14T17:30:00Z").unwrap();
+    let trimmed = crate::trim_live_horizon(&hours, cycle, now_sec);
+    assert_eq!(trimmed, hours);
+}

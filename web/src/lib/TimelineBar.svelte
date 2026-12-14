@@ -187,6 +187,22 @@
       Math.floor(((nowTick || Date.now()) - publishLatency) / sixHours) * sixHours;
     return date.getTime() < expected - 30 * 60000;
   });
+  const showTickLabel = (idx) => {
+    if (forecastHours.length <= 12) return true;
+    if (idx === 0 || idx === dayChangeIdx) return true;
+    if (idx === forecastHours.length - 1) {
+      return Math.abs(idx - dayChangeIdx) >= 2 && idx % 3 !== 1;
+    }
+    if (dayChangeIdx >= 0 && Math.abs(idx - dayChangeIdx) === 1) return false;
+    return idx % 3 === 0;
+  };
+
+  const tickLabelText = (h, idx) => {
+    if (!showTickLabel(idx)) return "·";
+    if (idx === 0 && nowPos != null && nowPos < 10) return "Ahora";
+    const hh = formatAsuncionTime(baseUtc, h).slice(0, 2);
+    return idx === dayChangeIdx ? `Mañ·${hh}h` : `${hh}h`;
+  };
 </script>
 
 <footer class="timeline-dock" class:collapsed class:sheet-open={sheetOpen}>
@@ -223,7 +239,7 @@
             {:else}
               <span>{formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · {formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)}</span>
             {/if}
-            <span style="font-weight:500;color:#94a3b8;font-size:12px;">· {friendlyLayerName}</span>
+            <span style="font-weight:500;color:#94a3b8;font-size:12px;">· {friendlyLayerName}{!minuteMode ? " (1h)" : ""}</span>
           </button>
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
             {#if hasMinutes || nowcastStatus === "loading"}
@@ -245,7 +261,7 @@
                   else onRequestNowcast();
                 }}
               >
-                {nowcastStatus === "loading" ? "…" : "0–60m"}
+                {nowcastStatus === "loading" ? "…" : "En vivo 0–60m"}
               </button>
             {/if}
             {#if !minuteMode}
@@ -304,9 +320,13 @@
           {#each forecastHours as h, idx}
             <span
               title={`${formatAsuncionCalendarDay(baseUtc, h, nowTick || Date.now())} · ${formatAsuncionTime(baseUtc, h)} PY`}
-              style={idx === dayChangeIdx ? "color:#38bdf8;font-weight:700;" : undefined}
+              style={idx === dayChangeIdx
+                ? "color:#38bdf8;font-weight:700;"
+                : !showTickLabel(idx)
+                  ? "opacity:0.35;"
+                  : undefined}
             >
-              {idx === dayChangeIdx ? `Mañ·${formatAsuncionTime(baseUtc, h).slice(0, 2)}h` : `${formatAsuncionTime(baseUtc, h).slice(0, 2)}h`}
+              {tickLabelText(h, idx)}
             </span>
           {/each}
         {/if}

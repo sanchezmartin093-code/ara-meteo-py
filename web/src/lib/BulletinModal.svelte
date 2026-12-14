@@ -40,7 +40,12 @@
     if (dept) savePlace({ id: `dept-${dept.id}`, label: dept.name, deptId: dept.id });
   }
 
-  const WINDOW_INDICES = [0, 3, 4, 5, 6, 7];
+  const windowIndices = $derived.by(() => {
+    const n = mvpData?.meta?.forecast_hours?.length ?? 0;
+    if (n <= 6) return Array.from({ length: n }, (_, i) => i);
+    const picks = [0, 0.16, 0.33, 0.55, 0.78, 1].map((f) => Math.round(f * (n - 1)));
+    return [...new Set(picks)];
+  });
 
   function dominantHazard(cell) {
     const candidates = [
@@ -102,7 +107,7 @@
     if (!mvpData) return [];
     const hours = mvpData.meta.forecast_hours;
     return activePlaces.map((dept) => {
-      const cells = WINDOW_INDICES.map((idx) => {
+      const cells = windowIndices.map((idx) => {
         const h = hours[idx] ?? 0;
         return { idx, h, ...cellSummary(dept, h) };
       });
@@ -251,7 +256,7 @@
             <tr>
               <th>Sector (tocar = mapa)</th>
               {#if mvpData}
-                {#each WINDOW_INDICES as idx}
+                {#each windowIndices as idx}
                   {@const h = mvpData.meta.forecast_hours[idx]}
                   <th>
                     <button

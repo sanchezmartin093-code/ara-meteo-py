@@ -52,7 +52,33 @@ use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 
-const FORECAST_HOURS: [u32; 8] = [0, 1, 2, 3, 6, 12, 18, 24];
+const FORECAST_HOURS: [u32; 25] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+];
+
+/// Keep only hourly leads from "now" (`floor((now - cycle) / 1h)`) up to +24h,
+/// falling back to the full lead list when fewer than 6 leads remain (e.g. stale/test fixtures).
+pub(crate) fn trim_live_horizon(hours: &[u32], cycle_utc: &str, now_sec: u64) -> Vec<u32> {
+    let Some(cycle_epoch) = surface::parse_utc_to_epoch(cycle_utc) else {
+        return hours.to_vec();
+    };
+    let min_lead = if now_sec >= cycle_epoch {
+        ((now_sec - cycle_epoch) / 3600) as u32
+    } else {
+        0
+    };
+    let max_lead = min_lead.saturating_add(24);
+    let trimmed: Vec<u32> = hours
+        .iter()
+        .copied()
+        .filter(|&h| h >= min_lead && h <= max_lead)
+        .collect();
+    if trimmed.len() >= 6 {
+        trimmed
+    } else {
+        hours.to_vec()
+    }
+}
 
 #[derive(Serialize)]
 struct HealthStatus {
@@ -595,7 +621,15 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
         hours.sort_unstable();
         hours.dedup();
         if !hours.is_empty() {
-            out.meta.forecast_hours = hours;
+            let trimmed = trim_live_horizon(&hours, &gfs.cycle_utc, current_epoch_secs());
+            if trimmed.len() < hours.len() {
+                let keep: std::collections::HashSet<u32> = trimmed.iter().copied().collect();
+                out.frames
+                    .retain(|k, _| k.parse::<u32>().map(|h| keep.contains(&h)).unwrap_or(false));
+                out.py_frames
+                    .retain(|k, _| k.parse::<u32>().map(|h| keep.contains(&h)).unwrap_or(false));
+            }
+            out.meta.forecast_hours = trimmed;
         }
         // Demo ETA vectors are hard-coded in the fallback payload. Never carry
         // them into a live view: they are replaced below only when a real storm

@@ -140,7 +140,9 @@
     mapView = { lon, lat, zoom, tick: mapView.tick + 1 };
   }
 
-  const forecastHours = $derived(mvpData ? mvpData.meta.forecast_hours : [0, 1, 2, 3, 6, 12, 18, 24]);
+  const forecastHours = $derived(
+    mvpData ? mvpData.meta.forecast_hours : Array.from({ length: 25 }, (_, i) => i)
+  );
   const activeHour = $derived(forecastHours[hourIdx] ?? 0);
 
   const activeSavedDept = $derived.by(() => {

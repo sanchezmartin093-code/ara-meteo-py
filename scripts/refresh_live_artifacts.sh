@@ -30,7 +30,7 @@ run_r() {
   docker run --rm --user root \
     -e HOME=/tmp \
     -e GEFS_MEMBERS="${GEFS_MEMBERS:-31}" \
-    -e GEFS_HOURS="${GEFS_HOURS:-0,3,6,12,18,24}" \
+    -e GEFS_HOURS="${GEFS_HOURS:-0,3,6,9,12,15,18,21,24,27,30}" \
     -v "${REPO}:/work:ro" \
     -v "${ARCHIVE}:/archive" \
     -w /work \

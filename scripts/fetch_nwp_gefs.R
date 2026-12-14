@@ -18,7 +18,7 @@ args <- commandArgs(trailingOnly = TRUE)
 out_json <- if (length(args) >= 1) args[1] else "datos/archive/nwp/gefs_live_latest.json"
 dir.create(dirname(out_json), recursive = TRUE, showWarnings = FALSE)
 
-hours <- as.integer(strsplit(Sys.getenv("GEFS_HOURS", "0,3,6,12,18,24"), ",")[[1]])
+hours <- as.integer(strsplit(Sys.getenv("GEFS_HOURS", "0,3,6,9,12,15,18,21,24,27,30"), ",")[[1]])
 hours <- sort(unique(hours[is.finite(hours)]))
 n_members <- as.integer(Sys.getenv("GEFS_MEMBERS", "31"))
 n_members <- max(2L, min(31L, n_members))

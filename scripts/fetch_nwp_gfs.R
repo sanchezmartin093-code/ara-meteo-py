@@ -495,7 +495,13 @@ run_selftest <- function() {
 main <- function() {
   dir.create(dirname(out_json), recursive = TRUE, showWarnings = FALSE)
 
-  hours <- c(0, 1, 2, 3, 4, 5, 6, 12, 18, 24)
+  hours_env <- trimws(Sys.getenv("GFS_HOURS", ""))
+  hours <- if (nzchar(hours_env)) {
+    parsed <- as.integer(strsplit(hours_env, ",")[[1]])
+    sort(unique(parsed[is.finite(parsed) & parsed >= 0L]))
+  } else {
+    0:30
+  }
   sa_ext <- ext(-82, -34, -56, 13)
   py_ext <- ext(-63.5, -53.5, -28.5, -19.0)
 
