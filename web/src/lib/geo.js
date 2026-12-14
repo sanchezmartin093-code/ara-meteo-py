@@ -607,12 +607,17 @@ export function extractContours(values, grid, levels) {
           // 24 segments so the numeric label has somewhere to sit.
           segIndex += 1;
           if (segIndex % 24 === 0) {
+            let rotation =
+              (Math.atan2(p2[1] - p1[1], p2[0] - p1[0]) * 180) / Math.PI;
+            // Keep labels readable: never upside down.
+            if (rotation > 90) rotation -= 180;
+            if (rotation < -90) rotation += 180;
             labels.push({
               type: "Feature",
               properties: {
                 ...props,
                 kind: "label",
-                rotation: (Math.atan2(p2[1] - p1[1], p2[0] - p1[0]) * 180) / Math.PI,
+                rotation,
               },
               geometry: {
                 type: "Point",

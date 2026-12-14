@@ -163,18 +163,6 @@
     // MapLibre aborts an in-flight image when a newer frame arrives; ignore it.
     update?.catch?.(() => {});
     const contour = contourSpec(frame, grid);
-    if (window.__araMap) {
-      window.__araDebugContour = {
-        layer,
-        windMode,
-        domain,
-        hasFrame: !!frame,
-        gust: Array.isArray(frame?.gust_kmh),
-        gustLen: frame?.gust_kmh?.length ?? null,
-        levels: contour ? contour.levels.length : null,
-        valuesLen: contour?.values?.length ?? null,
-      };
-    }
     const drawn = contour
       ? extractContours(contour.values, grid, contour.levels)
       : { lines: { type: "FeatureCollection", features: [] }, labels: { type: "FeatureCollection", features: [] } };
@@ -1029,9 +1017,6 @@
       attributionControl: false,
     });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
-    if (new URLSearchParams(window.location.search).has("debugMap")) {
-      window.__araMap = map;
-    }
     // Metric scale above the timeline dock; CSS offsets it below the menu.
     map.addControl(
       new maplibregl.ScaleControl({ maxWidth: 80, unit: "metric" }),
