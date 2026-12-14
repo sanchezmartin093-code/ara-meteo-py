@@ -10,7 +10,7 @@ shown in the left drawer.
 
 | Rail button | Key | What it represents | Main inputs |
 |---|---|---|---|
-| **Amen.** | `threat` | Conservative composite: maximum of the five hazard fields over the active domain (South America by default, Paraguay when focused). Screening index, **not a probability**. | rain, storm, wind gust, hail proxy, raudal |
+| **Amen.** | `threat` | Conservative composite: maximum of the five hazard fields over the active domain (Paraguay by default; South America in the `macro_sa` view). Screening index, **not a probability**. | rain, storm, wind gust, hail proxy, raudal |
 | **Lluvia** | `rain` | Two modes: **GFS rain rate (mm/h)** by default, or **GEFS P(rain ≥ 1 mm/h)** as the secondary view. Probability is not a rain amount. | GEFS/GFS/ECMWF/WRF, antecedent rain |
 | **Convec.** | `storm` | Two modes: **CAPE (J/kg)** by default, or **probability of organised convection**. CAPE is the environment, not the intensity. | CAPE/CIN, 0–6 km shear, ensemble rain, GOES/GLM cold tops, BTD and cooling |
 | **Viento** | `wind_gust` | Two modes: **GFS gust speed (km/h)** or **P(gust ≥ 70 km/h)**. The probability is not a wind speed. | GFS 10 m gust, GEFS gust ensemble |
@@ -35,9 +35,10 @@ The app opens on **Amenaza**:
 
 - Cell value = `max(rain, storm, wind_gust, hail_proxy, flash_flood)`.
 - Values below 30 are hidden to avoid washing the map with low probabilities.
-- The composite covers the **active domain**: the South America grid in the
-  macro view and the higher-resolution Paraguay grid when the map focuses on
-  Paraguay. All five individual layers follow the same rule.
+- The composite covers the **active domain**: the higher-resolution Paraguay
+  grid by default, and the South America grid in the `macro_sa` view. All five
+  individual layers follow the same rule. Share links can force a domain with
+  `?domain=focus_py` or `?domain=macro_sa`.
 - If the composite is high, open the individual layer to identify the driver.
 
 ## 3. Timeline vs satellite
@@ -188,6 +189,17 @@ collapsed by default:
   inflation, rank histogram and `is_skill_claim = false`.
 - **Shadow season:** snapshots, coverage, non-live fraction, span, gaps and the
   coverage gate (`CUMPLIDA` / `NO CUMPLIDA`). The season remains open.
+
+## 3.2 Shareable view state
+
+The URL mirrors `layer`, `mode`, `domain` and, only when the timeline is in
+manual mode, `h`. While the app is following the clock it omits `h`, so a
+reload keeps following. `domain=focus_py` opens the map on Paraguay;
+`domain=macro_sa` opens the continental context. The side drawer has a
+**Copiar enlace** action with a clipboard fallback. Coordinates and the picked
+point are never written to the URL. The first paint shows a small shimmering
+**Cargando pronóstico…** bar over the timeline area until the hourly payload
+arrives.
 
 ## 3.1 Status and trust
 

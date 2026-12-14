@@ -38,7 +38,7 @@
   let mvpData = $state(null);
   let sources = $state([]);
   let liveSnapshot = $state(null);
-  let domain = $state("macro_sa");
+  let domain = $state(readViewState().domain ?? "focus_py");
   let layer = $state("threat");
   let hourIdx = $state(0);
   let followNow = $state(true);
@@ -567,9 +567,10 @@
     }
     if (shared.domain) {
       domain = shared.domain;
-      // The camera is not part of the shared state, but a focus link that
-      // opens on the continental view would look broken.
+      // The camera is not part of the shared state, but a link that asks for
+      // the other domain must not open on the default camera.
       if (shared.domain === "focus_py") flyTo(-57.6, -24.5, 4.9);
+      else if (shared.domain === "macro_sa") flyTo(-59.0, -21.0, 2.7);
     }
     if (shared.h != null) {
       const leads = load?.meta?.forecast_hours ?? [];
@@ -808,6 +809,14 @@
   view={mapView}
   onPick={handleMapPick}
 />
+
+{#if !mvpData}
+  <div class="boot-skeleton" role="status" aria-live="polite">
+    <span class="status-dot"></span>
+    <span>Cargando pronóstico…</span>
+    <span class="boot-bar" aria-hidden="true"></span>
+  </div>
+{/if}
 
 <header class="topbar">
   <div style="display:flex;align-items:center;pointer-events:auto;">

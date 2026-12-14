@@ -931,8 +931,8 @@
     map = new maplibregl.Map({
       container: mapContainer,
       style: MAP_STYLE_URL,
-      center: [-59.0, -21.0],
-      zoom: 2.7,
+      center: domain === "focus_py" ? [-57.6, -24.5] : [-59.0, -21.0],
+      zoom: domain === "focus_py" ? 4.9 : 2.7,
       attributionControl: false,
     });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
