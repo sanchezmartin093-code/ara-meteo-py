@@ -65,6 +65,9 @@ class TestDeterministicNowcast(unittest.TestCase):
             }
             motion = {
                 "status": "research-not-integrated",
+                "score": 0.9,
+                "peak_margin": 0.1,
+                "confidence": "high",
                 "motion": {"u_kmh": 10.0, "v_kmh": 5.0},
             }
             paths = {}
