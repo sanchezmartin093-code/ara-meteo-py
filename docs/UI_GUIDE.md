@@ -248,6 +248,40 @@ button stores `ara_tutorial_done=1` in `localStorage` so it does not reopen
 automatically. The **Abrir capas** button closes the drawer and opens the layer
 panel.
 
+### View modes and action-first summary
+
+- The top-bar mode button cycles **Ciudadano → Municipal → Técnico** and the
+  drawer exposes the same three-way selector. The choice persists in
+  `localStorage` (`ara_view_mode`).
+- **Ciudadano:** map, action-first summary (“¿Qué hago ahora?”), alerts CTA,
+  share and quick links; the technical layer rail is hidden.
+- **Municipal:** opens the summary with four operational sector cards
+  (drenaje/raudales, red eléctrica, movilidad, aire libre) derived from the same
+  uncalibrated indices. They are decision-support prompts, not calibrated
+  impacts.
+- **Técnico:** shows the layer rail and full technical controls.
+- The collapsed citizen summary is a discreet pill (`● Sin amenaza ▸`) that
+  expands on click/tap; it does not cover the map or show a large card.
+
+### Reports: offline queue and moderation
+
+- Reports are queued in `localStorage` (`ara_pending_reports_v1`) when the
+  network fails and flushed automatically on reconnect.
+- The report modal explains what to report and the privacy rule (no names,
+  plates or exact addresses).
+- A collapsible **Moderación de reportes (operador)** section accepts
+  `ARA_ADMIN_TOKEN` in memory (never persisted), lists pending reports and
+  calls `POST /api/reports/:id/moderate` to accept/reject.
+
+### Accessibility & mobile checks
+
+- Skip link to the map, visible `:focus-visible` outlines, ARIA live text
+  summary, 44px touch targets on coarse pointers and reduced-motion support
+  (disables animations and wind particles).
+- Automated Lighthouse in citizen and municipal modes: Accessibility 100,
+  Best Practices 100, SEO 100. Native Guaraní review and screen-reader/320px
+  manual testing remain human tasks.
+
 ## 6. Changes in this UI revision
 
 - Added the **Amenaza** composite layer and made it the default view.
