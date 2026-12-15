@@ -1,5 +1,7 @@
 # Ára Alert — `ara-meteo-py`
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/sanchezmartin093-code/ara-meteo-py)](https://m8ven.ai/mcp/sanchezmartin093-code/ara-meteo-py?s=readme)
+
 **Open-source severe-weather nowcasting, surface assimilation, and public alerting prototype for Paraguay.**  
 Live site: **[www.ara-alert.com](https://www.ara-alert.com)** · Author: **Martín Sánchez** ([AUTHORS.md](AUTHORS.md)) · License: **AGPL-3.0-or-later** ([LICENSE](LICENSE))
 
