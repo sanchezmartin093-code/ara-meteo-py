@@ -2,6 +2,8 @@
 
 **Current status:** `docs/SAP.md` is **v0.1 draft, pre-freeze**. No `v0.1-sap-frozen` tag
 exists yet. Do **not** freeze without the science lead’s written sign-off.
+See [`SAP_FREEZE_PACKAGE.md`](SAP_FREEZE_PACKAGE.md) for the prepared freeze record
+and the remaining human actions (sign-off, OSF DOI, tag).
 
 Freezing means: the analysis plan, event definitions, windows, metrics and sensitivity
 analyses are fixed **before** the evaluation period is opened. Deviations are declared

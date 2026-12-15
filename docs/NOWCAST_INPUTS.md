@@ -242,7 +242,9 @@ download data and does not write to `datos/raw/` or `auditoria/`.
 - The DMH station file may be current while many station observations are stale;
   the artifact reports both the file age and the station ages.
 - A missing sensor is explicit; it is never replaced with a calm or zero value.
-- On 2026-12-13 the public OMBG observations endpoint returned HTTP 404; the
-  sensor remains `missing` until the provider restores it or an archive is
-  supplied.
+- On 2026-12-13 the public OMBG observations endpoint returned HTTP 404; by
+  2026-12-15 `proxy_ambient.php` returned an empty `[]` because Ambient Weather
+  replies HTTP 429, and the historical endpoint's newest row is 2026-12-08
+  20:00 UTC. The sensor remains `missing`/`degraded` until the provider
+  restores it or an archive is supplied; no value is imputed.
 - The optical-flow vector is research-only until the shadow evaluation.

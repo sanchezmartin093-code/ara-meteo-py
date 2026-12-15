@@ -106,8 +106,10 @@ artifacts if a step fails. Logs are bounded at `/var/log/ara-ingest.log`,
 
 - **OMBG:** the public `proxy_ambient.php` is a proxy to Ambient Weather. When the
   upstream account is rate-limited (HTTP 429 / empty `[]`) the server reports
-  `ombg_una degraded` rather than inventing pressure. Recovery depends on the
-  upstream station/key; the server retries on the normal ingest cadence.
+  `ombg_una degraded` rather than inventing pressure. As of 2026-12-15 the
+  historical endpoint returned rows only through 2026-12-08 20:00 UTC, so it is
+  not a current-pressure fallback either. Recovery depends on the upstream
+  station/key; the server retries on the normal ingest cadence.
 - **WRF-SMN:** WRF publishes only 00/12 UTC cycles while GFS runs 00/06/12/18;
   the source is intentionally `degraded` on non-matching GFS cycles.
 - **SINARAME radar:** returns 403 without token and the radar is out of service;
