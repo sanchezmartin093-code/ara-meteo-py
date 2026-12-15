@@ -68,6 +68,10 @@ fi
   --dir "$ARCHIVE/snapshots" \
   --out "$STAGE/shadow_status.json"
 
+# Calibration readiness summary (static event catalog; regenerated so the
+# public artifact always reflects the current catalogue and caveat).
+"$PY" scripts/build_raudal_calibration.py || true
+
 # Descriptive live station verification (network fetch of ASOS truth). A
 # failure here must not discard the nowcast artifacts built above.
 if [ -n "$LATEST_SNAP" ]; then

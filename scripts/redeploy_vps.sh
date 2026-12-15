@@ -172,6 +172,12 @@ mounts = [
 host_artifacts = "/opt/ara-alert/datos/outputs"
 if os.path.isdir(host_artifacts) and all(dst != "/app/artifacts" for _, dst, _ in mounts):
     mounts.append((host_artifacts, "/app/artifacts", True))
+if os.path.isdir(host_artifacts) and not any(
+    pair.startswith("ARA_ARTIFACTS_DIR=") for pair in env
+):
+    # Checked before ARA_WEB_DIR so refreshed host artifacts win over any
+    # static bundle copy (e.g. raudal_calibration.json).
+    env.append("ARA_ARTIFACTS_DIR=/app/artifacts")
 network = info["HostConfig"]["NetworkMode"]
 restart = info["HostConfig"]["RestartPolicy"]["Name"] or "unless-stopped"
 
