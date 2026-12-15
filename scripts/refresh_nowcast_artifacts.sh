@@ -72,10 +72,6 @@ fi
 # public artifact always reflects the current catalogue and caveat).
 "$PY" scripts/build_raudal_calibration.py || true
 
-# Machine-readable P2 readiness gates. It only reads local artifacts and env
-# names, so it is safe to refresh on every cycle.
-"$PY" scripts/p2_readiness.py --out "$STAGE/p2_readiness.json" || true
-
 # Descriptive live station verification (network fetch of ASOS truth). A
 # failure here must not discard the nowcast artifacts built above.
 if [ -n "$LATEST_SNAP" ]; then
@@ -102,7 +98,6 @@ for name in \
   short_range_ensemble.json \
   sectoral_impacts.json \
   shadow_status.json \
-  p2_readiness.json \
   live_station_verification.json \
   live_station_verification.csv
 do
@@ -114,5 +109,14 @@ do
     mv -f "$STAGE/$name" "$OUT/$name"
   fi
 done
+
+# P2 readiness is evaluated after the live-verification artifact for this
+# cycle is in place, so the gate sees the current sample and not the previous
+# empty/no-truth fallback. It only reads local artifacts and env names.
+"$PY" scripts/p2_readiness.py --out "$STAGE/p2_readiness.json" || true
+if [ -s "$STAGE/p2_readiness.json" ]; then
+  chmod 644 "$STAGE/p2_readiness.json"
+  mv -f "$STAGE/p2_readiness.json" "$OUT/p2_readiness.json"
+fi
 
 echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') nowcast artifacts refreshed in $OUT"
