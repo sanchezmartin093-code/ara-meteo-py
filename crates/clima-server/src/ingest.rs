@@ -1969,6 +1969,8 @@ mod tests {
             f.ens_rain_15mm = Some(vec![0.3; 9]);
             f.ens_rain_30mm = Some(vec![0.2; 9]);
             f.ens_gust_70kmh = Some(vec![0.4; 9]);
+            f.ens_gust_90kmh = Some(vec![0.2; 9]);
+            f.ens_gust_110kmh = Some(vec![0.1; 9]);
         }
 
         assert!(
@@ -1986,6 +1988,14 @@ mod tests {
         assert_eq!(
             base.py_frames["3"].ens_gust_70kmh.as_ref().unwrap()[0],
             0.4
+        );
+        assert_eq!(
+            base.py_frames["3"].ens_gust_90kmh.as_ref().unwrap()[0],
+            0.2
+        );
+        assert_eq!(
+            base.py_frames["3"].ens_gust_110kmh.as_ref().unwrap()[0],
+            0.1
         );
         assert!(base.source.contains("+ GEFS 2026-12-11T18:00:00Z"));
     }

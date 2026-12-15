@@ -260,11 +260,12 @@ def retained_mass(
     v_kmh: float,
     lead_min: float,
 ) -> float:
-    """Original mass whose uniform-motion destination stays inside the domain.
+    """Expected advected mass that lands inside the open domain.
 
-    The mass gate compares the advected field against this retained mass, so
-    real outflow through the open domain boundary is not reported as a
-    numerical mass-conservation failure.
+    Original cells are forward-splatted with the same bilinear weights used by
+    the backward advection. Mass that lands outside the grid is excluded, so
+    real outflow through the domain boundary is not reported as a numerical
+    mass-conservation failure.
     """
     west, south, east, north = [float(v) for v in bbox]
     if nx < 2 or ny < 2 or len(original) != nx * ny or lead_min <= 0:
@@ -272,7 +273,7 @@ def retained_mass(
     dlon = (east - west) / (nx - 1)
     dlat = (north - south) / (ny - 1)
     dt_h = lead_min / 60.0
-    retained = 0.0
+    expected = 0.0
     for row in range(ny):
         lat = north - row * dlat
         km_lon = dlon * KM_PER_DEG_LON_EQUATOR * math.cos(math.radians(lat))
@@ -280,14 +281,24 @@ def retained_mass(
         drow = (v_kmh * dt_h) / km_lat if km_lat > 0 else 0.0
         dcol = (u_kmh * dt_h) / km_lon if km_lon > 0 else 0.0
         dest_row = row - drow
+        r0 = int(math.floor(dest_row))
+        fr = dest_row - r0
         for col in range(nx):
             value = original[row * nx + col]
             if value is None:
                 continue
+            mass = abs(value)
             dest_col = col + dcol
-            if -0.5 <= dest_row <= ny - 0.5 and -0.5 <= dest_col <= nx - 0.5:
-                retained += abs(value)
-    return retained
+            c0 = int(math.floor(dest_col))
+            fc = dest_col - c0
+            for rr, wr in ((r0, 1.0 - fr), (r0 + 1, fr)):
+                if wr <= 0 or rr < 0 or rr >= ny:
+                    continue
+                for cc, wc in ((c0, 1.0 - fc), (c0 + 1, fc)):
+                    if wc <= 0 or cc < 0 or cc >= nx:
+                        continue
+                    expected += mass * wr * wc
+    return expected
 
 
 def mass_ratio(
