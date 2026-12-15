@@ -1,6 +1,6 @@
 # Ensemble verification — CRPS, Brier and rank histogram
 
-**Status:** small-sample verification, **descriptive only**. **Date:** 2026-12-13.
+**Status:** small-sample verification, **descriptive only**. **Date:** 2026-12-15.
 **Contract:** `ara-alert/ensemble-verification/v1`.
 **Code:** [`scripts/verify_short_range_ensemble.R`](../scripts/verify_short_range_ensemble.R).
 **Output:** `datos/outputs/ensemble_verification.json` (regenerated, gitignored).
@@ -17,7 +17,14 @@ For each archived C13 triple (`t0 → t1 → t2`):
 3. advect `t1` to `t2` for each member;
 4. compare the ensemble with the observed `t2` BT field.
 
-Five cases are available:
+The original five-case snapshot (2026-12-13) is listed below as historical
+reference; the operational archive now grows automatically as live C13 frames
+accumulate. On 2026-12-15 the local archive contained 16 triples. The script no
+longer selects `k` by peeking at test cases: with `--calibrate` it performs
+leave-one-case-out selection over `--spread-candidates` (default 1,2,3,4) and
+reports the held-out CRPS/Brier. `status` becomes `calibrated` only with ≥30
+independent cases and an out-of-sample CRPS/Brier improvement; otherwise it
+stays `descriptive`.
 
 | Case | Motion from | Forecast applied to | Truth | Lead |
 |---|---|---|---|---:|
@@ -56,12 +63,17 @@ The U-shape is the key finding: the truth falls outside the ensemble far more
 often than a calibrated ensemble would produce. The ensemble is
 **underdispersive** (spread 2.4 °C vs RMSE 7.8 °C).
 
-## 3. Provisional correction (spread inflation 3.0)
+## 3. Provisional correction (historical k=3 example)
 
-A transparent inflation of deviations around the ensemble mean was tested on
-the train cases and then applied to the test cases. **k = 3.0** was chosen
-because **k = 4.0** improved the train cases but worsened the 60-minute test
-case (CRPS 4.736 → 5.010). At k = 3, all three test cases improve.
+The original 5-case snapshot inflated deviations around the ensemble mean with
+k = 3.0, chosen after looking at a 2-train/3-test split. That selection is kept
+only as historical diagnostics; it is **not** a pre-registered calibration and
+peeked at test outcomes. The current script replaces it with leave-one-case-out
+selection (`--calibrate`), and the 2026-12-15 16-case descriptive run gives raw
+CRPS 5.081 vs calibrated 4.967 (Brier 0.0337 vs 0.0324), still `descriptive`
+because 16 < 30 and the target is a satellite BT proxy, not surface impact truth.
+
+Historical 5-case k=3 table:
 
 | Metric | Raw (k=1) | Corrected (k=3) |
 |---|---:|---:|
@@ -128,20 +140,20 @@ It is much flatter than the raw U-shape, though still not uniform.
 
 ```bash
 make ensemble-verify-test   # offline selftest
-make ensemble-verify        # evaluate archived C13 triples, k=3 default
+make ensemble-verify        # LOO spread selection (--calibrate)
 
-Rscript scripts/verify_short_range_ensemble.R \
-  --members 10 --spread-inflation 3.0 \
-  --generated-utc 2026-12-13T11:50:00Z \
+Rscript scripts/verify_short_range_ensemble.R --calibrate \
+  --members 10 --spread-candidates 1,2,3,4 \
   --out datos/outputs/ensemble_verification.json
 
-# Raw diagnostic without the provisional correction:
+# Raw diagnostic without any correction:
 Rscript scripts/verify_short_range_ensemble.R --spread-inflation 1.0
 ```
 
 ## 6. Limitations and next steps
 
-1. Five opportunistic cases, two leads (20/30/60 min), one region. Descriptive only.
+1. Fewer than 30 independent archived cases, two leads (20/30/60 min), one
+   region. Descriptive only; the archive grows with each live C13 triple.
 2. Cold-cloud threshold is a proxy, not a surface impact or warning truth.
 3. FSS/CRPS are approximate diagnostics, not the frozen SAP harness.
 4. The k=3 correction passed this small test split; validate it on independent

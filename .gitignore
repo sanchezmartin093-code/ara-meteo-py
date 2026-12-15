@@ -70,3 +70,4 @@ datos/outputs/wrf_smn_probe.json
 datos/outputs/ema_units_report.json
 datos/outputs/shadow_status.json
 datos/outputs/governance_status.json
+datos/outputs/p2_readiness.json

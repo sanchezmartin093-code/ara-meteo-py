@@ -72,6 +72,10 @@ fi
 # public artifact always reflects the current catalogue and caveat).
 "$PY" scripts/build_raudal_calibration.py || true
 
+# Machine-readable P2 readiness gates. It only reads local artifacts and env
+# names, so it is safe to refresh on every cycle.
+"$PY" scripts/p2_readiness.py --out "$STAGE/p2_readiness.json" || true
+
 # Descriptive live station verification (network fetch of ASOS truth). A
 # failure here must not discard the nowcast artifacts built above.
 if [ -n "$LATEST_SNAP" ]; then
@@ -89,6 +93,7 @@ for name in \
   short_range_ensemble.json \
   sectoral_impacts.json \
   shadow_status.json \
+  p2_readiness.json \
   live_station_verification.json \
   live_station_verification.csv
 do

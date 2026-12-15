@@ -329,6 +329,31 @@ fn read_cold_cloud_flag(store: &ArchiveStore) -> Option<bool> {
 }
 
 const RAIN_HISTORY_FILE: &str = "rain_history.json";
+const PRESSURE_HISTORY_FILE: &str = "pressure_history.json";
+
+/// Restore the rolling pressure/wind history after a restart so the wake-low
+/// detector retains its 15-30 min tendencies and wind veer across deploys.
+pub fn load_pressure_history(store: &ArchiveStore, now_sec: u64) -> PressureHistory {
+    let path = store.root.join("surface").join(PRESSURE_HISTORY_FILE);
+    let mut history = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<PressureHistory>(&bytes).ok())
+        .unwrap_or_default();
+    history.prune(now_sec);
+    history
+}
+
+fn persist_pressure_history(store: &ArchiveStore, history: &PressureHistory) {
+    let dir = store.root.join("surface");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join(PRESSURE_HISTORY_FILE);
+    let tmp = dir.join(format!(".{PRESSURE_HISTORY_FILE}.tmp"));
+    if let Ok(bytes) = serde_json::to_vec(history) {
+        if std::fs::write(&tmp, &bytes).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
+}
 
 fn load_rain_history(store: &ArchiveStore, now_sec: u64) -> RainHistory {
     let path = store.root.join("surface").join(RAIN_HISTORY_FILE);
@@ -608,6 +633,8 @@ pub async fn run_ingest_cycle(
     // observed antecedent instead of starting dry.
     let rain = rain_history.read().await;
     persist_rain_history(store, &rain);
+    let pressure = history.read().await;
+    persist_pressure_history(store, &pressure);
 }
 
 pub async fn refresh_nwp_gfs(store: &ArchiveStore, sources: &SharedSources, nwp_data: &SharedNwp) {
@@ -821,11 +848,7 @@ fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) -> bool {
 
 /// Linear interpolation of one optional ensemble field at a fractional step.
 /// `None` in either bracketing frame means "no data", never zero.
-fn interpolate_ens_field(
-    lo: &Option<Vec<f32>>,
-    hi: &Option<Vec<f32>>,
-    t: f32,
-) -> Option<Vec<f32>> {
+fn interpolate_ens_field(lo: &Option<Vec<f32>>, hi: &Option<Vec<f32>>, t: f32) -> Option<Vec<f32>> {
     let (Some(lo), Some(hi)) = (lo, hi) else {
         return None;
     };
@@ -881,12 +904,10 @@ fn interpolate_ensemble_frame_gaps(
             frame.ens_rain_30mm = interpolate_ens_field(&lo.ens_rain_30mm, &hi.ens_rain_30mm, t);
         }
         if frame.ens_gust_70kmh.is_none() {
-            frame.ens_gust_70kmh =
-                interpolate_ens_field(&lo.ens_gust_70kmh, &hi.ens_gust_70kmh, t);
+            frame.ens_gust_70kmh = interpolate_ens_field(&lo.ens_gust_70kmh, &hi.ens_gust_70kmh, t);
         }
         if frame.ens_gust_90kmh.is_none() {
-            frame.ens_gust_90kmh =
-                interpolate_ens_field(&lo.ens_gust_90kmh, &hi.ens_gust_90kmh, t);
+            frame.ens_gust_90kmh = interpolate_ens_field(&lo.ens_gust_90kmh, &hi.ens_gust_90kmh, t);
         }
         if frame.ens_gust_110kmh.is_none() {
             frame.ens_gust_110kmh =
@@ -1227,9 +1248,10 @@ fn apply_ecmwf_artifact(
         return 0;
     };
     let Some(base_epoch) = parse_utc_to_epoch(&base.cycle_utc) else {
-        summary
-            .skipped
-            .push(format!("base cycle {} is not a valid UTC timestamp", base.cycle_utc));
+        summary.skipped.push(format!(
+            "base cycle {} is not a valid UTC timestamp",
+            base.cycle_utc
+        ));
         return 0;
     };
     let Some(valid_epoch) = artifact_epoch.checked_add(u64::from(lead) * 3_600) else {
@@ -1254,9 +1276,9 @@ fn apply_ecmwf_artifact(
         return 0;
     }
     let Ok(target_lead) = u32::try_from(delta_secs / 3_600) else {
-        summary.skipped.push(format!(
-            "{lead}h cycle {cycle} target lead exceeds u32"
-        ));
+        summary
+            .skipped
+            .push(format!("{lead}h cycle {cycle} target lead exceeds u32"));
         return 0;
     };
     let key = target_lead.to_string();
@@ -1679,6 +1701,7 @@ pub fn spawn_ingest_scheduler(
             .map(|d| d.as_secs())
             .unwrap_or(0);
         *rain_history.write().await = load_rain_history(&store, now_sec);
+        *history.write().await = load_pressure_history(&store, now_sec);
         refresh_nwp_gfs(&store, &sources, &nwp_data).await;
         refresh_nwp_gefs(&store, &sources, &nwp_data).await;
         refresh_wrf_smn(&store, &sources, &nwp_data).await;
@@ -1979,20 +2002,17 @@ mod tests {
         );
         assert!(base.py_frames["3"].ens_rain_1mm.is_none());
         assert!(base.py_frames["3"].ens_gust_70kmh.is_none());
-        assert!(!base.source.contains("+ GEFS"), "no provenance when skipped");
+        assert!(
+            !base.source.contains("+ GEFS"),
+            "no provenance when skipped"
+        );
         assert_eq!(base.cycle_utc, "2026-12-11T18:00:00Z");
 
         ens.cycle_utc = base.cycle_utc.clone();
         assert!(merge_ensemble(&mut base, &ens));
         assert_eq!(base.py_frames["3"].ens_rain_1mm.as_ref().unwrap()[0], 0.5);
-        assert_eq!(
-            base.py_frames["3"].ens_gust_70kmh.as_ref().unwrap()[0],
-            0.4
-        );
-        assert_eq!(
-            base.py_frames["3"].ens_gust_90kmh.as_ref().unwrap()[0],
-            0.2
-        );
+        assert_eq!(base.py_frames["3"].ens_gust_70kmh.as_ref().unwrap()[0], 0.4);
+        assert_eq!(base.py_frames["3"].ens_gust_90kmh.as_ref().unwrap()[0], 0.2);
         assert_eq!(
             base.py_frames["3"].ens_gust_110kmh.as_ref().unwrap()[0],
             0.1
@@ -2193,7 +2213,10 @@ mod tests {
 
         assert_eq!(summary.fields_applied, 0);
         assert!(
-            summary.skipped.iter().any(|s| s.contains("no matching frame")),
+            summary
+                .skipped
+                .iter()
+                .any(|s| s.contains("no matching frame")),
             "the reason must name the missing base frame"
         );
         assert_eq!(nwp.py_frames["3"].gust_kmh.as_ref().unwrap()[0], 1.0);
@@ -2213,10 +2236,8 @@ mod tests {
         let mut nwp = synthetic_nwp(6, 9);
         // Extend the base horizon so the valid time of IFS 00Z f006 (06Z)
         // maps to GFS 18Z base +12h.
-        nwp.py_frames
-            .insert("12".to_string(), seeded_frame(9));
-        nwp.frames
-            .insert("12".to_string(), seeded_frame(6 * 9));
+        nwp.py_frames.insert("12".to_string(), seeded_frame(9));
+        nwp.frames.insert("12".to_string(), seeded_frame(6 * 9));
 
         let mut artifact = synthetic_artifact("2026-12-12T00:00:00Z");
         artifact.step_hours = Some(6);
@@ -2237,8 +2258,7 @@ mod tests {
             "the payload cycle must stay the GFS/GEFS cycle"
         );
         assert!(
-            nwp.source
-                .contains("+ ECMWF IFS 0.25 2026-12-12T00:00:00Z"),
+            nwp.source.contains("+ ECMWF IFS 0.25 2026-12-12T00:00:00Z"),
             "provenance names the artifact cycle that contributed"
         );
     }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# setup_vps_ingest_cron.sh — install continuous ingestion, Python nowcast artifact
-# refresh and WRF-SMN refresh cron jobs on the production VPS.
+# setup_vps_ingest_cron.sh — install Python nowcast artifact refresh and
+# WRF-SMN refresh cron jobs on the production VPS. Live surface ingest is owned
+# by clima-server's in-process scheduler (single owner).
 #
 # Usage:
 #   bash scripts/setup_vps_ingest_cron.sh
@@ -14,27 +15,12 @@ ssh -o BatchMode=yes "$HOST" env CONTAINER="$CONTAINER" bash -s <<'REMOTE'
 set -euo pipefail
 mkdir -p /opt/ara-alert /var/log
 
-cat <<EOF >/opt/ara-alert/ingest_tick.sh
-#!/usr/bin/env bash
-set -euo pipefail
-LOCK=/run/ara-ingest.lock
-LOG=/var/log/ara-ingest.log
-
-# Keep log bounded (~2 MB)
-if [ -f "\$LOG" ] && [ "\$(wc -c < "\$LOG")" -gt 2097152 ]; then
-  tail -n 500 "\$LOG" > "\$LOG.tmp" && mv "\$LOG.tmp" "\$LOG"
-fi
-
-exec 9>"\$LOCK"
-if ! flock -n 9; then
-  exit 0
-fi
-
-echo "[\$(date -u '+%Y-%m-%dT%H:%M:%SZ')] starting clima-ingest --once" >> "\$LOG"
-docker exec "$CONTAINER" clima-ingest --once >> "\$LOG" 2>&1
-echo "[\$(date -u '+%Y-%m-%dT%H:%M:%SZ')] finished clima-ingest --once" >> "\$LOG"
-EOF
-chmod +x /opt/ara-alert/ingest_tick.sh
+# The live surface ingest runs inside clima-server's in-process 10-minute
+# scheduler (single owner of DMH/METAR/OMBG and PressureHistory). The previous
+# cron job ran a second `clima-ingest --once` process every 10 min, duplicated
+# upstream requests and could never share in-memory pressure history. Remove it
+# if present; only offline nowcast/WRF artifact refreshes stay in cron.
+rm -f /opt/ara-alert/ingest_tick.sh
 
 # Refresh Python-built nowcast/verification artifacts every 10 min, two
 # minutes after ingest (staged writes; old artifacts survive failures).
@@ -76,7 +62,6 @@ chmod +x /opt/ara-alert/wrf_tick.sh
 
 TMP_CRON="$(mktemp)"
 (crontab -l 2>/dev/null | grep -v '/opt/ara-alert/ingest_tick.sh' | grep -v '/opt/ara-alert/nowcast_tick.sh' | grep -v '/opt/ara-alert/wrf_tick.sh' || true) > "$TMP_CRON"
-echo "*/10 * * * * /opt/ara-alert/ingest_tick.sh" >> "$TMP_CRON"
 echo "2,12,22,32,42,52 * * * * /opt/ara-alert/nowcast_tick.sh" >> "$TMP_CRON"
 echo "10 * * * * /opt/ara-alert/wrf_tick.sh" >> "$TMP_CRON"
 crontab "$TMP_CRON"

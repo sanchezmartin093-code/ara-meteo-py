@@ -232,6 +232,7 @@ def main() -> int:
         ("/api/nowcast/live-verification", "live_verification"),
         ("/api/nowcast/verification", "verification"),
         ("/api/nowcast/shadow-status", "shadow_status"),
+        ("/api/nowcast/p2-readiness", "p2_readiness"),
     ]:
         status, headers, body = fetch(base + path, args.timeout)
         try:

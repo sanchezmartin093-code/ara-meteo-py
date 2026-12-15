@@ -2,14 +2,20 @@
 """Generate station-verified hindcast events from METAR/SPECI archives.
 
 This script does not invent impacts. It marks an event ``verified`` when the
-station reports a gust at or above the threshold, and leaves ``impact_level``
-blank. Impact labels are curated separately in ``datos/hindcast/CANDIDATES.md``.
+station reports a gust at or above the SAP W1 threshold (90 km/h by default),
+and leaves ``impact_level`` blank. Impact labels are curated separately in
+``datos/hindcast/CANDIDATES.md``.
+
+The batch mode requests all stations together once per month (IEM returns a
+``station,valid,metar`` CSV), which avoids per-station rate limits and makes a
+four-season, 20-station catalogue practical. Only the row timestamps emitted by
+the archive are used; no date is inferred from a filename.
 
 Usage:
     python3 scripts/hindcast_candidates_from_metar.py \
-        --start 2026-10-01 --end 2026-12-12 \
-        --stations SGAS,SGES,SARP \
-        --out datos/hindcast/generated_events.csv
+        --start 2022-10-01 --end 2026-03-31 --season-only \
+        --stations all \
+        --out datos/hindcast/events_w1_2022_2026.csv
 
     python3 scripts/hindcast_candidates_from_metar.py --selftest
 
@@ -21,6 +27,7 @@ from __future__ import annotations
 import argparse
 import calendar
 import csv
+import io
 import re
 import sys
 import time
@@ -207,75 +214,163 @@ def cluster_events(reports, threshold_kmh: float, cluster_hours: int = 3):
     ]
 
 
+def parse_asos_csv(text: str, stations: set[str]) -> dict[str, list[tuple[datetime, float | None, str]]]:
+    """Parse IEM's ``station,valid,metar`` CSV into per-station report lists.
+
+    ``valid`` is the archive's authoritative UTC timestamp, so month/year
+    boundaries do not need to be inferred from the 4-digit METAR day token.
+    """
+    out: dict[str, list[tuple[datetime, float | None, str]]] = {
+        station: [] for station in stations
+    }
+    reader = csv.DictReader(
+        io.StringIO("\n".join(
+            line for line in text.splitlines() if line.strip() and not line.startswith("#")
+        ))
+    )
+    if not reader.fieldnames or "metar" not in reader.fieldnames:
+        return out
+    for row in reader:
+        station = (row.get("station") or "").strip().upper()
+        if station not in out:
+            continue
+        raw = (row.get("metar") or "").strip()
+        if not raw or "NIL" in raw.upper():
+            continue
+        valid = (row.get("valid") or "").strip()
+        try:
+            stamp = datetime.strptime(valid, "%Y-%m-%d %H:%M").replace(
+                tzinfo=timezone.utc
+            )
+        except ValueError:
+            continue
+        gust_kmh = None
+        wind_match = WIND_RE.search(raw)
+        if wind_match and wind_match.group(3):
+            gust_kmh = round(int(wind_match.group(3)) * 1.852, 1)
+        out[station].append((stamp, gust_kmh, raw))
+    for reports in out.values():
+        reports.sort(key=lambda item: item[0])
+    return out
+
+
+def batch_metar_url(stations: list[str], start: datetime, end: datetime) -> str:
+    params = [
+        ("data", "metar"),
+        ("year1", start.year),
+        ("month1", start.month),
+        ("day1", start.day),
+        ("hour1", start.hour),
+        ("minute1", start.minute),
+        ("year2", end.year),
+        ("month2", end.month),
+        ("day2", end.day),
+        ("hour2", end.hour),
+        ("minute2", end.minute),
+        ("tz", "UTC"),
+        ("format", "onlycomma"),
+        ("latlon", "no"),
+        ("missing", "M"),
+        ("trace", "T"),
+        ("direct", "no"),
+        ("report_type", "3"),
+        ("report_type", "4"),
+    ]
+    for station in stations:
+        params.append(("station", station))
+    return f"{ASOS_URL}?{urllib.parse.urlencode(params)}"
+
+
+SEASON_MONTHS = {10, 11, 12, 1, 2, 3}
+
+
 def build_rows(
-    station: str,
+    stations: list[str],
     start: datetime,
     end: datetime,
     threshold_kmh: float,
     max_events: int,
     negatives_per_month: int,
     sleep: float = 1.5,
+    season_only: bool = False,
 ):
-    lat, lon = STATIONS[station]
+    """Build verified positive events and negative controls for all stations.
+
+    One batched HTTP request is made per month. Positive events use the peak
+    report per station and 3-hour bin so a single convective system is not
+    counted hourly; negative controls are calm reports at 12/18 UTC away from
+    the event threshold. All timestamps come from the archive's ``valid``
+    column.
+    """
     rows = []
+    wanted = set(stations)
     for (m_start, m_end) in monthly_ranges(start, end):
-        url = metar_url(station, m_start, m_end)
+        if season_only and m_start.month not in SEASON_MONTHS:
+            continue
+        url = batch_metar_url(stations, m_start, m_end)
         try:
             text = http_get(url)
         except Exception as exc:
-            print(f"{station} {m_start:%Y-%m}: fetch failed: {exc}", file=sys.stderr)
+            print(f"{m_start:%Y-%m} batch fetch failed: {exc}", file=sys.stderr)
             continue
-        reports = parse_metar_lines(text, station, m_start, m_end)
-        events = cluster_events(reports, threshold_kmh)
-        for stamp, gust, raw in events[:max_events]:
-            rows.append(
-                {
-                    "event_id": f"asos-{station}-{stamp:%Y%m%dT%H%MZ}",
-                    "event_time_utc": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "station_id": station,
-                    "lat": f"{lat:.3f}",
-                    "lon": f"{lon:.3f}",
-                    "regime": "convective_wind",
-                    "hazard": "wind_gust",
-                    "observed": "1",
-                    "impact_level": "",
-                    "impact_summary": f"METAR/SPECI gust {gust:.0f} km/h ≥ {threshold_kmh:.0f}",
-                    "source": "Iowa Mesonet ASOS",
-                    "source_url": url,
-                    "confidence": "medium",
-                    "status": "verified",
-                    "notes": raw[:160],
-                }
-            )
-        # Negative controls: calm reports away from the event cluster.
-        calm = [
-            (stamp, gust, raw)
-            for stamp, gust, raw in reports
-            if gust is not None and gust < 50 and stamp.hour in (12, 18)
-        ]
-        for stamp, gust, raw in calm[:negatives_per_month]:
-            rows.append(
-                {
-                    "event_id": f"asos-neg-{station}-{stamp:%Y%m%dT%H%MZ}",
-                    "event_time_utc": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "station_id": station,
-                    "lat": f"{lat:.3f}",
-                    "lon": f"{lon:.3f}",
-                    "regime": "convective_wind",
-                    "hazard": "wind_gust",
-                    "observed": "0",
-                    "impact_level": "low",
-                    "impact_summary": f"ASOS gust {gust:.0f} km/h < 50 (negative control)",
-                    "source": "Iowa Mesonet ASOS",
-                    "source_url": url,
-                    "confidence": "medium",
-                    "status": "verified",
-                    "notes": raw[:160],
-                }
-            )
+        parsed = parse_asos_csv(text, wanted)
+        n_events = 0
+        for station in stations:
+            lat, lon = STATIONS[station]
+            reports = parsed.get(station, [])
+            events = cluster_events(reports, threshold_kmh)
+            for stamp, gust, raw in events[:max_events]:
+                rows.append(
+                    {
+                        "event_id": f"asos-{station}-{stamp:%Y%m%dT%H%MZ}",
+                        "event_time_utc": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        "station_id": station,
+                        "lat": f"{lat:.3f}",
+                        "lon": f"{lon:.3f}",
+                        "regime": "convective_wind",
+                        "hazard": "wind_gust",
+                        "observed": "1",
+                        "impact_level": "",
+                        "impact_summary": f"METAR/SPECI gust {gust:.0f} km/h ≥ {threshold_kmh:.0f}",
+                        "source": "Iowa Mesonet ASOS",
+                        "source_url": url,
+                        "confidence": "medium",
+                        "status": "verified",
+                        "notes": raw[:160],
+                    }
+                )
+                n_events += 1
+            calm = [
+                (stamp, gust, raw)
+                for stamp, gust, raw in reports
+                if gust is not None and gust < 50 and stamp.hour in (12, 18)
+            ]
+            for stamp, gust, raw in calm[:negatives_per_month]:
+                rows.append(
+                    {
+                        "event_id": f"asos-neg-{station}-{stamp:%Y%m%dT%H%MZ}",
+                        "event_time_utc": stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        "station_id": station,
+                        "lat": f"{lat:.3f}",
+                        "lon": f"{lon:.3f}",
+                        "regime": "convective_wind",
+                        "hazard": "wind_gust",
+                        "observed": "0",
+                        "impact_level": "low",
+                        "impact_summary": f"ASOS gust {gust:.0f} km/h < 50 (negative control)",
+                        "source": "Iowa Mesonet ASOS",
+                        "source_url": url,
+                        "confidence": "medium",
+                        "status": "verified",
+                        "notes": raw[:160],
+                    }
+                )
+        print(
+            f"hindcast METAR: {m_start:%Y-%m} {len(rows)} cumulative rows, "
+            f"{n_events} W1 events this month"
+        )
         time.sleep(max(0.2, sleep))
     return rows
-
 
 def write_csv(rows: list[dict], path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -321,9 +416,22 @@ def selftest() -> int:
     stamp, gust, _ = reports[0]
     assert stamp == datetime(2026, 12, 9, 0, 56, tzinfo=timezone.utc), stamp
     assert gust == round(55 * 1.852, 1), gust
-    events = cluster_events(reports, 70)
+    events = cluster_events(reports, 90)
     assert len(events) == 1 and events[0][1] == gust, events
     assert cluster_events(reports, 120) == []
+    csv_text = (
+        "#DEBUG: header ignored\n"
+        "station,valid,metar\n"
+        "SGAS,2026-12-09 00:56,SGAS 090056Z 07040G55KT 9999 TSRA BKN020 24/22 Q1006\n"
+        "SGES,2026-12-09 01:00,SGES 090100Z 18010G30KT 9999 SCT020 25/22 Q1008\n"
+        "UNKNOWN,2026-12-09 01:00,XXXX 090100Z 00000KT CAVOK 20/10 Q1010\n"
+    )
+    parsed = parse_asos_csv(csv_text, {"SGAS", "SGES"})
+    assert len(parsed["SGAS"]) == 1 and parsed["SGAS"][0][1] == round(55 * 1.852, 1)
+    assert parsed["SGAS"][0][0] == datetime(2026, 12, 9, 0, 56, tzinfo=timezone.utc)
+    assert len(parsed["SGES"]) == 1 and parsed["SGES"][0][1] == round(30 * 1.852, 1)
+    assert "UNKNOWN" not in parsed
+    assert "station=SGAS" in batch_metar_url(["SGAS", "SGES"], datetime(2026, 12, 1, tzinfo=timezone.utc), datetime(2026, 12, 31, tzinfo=timezone.utc))
     print("hindcast METAR candidates selftest: OK")
     return 0
 
@@ -332,8 +440,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Generate station-verified events from METAR")
     parser.add_argument("--start", default="2026-10-01")
     parser.add_argument("--end", default="2026-12-12")
-    parser.add_argument("--stations", default="SGAS,SGES,SARP")
-    parser.add_argument("--gust-kmh", type=float, default=70.0)
+    parser.add_argument("--stations", default="all", help="'all' or comma-separated ICAO list")
+    parser.add_argument("--gust-kmh", type=float, default=90.0, help="SAP W1 default is 90 km/h")
+    parser.add_argument("--season-only", action="store_true", help="Only fetch Oct-Mar months")
     parser.add_argument("--max-events", type=int, default=12)
     parser.add_argument("--negatives-per-month", type=int, default=1)
     parser.add_argument("--out", type=Path, default=Path("datos/hindcast/generated_events.csv"))
@@ -346,25 +455,29 @@ def main() -> int:
 
     start = datetime.fromisoformat(args.start).replace(tzinfo=timezone.utc)
     end = datetime.fromisoformat(args.end).replace(tzinfo=timezone.utc)
-    stations = [s.strip().upper() for s in args.stations.split(",") if s.strip()]
+    raw_stations = args.stations.strip().lower()
+    if raw_stations == "all":
+        stations = list(STATIONS)
+    else:
+        stations = [s.strip().upper() for s in args.stations.split(",") if s.strip()]
     unknown = [s for s in stations if s not in STATIONS]
     if unknown:
         parser.error(f"unknown stations: {', '.join(unknown)}")
 
-    rows: list[dict] = []
-    for station in stations:
-        print(f"hindcast METAR: {station} {start:%Y-%m-%d}..{end:%Y-%m-%d}")
-        rows.extend(
-            build_rows(
-                station,
-                start,
-                end,
-                args.gust_kmh,
-                args.max_events,
-                args.negatives_per_month,
-                args.sleep,
-            )
-        )
+    print(
+        f"hindcast METAR batch: {len(stations)} stations "
+        f"{start:%Y-%m-%d}..{end:%Y-%m-%d} (W1 ≥ {args.gust_kmh:g} km/h)"
+    )
+    rows = build_rows(
+        stations,
+        start,
+        end,
+        args.gust_kmh,
+        args.max_events,
+        args.negatives_per_month,
+        args.sleep,
+        args.season_only,
+    )
     write_csv(rows, args.out)
     print(f"hindcast METAR: {len(rows)} rows -> {args.out}")
     if args.merge_into:

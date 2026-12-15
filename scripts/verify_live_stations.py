@@ -975,7 +975,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--observations", type=Path, help="truth CSV; bypasses ASOS fetch")
     parser.add_argument("--offline", action="store_true", help="use cached ASOS only")
     parser.add_argument("--stations", default=",".join(STATIONS))
-    parser.add_argument("--gust-kmh", type=float, default=70.0)
+    parser.add_argument("--gust-kmh", type=float, default=90.0, help="SAP W1 observed gust threshold (km/h)")
     parser.add_argument("--index-threshold", type=int, default=50)
     parser.add_argument("--tolerance-min", type=int, default=30)
     parser.add_argument("--lookback-hours", type=float, default=24.0)

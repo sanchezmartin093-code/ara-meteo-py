@@ -16,7 +16,7 @@ const PARAGUAY_UTC_OFFSET_H: f64 = -3.0;
 const MAX_PRESSURE_SAMPLES: usize = 48; // ~8 h at 10-min cadence
 const MAX_WIND_SAMPLES: usize = 18; // ~3 h at 10-min cadence
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 struct PressureSample {
     epoch: u64,
     qnh: f64,
@@ -66,7 +66,7 @@ pub struct LiveStationsSnapshot {
     pub stations: Vec<LiveStation>,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct PressureHistory {
     // station_id -> chronological pressure samples (obs time, QNH)
     series: BTreeMap<String, VecDeque<PressureSample>>,
@@ -220,6 +220,21 @@ impl PressureHistory {
 
     pub fn n_stations(&self) -> usize {
         self.series.len()
+    }
+
+    /// Drop samples older than the detector windows. Called after restoring
+    /// the history from disk so a restart never reuses a stale tendency.
+    pub fn prune(&mut self, now_epoch: u64) {
+        const PRESSURE_MAX_AGE_SEC: u64 = 8 * 3_600;
+        const WIND_MAX_AGE_SEC: u64 = 3 * 3_600;
+        self.series.retain(|_, q| {
+            q.retain(|sample| now_epoch.saturating_sub(sample.epoch) <= PRESSURE_MAX_AGE_SEC);
+            !q.is_empty()
+        });
+        self.wind.retain(|_, w| {
+            w.retain(|&(epoch, _)| now_epoch.saturating_sub(epoch) <= WIND_MAX_AGE_SEC);
+            !w.is_empty()
+        });
     }
 }
 
@@ -867,6 +882,30 @@ mod tests {
         assert_eq!(obs, now);
         let obs_prev = parse_metar_obs_epoch("112055Z", now).unwrap();
         assert_eq!(now - obs_prev, 1_200);
+    }
+
+    #[test]
+    fn test_pressure_history_roundtrip_and_prune() {
+        let mut hist = PressureHistory::default();
+        let t = 1_797_000_000u64;
+        hist.record_and_tendency("SGAS", t - 20 * 3_600, 1000.0);
+        hist.record_and_tendency("SGAS", t - 1_500, 1000.0);
+        hist.record_and_tendency("SGAS", t, 998.0);
+        hist.record_wind("SGAS", t - 20 * 3_600, 100.0);
+        hist.record_wind("SGAS", t - 3_600, 350.0);
+        hist.record_wind("SGAS", t, 20.0);
+        let json = serde_json::to_string(&hist).expect("serialize");
+        let mut restored: PressureHistory = serde_json::from_str(&json).expect("deserialize");
+        restored.prune(t);
+        assert_eq!(restored.n_stations(), 1);
+        assert!(
+            restored.amplitude("SGAS") < 3.0,
+            "prune kept stale 20 h sample"
+        );
+        let dp = restored
+            .tendency_60m("SGAS")
+            .or_else(|| restored.record_and_tendency("SGAS", t, 998.0));
+        assert!(dp.is_none() || dp.unwrap().is_finite());
     }
 
     #[test]

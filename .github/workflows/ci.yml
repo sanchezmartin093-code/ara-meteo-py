@@ -45,6 +45,22 @@ jobs:
           curl -fsS http://127.0.0.1:8877/api/health >/dev/null
           BASE_URL=http://127.0.0.1:8877 node --test web/tests/contract.test.mjs
 
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python selftests and unit tests (network-free)
+        run: |
+          python3 scripts/shadow_status.py --selftest
+          python3 scripts/monitor_sources.py --selftest
+          python3 scripts/p2_readiness.py --selftest
+          python3 scripts/data_quality.py --selftest
+          python3 scripts/archive_retention.py --selftest
+          python3 -m unittest tests.test_live_stations tests.test_deterministic_nowcast tests.test_short_range_ensemble tests.test_nowcast_inputs tests.test_sectoral_impacts tests.test_raudal_calibration tests.test_verification_catalog -v
+
   web-and-worker:
     runs-on: ubuntu-latest
     steps:

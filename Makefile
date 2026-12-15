@@ -166,7 +166,7 @@ ensemble-verify-test:
 	Rscript scripts/verify_short_range_ensemble.R --selftest
 
 ensemble-verify:
-	Rscript scripts/verify_short_range_ensemble.R
+	Rscript scripts/verify_short_range_ensemble.R --calibrate
 
 sectoral-test:
 	python3 scripts/build_sectoral_impacts.py --selftest
@@ -247,6 +247,9 @@ p2-readiness-test:
 
 p2-readiness:
 	python3 scripts/p2_readiness.py --out datos/outputs/p2_readiness.json
+
+python-test:
+	python3 -m unittest tests.test_live_stations tests.test_deterministic_nowcast tests.test_short_range_ensemble tests.test_nowcast_inputs tests.test_sectoral_impacts tests.test_raudal_calibration tests.test_verification_catalog -v
 
 ingest-worker:
 	cargo run -p clima-server --bin clima-ingest -- $(ARGS)

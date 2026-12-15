@@ -58,7 +58,7 @@ class TestLiveStationVerification(unittest.TestCase):
             observations = root / "obs.csv"
             observations.write_text(
                 "station_id,valid_utc,gust_kt,p01i\n"
-                "SGAS,2026-01-01T00:10:00Z,40,0.0\n",
+                "SGAS,2026-01-01T00:10:00Z,50,0.0\n",
                 encoding="utf-8",
             )
             out_csv = root / "out.csv"

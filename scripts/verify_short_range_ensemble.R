@@ -101,8 +101,7 @@ perturbed_motion <- function(u_kmh, v_kmh, members, seed) {
   out
 }
 
-evaluate_case <- function(t0_path, t1_path, t2_path, members, seed, threshold_c,
-                         spread_inflation = 1.0) {
+evaluate_case_raw <- function(t0_path, t1_path, t2_path, members, seed) {
   t1 <- read_frame(t1_path)
   t2 <- read_frame(t2_path)
   geom <- frame_geometry(t1$raster)
@@ -125,35 +124,10 @@ evaluate_case <- function(t0_path, t1_path, t2_path, members, seed, threshold_c,
   if (!any(valid)) {
     return(list(ok = FALSE, reason = "no valid ensemble cells"))
   }
-
-  n <- sum(valid)
-  crps <- numeric(n)
-  p_cold <- numeric(n)
-  rank <- numeric(n)
-  spread <- numeric(n)
-  mean_member <- numeric(n)
-  truth_values <- truth[valid]
   idx <- which(valid)
-  for (j in seq_len(n)) {
-    cell <- idx[j]
-    row <- ((cell - 1) %% nrow(arr)) + 1
-    col <- ((cell - 1) %/% nrow(arr)) + 1
-    vals <- arr[row, col, ]
-    if (is.finite(spread_inflation) && spread_inflation != 1) {
-      # Transparent spread correction: keep the ensemble mean and inflate the
-      # deviations. This is a provisional correction, not a calibration.
-      centre <- mean(vals, na.rm = TRUE)
-      vals <- centre + spread_inflation * (vals - centre)
-    }
-    crps[j] <- crps_one(truth_values[j], vals)
-    p_cold[j] <- mean(vals <= threshold_c)
-    rank[j] <- rank_of_truth(truth_values[j], vals)
-    spread[j] <- quantile(vals, 0.9, na.rm = TRUE) - quantile(vals, 0.1, na.rm = TRUE)
-    mean_member[j] <- mean(vals, na.rm = TRUE)
-  }
-  truth_cold <- as.integer(truth_values <= threshold_c)
-  brier <- brier_score(p_cold, truth_cold)
-  rmse <- sqrt(mean((mean_member - truth_values)^2))
+  n <- length(idx)
+  member_matrix <- matrix(NA_real_, nrow = n, ncol = members)
+  for (k in seq_len(members)) member_matrix[, k] <- arr[, , k][idx]
   list(
     ok = TRUE,
     case_id = paste0("c13_", format(parse_frame_time(t1_path), "%Y%m%dT%H%MZ", tz = "UTC")),
@@ -164,15 +138,63 @@ evaluate_case <- function(t0_path, t1_path, t2_path, members, seed, threshold_c,
     optical = optical,
     motion = motion,
     n_valid_cells = n,
+    truth_values = as.numeric(truth[idx]),
+    member_matrix = member_matrix
+  )
+}
+
+score_case <- function(raw, spread_inflation, threshold_c, members) {
+  vals <- raw$member_matrix
+  if (is.finite(spread_inflation) && spread_inflation != 1) {
+    centre <- rowMeans(vals)
+    vals <- centre + spread_inflation * (vals - centre)
+  }
+  truth_values <- raw$truth_values
+  n <- length(truth_values)
+  crps <- numeric(n)
+  rank <- numeric(n)
+  spread <- numeric(n)
+  for (j in seq_len(n)) {
+    x <- sort(vals[j, ])
+    crps[j] <- mean(abs(x - truth_values[j])) -
+      sum((2 * seq_len(members) - members - 1) * x) / (members * members)
+    rank[j] <- sum(vals[j, ] < truth_values[j]) +
+      0.5 * sum(vals[j, ] == truth_values[j])
+    spread[j] <- quantile(vals[j, ], 0.9, names = FALSE) -
+      quantile(vals[j, ], 0.1, names = FALSE)
+  }
+  p_cold <- rowMeans(vals <= threshold_c)
+  truth_cold <- as.integer(truth_values <= threshold_c)
+  mean_member <- rowMeans(vals)
+  list(
     crps = mean(crps, na.rm = TRUE),
-    brier = brier,
-    rmse = rmse,
+    brier = brier_score(p_cold, truth_cold),
+    rmse = sqrt(mean((mean_member - truth_values)^2)),
     mean_spread_c = mean(spread, na.rm = TRUE),
     p_cold = p_cold,
     truth_cold = truth_cold,
     ranks = rank,
     rank_histogram = rank_histogram(rank, members)
   )
+}
+
+evaluate_case <- function(t0_path, t1_path, t2_path, members, seed, threshold_c,
+                         spread_inflation = 1.0) {
+  raw <- evaluate_case_raw(t0_path, t1_path, t2_path, members, seed)
+  if (!isTRUE(raw$ok)) return(raw)
+  scored <- score_case(raw, spread_inflation, threshold_c, members)
+  c(raw[c("ok", "case_id", "t0_utc", "t1_utc", "t2_utc", "lead_min",
+          "optical", "motion", "n_valid_cells")], scored)
+}
+
+choose_spread <- function(case_crps, candidate, held_out = NULL) {
+  # Choose the candidate with the lowest mean CRPS on the training cases
+  # (all cases except held_out when evaluating leave-one-case-out). Ties go
+  # to the smaller, less aggressive inflation.
+  rows <- if (is.null(held_out)) seq_len(nrow(case_crps)) else setdiff(seq_len(nrow(case_crps)), held_out)
+  means <- colMeans(case_crps[rows, , drop = FALSE], na.rm = TRUE)
+  idx <- order(means, candidate)[1]
+  list(candidate = candidate[idx], train_crps = unname(means[idx]))
 }
 
 selftest <- function() {
@@ -191,6 +213,10 @@ selftest <- function() {
   check(length(rh$counts) == 5 && sum(rh$counts) == 3, "rank histogram")
   m <- perturbed_motion(10, 5, 5, 7)
   check(nrow(m) == 5 && all(is.finite(m$u_kmh)) && all(is.finite(m$v_kmh)), "perturbation")
+  pick <- choose_spread(matrix(c(2.0, 2.2, 2.0, 1.5), nrow = 2, byrow = TRUE), c(1, 2))
+  check(pick$candidate == 2, "spread selection")
+  pick_loo <- choose_spread(matrix(c(2.0, 2.2, 2.0, 1.5), nrow = 2, byrow = TRUE), c(1, 2), held_out = 2)
+  check(pick_loo$candidate == 1, "LOO spread selection")
 
   cat(sprintf("selftest: OK (%d checks)\n", checks))
   invisible(NULL)
@@ -209,81 +235,198 @@ main <- function() {
   threshold_c <- as.numeric(arg_value("--threshold-c", as.character(THRESHOLD_C)))
   spread_inflation <- as.numeric(arg_value("--spread-inflation",
                                            as.character(DEFAULT_SPREAD_INFLATION)))
-  if (!is.finite(spread_inflation) || spread_inflation <= 0) {
-    stop("--spread-inflation must be > 0", call. = FALSE)
-  }
+  candidates <- as.numeric(strsplit(arg_value("--spread-candidates", "1,2,3,4"), ",")[[1]])
+  candidates <- sort(unique(candidates[is.finite(candidates) & candidates > 0]))
+  calibrate <- has_flag("--calibrate")
   generated_utc <- arg_value("--generated-utc",
                              format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
   if (!is.finite(members) || members < 2 || members > 20) {
     stop("--members must be in 2..20", call. = FALSE)
   }
+  if (!is.finite(spread_inflation) || spread_inflation <= 0) {
+    stop("--spread-inflation must be > 0", call. = FALSE)
+  }
+  if (!length(candidates)) stop("--spread-candidates must contain positive numbers", call. = FALSE)
 
   cases <- discover_cases(frames_dir)
   if (!length(cases)) stop("No consecutive C13 frame triples found", call. = FALSE)
-  evaluated <- lapply(cases, function(case) {
-    evaluate_case(
-      case$t0, case$t1, case$t2, members, seed, threshold_c,
-      spread_inflation = spread_inflation
-    )
+  raw_cases <- lapply(cases, function(case) {
+    evaluate_case_raw(case$t0, case$t1, case$t2, members, seed)
   })
-  ok <- vapply(evaluated, function(x) isTRUE(x$ok), logical(1))
-  evaluated <- evaluated[ok]
-  if (!length(evaluated)) stop("No case could be evaluated", call. = FALSE)
+  ok <- vapply(raw_cases, function(x) isTRUE(x$ok), logical(1))
+  raw_cases <- raw_cases[ok]
+  if (!length(raw_cases)) stop("No case could be evaluated", call. = FALSE)
+  n_cases <- length(raw_cases)
 
-  p_cold <- unlist(lapply(evaluated, function(x) x$p_cold))
-  truth_cold <- unlist(lapply(evaluated, function(x) x$truth_cold))
-  ranks <- unlist(lapply(evaluated, function(x) x$ranks))
-  reliability <- reliability_table(p_cold, truth_cold, bins = 10)
+  # Cache scores per candidate x case. This avoids repeating optical flow and
+  # advection for every candidate, and lets us calibrate spread without
+  # peeking at the held-out case outcome.
+  candidate_scores <- lapply(candidates, function(k) {
+    lapply(raw_cases, function(raw) score_case(raw, k, threshold_c, members))
+  })
+  raw_idx <- which(candidates == 1)
+  if (!length(raw_idx)) {
+    raw_scores <- lapply(raw_cases, function(raw) score_case(raw, 1, threshold_c, members))
+  } else {
+    raw_scores <- candidate_scores[[raw_idx]]
+  }
+
+  raw_case_crps <- vapply(raw_scores, function(x) x$crps, numeric(1))
+  raw_case_brier <- vapply(raw_scores, function(x) x$brier, numeric(1))
+  raw_p_cold <- unlist(lapply(raw_scores, function(x) x$p_cold))
+  raw_truth_cold <- unlist(lapply(raw_scores, function(x) x$truth_cold))
+  raw_ranks <- unlist(lapply(raw_scores, function(x) x$ranks))
+
+  calibration <- NULL
+  calibrated_scores <- raw_scores
+  selected_k <- spread_inflation
+  if (calibrate && length(candidates) > 1 && n_cases >= 2) {
+    crps_matrix <- matrix(NA_real_, nrow = n_cases, ncol = length(candidates))
+    for (ci in seq_along(candidates)) {
+      crps_matrix[, ci] <- vapply(candidate_scores[[ci]], function(x) x$crps, numeric(1))
+    }
+    colnames(crps_matrix) <- as.character(candidates)
+    fold_choice <- integer(n_cases)
+    fold_crps <- numeric(n_cases)
+    fold_brier <- numeric(n_cases)
+    fold_rmse <- numeric(n_cases)
+    fold_spread <- numeric(n_cases)
+    calibrated_scores <- vector("list", n_cases)
+    for (i in seq_len(n_cases)) {
+      pick <- choose_spread(crps_matrix, candidates, held_out = i)
+      fold_choice[i] <- pick$candidate
+      ci <- match(pick$candidate, candidates)
+      calibrated_scores[[i]] <- candidate_scores[[ci]][[i]]
+      fold_crps[i] <- calibrated_scores[[i]]$crps
+      fold_brier[i] <- calibrated_scores[[i]]$brier
+      fold_rmse[i] <- calibrated_scores[[i]]$rmse
+      fold_spread[i] <- calibrated_scores[[i]]$mean_spread_c
+    }
+    counts <- table(fold_choice)
+    selected_k <- as.numeric(names(counts)[which.max(counts)])
+    calibration <- list(
+      method = "leave_one_case_out_spread_selection",
+      candidates = candidates,
+      selected_by_case = as.list(setNames(as.list(fold_choice), vapply(raw_cases, function(x) x$case_id, character(1)))),
+      selected_k = selected_k,
+      candidate_fold_crps = lapply(seq_len(nrow(crps_matrix)), function(i) {
+        setNames(as.list(crps_matrix[i, ]), colnames(crps_matrix))
+      }),
+      fold_crps = as.list(fold_crps),
+      fold_brier = as.list(fold_brier),
+      fold_rmse = as.list(fold_rmse),
+      fold_spread_c = as.list(fold_spread)
+    )
+  } else if (calibrate) {
+    selected_k <- spread_inflation
+  }
+
+  calibrated_scores_out <- if (calibrate && !is.null(calibration)) {
+    calibrated_scores
+  } else {
+    lapply(raw_cases, function(raw) score_case(raw, spread_inflation, threshold_c, members))
+  }
+  cal_case_crps <- vapply(calibrated_scores_out, function(x) x$crps, numeric(1))
+  cal_case_brier <- vapply(calibrated_scores_out, function(x) x$brier, numeric(1))
+  cal_case_rmse <- vapply(calibrated_scores_out, function(x) x$rmse, numeric(1))
+  cal_case_spread <- vapply(calibrated_scores_out, function(x) x$mean_spread_c, numeric(1))
+  cal_p_cold <- unlist(lapply(calibrated_scores_out, function(x) x$p_cold))
+  cal_truth_cold <- unlist(lapply(calibrated_scores_out, function(x) x$truth_cold))
+  cal_ranks <- unlist(lapply(calibrated_scores_out, function(x) x$ranks))
+
+  raw_summary <- list(
+    mean_crps = mean(raw_case_crps, na.rm = TRUE),
+    mean_brier = mean(raw_case_brier, na.rm = TRUE),
+    mean_rmse = mean(vapply(raw_scores, function(x) x$rmse, numeric(1)), na.rm = TRUE),
+    mean_spread_c = mean(vapply(raw_scores, function(x) x$mean_spread_c, numeric(1)), na.rm = TRUE),
+    reliability = reliability_table(raw_p_cold, raw_truth_cold, bins = 10),
+    rank_histogram = rank_histogram(raw_ranks, members)
+  )
+  calibrated_summary <- list(
+    mean_crps = mean(cal_case_crps, na.rm = TRUE),
+    mean_brier = mean(cal_case_brier, na.rm = TRUE),
+    mean_rmse = mean(cal_case_rmse, na.rm = TRUE),
+    mean_spread_c = mean(cal_case_spread, na.rm = TRUE),
+    reliability = reliability_table(cal_p_cold, cal_truth_cold, bins = 10),
+    rank_histogram = rank_histogram(cal_ranks, members)
+  )
+
+  # Calibration claim only with enough independent cases AND improvement
+  # over the raw ensemble under the out-of-sample (LOO) procedure.
+  is_calibrated <- isTRUE(
+    calibrate && !is.null(calibration) && n_cases >= 30 &&
+      calibrated_summary$mean_crps < raw_summary$mean_crps &&
+      calibrated_summary$mean_brier <= raw_summary$mean_brier
+  )
+  status <- if (is_calibrated) "calibrated" else "descriptive"
+
+  reliability <- calibrated_summary$reliability
   payload <- list(
     schema = SCHEMA_ID,
     generated_utc = generated_utc,
-    status = "descriptive",
+    status = status,
     is_skill_claim = FALSE,
-    n_cases = length(evaluated),
+    n_cases = n_cases,
     members = members,
     seed = seed,
     threshold_c = threshold_c,
-    spread_inflation = spread_inflation,
-    cases = lapply(evaluated, function(x) {
+    spread_inflation = selected_k,
+    spread_inflation_mode = if (calibrate && !is.null(calibration)) "leave_one_case_out" else "fixed",
+    calibration = calibration,
+    calibration_criteria = list(
+      min_cases = 30L,
+      require_crps_improvement = TRUE,
+      require_brier_not_worse = TRUE
+    ),
+    raw_summary = raw_summary,
+    calibrated_summary = calibrated_summary,
+    summary = c(
+      calibrated_summary,
       list(
-        case_id = x$case_id,
-        t0_utc = x$t0_utc,
-        t1_utc = x$t1_utc,
-        t2_utc = x$t2_utc,
-        lead_min = x$lead_min,
-        optical = x$optical[c("u_kmh", "v_kmh", "speed_kmh", "score", "confidence")],
-        n_valid_cells = x$n_valid_cells,
-        crps = x$crps,
-        brier = x$brier,
-        rmse = x$rmse,
-        mean_spread_c = x$mean_spread_c,
-        rank_histogram = x$rank_histogram
+        raw_crps = raw_summary$mean_crps,
+        raw_brier = raw_summary$mean_brier,
+        calibrated_crps = calibrated_summary$mean_crps,
+        calibrated_brier = calibrated_summary$mean_brier
+      )
+    ),
+    cases = lapply(seq_len(n_cases), function(i) {
+      raw <- raw_cases[[i]]
+      cal <- calibrated_scores_out[[i]]
+      list(
+        case_id = raw$case_id,
+        t0_utc = raw$t0_utc,
+        t1_utc = raw$t1_utc,
+        t2_utc = raw$t2_utc,
+        lead_min = raw$lead_min,
+        optical = raw$optical[c("u_kmh", "v_kmh", "speed_kmh", "score", "confidence")],
+        n_valid_cells = raw$n_valid_cells,
+        crps = cal$crps,
+        raw_crps = raw_scores[[i]]$crps,
+        brier = cal$brier,
+        raw_brier = raw_scores[[i]]$brier,
+        rmse = cal$rmse,
+        mean_spread_c = cal$mean_spread_c,
+        rank_histogram = cal$rank_histogram
       )
     }),
-    summary = list(
-      mean_crps = mean(vapply(evaluated, function(x) x$crps, numeric(1)), na.rm = TRUE),
-      mean_brier = mean(vapply(evaluated, function(x) x$brier, numeric(1)), na.rm = TRUE),
-      mean_rmse = mean(vapply(evaluated, function(x) x$rmse, numeric(1)), na.rm = TRUE),
-      mean_spread_c = mean(vapply(evaluated, function(x) x$mean_spread_c, numeric(1)), na.rm = TRUE),
-      reliability = reliability,
-      rank_histogram = rank_histogram(ranks, members)
-    ),
     limitations = c(
-      "Two opportunistic 20-minute cases; descriptive only.",
-      "No calibration claim: reliability has too few independent cases.",
+      sprintf("%d opportunistic archived C13 triples; descriptive unless >=30 independent cases.", n_cases),
+      "No skill claim until the frozen SAP season is evaluated.",
       "The optical vector is estimated from t0->t1 and perturbed; it is research-only.",
       "The cold-cloud threshold is a proxy, not a surface impact or warning truth.",
-      "FSS/CRPS use approximate neighbourhood/cell diagnostics, not the frozen SAP harness."
+      "FSS/CRPS use approximate neighbourhood/cell diagnostics, not the frozen SAP harness.",
+      "Spread-calibration selection is leave-one-case-out; it is not an operational calibration."
     )
   )
 
   dir.create(dirname(out_path), recursive = TRUE, showWarnings = FALSE)
   write_json(payload, out_path, auto_unbox = TRUE, pretty = TRUE,
              na = "null", null = "null", digits = NA)
-  cat(sprintf("ensemble verification: %d cases, %d members\n", length(evaluated), members))
-  cat(sprintf("mean CRPS %.3f | mean Brier %.4f | mean RMSE %.3f | spread %.3f\n",
-              payload$summary$mean_crps, payload$summary$mean_brier,
-              payload$summary$mean_rmse, payload$summary$mean_spread_c))
+  cat(sprintf("ensemble verification: %d cases, %d members, status=%s\n",
+              n_cases, members, status))
+  cat(sprintf("raw CRPS %.3f | calibrated CRPS %.3f | raw Brier %.4f | calibrated Brier %.4f\n",
+              raw_summary$mean_crps, calibrated_summary$mean_crps,
+              raw_summary$mean_brier, calibrated_summary$mean_brier))
   cat("output:", out_path, "\n")
 }
 

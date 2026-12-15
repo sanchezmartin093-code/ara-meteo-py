@@ -124,3 +124,10 @@ datos/outputs/live_station_verification.json
   when the same report has a sustained wind.
 - One cycle is not a season. The shadow archive gate is unchanged
   (`docs/SHADOW_SEASON.md`).
+
+
+## Threshold alignment (2026-12-15)
+
+Default observed event threshold is 90 km/h (SAP W1). The frozen 35-row legacy
+hindcast baseline used 70 km/h; the new `datos/hindcast/events_w1_2021_2026.csv`
+catalogue uses 90 km/h across 20 airports and five complete convective seasons.

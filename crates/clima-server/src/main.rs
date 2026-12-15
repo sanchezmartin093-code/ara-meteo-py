@@ -519,6 +519,7 @@ async fn get_capabilities() -> Json<serde_json::Value> {
     let sectoral = artifact_available("ARA_SECTORAL_IMPACTS", "sectoral_impacts.json");
     let raudal_calibration =
         artifact_available("ARA_RAUDAL_CALIBRATION", "raudal_calibration.json");
+    let p2_readiness = artifact_available("ARA_P2_READINESS", "p2_readiness.json");
     let now_sec = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -531,7 +532,8 @@ async fn get_capabilities() -> Json<serde_json::Value> {
             "ensemble": ensemble,
             "sectoral": sectoral,
             "raudal_calibration": raudal_calibration,
-            "available": deterministic || ensemble || inputs || sectoral || raudal_calibration,
+            "p2_readiness": p2_readiness,
+            "available": deterministic || ensemble || inputs || sectoral || raudal_calibration || p2_readiness,
         },
         "official_authority": "DMH-DINAC Paraguay (experimental, non-official)",
         "shadow_mode": runtime::shadow_mode(),
@@ -658,6 +660,12 @@ async fn get_shadow_status() -> axum::response::Response {
         "shadow_status.json",
     )
     .await
+}
+
+/// P2 readiness gates (`datos/outputs/p2_readiness.json`). Read-only: reports
+/// which learned/probabilistic/blend gates are blocked and why.
+async fn get_p2_readiness() -> axum::response::Response {
+    serve_nowcast_artifact("ARA_P2_READINESS", "p2_readiness.json", "p2_readiness.json").await
 }
 
 async fn build_live_mvp(state: &AppState) -> MvpPayload {
@@ -887,7 +895,12 @@ async fn live_mvp_signature(state: &AppState) -> String {
         let guard = state.goes_motion.read().await;
         guard
             .as_ref()
-            .map(|m| format!("{}|{:.4}|{:.4}", m.generated_utc, m.motion.u_kmh, m.motion.v_kmh))
+            .map(|m| {
+                format!(
+                    "{}|{:.4}|{:.4}",
+                    m.generated_utc, m.motion.u_kmh, m.motion.v_kmh
+                )
+            })
             .unwrap_or_default()
     };
     format!(
@@ -960,7 +973,11 @@ fn summarize_frame(frame: &HourlyFrame) -> LeadSummary {
         flash_flood,
         rain_any: frame.rain_any.as_deref().map(max_u8),
         rain_torrential: frame.rain_torrential.as_deref().map(max_u8),
-        peak: rain.max(storm).max(wind_gust).max(hail_proxy).max(flash_flood),
+        peak: rain
+            .max(storm)
+            .max(wind_gust)
+            .max(hail_proxy)
+            .max(flash_flood),
     }
 }
 
@@ -1195,7 +1212,11 @@ async fn get_mvp_point(
     state: axum::extract::State<AppState>,
     Query(q): Query<PointQuery>,
 ) -> Response {
-    if !q.lon.is_finite() || !q.lat.is_finite() || !(-180.0..=180.0).contains(&q.lon) || !(-90.0..=90.0).contains(&q.lat) {
+    if !q.lon.is_finite()
+        || !q.lat.is_finite()
+        || !(-180.0..=180.0).contains(&q.lon)
+        || !(-90.0..=90.0).contains(&q.lat)
+    {
         return (
             StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "error": "invalid_coordinates" })),
@@ -1233,7 +1254,11 @@ async fn get_mvp_point(
             .rain_torrential
             .as_ref()
             .map(|v| sample_u8_at(v, grid, q.lon, q.lat));
-        let threat = rain.max(storm).max(wind_gust).max(hail_proxy).max(flash_flood);
+        let threat = rain
+            .max(storm)
+            .max(wind_gust)
+            .max(hail_proxy)
+            .max(flash_flood);
         leads.push(PointLead {
             h,
             rain,
@@ -2114,7 +2139,10 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/api/alerts/resubscribe", post(alerts::resubscribe_push))
         .route("/api/alerts/email/subscribe", post(email::subscribe_email))
         .route("/api/alerts/email/confirm", get(email::confirm_email))
-        .route("/api/alerts/email/unsubscribe", get(email::unsubscribe_email))
+        .route(
+            "/api/alerts/email/unsubscribe",
+            get(email::unsubscribe_email),
+        )
         .route("/api/push/vapid-key", get(alerts::get_vapid_key))
         .route(
             "/api/notifications/status",
@@ -2138,16 +2166,17 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/api/nowcast/deterministic", get(get_deterministic_nowcast))
         .route("/api/nowcast/ensemble", get(get_short_range_ensemble))
         .route("/api/nowcast/sectoral", get(get_sectoral_impacts))
-        .route("/api/nowcast/raudal-calibration", get(get_raudal_calibration))
+        .route(
+            "/api/nowcast/raudal-calibration",
+            get(get_raudal_calibration),
+        )
         .route(
             "/api/nowcast/live-verification",
             get(get_live_station_verification),
         )
-        .route(
-            "/api/nowcast/verification",
-            get(get_ensemble_verification),
-        )
+        .route("/api/nowcast/verification", get(get_ensemble_verification))
         .route("/api/nowcast/shadow-status", get(get_shadow_status))
+        .route("/api/nowcast/p2-readiness", get(get_p2_readiness))
         .route("/api/reverse", get(geocode::reverse_geocode))
         .route("/api/search", get(geocode::search_place))
         .route("/api/goes/c13.png", get(goes_routes::get_goes_c13_png))

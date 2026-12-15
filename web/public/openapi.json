@@ -1458,6 +1458,32 @@
           }
         }
       }
+    },
+    "/api/nowcast/p2-readiness": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getP2Readiness",
+        "summary": "P2 readiness gates",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Read-only P2 gate audit; blocked gates list their evidence and blockers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not generated yet"
+          }
+        },
+        "description": "Read-only machine-readable gate audit (ml_satellite_nowcast, raudal_calibration, probabilistic_alert_calibration, ensemble_calibration, multimodel_blend, cost_loss_alert_decisions)."
+      }
     }
   },
   "components": {
