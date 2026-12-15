@@ -491,6 +491,11 @@
       </header>
 
       <div class="al-form">
+        <div class="al-onboarding" role="group" aria-label="Pasos para activar avisos">
+          <span><b>1</b> Elegí tu departamento</span>
+          <span><b>2</b> Ajustá tus umbrales</span>
+          <span><b>3</b> Guardá y activá un canal</span>
+        </div>
         <div class="bm-tabs" style="margin-bottom: 0.4rem;">
           <button class="bm-tab" type="button" onclick={() => applyPreset("default")}>⭐ Predeterminado</button>
           <button class="bm-tab" type="button" onclick={() => applyPreset("sensitive")}>🛡 Sensible</button>

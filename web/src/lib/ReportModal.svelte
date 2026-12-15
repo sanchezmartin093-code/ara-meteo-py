@@ -1,4 +1,5 @@
 <script>
+  import { onMount, onDestroy } from "svelte";
   import { PY_DEPARTMENTS } from "./departments.js";
   import { STATIC_MODE } from "./mode.js";
 
@@ -36,7 +37,71 @@
   let approxCoords = $state(null);
   let statusMsg = $state("");
   let reports = $state([]);
+  let pendingCount = $state(0);
+  let moderationOpen = $state(false);
+  let adminToken = $state("");
+  let moderationMsg = $state("");
+  let moderationReports = $state([]);
   let wasOpen = false;
+  const QUEUE_KEY = "ara_pending_reports_v1";
+
+  function readQueue() {
+    try {
+      const raw = typeof localStorage !== "undefined" ? localStorage.getItem(QUEUE_KEY) : null;
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeQueue(queue) {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(queue.slice(-20)));
+      }
+    } catch { /* private mode */ }
+    pendingCount = queue.length;
+  }
+
+  async function postReport(payload) {
+    const res = await fetch("/api/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = new Error(`http_${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  }
+
+  async function flushQueue() {
+    if (STATIC_MODE || typeof navigator === "undefined" || navigator.onLine === false) return;
+    const queue = readQueue();
+    if (!queue.length) {
+      pendingCount = 0;
+      return;
+    }
+    const left = [];
+    let sent = 0;
+    for (const item of queue) {
+      try {
+        const created = await postReport(item);
+        reports = [created, ...reports].slice(0, 15);
+        sent += 1;
+      } catch (err) {
+        // Drop permanently invalid payloads; retry network/5xx/429 later.
+        if (err?.status && err.status >= 400 && err.status < 500 && err.status !== 429) continue;
+        left.push(item);
+      }
+    }
+    writeQueue(left);
+    if (sent > 0) statusMsg = `Se enviaron ${sent} reporte(s) guardados sin conexión.`;
+    else if (left.length) statusMsg = "Hay reportes esperando conexión.";
+  }
 
   async function loadReports() {
     if (STATIC_MODE) return;
@@ -44,6 +109,77 @@
       const res = await fetch("/api/reports");
       if (res.ok) reports = await res.json();
     } catch { /* offline */ }
+  }
+
+  function handleOnline() {
+    void flushQueue();
+  }
+
+  onMount(() => {
+    pendingCount = readQueue().length;
+    if (typeof window !== "undefined") window.addEventListener("online", handleOnline);
+    void flushQueue();
+  });
+
+  onDestroy(() => {
+    if (typeof window !== "undefined") window.removeEventListener("online", handleOnline);
+  });
+
+  async function loadPendingModeration() {
+    if (STATIC_MODE) {
+      moderationMsg = "Modo demo: la moderación requiere servidor API.";
+      return;
+    }
+    const token = adminToken.trim();
+    if (!token) {
+      moderationMsg = "Ingresá el token de administración.";
+      return;
+    }
+    moderationMsg = "Cargando pendientes...";
+    try {
+      const res = await fetch("/api/reports?status=pending", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401 || res.status === 403) {
+        moderationMsg = "Token inválido o sin permiso.";
+        return;
+      }
+      if (!res.ok) {
+        moderationMsg = "No se pudieron cargar los reportes pendientes.";
+        return;
+      }
+      moderationReports = await res.json();
+      moderationMsg = `${moderationReports.length} reporte(s) pendiente(s).`;
+    } catch {
+      moderationMsg = "Sin conexión al servidor.";
+    }
+  }
+
+  async function moderate(id, nextStatus) {
+    const token = adminToken.trim();
+    if (!token) return;
+    moderationMsg = "Guardando moderación...";
+    try {
+      const res = await fetch(`/api/reports/${encodeURIComponent(id)}/moderate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) {
+        moderationMsg = res.status === 401 || res.status === 403
+          ? "Token inválido o sin permiso."
+          : "No se pudo moderar el reporte.";
+        return;
+      }
+      moderationReports = moderationReports.filter((r) => r.id !== id);
+      moderationMsg = `Reporte ${nextStatus === "accepted" ? "aceptado" : "rechazado"}.`;
+      void loadReports();
+    } catch {
+      moderationMsg = "Sin conexión al servidor.";
+    }
   }
 
   $effect(() => {
@@ -61,7 +197,9 @@
         shareApproxGeo = false;
       }
       statusMsg = "";
+      pendingCount = readQueue().length;
       loadReports();
+      void flushQueue();
     }
     wasOpen = open;
   });
@@ -99,34 +237,36 @@
       return;
     }
     statusMsg = "Enviando...";
+    const payload = {
+      dept_id: deptId,
+      locality,
+      hazard,
+      severity,
+      water_depth_cm: hazard === "raudal" && waterDepth > 0 ? waterDepth : null,
+      impassable: hazard === "raudal" ? impassable : false,
+      note,
+      lat: approxCoords?.lat ?? null,
+      lon: approxCoords?.lon ?? null,
+    };
     try {
-      const res = await fetch("/api/reports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          dept_id: deptId,
-          locality,
-          hazard,
-          severity,
-          water_depth_cm: hazard === "raudal" && waterDepth > 0 ? waterDepth : null,
-          impassable: hazard === "raudal" ? impassable : false,
-          note,
-          lat: approxCoords?.lat ?? null,
-          lon: approxCoords?.lon ?? null,
-        }),
-      });
-      if (res.ok) {
-        const created = await res.json();
-        reports = [created, ...reports].slice(0, 15);
-        note = "";
-        locality = "";
-        waterDepth = 0;
-        impassable = false;
-        statusMsg = `Reporte archivado (${created.id}) para verificación ESWD.`;
+      const created = await postReport(payload);
+      reports = [created, ...reports].slice(0, 15);
+      note = "";
+      locality = "";
+      waterDepth = 0;
+      impassable = false;
+      statusMsg = `Reporte archivado (${created.id}) para verificación ESWD.`;
+      return;
+    } catch (err) {
+      if (!err?.status || err.status >= 500 || err.status === 429) {
+        const queue = readQueue();
+        queue.push(payload);
+        writeQueue(queue);
+        statusMsg = `Reporte guardado en cola local (${queue.length}). Se enviará al recuperar conexión.`;
         return;
       }
-    } catch { /* offline */ }
-    statusMsg = "No se pudo conectar al servidor.";
+      statusMsg = "El servidor rechazó el reporte. Revisá los campos e intentá de nuevo.";
+    }
   }
 </script>
 
@@ -140,6 +280,12 @@
         </div>
         <button class="sheet-close" onclick={onClose} aria-label="Cerrar reporte">✕</button>
       </header>
+
+      <div class="rep-intro" role="note">
+        <strong>Reportá solo lo que observás:</strong> granizo, calle anegada, ráfaga fuerte,
+        árbol caído o corte de ANDE. <strong>Primero ponete a resguardo</strong>; no incluyas
+        nombres, patentes ni direcciones exactas. Tu aviso ayuda a verificar el pronóstico sin radar.
+      </div>
 
       <div class="al-form">
         <label class="al-row">
@@ -224,7 +370,10 @@
 
         <button class="bm-jump-btn" onclick={submit}>Enviar reporte de campo</button>
         {#if statusMsg}
-          <span class="al-saved">{statusMsg}</span>
+          <span class="al-saved" aria-live="polite">{statusMsg}</span>
+        {/if}
+        {#if pendingCount > 0}
+          <span class="rep-pending">⏳ {pendingCount} reporte(s) en cola local esperando conexión.</span>
         {/if}
       </div>
 
@@ -250,6 +399,52 @@
           {/each}
         {/if}
       </div>
+
+      <section class="rep-moderation" aria-label="Moderación de reportes">
+        <button
+          type="button"
+          class="drawer-nav-btn"
+          onclick={() => (moderationOpen = !moderationOpen)}
+          aria-expanded={moderationOpen}
+        >
+          <span>🛡 Moderación de reportes (operador)</span>
+          <span>{moderationOpen ? "▾" : "▸"}</span>
+        </button>
+        {#if moderationOpen}
+          <div class="rep-mod-body">
+            <label class="al-row">
+              <span>Token de administración (no se guarda)</span>
+              <input
+                class="rep-input"
+                type="password"
+                autocomplete="off"
+                bind:value={adminToken}
+                placeholder="ARA_ADMIN_TOKEN"
+              />
+            </label>
+            <button class="bm-tab" type="button" onclick={loadPendingModeration}>
+              Cargar pendientes
+            </button>
+            {#if moderationMsg}
+              <span class="al-saved" aria-live="polite">{moderationMsg}</span>
+            {/if}
+            {#each moderationReports as r (r.id)}
+              <div class="rep-mod-item">
+                <strong>{r.dept_id}{r.locality ? ` (${r.locality})` : ""} · {r.hazard} · {r.severity}</strong>
+                <span>{r.note || "Sin descripción"} · <small>{r.timestamp_utc}</small></span>
+                <div class="bm-tabs">
+                  <button class="bm-tab" type="button" onclick={() => moderate(r.id, "accepted")}>
+                    ✅ Aceptar
+                  </button>
+                  <button class="bm-tab" type="button" onclick={() => moderate(r.id, "rejected")}>
+                    ❌ Rechazar
+                  </button>
+                </div>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </section>
     </div>
   </div>
 {/if}

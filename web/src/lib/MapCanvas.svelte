@@ -1320,7 +1320,13 @@
   });
 </script>
 
-<div id="map" bind:this={mapContainer}></div>
+<div
+  id="map"
+  bind:this={mapContainer}
+  tabindex="-1"
+  role="application"
+  aria-label="Mapa interactivo de lluvia, tormenta, viento, granizo y raudal para Paraguay"
+></div>
 <canvas id="wind-canvas" bind:this={windCanvas}></canvas>
 
 <style>

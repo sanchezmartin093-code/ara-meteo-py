@@ -86,7 +86,37 @@
   let rainMode = $state("rate");
   let stormMode = $state("cape");
   let raudalMode = $state("risk");
-  let expertMode = $state(false);
+  function initialViewMode() {
+    try {
+      const saved = localStorage.getItem("ara_view_mode");
+      if (saved === "municipal" || saved === "expert" || saved === "citizen") return saved;
+    } catch {
+      /* private mode */
+    }
+    return "citizen";
+  }
+  let viewMode = $state(initialViewMode());
+  const viewModes = [
+    { id: "citizen", icon: "🧭", label: "Ciudadano", next: "municipal" },
+    { id: "municipal", icon: "🏛", label: "Municipal", next: "expert" },
+    { id: "expert", icon: "🔬", label: "Técnico", next: "citizen" },
+  ];
+  const currentViewMode = $derived(
+    viewModes.find((m) => m.id === viewMode) || viewModes[0]
+  );
+  function setViewMode(mode) {
+    if (!viewModes.some((m) => m.id === mode)) return;
+    viewMode = mode;
+    try {
+      localStorage.setItem("ara_view_mode", mode);
+    } catch {
+      /* private mode */
+    }
+  }
+  function cycleViewMode() {
+    setViewMode(currentViewMode.next);
+  }
+  let offline = $state(typeof navigator !== "undefined" ? !navigator.onLine : false);
   function initialDecisionOpen() {
     try {
       const collapsed = localStorage.getItem("ara_decision_collapsed");
@@ -501,7 +531,9 @@
   // Citizen mode hides the technical layer rail; expert mode restores it.
   $effect(() => {
     if (typeof document !== "undefined") {
-      document.body.classList.toggle("citizen-mode", !expertMode);
+      document.body.classList.toggle("citizen-mode", viewMode === "citizen");
+      document.body.classList.toggle("municipal-mode", viewMode === "municipal");
+      document.body.classList.toggle("expert-mode", viewMode === "expert");
     }
   });
 
@@ -716,7 +748,10 @@
     const wind = Math.round(sampleGridValue(frame.wind_gust, grid, place.lon, place.lat) * 100);
     const storm = Math.round(sampleGridValue(frame.storm, grid, place.lon, place.lat) * 100);
     const raudal = Math.round(sampleGridValue(frame.flash_flood, grid, place.lon, place.lat) * 100);
-    const peak = Math.max(rain, wind, storm, raudal);
+    const hail = Array.isArray(frame.hail_proxy)
+      ? Math.round(sampleGridValue(frame.hail_proxy, grid, place.lon, place.lat) * 100)
+      : 0;
+    const peak = Math.max(rain, wind, storm, raudal, hail);
     const hazards = { rain, wind, raudal, storm };
     const drivers = hazardDrivers(hazards);
     const actions = hazardActions(hazards);
@@ -728,6 +763,68 @@
           : peak >= 30
             ? { label: "VIGILANCIA", color: "#eab308" }
             : { label: "SIN AMENAZA SIGNIFICATIVA", color: "#22c55e" };
+    const sectorBand = (value) =>
+      value >= 75
+        ? { label: "Alto", color: "#ef4444" }
+        : value >= 55
+          ? { label: "Moderado-alto", color: "#f97316" }
+          : value >= 30
+            ? { label: "Vigilar", color: "#eab308" }
+            : { label: "Bajo", color: "#22c55e" };
+    const sectorRows = [
+      {
+        id: "drainage",
+        icon: "🌊",
+        label: "Drenaje / raudales",
+        value: Math.max(raudal, rain),
+        action: (v) =>
+          v >= 55
+            ? "Revisar sumideros, cruces críticos y equipos de drenaje."
+            : v >= 30
+              ? "Mantener guardia en puntos de anegamiento habitual."
+              : "Sin acción operativa especial.",
+      },
+      {
+        id: "power",
+        icon: "⚡",
+        label: "Red eléctrica",
+        value: Math.max(wind, storm),
+        action: (v) =>
+          v >= 55
+            ? "Preparar cuadrillas y revisar alimentadores expuestos."
+            : v >= 30
+              ? "Monitorear caída de ramas y reclamos de suministro."
+              : "Operación normal.",
+      },
+      {
+        id: "mobility",
+        icon: "🚗",
+        label: "Movilidad",
+        value: Math.max(rain, raudal, wind),
+        action: (v) =>
+          v >= 55
+            ? "Priorizar desvíos en calles anegadas y señalización."
+            : v >= 30
+              ? "Avisar a conductores sobre reducción de visibilidad."
+              : "Sin restricciones previstas.",
+      },
+      {
+        id: "outdoor",
+        icon: "🌳",
+        label: "Aire libre",
+        value: Math.max(storm, wind, hail),
+        action: (v) =>
+          v >= 55
+            ? "Suspender actividades al aire libre y asegurar objetos."
+            : v >= 30
+              ? "Revisar techos temporales y actividades expuestas."
+              : "Sin cambios sugeridos.",
+      },
+    ].map((sector) => ({
+      ...sector,
+      band: sectorBand(sector.value),
+      recommendation: sector.action(sector.value),
+    }));
     const when = formatAsuncionDateTime(
       effectiveForecastBaseUtc(mvpData?.meta, nowTick),
       activeHour
@@ -738,8 +835,10 @@
       wind,
       storm,
       raudal,
+      hail,
       peak,
       drivers,
+      sectors: sectorRows,
       action: actions.length
         ? actions.join(" ")
         : drivers.length
@@ -1243,10 +1342,20 @@
     ]);
   }
 
+  function handleOnline() { offline = false; }
+  function handleOffline() { offline = true; }
+
   onMount(async () => {
     places = migrateLegacyPlaces();
     activeSaved = activePlace();
     window.addEventListener("ara-places-changed", syncPlaces);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    offline = !navigator.onLine;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      particlesEnabled = false;
+      isPlaying = false;
+    }
     slowBootTimer = setTimeout(() => {
       if (!mvpData) slowBoot = true;
     }, 4000);
@@ -1395,6 +1504,8 @@
   onDestroy(() => {
     if (typeof window !== "undefined") {
       window.removeEventListener("ara-places-changed", syncPlaces);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
     }
     if (playTimer) clearInterval(playTimer);
     if (reportsTimer) clearInterval(reportsTimer);
@@ -1406,6 +1517,8 @@
     if (slowBootTimer) clearTimeout(slowBootTimer);
   });
 </script>
+
+<a class="skip-link" href="#map">Saltar al mapa interactivo</a>
 
 <div class="sr-only">
   <h1>Ára Alert — nowcasting de tormentas, viento y lluvia torrencial para Paraguay</h1>
@@ -1509,18 +1622,27 @@
     <button
       type="button"
       class="bm-tab mode-toggle"
-      onclick={() => (expertMode = !expertMode)}
-      aria-pressed={expertMode}
-      title={expertMode ? "Cambiar a vista ciudadano (resumen simple)" : "Cambiar a vista técnica (capas y detalles)"}
+      onclick={cycleViewMode}
+      aria-label={`Cambiar vista (actual: ${currentViewMode.label})`}
+      title={`Vista ${currentViewMode.label}. Tocar para cambiar a vista ${
+        viewModes.find((m) => m.id === currentViewMode.next)?.label || "Ciudadano"
+      }.`}
     >
-      {expertMode ? "🧭 Ciudadano" : "🔬 Técnico"}
+      {currentViewMode.icon} {currentViewMode.label}
     </button>
   </div>
 </header>
 
 <div class="ara-status-chip" role="status" aria-live="polite">
   <span>Experimental · NO OFICIAL DMH</span>
-  <small>{dataStatus.small}</small>
+  <small>{offline ? "Sin conexión · último dato cargado" : dataStatus.small}</small>
+</div>
+
+<div class="sr-only" aria-live="polite">
+  {#if decisionSummary}
+    Resumen para {decisionSummary.place}: {decisionSummary.level.label}.
+    {decisionSummary.action}
+  {/if}
 </div>
 
 {#if decisionSummary}
@@ -1533,7 +1655,7 @@
     {#if decisionOpen}
       <div class="decision-head">
         <div>
-          <span class="decision-kicker">Para {decisionSummary.place} · válido {decisionSummary.when} PY</span>
+          <span class="decision-kicker">¿Qué hago ahora? · Para {decisionSummary.place} · válido {decisionSummary.when} PY</span>
           <strong class="decision-level" style="color:{decisionSummary.level.color};">
             {decisionSummary.level.label}
           </strong>
@@ -1548,6 +1670,22 @@
         </div>
       {/if}
       <p class="decision-action">{decisionSummary.action}</p>
+      {#if viewMode === "municipal"}
+        <div class="decision-sectors" role="list" aria-label="Fichas sectoriales operativas">
+          {#each decisionSummary.sectors as sector (sector.id)}
+            <div class="decision-sector" role="listitem" style="border-left-color:{sector.band.color};">
+              <div class="decision-sector-head">
+                <span>{sector.icon} {sector.label}</span>
+                <strong style="color:{sector.band.color};">{sector.band.label}</strong>
+              </div>
+              <small>{sector.recommendation}</small>
+            </div>
+          {/each}
+        </div>
+        <p class="decision-foot">
+          Fichas operativas por sector derivadas de los índices del punto; no calibradas ni vinculantes.
+        </p>
+      {/if}
       <p class="decision-foot">
         Probabilidades e índices experimentales, no calibrados. No es un aviso oficial.
         <a href="https://www.meteorologia.gov.py/avisos/" target="_blank" rel="noopener">Avisos oficiales DMH-DINAC ↗</a>
@@ -1555,8 +1693,18 @@
       <div class="decision-actions">
         <button
           type="button"
+          class="bm-tab decision-primary"
+          onclick={() => { alertsOpen = true; void ensureFullData(); }}
+        >
+          🔔 Avisarme para este lugar
+        </button>
+        <button type="button" class="bm-tab" onclick={copyShareLink}>
+          🔗 Compartir
+        </button>
+        <button
+          type="button"
           class="bm-tab"
-          onclick={() => { expertMode = true; layersOpen = true; }}
+          onclick={() => { setViewMode("expert"); layersOpen = true; }}
         >
           Capas y detalle técnico
         </button>
@@ -1729,6 +1877,22 @@
 
     <div class="drawer-section">
       <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">
+        Vista
+      </div>
+      <div class="view-mode-switch" role="group" aria-label="Elegir tipo de vista">
+        {#each viewModes as m}
+          <button
+            type="button"
+            class="bm-tab"
+            class:active={viewMode === m.id}
+            aria-pressed={viewMode === m.id}
+            onclick={() => setViewMode(m.id)}
+          >
+            {m.icon} {m.label}
+          </button>
+        {/each}
+      </div>
+      <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;margin-top:6px;">
         Alertas y reportes
       </div>
       {#if !decisionOpen}
