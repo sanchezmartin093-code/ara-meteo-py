@@ -55,7 +55,8 @@ echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] finished nowcast refresh" >> "$LOG"
 EOF
 chmod +x /opt/ara-alert/nowcast_tick.sh
 
-# Fetch WRF-SMN after the matching GFS 00Z/12Z cycle (WRF publishes 00/12Z).
+# Check hourly for WRF-SMN after a matching GFS 00/12Z cycle; the wrapper
+# skips until the GFS cycle matches and only fetches once per cycle.
 cat <<'EOF' >/opt/ara-alert/wrf_tick.sh
 #!/usr/bin/env bash
 set -euo pipefail
@@ -77,7 +78,7 @@ TMP_CRON="$(mktemp)"
 (crontab -l 2>/dev/null | grep -v '/opt/ara-alert/ingest_tick.sh' | grep -v '/opt/ara-alert/nowcast_tick.sh' | grep -v '/opt/ara-alert/wrf_tick.sh' || true) > "$TMP_CRON"
 echo "*/10 * * * * /opt/ara-alert/ingest_tick.sh" >> "$TMP_CRON"
 echo "2,12,22,32,42,52 * * * * /opt/ara-alert/nowcast_tick.sh" >> "$TMP_CRON"
-echo "10 6,18 * * * /opt/ara-alert/wrf_tick.sh" >> "$TMP_CRON"
+echo "10 * * * * /opt/ara-alert/wrf_tick.sh" >> "$TMP_CRON"
 crontab "$TMP_CRON"
 rm -f "$TMP_CRON"
 

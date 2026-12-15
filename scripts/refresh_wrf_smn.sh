@@ -26,6 +26,29 @@ if [[ "$GFS_HOUR" != "00" && "$GFS_HOUR" != "12" ]]; then
   exit 0
 fi
 
+# One fetch per matching GFS cycle: remember the WRF cycle already fetched.
+WRF_ART="$ARCHIVE/nwp/wrf_smn_latest.json"
+GFS_CYCLE="$(python3 - "$GFS" <<'PY'
+import json, sys
+try:
+    print(json.load(open(sys.argv[1]))["cycle_utc"])
+except Exception:
+    print("")
+PY
+)"
+EXISTING_CYCLE="$(python3 - "$WRF_ART" <<'PY'
+import json, sys
+try:
+    print(json.load(open(sys.argv[1])).get("cycle_utc") or "")
+except Exception:
+    print("")
+PY
+)"
+if [[ -n "$GFS_CYCLE" && "$EXISTING_CYCLE" == "$GFS_CYCLE" && -s "$WRF_ART" ]]; then
+  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') WRF-SMN already fetched for cycle $GFS_CYCLE"
+  exit 0
+fi
+
 docker run --rm --user root \
   -e HOME=/tmp \
   -v "${REPO}:/work:ro" \
