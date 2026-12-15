@@ -480,9 +480,14 @@ fn nowcast_artifact_candidates(env_path: Option<PathBuf>, filename: &str) -> Vec
     if let Some(path) = env_path {
         candidates.push(path);
     }
+    if let Ok(dir) = std::env::var("ARA_ARTIFACTS_DIR") {
+        candidates.push(PathBuf::from(dir).join(filename));
+    }
     if let Ok(dir) = std::env::var("ARA_WEB_DIR") {
         candidates.push(PathBuf::from(dir).join("data").join(filename));
     }
+    // Production OCI container mounts the host's generated outputs here (ro).
+    candidates.push(PathBuf::from("artifacts").join(filename));
     candidates.push(PathBuf::from("web/public/data").join(filename));
     candidates.push(PathBuf::from("web/dist/data").join(filename));
     candidates.push(PathBuf::from("datos/outputs").join(filename));

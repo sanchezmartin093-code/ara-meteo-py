@@ -58,6 +58,7 @@ waits the full grace period and then SIGKILLs the server mid-cycle.
 | Network | `host` |
 | Port | `8766` |
 | Persistent bind | `/var/lib/ara-alert` → `/var/lib/ara-alert` |
+| Nowcast artifacts bind (ro) | `/opt/ara-alert/datos/outputs` → `/app/artifacts` |
 | Archive root | `/var/lib/ara-alert/archive` |
 | Subscribers | `/var/lib/ara-alert/subscribers.json` |
 | Rain archive | `/var/lib/ara-alert/archive/surface/rain_history.json` |
@@ -71,7 +72,15 @@ curl -s https://api.ara-alert.com/api/stations/live \
   | jq '{n: .n_stations,
          api5: [.stations[].api5_mm] | map(select(. != null)) | length,
          max_hours: [.stations[].api5_hours] | map(select(. != null)) | max}'
+curl -s https://api.ara-alert.com/api/capabilities | jq '.nowcast'
+curl -s https://api.ara-alert.com/api/nowcast/shadow-status | jq '.status'
 ```
+
+`redeploy_vps.sh` automatically mounts `/opt/ara-alert/datos/outputs` read-only at
+`/app/artifacts` when that host directory exists, so `/api/nowcast/*` and
+`/api/capabilities` resolve in production without baking generated artifacts into
+the image. `--verify` checks both the station contract and the artifact contract;
+`scripts/healthcheck.py` runs the same post-deploy smoke checks every 30 minutes.
 
 `api5_mm` is part of the payload as soon as the new image runs. Its **value** is
 `null` until a station has accumulated at least 144 archived 10-minute samples

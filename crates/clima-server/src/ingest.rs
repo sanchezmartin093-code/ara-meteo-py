@@ -947,7 +947,7 @@ impl EcmwfArtifact {
 #[derive(Debug, Default)]
 struct EcmwfBlendSummary {
     /// Cycle of the base dataset after the blend. It is always the GFS/GEFS
-    /// cycle: an ECMWF artifact from another cycle is never applied.
+    /// cycle; ECMWF artifacts are aligned to that cycle by valid time.
     cycle_utc: Option<String>,
     /// Human-readable reasons for leads that produced nothing.
     skipped: Vec<String>,
@@ -1104,25 +1104,61 @@ fn apply_ecmwf_artifact(
             .push(format!("{lead}h outside the 0/3/6 h blend"));
         return 0;
     }
-    // A lead is relative to its own cycle. Merging an 18Z IFS f003 into a 00Z
-    // GFS f003 would be a six-hour time shift, and publishing the IFS cycle as
-    // the payload timestamp would move the whole frame back in time. The
-    // deterministic blend is only valid on the exact same cycle, like WRF-SMN.
-    match artifact.cycle_utc.as_deref() {
-        Some(cycle) if cycle == base.cycle_utc => {}
-        Some(cycle) => {
-            summary.skipped.push(format!(
-                "{lead}h cycle {cycle} does not match base {}",
-                base.cycle_utc
-            ));
-            return 0;
-        }
-        None => {
-            summary
-                .skipped
-                .push(format!("{lead}h artifact without cycle_utc"));
-            return 0;
-        }
+    // Leads are relative to their own cycle, so align by valid time:
+    // artifact.cycle + artifact_lead == base.cycle + target_lead.
+    // Example: GFS 06Z base with IFS 00Z f006 valid at 06Z maps to base +0h.
+    // The payload cycle_utc stays the GFS/GEFS cycle; ECMWF never rewrites it.
+    let Some(cycle) = artifact.cycle_utc.as_deref() else {
+        summary
+            .skipped
+            .push(format!("{lead}h artifact without cycle_utc"));
+        return 0;
+    };
+    let Some(artifact_epoch) = parse_utc_to_epoch(cycle) else {
+        summary
+            .skipped
+            .push(format!("{lead}h cycle {cycle} has invalid cycle_utc"));
+        return 0;
+    };
+    let Some(base_epoch) = parse_utc_to_epoch(&base.cycle_utc) else {
+        summary
+            .skipped
+            .push(format!("base cycle {} is not a valid UTC timestamp", base.cycle_utc));
+        return 0;
+    };
+    let Some(valid_epoch) = artifact_epoch.checked_add(u64::from(lead) * 3_600) else {
+        summary
+            .skipped
+            .push(format!("{lead}h cycle {cycle} valid time overflow"));
+        return 0;
+    };
+    if valid_epoch < base_epoch {
+        summary.skipped.push(format!(
+            "{lead}h cycle {cycle} valid time precedes base {}",
+            base.cycle_utc
+        ));
+        return 0;
+    }
+    let delta_secs = valid_epoch - base_epoch;
+    if delta_secs % 3_600 != 0 {
+        summary.skipped.push(format!(
+            "{lead}h cycle {cycle} is not aligned to whole hours from base {}",
+            base.cycle_utc
+        ));
+        return 0;
+    }
+    let Ok(target_lead) = u32::try_from(delta_secs / 3_600) else {
+        summary.skipped.push(format!(
+            "{lead}h cycle {cycle} target lead exceeds u32"
+        ));
+        return 0;
+    };
+    let key = target_lead.to_string();
+    if !base.py_frames.contains_key(&key) && !base.frames.contains_key(&key) {
+        summary.skipped.push(format!(
+            "{lead}h cycle {cycle} valid at base +{target_lead}h has no matching frame"
+        ));
+        return 0;
     }
     let (Some(bbox), Some(nx), Some(ny)) = (artifact.bbox, artifact.nx, artifact.ny) else {
         summary
@@ -1135,7 +1171,6 @@ fn apply_ecmwf_artifact(
         return 0;
     }
     let n_cells = nx * ny;
-    let key = lead.to_string();
     let py_grid = base.py_grid.clone();
     let macro_grid = base.grid.clone();
 
@@ -1192,9 +1227,9 @@ fn merge_ecmwf_provenance(source: &str, label: &str) -> String {
 /// Blend all loaded artifacts and append ECMWF provenance.
 ///
 /// `cycle_utc` is never changed here: the payload timestamp must stay the
-/// GFS/GEFS cycle that defines the valid time of every frame. Only artifacts
-/// from that same cycle are applied (see `apply_ecmwf_artifact`), so the label
-/// names the run that actually contributed fields.
+/// GFS/GEFS cycle that defines the valid time of every frame. Artifacts are
+/// aligned by valid time (see `apply_ecmwf_artifact`), so the label names the
+/// run that actually contributed fields.
 fn blend_ecmwf_artifacts(
     base: &mut LiveNwpDataset,
     artifacts: &BTreeMap<u32, EcmwfArtifact>,
@@ -2031,17 +2066,17 @@ mod tests {
     }
 
     #[test]
-    fn test_ecmwf_blend_skips_a_different_cycle_and_keeps_the_base_cycle() {
+    fn test_ecmwf_blend_skips_newer_artifact_whose_valid_lead_is_missing() {
         let mut nwp = synthetic_nwp(6, 9);
-        // A newer IFS cycle is not interchangeable with the GFS cycle that
-        // defines each frame's valid time. Applying it would shift the fields
-        // by six hours and rewind the payload timestamp.
+        // The newer IFS 00Z f003 is valid at 03Z, which maps to GFS base +9h.
+        // The synthetic base only carries +3h, so the artifact is skipped and
+        // must not shift fields or rewrite the payload cycle.
         let summary = blend_one(&mut nwp, synthetic_artifact("2026-12-12T00:00:00Z"));
 
         assert_eq!(summary.fields_applied, 0);
         assert!(
-            summary.skipped.iter().any(|s| s.contains("does not match")),
-            "the reason must say the cycles differ"
+            summary.skipped.iter().any(|s| s.contains("no matching frame")),
+            "the reason must name the missing base frame"
         );
         assert_eq!(nwp.py_frames["3"].gust_kmh.as_ref().unwrap()[0], 1.0);
         assert!((nwp.py_frames["3"].qnh_hpa.as_ref().unwrap()[0] - 1000.0).abs() < 1e-4);
@@ -2053,6 +2088,57 @@ mod tests {
             nwp.cycle_utc, "2026-12-11T18:00:00Z",
             "the GFS/GEFS cycle is the only time origin of the payload"
         );
+    }
+
+    #[test]
+    fn test_ecmwf_blend_aligns_cycles_by_valid_time() {
+        let mut nwp = synthetic_nwp(6, 9);
+        // Extend the base horizon so the valid time of IFS 00Z f006 (06Z)
+        // maps to GFS 18Z base +12h.
+        nwp.py_frames
+            .insert("12".to_string(), seeded_frame(9));
+        nwp.frames
+            .insert("12".to_string(), seeded_frame(6 * 9));
+
+        let mut artifact = synthetic_artifact("2026-12-12T00:00:00Z");
+        artifact.step_hours = Some(6);
+        let summary = blend_one(&mut nwp, artifact);
+
+        assert_eq!(
+            summary.fields_applied, 3,
+            "valid-time aligned artifact must apply 10fg, msl and mucape"
+        );
+        let target = &nwp.py_frames["12"];
+        assert!((target.gust_kmh.as_ref().unwrap()[0] - 36.0).abs() < 1e-4);
+        assert!((target.qnh_hpa.as_ref().unwrap()[0] - 1005.0).abs() < 1e-4);
+        assert_eq!(target.cape_jkg.as_ref().unwrap()[0], 1201);
+        // Unrelated lead remains untouched.
+        assert_eq!(nwp.py_frames["3"].gust_kmh.as_ref().unwrap()[0], 1.0);
+        assert_eq!(
+            nwp.cycle_utc, "2026-12-11T18:00:00Z",
+            "the payload cycle must stay the GFS/GEFS cycle"
+        );
+        assert!(
+            nwp.source
+                .contains("+ ECMWF IFS 0.25 2026-12-12T00:00:00Z"),
+            "provenance names the artifact cycle that contributed"
+        );
+    }
+
+    #[test]
+    fn test_ecmwf_blend_skips_artifact_valid_before_base_cycle() {
+        let mut nwp = synthetic_nwp(6, 9);
+        // IFS 12Z f003 is valid at 15Z, before the GFS 18Z base.
+        let summary = blend_one(&mut nwp, synthetic_artifact("2026-12-11T12:00:00Z"));
+
+        assert_eq!(summary.fields_applied, 0);
+        assert!(
+            summary.skipped.iter().any(|s| s.contains("precedes base")),
+            "the reason must say the valid time precedes the base cycle"
+        );
+        assert_eq!(nwp.py_frames["3"].gust_kmh.as_ref().unwrap()[0], 1.0);
+        assert!(!nwp.source.contains("+ ECMWF"));
+        assert_eq!(nwp.cycle_utc, "2026-12-11T18:00:00Z");
     }
 
     #[test]

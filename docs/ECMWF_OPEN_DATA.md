@@ -5,14 +5,15 @@ deterministic rolling snapshot archive and a model-to-model ECMWF-vs-GFS `--bias
 `--model` selects **IFS** (default) or **AIFS Single**; `--resolution` selects **0.25°**
 (default) or the IFS-only **0.1°** surface split.
 
-> **Server blend (2026-12-14):** `clima-server` reads the pre-fetched
+> **Server blend (2026-12-15):** `clima-server` reads the pre-fetched
 > `ecmwf_open_latest.json` and per-cycle snapshots and blends `10fg`, `msl` and
-> `mucape` into the matching Paraguay frames. The blend is restricted to
-> artifacts whose `cycle_utc` equals the live GFS/GEFS cycle: a lead is
-> relative to its own cycle, so merging an 18Z f003 into a 00Z f003 would shift
-> the field by six hours. A mismatched artifact is skipped and reported in the
-> `ecmwf_ifs` source status; it never rewrites the payload `cycle_utc`. ECMWF is
-> still not used by the alert engine, and no threshold depends on it.
+> `mucape` into the matching Paraguay frames **by valid time**:
+> `artifact.cycle_utc + artifact lead == base.cycle_utc + target lead`. For
+> example IFS 00Z f006 (valid 06Z) maps to GFS 06Z +0h; artifacts whose valid
+> time precedes the base cycle or maps to a lead absent from the base payload
+> are skipped and reported in the `ecmwf_ifs` source status. It never rewrites
+> the payload `cycle_utc`. ECMWF is still not used by the alert engine, and no
+> threshold depends on it.
 
 
 Last probe: **2026-12-12T03:33Z** with `--probe --model aifs` (AIFS-only inventory) and
@@ -638,6 +639,11 @@ the artifacts on disk; `--probe` and `--fetch` also need outbound HTTPS to
 the decoder prints `no_grib_decoder` and still exits 0.
 
 ## 10. Change log
+
+- 2026-12-15: `clima-server` deterministic blend now aligns ECMWF artifacts to
+  the live GFS/GEFS base by valid time instead of requiring the exact same
+  cycle; payload `cycle_utc` remains the GFS/GEFS cycle and unmatched leads are
+  reported as skipped.
 
 - 2026-12-12: first probe. IFS and AIFS 18 UTC cycles found; one `2t` field decoded with
   terra/GDAL; no integration. Document created.

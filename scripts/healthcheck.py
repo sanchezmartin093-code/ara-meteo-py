@@ -86,6 +86,10 @@ def main() -> int:
     check("home_canonical", bool(canonical and canonical.group(1).rstrip("/") == base), canonical.group(1) if canonical else "missing")
     check("home_nosniff", hget(headers, "x-content-type-options") == "nosniff", hget(headers, "x-content-type-options"))
     check("home_referrer", bool(hget(headers, "referrer-policy")), hget(headers, "referrer-policy"))
+    csp = hget(headers, "content-security-policy")
+    hsts = hget(headers, "strict-transport-security")
+    check("home_csp", "default-src" in csp and "object-src 'none'" in csp, csp[:140] or "missing")
+    check("home_hsts", "max-age=" in hsts, hsts or "missing")
 
     # Status, verification and impact pages.
     for path, needle, name in [
@@ -144,6 +148,73 @@ def main() -> int:
     except json.JSONDecodeError:
         archive_verify = {}
     check("archive_verify", status == 200 and archive_verify.get("ok") is True, f"HTTP {status}")
+
+    # Compact map payload endpoints (the PWA's primary data path).
+    status, headers, body = fetch(base + "/api/mvp_hourly.meta.json", args.timeout)
+    try:
+        compact_meta = json.loads(body)
+    except json.JSONDecodeError:
+        compact_meta = {}
+    meta_obj = compact_meta.get("meta") if isinstance(compact_meta, dict) else None
+    hours = meta_obj.get("forecast_hours") if isinstance(meta_obj, dict) else None
+    check(
+        "compact_meta",
+        status == 200 and "json" in hget(headers, "content-type") and isinstance(meta_obj, dict),
+        f"HTTP {status}",
+    )
+    check("compact_meta_hours", isinstance(hours, list) and bool(hours), str(hours)[:80])
+    if isinstance(hours, list) and hours:
+        hour = hours[0]
+        status, headers, body = fetch(base + f"/api/mvp_hourly/frame/{hour}?domain=focus_py", args.timeout)
+        check("compact_frame", status == 200 and body[:4] == b"ARAF", f"HTTP {status} bytes={len(body)}")
+    status, headers, body = fetch(base + "/api/mvp_hourly/point.json?lon=-57.6&lat=-25.3", args.timeout)
+    try:
+        point = json.loads(body)
+    except json.JSONDecodeError:
+        point = {}
+    check(
+        "compact_point",
+        status == 200 and isinstance(point, dict) and isinstance(point.get("leads"), list) and len(point["leads"]) > 0,
+        f"HTTP {status}",
+    )
+
+    # Nowcast artifacts mounted from the host outputs directory.
+    status, headers, body = fetch(base + "/api/capabilities", args.timeout)
+    try:
+        caps = json.loads(body)
+    except json.JSONDecodeError:
+        caps = {}
+    nowcast_caps = caps.get("nowcast") if isinstance(caps, dict) else None
+    required_caps = ("inputs", "deterministic", "ensemble", "sectoral")
+    missing_caps = [
+        key for key in required_caps
+        if not (isinstance(nowcast_caps, dict) and nowcast_caps.get(key) is True)
+    ]
+    check(
+        "capabilities_nowcast",
+        status == 200 and not missing_caps,
+        f"HTTP {status} missing={','.join(missing_caps) or 'none'}",
+    )
+    for path, label in [
+        ("/api/nowcast/inputs", "inputs"),
+        ("/api/nowcast/deterministic", "deterministic"),
+        ("/api/nowcast/ensemble", "ensemble"),
+        ("/api/nowcast/sectoral", "sectoral"),
+        ("/api/nowcast/live-verification", "live_verification"),
+        ("/api/nowcast/verification", "verification"),
+        ("/api/nowcast/shadow-status", "shadow_status"),
+    ]:
+        status, headers, body = fetch(base + path, args.timeout)
+        try:
+            payload = json.loads(body)
+        except json.JSONDecodeError:
+            payload = None
+        ok = (
+            status == 200
+            and isinstance(payload, dict)
+            and payload.get("status") != "pending"
+        )
+        check(f"nowcast_{label}", ok, f"HTTP {status}")
 
     status, headers, body = fetch(base + "/api/alerts.json", args.timeout)
     try:
