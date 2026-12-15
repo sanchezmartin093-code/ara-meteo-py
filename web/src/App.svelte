@@ -2032,7 +2032,7 @@
   class="report-fab"
   class:sheet-open={sheetOpen}
   onclick={() => (reportOpen = true)}
-  aria-label="Enviar reporte ciudadano de granizo, raudal o daño"
+  aria-label="Reportar granizo, raudal, viento o daño — reporte ciudadano"
   title="Reportar granizo, raudal, viento o daño"
 >
   📸 <span>Reportar</span>

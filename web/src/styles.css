@@ -225,7 +225,7 @@ html, body {
 .layers-panel { display: contents; }
 
 .left-layers-wrap .layer-rail {
-  opacity: 0.48;
+  opacity: 0.92;
   transition: opacity 0.2s ease;
 }
 .left-layers-wrap:hover .layer-rail,
