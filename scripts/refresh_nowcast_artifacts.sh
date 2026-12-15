@@ -87,6 +87,15 @@ if [ -n "$LATEST_SNAP" ]; then
     --out-json "$STAGE/live_station_verification.json" || true
 fi
 
+skip_live_verification=0
+if [ -s "$STAGE/live_station_verification.json" ] && [ -s "$OUT/live_station_verification.json" ]; then
+  new_rows="$("$PY" -c 'import json,sys; print(int(json.load(open(sys.argv[1])).get("n_rows") or 0))' "$STAGE/live_station_verification.json" 2>/dev/null || echo 0)"
+  if [ "${new_rows:-0}" -le 0 ]; then
+    echo "live verification: new artifact has 0 rows; keeping previous valid artifact" >&2
+    skip_live_verification=1
+  fi
+fi
+
 for name in \
   nowcast_inputs.json \
   deterministic_nowcast.json \
@@ -97,6 +106,9 @@ for name in \
   live_station_verification.json \
   live_station_verification.csv
 do
+  if [ "$skip_live_verification" -eq 1 ] && { [ "$name" = "live_station_verification.json" ] || [ "$name" = "live_station_verification.csv" ]; }; then
+    continue
+  fi
   if [ -s "$STAGE/$name" ]; then
     chmod 644 "$STAGE/$name"
     mv -f "$STAGE/$name" "$OUT/$name"

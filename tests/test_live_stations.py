@@ -91,6 +91,29 @@ class TestLiveStationVerification(unittest.TestCase):
             self.assertEqual(row["gust_status"], "reported")
             self.assertEqual(row["observed_event"], "1")
 
+
+    def test_fetch_asos_falls_back_to_stale_cache(self) -> None:
+        from unittest import mock
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("verify_live", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            start = mod.parse_utc("2026-01-01T00:00:00Z")
+            end = mod.parse_utc("2026-01-01T02:00:00Z")
+            csv_path, meta_path = mod.cache_paths(["SGAS"], start, end, cache)
+            csv_path.write_text("station,valid,sknt,gust,p01i\nSGAS,2026-01-01 00:00,10,20,0\n", encoding="utf-8")
+            meta_path.write_text(
+                json.dumps({"source": "Iowa Environmental Mesonet ASOS", "fetched_utc": "2026-01-01T00:00:00Z"}),
+                encoding="utf-8",
+            )
+            with mock.patch.object(mod.urllib.request, "urlopen", side_effect=OSError("network down")):
+                text, provenance = mod.fetch_asos(["SGAS"], start, end, cache, offline=False)
+            self.assertIn("SGAS", text)
+            self.assertIn("stale fallback", provenance)
+
     def test_demo_snapshot_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

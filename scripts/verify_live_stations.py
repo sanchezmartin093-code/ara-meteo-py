@@ -47,6 +47,7 @@ import argparse
 import csv
 import gzip
 import hashlib
+import http.client
 import io
 import json
 import re
@@ -303,6 +304,7 @@ def fetch_asos(
     """Fetch all stations in one request. Returns (csv_text, provenance)."""
     cache_dir.mkdir(parents=True, exist_ok=True)
     csv_path, meta_path = cache_paths(stations, start, end, cache_dir)
+    cached_text = csv_path.read_text(encoding="utf-8") if csv_path.exists() else None
     if csv_path.exists():
         meta = {}
         if meta_path.exists():
@@ -319,13 +321,20 @@ def fetch_asos(
             )
         if offline or fresh_cache:
             provenance = f"cache ({meta.get('source', 'IEM ASOS')})"
-            return csv_path.read_text(encoding="utf-8"), provenance
+            return cached_text or "", provenance
     if offline:
         raise FileNotFoundError(f"no cached ASOS observations at {csv_path}")
     url = asos_url(stations, start, end)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        text = response.read().decode("utf-8", "replace")
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            text = response.read().decode("utf-8", "replace")
+    except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
+        if cached_text is not None:
+            # A transient ASOS outage must not replace a valid archived
+            # verification sample with an empty no_truth artifact.
+            return cached_text, f"cache (stale fallback after network error: {exc})"
+        raise
     csv_path.write_text(text, encoding="utf-8")
     meta_path.write_text(
         json.dumps(
