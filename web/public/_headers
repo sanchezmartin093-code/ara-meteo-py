@@ -11,7 +11,7 @@
   Link: </llms.txt>; rel="llms-txt"; type="text/plain", </.well-known/agent-card.json>; rel="agent-card"; type="application/json", </openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json"
 
 /
-  Link: </api/alerts.cap.xml>; rel="alternate"; type="application/cap+xml", </api/alerts.rss>; rel="alternate"; type="application/rss+xml"
+  Link: </api/alerts.cap.xml>; rel="alternate"; type="application/cap+xml", </api/alerts.rss>; rel="alternate"; type="application/rss+xml", </favicon-48.png>; rel="icon"; type="image/png", </favicon.ico>; rel="icon"; type="image/x-icon"
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
@@ -28,9 +28,11 @@
 # Favicons keep a short TTL on purpose: Googlebot and browsers re-fetch them from a
 # stable URL, so a brand update must not stay stale for a week at the edge.
 /favicon.ico
+  Content-Type: image/x-icon
   Cache-Control: public, max-age=86400
 
 /favicon-48.png
+  Content-Type: image/png
   Cache-Control: public, max-age=86400
 
 /favicon-96.png

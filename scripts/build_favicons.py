@@ -41,6 +41,7 @@ MASKABLE_PADDING = 1.55
 PNG_TARGETS = {
     "favicon-48.png": 48,
     "favicon-96.png": 96,
+    "icon-144.png": 144,
     "icon-192.png": 192,
     "apple-touch-icon.png": 180,
     "icon-512.png": 512,
@@ -77,13 +78,11 @@ def mark_crop(master: Image.Image, padding: float = CROP_PADDING) -> Image.Image
 
 
 def save_png(image: Image.Image, size: int, path: Path) -> None:
-    resized = image.resize((size, size), Image.LANCZOS)
-    # The master is a JPEG, so the flat brand colours arrive with compression noise
-    # that inflates the PNG. A 64-colour palette keeps the mark clean and light.
-    palette = resized.quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    # Icons are always opaque: the master already paints the dark brand background,
-    # and iOS rejects transparency in apple-touch-icon.
-    palette.save(path, format="PNG", optimize=True)
+    resized = image.resize((size, size), Image.LANCZOS).convert("RGB")
+    # Truecolor RGB only: some search favicon pipelines are stricter with
+    # palette-indexed PNGs, and the flat brand colours compress well anyway.
+    # Icons stay opaque because iOS rejects transparency in apple-touch-icon.
+    resized.save(path, format="PNG", optimize=True, compress_level=9)
     print(f"  {path.name:<24} {size}x{size} ({path.stat().st_size // 1024 or 1} KB)")
 
 

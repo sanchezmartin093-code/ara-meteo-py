@@ -41,6 +41,7 @@ REQUIRED_PUBLIC = [
     "favicon.ico",
     "favicon-48.png",
     "favicon-96.png",
+    "icon-144.png",
     "icon-192.png",
     "icon-512.png",
     "icon-maskable-512.png",
@@ -56,6 +57,7 @@ REQUIRED_PUBLIC = [
 FAVICON_PNGS = {
     "favicon-48.png": 48,
     "favicon-96.png": 96,
+    "icon-144.png": 144,
     "icon-192.png": 192,
     "icon-512.png": 512,
     "apple-touch-icon.png": 180,
