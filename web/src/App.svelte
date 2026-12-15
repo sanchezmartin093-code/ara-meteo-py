@@ -107,6 +107,9 @@
   function setViewMode(mode) {
     if (!viewModes.some((m) => m.id === mode)) return;
     viewMode = mode;
+    // Municipal mode adds sector cards to the summary; open it automatically
+    // so the user sees the change instead of an unchanged compact pill.
+    if (mode === "municipal") expandDecision();
     try {
       localStorage.setItem("ara_view_mode", mode);
     } catch {
