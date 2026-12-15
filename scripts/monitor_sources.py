@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import urllib.error
 import urllib.parse
@@ -43,6 +44,7 @@ REQUIRED_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("sources", "/api/sources"),
     ("goes_products", "/api/goes/products.json"),
     ("goes_numeric", "/api/goes/numeric.json"),
+    ("goes_motion", "/api/goes/motion.json"),
     ("ecmwf", "/api/nwp/ecmwf.json"),
 )
 STATIONS_ENDPOINT = "/api/stations/live"
@@ -51,6 +53,7 @@ DEFAULT_THRESHOLDS: dict[str, float] = {
     "nwp_gfs_max_age_hours": 8.0,
     "nwp_gefs_max_age_hours": 8.0,
     "goes_max_age_minutes": 40.0,
+    "goes_motion_max_age_minutes": 40.0,
     "ecmwf_max_age_hours": 24.0,
 }
 
@@ -387,6 +390,94 @@ def goes_checks(
     return checks
 
 
+def goes_motion_checks(
+    response: FetchResult,
+    now: datetime,
+    max_age_minutes: float,
+    endpoint: str,
+) -> list[dict[str, Any]]:
+    """Monitor the satellite optical-flow artifact used by the 0-60 min nowcast."""
+    if not response.ok:
+        return [finding("goes_motion.fetch", "critical", "error",
+                        f"GOES motion probe failed: {response.error}", endpoint)]
+    payload = response.payload
+    if not isinstance(payload, dict):
+        return [finding("goes_motion.schema", "critical", "invalid",
+                        "GOES motion payload is not a JSON object", endpoint)]
+
+    checks: list[dict[str, Any]] = []
+    status = payload.get("status")
+    if status in {"research-not-integrated", "ok"}:
+        checks.append(finding("goes_motion.status", "ok", "ok",
+                              f"GOES motion: status={status}", endpoint))
+    elif status in {"pending", "unavailable", "missing"}:
+        checks.append(finding("goes_motion.status", "critical", "missing",
+                              f"GOES motion: status={status} (scheduled job missing/failed)",
+                              endpoint))
+    elif isinstance(status, str) and status:
+        checks.append(finding("goes_motion.status", "warning", "unknown",
+                              f"GOES motion: status={status} (unrecognised)", endpoint))
+    else:
+        checks.append(finding("goes_motion.status", "critical", "invalid",
+                              "GOES motion: status missing", endpoint))
+
+    if status not in {"pending", "unavailable", "missing"}:
+        fresh = freshness(
+            "goes_motion.freshness",
+            endpoint,
+            payload.get("generated_utc"),
+            max_age_minutes * 60.0,
+            now,
+            "GOES motion generated_utc",
+        )
+        if fresh.get("state") == "stale":
+            fresh["level"] = "critical"
+            fresh["detail"] += " (optical-flow scheduler stalled)"
+        checks.append(fresh)
+
+        score = payload.get("score")
+        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score):
+            checks.append(finding("goes_motion.score", "critical", "invalid",
+                                  "GOES motion: score missing or non-finite", endpoint))
+        elif score < 0.3:
+            checks.append(finding("goes_motion.score", "warning", "low",
+                                  f"GOES motion: score={score:.3f} < 0.30 (low-contrast scene)",
+                                  endpoint))
+        else:
+            checks.append(finding("goes_motion.score", "ok", "ok",
+                                  f"GOES motion: score={score:.3f}", endpoint))
+
+        confidence = payload.get("confidence")
+        if confidence in {"high", "medium"}:
+            checks.append(finding("goes_motion.confidence", "ok", "ok",
+                                  f"GOES motion: confidence={confidence}", endpoint))
+        else:
+            checks.append(finding("goes_motion.confidence", "warning", "low",
+                                  f"GOES motion: confidence={confidence or 'missing'}",
+                                  endpoint))
+
+        motion = payload.get("motion")
+        u = motion.get("u_kmh") if isinstance(motion, dict) else None
+        v = motion.get("v_kmh") if isinstance(motion, dict) else None
+        if (
+            isinstance(u, bool)
+            or isinstance(v, bool)
+            or not isinstance(u, (int, float))
+            or not isinstance(v, (int, float))
+            or not math.isfinite(u)
+            or not math.isfinite(v)
+        ):
+            checks.append(finding("goes_motion.vector", "critical", "invalid",
+                                  "GOES motion: u_kmh/v_kmh missing or non-finite", endpoint))
+        elif math.hypot(u, v) < 0.1:
+            checks.append(finding("goes_motion.vector", "warning", "calm",
+                                  "GOES motion: vector is calm (<0.1 km/h)", endpoint))
+        else:
+            checks.append(finding("goes_motion.vector", "ok", "ok",
+                                  f"GOES motion: speed={math.hypot(u, v):.1f} km/h", endpoint))
+    return checks
+
+
 def ecmwf_checks(
     response: FetchResult,
     now: datetime,
@@ -486,6 +577,12 @@ def evaluate(
         "/api/goes/numeric.json",
         "goes_numeric",
         "GOES numeric",
+    ))
+    checks.extend(goes_motion_checks(
+        responses.get("goes_motion", FetchResult(False, None, None, "not probed")),
+        now,
+        thresholds["goes_motion_max_age_minutes"],
+        "/api/goes/motion.json",
     ))
     checks.extend(ecmwf_checks(
         responses.get("ecmwf", FetchResult(False, None, None, "not probed")),
@@ -645,6 +742,7 @@ def emit_dry_run(plan: dict[str, Any], as_json: bool) -> None:
     print(f"  GFS last_ok_utc <= {plan['thresholds']['nwp_gfs_max_age_hours']} h")
     print(f"  GEFS last_ok_utc <= {plan['thresholds']['nwp_gefs_max_age_hours']} h")
     print(f"  GOES frame_utc <= {plan['thresholds']['goes_max_age_minutes']} min")
+    print(f"  GOES motion generated_utc <= {plan['thresholds']['goes_motion_max_age_minutes']} min")
     print(f"  ECMWF cycle_utc <= {plan['thresholds']['ecmwf_max_age_hours']} h")
     print("wake-low insufficient_data is a warning, not a critical failure")
 
@@ -675,6 +773,15 @@ def _healthy_responses(now: datetime) -> dict[str, FetchResult]:
             "status": "ok",
             "generated_utc": at(9),
             "frame_utc": at(10),
+        }, ""),
+        "goes_motion": FetchResult(True, 200, {
+            "schema": "ara-alert/nowcast-optical-flow/v0",
+            "status": "research-not-integrated",
+            "generated_utc": at(2),
+            "score": 0.94,
+            "peak_margin": 0.12,
+            "confidence": "high",
+            "motion": {"u_kmh": 22.0, "v_kmh": -8.0, "speed_kmh": 23.4},
         }, ""),
         "ecmwf": FetchResult(True, 200, {
             "status": "fetch_ok",
@@ -819,6 +926,27 @@ def selftest() -> int:
         plan = dry_run_plan("http://127.0.0.1:8766", 10.0, thresholds)
         assert plan["dry_run"] is True and plan["network"] is False
         assert plan["thresholds"]["goes_max_age_minutes"] == 40.0
+        assert plan["thresholds"]["goes_motion_max_age_minutes"] == 40.0
+        scenarios += 1
+
+        # 14. Missing optical-flow artifact is critical (the nowcast scheduler
+        # must have produced it; pending is not treated as healthy).
+        responses = _healthy_responses(now)
+        responses["goes_motion"].payload = {"status": "pending", "note": "missing"}
+        result = run(responses)
+        check = _check(result, "goes_motion.status")
+        assert check["level"] == "critical" and check["state"] == "missing", check
+        assert result["summary"]["critical"] >= 1
+        scenarios += 1
+
+        # 15. Low-contrast optical flow is a warning, not a critical failure.
+        responses = _healthy_responses(now)
+        responses["goes_motion"].payload["score"] = 0.15
+        responses["goes_motion"].payload["confidence"] = "low"
+        result = run(responses)
+        assert _check(result, "goes_motion.score")["level"] == "warning"
+        assert _check(result, "goes_motion.confidence")["level"] == "warning"
+        assert result["summary"]["critical"] == 0
         scenarios += 1
     except AssertionError as exc:
         print(f"monitor sources selftest: FAIL ({exc})", file=sys.stderr)
@@ -839,6 +967,7 @@ def main() -> int:
     parser.add_argument("--gfs-max-age-hours", type=float, default=8.0)
     parser.add_argument("--gefs-max-age-hours", type=float, default=8.0)
     parser.add_argument("--goes-max-age-minutes", type=float, default=40.0)
+    parser.add_argument("--goes-motion-max-age-minutes", type=float, default=40.0)
     parser.add_argument("--ecmwf-max-age-hours", type=float, default=24.0)
     parser.add_argument("--json", action="store_true", help="emit one-line JSON")
     parser.add_argument("--strict", action="store_true",
@@ -858,6 +987,7 @@ def main() -> int:
         "nwp_gfs_max_age_hours": args.gfs_max_age_hours,
         "nwp_gefs_max_age_hours": args.gefs_max_age_hours,
         "goes_max_age_minutes": args.goes_max_age_minutes,
+        "goes_motion_max_age_minutes": args.goes_motion_max_age_minutes,
         "ecmwf_max_age_hours": args.ecmwf_max_age_hours,
     }
     for name, value in thresholds.items():

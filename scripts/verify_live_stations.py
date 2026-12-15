@@ -350,6 +350,49 @@ def observations_from_file(path: Path) -> dict[str, list[dict]]:
 # ---------------------------------------------------------------------------
 
 
+def temporal_contingency(
+    rows: list[dict], index_threshold: int, event_kmh: float
+) -> dict:
+    """Descriptive contingency table on temporally matched station-lead rows."""
+    counts = {
+        "hits": 0,
+        "misses": 0,
+        "false_alarms": 0,
+        "correct_negatives": 0,
+    }
+    for row in rows:
+        forecast_index = row.get("forecast_wind_gust_index")
+        observed = row.get("observed_event")
+        if not isinstance(forecast_index, int) or observed not in (0, 1):
+            continue
+        predicted = forecast_index >= index_threshold
+        if predicted and observed == 1:
+            counts["hits"] += 1
+        elif not predicted and observed == 1:
+            counts["misses"] += 1
+        elif predicted and observed == 0:
+            counts["false_alarms"] += 1
+        else:
+            counts["correct_negatives"] += 1
+    return {
+        **counts,
+        "sample_size": sum(counts.values()),
+        "index_threshold": index_threshold,
+        "observed_event_definition": f"observed gust >= {event_kmh:g} km/h",
+        "join": (
+            "forecast valid_utc matched to the nearest ASOS/METAR observation "
+            "within tolerance_min"
+        ),
+        "descriptive_only": True,
+        "skill_claim": False,
+        "note": (
+            "Descriptive counts on temporally matched station-lead rows using "
+            "the 0-100 wind index threshold; not a calibrated probability or "
+            "a seasonal skill claim."
+        ),
+    }
+
+
 def build_report(
     snapshot_path: Path,
     stations: dict[str, tuple[str, float, float]],
@@ -358,6 +401,7 @@ def build_report(
     truth: dict[str, list[dict]],
     truth_sources: dict[str, str],
     generated_utc: str,
+    index_threshold: int = 50,
 ) -> tuple[list[dict], dict]:
     payload = read_json(snapshot_path)
     meta = payload.get("meta", {})
@@ -441,7 +485,9 @@ def build_report(
                 skip("observation_invalid", f"{station_id} +{lead}h {iso_utc(valid)}")
                 continue
             gust_kt = obs.get("gust_kt")
-            gust_kmh = round(gust_kt * 1.852, 1) if gust_kt is not None else None
+            observed_gust_kmh = (
+                round(gust_kt * 1.852, 1) if gust_kt is not None else None
+            )
             rows.append(
                 {
                     "snapshot": summary["snapshot"],
@@ -458,10 +504,13 @@ def build_report(
                     "forecast_storm_index": sample(frame, "storm", index),
                     "forecast_rain_index": sample(frame, "rain", index),
                     "observed_gust_kt": round(gust_kt, 1) if gust_kt is not None else None,
-                    "observed_gust_kmh": gust_kmh,
+                    "observed_gust_kmh": observed_gust_kmh,
                     "gust_status": "reported" if gust_kt is not None else "not_reported",
                     "observed_precip_mm": obs.get("precip_mm"),
-                    "observed_event": 1 if gust_kmh is not None and gust_kmh >= gust_kmh else 0,
+                    "observed_event": 1
+                    if observed_gust_kmh is not None
+                    and observed_gust_kmh >= gust_kmh
+                    else 0,
                     "obs_time_utc": iso_utc(obs["time"]),
                     "obs_delta_min": obs["delta_min"],
                     "truth_source": truth_sources.get(station_id, "IEM ASOS"),
@@ -507,6 +556,9 @@ def build_report(
         summary["reason"] = (
             "no station observation with a reported gust matched a forecast valid time"
         )
+        summary["temporal_contingency"] = temporal_contingency(
+            [], index_threshold, gust_kmh
+        )
         return rows, summary
 
     indices = [
@@ -532,6 +584,9 @@ def build_report(
             if indices
             else None,
             "index_ge_50_count": sum(1 for value in indices if value >= 50),
+            "temporal_contingency": temporal_contingency(
+                rows, index_threshold, gust_kmh
+            ),
         }
     )
     return rows, summary
@@ -578,9 +633,36 @@ def run_selftest() -> int:
         assert rows[0]["forecast_wind_gust_index"] == 80, rows[0]
         assert rows[0]["observed_event"] == 1, rows[0]
         assert rows[0]["obs_delta_min"] == 20.0, rows[0]
+        # A reported gust below the threshold is a negative event, never a hit.
+        truth_below = {
+            "SGFX": [
+                {
+                    "time": parse_utc("2026-01-01T00:20:00Z"),
+                    "valid": True,
+                    "gust_kt": 30.0,
+                    "precip_mm": 0.0,
+                }
+            ]
+        }
+        low_rows, low_summary = build_report(
+            snapshot,
+            stations,
+            70.0,
+            30,
+            truth_below,
+            {"SGFX": "selftest"},
+            iso_utc(utc_now()),
+        )
+        assert low_rows[0]["observed_gust_kmh"] == 55.6, low_rows[0]
+        assert low_rows[0]["observed_event"] == 0, low_rows[0]
+        assert low_summary["temporal_contingency"]["false_alarms"] == 1, low_summary
+        checks += 3
         assert summary["status"] == "descriptive", summary
         assert summary["n_positive"] == 1 and summary["n_negative"] == 0, summary
-        checks += 6
+        contingency = summary["temporal_contingency"]
+        assert contingency["hits"] == 1 and contingency["sample_size"] == 1, contingency
+        assert contingency["descriptive_only"] is True, contingency
+        checks += 8
 
         # A valid report with no gust is a true negative, not missing truth.
         truth_missing = {"SGFX": [{"time": parse_utc("2026-01-01T00:00:00Z"), "valid": True, "gust_kt": None, "precip_mm": 0.0}]}
@@ -630,6 +712,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--offline", action="store_true", help="use cached ASOS only")
     parser.add_argument("--stations", default="SGAS,SGES,SARP,SARC,SARE")
     parser.add_argument("--gust-kmh", type=float, default=70.0)
+    parser.add_argument("--index-threshold", type=int, default=50)
     parser.add_argument("--tolerance-min", type=int, default=30)
     parser.add_argument("--cache-dir", type=Path, default=CACHE_DIR)
     return parser.parse_args(argv)
@@ -677,6 +760,7 @@ def run(args: argparse.Namespace) -> int:
         truth,
         sources,
         iso_utc(utc_now()),
+        args.index_threshold,
     )
     write_csv(args.out_csv, rows)
     args.out_json.parent.mkdir(parents=True, exist_ok=True)

@@ -163,7 +163,11 @@ pub struct PublicAlert {
     pub impact: ImpactAssessment,
     /// Conservative sectoral breakdown; hazard-only, uncalibrated.
     pub sectoral_impacts: SectoralImpacts,
-    pub probability: f64,
+    /// Composite 0-100 hazard index (max of wind, rain and raudal proxies).
+    /// It is a screening index, not a calibrated probability.
+    pub hazard_index: u8,
+    /// Calibrated exceedance probability once available. `None` in Phase 0.
+    pub probability_calibrated: Option<f64>,
     pub area: AlertArea,
     pub triggers: Vec<String>,
     pub sources: Vec<String>,
@@ -709,33 +713,72 @@ pub fn evaluate_public_alerts(
             continue;
         }
 
-        // Independent evidence channels. Naranja/rojo require at least two
-        // distinct triggers; a single trigger never gets a fabricated second
-        // one (the previous `nowcast_window=+6h` placeholder is gone).
-        let mut triggers = Vec::new();
+        // Independent evidence channels. An alert needs at least two distinct
+        // hazard channels (wind, rain, raudal, storm), not just two fields from
+        // the same channel (e.g. GEFS wind proxy + GFS gust are both wind).
+        // Each trigger carries the actual source family that produced it; the
+        // exported `sources` list is derived from these entries instead of
+        // hardcoded strings.
+        let mut trigger_entries: Vec<(String, &'static str, String)> = Vec::new();
         if max_wind >= 50 {
-            triggers.push(format!("wind_gust_proxy>={max_wind}%"));
+            trigger_entries.push((
+                format!("nwp:gefs:wind_gust_proxy>={max_wind}%"),
+                "wind",
+                "nwp:gefs:wind_gust_proxy".to_string(),
+            ));
         }
         if let Some(g) = max_gust_kmh.filter(|g| *g >= 70.0) {
-            triggers.push(format!("gfs_gust>={g:.0}km/h"));
+            trigger_entries.push((
+                format!("nwp:gust_kmh>={g:.0}km/h"),
+                "wind",
+                "nwp:gust_kmh".to_string(),
+            ));
         }
         if max_rain >= 50 {
-            triggers.push(format!("rain_torrential_proxy>={max_rain}%"));
+            trigger_entries.push((
+                format!("nwp:gefs:rain_torrential_proxy>={max_rain}%"),
+                "rain",
+                "nwp:gefs:rain_torrential_proxy".to_string(),
+            ));
         }
         if let Some(rr) = max_rain_mmh.filter(|rr| *rr >= 30.0) {
-            triggers.push(format!("gfs_rain_rate>={rr:.0}mm/h"));
+            trigger_entries.push((
+                format!("nwp:gfs:rain_rate>={rr:.0}mm/h"),
+                "rain",
+                "nwp:gfs:rain_rate".to_string(),
+            ));
         }
         if max_raudal >= 50 {
-            triggers.push(format!("flash_flood_proxy>={max_raudal}%"));
+            trigger_entries.push((
+                format!("nwp:gefs:flash_flood_proxy>={max_raudal}%"),
+                "raudal",
+                "nwp:gefs:flash_flood_proxy".to_string(),
+            ));
         }
         if max_storm >= 70 {
-            triggers.push(format!("storm_proxy>={max_storm}%"));
+            trigger_entries.push((
+                format!("nwp:derived:storm_proxy>={max_storm}%"),
+                "storm",
+                "nwp:derived:storm_proxy".to_string(),
+            ));
         }
-        if triggers.len() < 2 {
-            // Fail closed: no single-source orange/red (or schema-invalid
+        let channels: std::collections::BTreeSet<&'static str> =
+            trigger_entries.iter().map(|(_, channel, _)| *channel).collect();
+        if channels.len() < 2 {
+            // Fail closed: no single-channel orange/red (or schema-invalid
             // yellow) item leaves the engine. Shadow diagnostics can still see
             // the raw fields through `/api/verification` and artifacts.
             continue;
+        }
+        let triggers: Vec<String> = trigger_entries
+            .iter()
+            .map(|(label, _, _)| label.clone())
+            .collect();
+        let mut sources: Vec<String> = Vec::new();
+        for (_, _, source) in &trigger_entries {
+            if !sources.iter().any(|existing| existing == source) {
+                sources.push(source.clone());
+            }
         }
 
         let hazard = if max_wind >= 60 && (max_rain >= 60 || max_raudal >= 60) {
@@ -752,13 +795,12 @@ pub fn evaluate_public_alerts(
         let hazard_severity = HazardSeverity::from_peak_pct(peak);
         let impact = assess_impacts(hazard, max_wind, max_rain, max_raudal);
         let action = CivilProtectionLevel::from_impact(impact.level);
+        // `informativo` is configured as non-public; only public levels
+        // (amarillo/naranja/rojo) leave the alert engine.
+        if action == CivilProtectionLevel::Informativo {
+            continue;
+        }
         let level = action.as_str();
-
-        let sources = vec![
-            format!("nwp:{data_mode}"),
-            "goes19:abi_glm".to_string(),
-            "surface:metar_ombg".to_string(),
-        ];
 
         let confidence = if peak >= 75 { "medium" } else { "low" };
         let sectoral_impacts = build_sectoral_impacts(
@@ -780,7 +822,7 @@ pub fn evaluate_public_alerts(
         let alert_id = format!("ara-{date_part}T{time_part}Z-{suffix}");
 
         let msg_es = format!(
-            "[{}] {} ({} · +{}h, P30 máx {}%). Lluvia ≥30 mm/h {}%, ráfaga ≥70 km/h {}%, raudal {}%. Experimental NO OFICIAL DMH.",
+            "[{}] {} ({} · +{}h, índice de peligro {}/100, no calibrado). Lluvia ≥30 mm/h {}%, ráfaga ≥70 km/h {}%, raudal {}%. Experimental NO OFICIAL DMH.",
             level.to_ascii_uppercase(),
             dept.name,
             hazard,
@@ -791,14 +833,14 @@ pub fn evaluate_public_alerts(
             max_raudal
         );
         let msg_gn = format!(
-            "[{}] {} (+{}h, {}%). Traducción al guaraní pendiente de revisión nativa. NO OFICIAL DMH-DINAC.",
+            "[{}] {} (+{}h, índice {}/100, no calibrado). Traducción al guaraní pendiente de revisión nativa. NO OFICIAL DMH-DINAC.",
             level.to_ascii_uppercase(),
             dept.name,
             best_hour,
             peak
         );
         let msg_en = format!(
-            "[{}] {} ({} · +{}h, max {}%). Rain >=30 mm/h {}%, Gust >=70 km/h {}%, Flash flood {}%. Experimental non-official DMH.",
+            "[{}] {} ({} · +{}h, uncalibrated hazard index {}/100). Rain >=30 mm/h {}%, Gust >=70 km/h {}%, Flash flood {}%. Experimental non-official DMH.",
             level.to_ascii_uppercase(),
             dept.name,
             hazard,
@@ -815,7 +857,7 @@ pub fn evaluate_public_alerts(
             None => base_action,
         };
         let why = format!(
-            "GFS 0.25 + GOES-19 ABI/GLM + Superficie (P30 lluvia {}%, ráfaga ≥70 {}%, raudal {}%; GFS máx {:.0} mm/h, {:.0} km/h)",
+            "Índice compuesto NWP (GFS/GEFS/ECMWF; no calibrado): lluvia ≥30 {}%, ráfaga ≥70 {}%, raudal {}%; máximos NWP {:.0} mm/h, {:.0} km/h",
             max_rain,
             max_wind,
             max_raudal,
@@ -834,7 +876,8 @@ pub fn evaluate_public_alerts(
             civil_protection_level: action.as_str().to_string(),
             impact,
             sectoral_impacts,
-            probability: ((peak as f64) / 100.0).clamp(0.0, 1.0),
+            hazard_index: peak,
+            probability_calibrated: None,
             area: AlertArea {
                 dept_id: dept.id.to_string(),
                 dept_name: dept.name.to_string(),
@@ -923,17 +966,25 @@ fn to_gsm7_ascii(input: &str, max_len: usize) -> String {
     clean.chars().take(max_len).collect()
 }
 
-fn cap_certainty(confidence: &str, probability: f64, probabilistic: bool) -> &'static str {
-    if probabilistic && probability.is_finite() {
-        // Gated by ARA_CAP_PROBABILITY_CERTAINTY. "Observed" is never used for a
-        // forecast; it belongs to an observation, not a model output.
-        if probability >= 0.80 {
-            return "Likely";
+fn cap_certainty(
+    confidence: &str,
+    calibrated_probability: Option<f64>,
+    probabilistic: bool,
+) -> &'static str {
+    if probabilistic {
+        if let Some(probability) = calibrated_probability.filter(|p| p.is_finite()) {
+            // Gated by ARA_CAP_PROBABILITY_CERTAINTY. "Observed" is never used
+            // for a forecast; it belongs to an observation, not a model output.
+            if probability >= 0.80 {
+                return "Likely";
+            }
+            if probability >= 0.50 {
+                return "Possible";
+            }
+            return "Unlikely";
         }
-        if probability >= 0.50 {
-            return "Possible";
-        }
-        return "Unlikely";
+        // No calibrated probability yet: fall through to confidence. Never
+        // map the uncalibrated 0-100 hazard index to CAP certainty.
     }
     match confidence {
         "high" => "Likely",
@@ -1056,7 +1107,11 @@ pub fn build_alerts_cap_xml(
                 "moderate" => "Moderate",
                 _ => "Minor",
             };
-            let certainty = cap_certainty(&a.confidence, a.probability, probabilistic_certainty);
+            let certainty = cap_certainty(
+                &a.confidence,
+                a.probability_calibrated,
+                probabilistic_certainty,
+            );
             let event_es = match a.hazard.as_str() {
                 "severe_wind" => "Viento Severo / Rafagas",
                 "torrential_rain" => "Lluvia Intensa / Raudal",
@@ -1079,18 +1134,18 @@ pub fn build_alerts_cap_xml(
             let desc = if cell_broadcast_mode {
                 to_gsm7_ascii(
                     &format!(
-                        "{} Prob {:.0}%. {} Info: www.ara-alert.com. NO OFICIAL DMH.",
+                        "{} Índice {}/100 (no calibrado). {} Info: www.ara-alert.com. NO OFICIAL DMH.",
                         a.area.dept_name,
-                        a.probability * 100.0,
+                        a.hazard_index,
                         a.impact_action
                     ),
                     355,
                 )
             } else {
                 format!(
-                    "ID: {} | Probabilidad: {:.0}% | Evidencia: {}",
+                    "ID: {} | Índice de peligro: {}/100 (no calibrado) | Evidencia: {}",
                     a.alert_id,
-                    a.probability * 100.0,
+                    a.hazard_index,
                     a.why
                 )
             };
@@ -1233,10 +1288,10 @@ pub fn build_alerts_rss(
         for a in &alerts {
             rss.push_str("  <item>\n");
             rss.push_str(&format!(
-                "    <title>{} · {} ({:.0}%)</title>\n",
+                "    <title>{} · {} (índice {}/100, no calibrado)</title>\n",
                 xml_escape(&a.level.to_ascii_uppercase()),
                 xml_escape(&a.area.dept_name),
-                a.probability * 100.0
+                a.hazard_index
             ));
             rss.push_str("    <link>https://www.ara-alert.com</link>\n");
             rss.push_str(&format!(
@@ -1342,12 +1397,15 @@ mod tests {
 
     #[test]
     fn test_cap_certainty_probability_mapping() {
-        assert_eq!(cap_certainty("low", 0.0, false), "Unlikely");
-        assert_eq!(cap_certainty("high", 0.0, false), "Likely");
-        assert_eq!(cap_certainty("high", 0.10, true), "Unlikely");
-        assert_eq!(cap_certainty("low", 0.50, true), "Possible");
-        assert_eq!(cap_certainty("low", 0.80, true), "Likely");
-        assert_eq!(cap_certainty("medium", f64::NAN, true), "Possible");
+        assert_eq!(cap_certainty("low", None, false), "Unlikely");
+        assert_eq!(cap_certainty("high", None, false), "Likely");
+        assert_eq!(cap_certainty("high", Some(0.10), true), "Unlikely");
+        assert_eq!(cap_certainty("low", Some(0.50), true), "Possible");
+        assert_eq!(cap_certainty("low", Some(0.80), true), "Likely");
+        assert_eq!(cap_certainty("medium", Some(f64::NAN), true), "Possible");
+        // Never map an uncalibrated index (None) as if it were a probability.
+        assert_eq!(cap_certainty("low", None, true), "Unlikely");
+        assert_eq!(cap_certainty("high", None, true), "Likely");
     }
 
     fn mock_grid_and_frames() -> (GridSpec, BTreeMap<String, HourlyFrame>) {
@@ -1559,7 +1617,7 @@ mod tests {
             f.rain = vec![90; n];
             f.rain_any = Some(vec![97; n]);
             f.rain_torrential = Some(vec![rain30; n]);
-            f.storm = vec![40; n];
+            f.storm = vec![90; n];
             f.wind_gust = vec![0; n];
             f.flash_flood = vec![0; n];
             f.rain_mmh = Some(vec![rate; n]);
@@ -1575,15 +1633,65 @@ mod tests {
         let a = &alerts[0];
         assert!(a.triggers.len() >= 2, "orange/red needs two triggers");
         assert!(a.triggers.iter().any(|t| t.contains("rain_torrential_proxy")));
-        assert!(a.triggers.iter().any(|t| t.contains("gfs_rain_rate")));
+        assert!(a.triggers.iter().any(|t| t.contains("rain_rate")));
         assert!(!a.triggers.iter().any(|t| t.contains("nowcast_window")));
         assert_eq!(a.hazard, "torrential_rain");
+        assert_eq!(a.hazard_index, 92);
+        assert!(a.probability_calibrated.is_none());
 
         // Only the out-of-window frame is strong -> no alert.
         let mut late = BTreeMap::new();
         late.insert("6".to_string(), make(0, 0.6));
         late.insert("13".to_string(), make(100, 80.0));
         assert!(evaluate_public_alerts(&grid, &late, "live_gfs_gefs", 1797019200, Some("CEN")).is_empty());
+    }
+
+    #[test]
+    fn test_same_channel_triggers_do_not_emit_an_alert() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 10,
+            ny: 10,
+        };
+        let n = grid.nx * grid.ny;
+        let mut frame = clima_core::compute_hourly_frame(&grid, 6);
+        frame.rain = vec![90; n];
+        frame.rain_any = Some(vec![97; n]);
+        frame.rain_torrential = Some(vec![92; n]);
+        frame.storm = vec![40; n];
+        frame.wind_gust = vec![0; n];
+        frame.flash_flood = vec![0; n];
+        frame.rain_mmh = Some(vec![35.0; n]);
+        frame.gust_kmh = Some(vec![20.0; n]);
+        let mut frames = BTreeMap::new();
+        frames.insert("6".to_string(), frame);
+        let alerts = evaluate_public_alerts(&grid, &frames, "live_gfs_gefs", 1797019200, Some("CEN"));
+        assert!(
+            alerts.is_empty(),
+            "two rain fields are one channel, not two independent triggers"
+        );
+    }
+
+    #[test]
+    fn test_informativo_level_is_never_emitted_publicly() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 10,
+            ny: 10,
+        };
+        let n = grid.nx * grid.ny;
+        let mut frame = clima_core::compute_hourly_frame(&grid, 6);
+        frame.rain = vec![90; n];
+        frame.rain_torrential = Some(vec![52; n]); // 50-54 => low impact => informativo
+        frame.storm = vec![90; n];
+        frame.wind_gust = vec![0; n];
+        frame.flash_flood = vec![0; n];
+        frame.rain_mmh = Some(vec![35.0; n]);
+        frame.gust_kmh = Some(vec![20.0; n]);
+        let mut frames = BTreeMap::new();
+        frames.insert("6".to_string(), frame);
+        let alerts = evaluate_public_alerts(&grid, &frames, "live_gfs_gefs", 1797019200, Some("CEN"));
+        assert!(alerts.is_empty(), "informativo is configured non-public");
     }
 
     #[test]

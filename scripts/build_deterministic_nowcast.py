@@ -85,6 +85,49 @@ def parse_utc(value) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
+def observation_timing(inputs: dict, numeric: dict, reference: datetime) -> dict:
+    """Source times and advection ages for the C13 and GLM fields.
+
+    ``valid_utc`` is anchored to ``reference_utc + lead_min``. The fields are
+    observed at the GOES scan time, so they must be advected for the observation
+    age plus the forecast lead to reach the same valid time.
+    """
+    notes: list[str] = []
+    c13_time = parse_utc(numeric.get("frame_utc"))
+    if c13_time is None:
+        c13_time = reference
+        notes.append("GOES numeric frame_utc missing; C13 observation age assumed 0")
+    c13_delta = (reference - c13_time).total_seconds() / 60.0
+    if c13_delta < -1.0:
+        notes.append(
+            f"GOES C13 frame_utc {iso(c13_time)} is in the future relative to reference; age clamped to 0"
+        )
+        c13_age = 0.0
+    else:
+        c13_age = max(0.0, c13_delta)
+
+    glm = ((inputs.get("derived") or {}).get("glm") or {})
+    glm_time = parse_utc((glm.get("window_utc") or {}).get("end"))
+    if glm_time is None:
+        glm_time = c13_time
+    glm_delta = (reference - glm_time).total_seconds() / 60.0
+    if glm_delta < -1.0:
+        notes.append(
+            f"GOES GLM window end {iso(glm_time)} is in the future relative to reference; age clamped to 0"
+        )
+        glm_age = 0.0
+    else:
+        glm_age = max(0.0, glm_delta)
+
+    return {
+        "c13_time": c13_time,
+        "c13_age_min": c13_age,
+        "glm_time": glm_time,
+        "glm_age_min": glm_age,
+        "notes": notes,
+    }
+
+
 def load_json(path: Path) -> tuple[dict | None, str | None]:
     if not path.exists():
         return None, "missing"
@@ -204,13 +247,59 @@ def summary(field: list, nx: int, ny: int, cold: bool = False) -> dict:
     }
 
 
-def mass_ratio(original: list, advected: list) -> float | None:
-    orig = [v for v in original if v is not None]
+def retained_mass(
+    original: list,
+    nx: int,
+    ny: int,
+    bbox: list,
+    u_kmh: float,
+    v_kmh: float,
+    lead_min: float,
+) -> float:
+    """Original mass whose uniform-motion destination stays inside the domain.
+
+    The mass gate compares the advected field against this retained mass, so
+    real outflow through the open domain boundary is not reported as a
+    numerical mass-conservation failure.
+    """
+    west, south, east, north = [float(v) for v in bbox]
+    if nx < 2 or ny < 2 or len(original) != nx * ny or lead_min <= 0:
+        return 0.0
+    dlon = (east - west) / (nx - 1)
+    dlat = (north - south) / (ny - 1)
+    dt_h = lead_min / 60.0
+    retained = 0.0
+    for row in range(ny):
+        lat = north - row * dlat
+        km_lon = dlon * KM_PER_DEG_LON_EQUATOR * math.cos(math.radians(lat))
+        km_lat = dlat * KM_PER_DEG_LAT
+        drow = (v_kmh * dt_h) / km_lat if km_lat > 0 else 0.0
+        dcol = (u_kmh * dt_h) / km_lon if km_lon > 0 else 0.0
+        dest_row = row - drow
+        for col in range(nx):
+            value = original[row * nx + col]
+            if value is None:
+                continue
+            dest_col = col + dcol
+            if -0.5 <= dest_row <= ny - 0.5 and -0.5 <= dest_col <= nx - 0.5:
+                retained += abs(value)
+    return retained
+
+
+def mass_ratio(
+    original: list,
+    advected: list,
+    expected_denominator: float | None = None,
+) -> float | None:
     adv = [v for v in advected if v is not None]
-    if not orig or not adv:
-        return None
-    denom = sum(abs(v) for v in orig)
-    if denom <= 0:
+    if expected_denominator is None:
+        orig = [v for v in original if v is not None]
+        if not orig:
+            return None
+        denom = sum(abs(v) for v in orig)
+    else:
+        denom = expected_denominator
+    if not adv or denom <= 0:
         return None
     return round(sum(abs(v) for v in adv) / denom, 4)
 
@@ -375,6 +464,8 @@ def build(
         write_payload(out_path, payload)
         return payload
 
+    timing = observation_timing(inputs, numeric, reference)
+
     motion, motion_err = load_json(motion_path)
     choice = choose_motion(inputs, motion)
     if choice["selected"] is None:
@@ -387,7 +478,7 @@ def build(
 
     u_kmh, v_kmh = choice["selected"]
     field_leads = []
-    degraded_reasons = []
+    degraded_reasons = list(timing["notes"])
     if choice["note"]:
         degraded_reasons.append(choice["note"])
     if choice["alignment_deg"] is not None and choice["alignment_deg"] > MAX_ALIGNMENT_DEG:
@@ -397,16 +488,27 @@ def build(
         lead = int(lead)
         if lead <= 0 or lead > 180:
             raise ValueError("leads must be in 1..180 minutes")
-        advected_bt = advect(bt, nx, ny, bbox, u_kmh, v_kmh, lead)
+        bt_advection_min = lead + timing["c13_age_min"]
+        glm_advection_min = lead + timing["glm_age_min"]
+        advected_bt = advect(bt, nx, ny, bbox, u_kmh, v_kmh, bt_advection_min)
         advected_glm = (
-            advect(glm, nx, ny, bbox, u_kmh, v_kmh, lead)
+            advect(glm, nx, ny, bbox, u_kmh, v_kmh, glm_advection_min)
             if isinstance(glm, list)
             else None
         )
         bt_summary = summary(advected_bt, nx, ny, cold=True)
         glm_summary = summary(advected_glm, nx, ny) if advected_glm else None
         coverage = bt_summary["coverage"]
-        gm_ratio = mass_ratio(glm, advected_glm) if advected_glm else None
+        glm_retained = (
+            retained_mass(
+                glm, nx, ny, bbox, u_kmh, v_kmh, glm_advection_min
+            )
+            if advected_glm
+            else None
+        )
+        gm_ratio = (
+            mass_ratio(glm, advected_glm, glm_retained) if advected_glm else None
+        )
         jumps = jump_fraction(advected_bt, nx, ny)
 
         issues = []
@@ -423,6 +525,14 @@ def build(
             {
                 "lead_min": lead,
                 "valid_utc": iso(reference + timedelta(minutes=lead)),
+                "advection": {
+                    "bt_minutes": round(bt_advection_min, 2),
+                    "glm_minutes": round(glm_advection_min, 2)
+                    if advected_glm
+                    else None,
+                    "source_frame_utc": iso(timing["c13_time"]),
+                    "glm_source_utc": iso(timing["glm_time"]),
+                },
                 "bt_c13_c": [None if v is None else round(v, 1) for v in advected_bt],
                 "glm_flash_density": (
                     [None if v is None else round(v, 3) for v in advected_glm]
@@ -436,6 +546,9 @@ def build(
                 "physics": {
                     "coverage": coverage,
                     "glm_mass_ratio": gm_ratio,
+                    "glm_expected_retained_mass": round(glm_retained, 4)
+                    if glm_retained is not None
+                    else None,
                     "bt_jump_fraction": jumps,
                     "constraints": {
                         "coverage_ok": coverage >= MIN_COVERAGE,
@@ -457,6 +570,14 @@ def build(
         "schema": SCHEMA,
         "generated_utc": iso(utc_now()),
         "reference_utc": iso(reference),
+        "source_frame_utc": iso(timing["c13_time"]),
+        "observation_age_min": round(timing["c13_age_min"], 2),
+        "glm_source_utc": iso(timing["glm_time"]),
+        "glm_observation_age_min": round(timing["glm_age_min"], 2),
+        "valid_time_basis": (
+            "valid_utc = reference_utc + lead_min; "
+            "advection_min = lead_min + observation_age_min"
+        ),
         "target_grid": {
             "nx": nx,
             "ny": ny,
@@ -548,12 +669,20 @@ def selftest() -> int:
                     "u_kmh": 10.0,
                     "v_kmh": 5.0,
                 },
-                "glm": {"available": True, "fresh": True},
+                "glm": {
+                    "available": True,
+                    "fresh": True,
+                    "window_utc": {
+                        "start": "2026-12-13T10:26:00Z",
+                        "end": "2026-12-13T10:28:00Z",
+                    },
+                },
             },
         }
         numeric = {
             "nx": 3,
             "ny": 3,
+            "frame_utc": "2026-12-13T10:20:00Z",
             "bbox": [-60.0, -30.0, -50.0, -20.0],
             "bt_c13_c": [-40.0, -35.0, -20.0, -45.0, -30.0, -10.0, -50.0, -25.0, 0.0],
             "glm_flash_density": [1.0, 0.5, 0.0, 2.0, 0.0, 0.0, 3.0, 0.0, 0.0],
@@ -582,6 +711,27 @@ def selftest() -> int:
         check(len(payload["leads"][0]["bt_c13_c"]) == 9, "bt length")
         check(payload["leads"][0]["physics"]["coverage"] > 0, "coverage")
         check(payload["leads"][0]["summary"]["bt_c13_c"]["n_valid"] > 0, "summary")
+        check(payload["source_frame_utc"] == "2026-12-13T10:20:00Z", "source frame time")
+        check(payload["observation_age_min"] == 10.0, "C13 observation age")
+        check(payload["glm_observation_age_min"] == 2.0, "GLM observation age")
+        check(payload["leads"][0]["valid_utc"] == "2026-12-13T10:45:00Z", "valid time")
+        check(
+            payload["leads"][0]["advection"]["bt_minutes"] == 25.0,
+            "C13 advection includes observation age",
+        )
+        check(
+            payload["leads"][0]["advection"]["glm_minutes"] == 17.0,
+            "GLM advection includes observation age",
+        )
+
+        # The retained-mass denominator excludes mass that leaves the open
+        # domain by uniform translation, so boundary outflow is not flagged.
+        field = [0.0] * 9
+        field[0] = 10.0  # north-west cell leaves the domain for an eastward move
+        boundary = advect(field, 3, 3, numeric["bbox"], 10000.0, 0.0, 60.0)
+        retained = retained_mass(field, 3, 3, numeric["bbox"], 10000.0, 0.0, 60.0)
+        check(retained == 0.0, "out-of-domain source mass is not retained")
+        check(mass_ratio(field, boundary, retained) is None, "zero retained mass skips gate")
 
         # QC insufficient => no fields.
         bad_inputs = dict(inputs)

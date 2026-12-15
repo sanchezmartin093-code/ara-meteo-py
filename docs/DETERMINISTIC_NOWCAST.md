@@ -162,6 +162,20 @@ The next evaluation step is to run the deterministic nowcast over archived
 events and compare the candidates with the pre-registered FSS/lead-time
 protocol. Until then, no skill claim is made.
 
+## 7.1 Valid-time anchoring and mass gate
+
+`valid_utc` is anchored to `reference_utc + lead_min` (the issue reference),
+while the observed fields are advected for `lead_min + observation_age_min` from
+their own source time: C13 `frame_utc` and GLM window end. The payload exposes
+`source_frame_utc`, `observation_age_min`, `glm_source_utc`,
+`glm_observation_age_min` and per-lead `advection` minutes so the elapsed age
+is never hidden in a mislabeled valid time.
+
+The GLM mass gate compares advected mass against the original mass whose
+uniform-motion destination remains inside the open domain
+(`glm_expected_retained_mass`). Real outflow across the domain boundary is not
+reported as a mass-conservation failure.
+
 ## 8. Commands
 
 ```bash

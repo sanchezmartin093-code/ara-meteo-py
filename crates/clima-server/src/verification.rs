@@ -1,12 +1,16 @@
-//! Shadow-verification summary computed from live alerts, stations and reports.
+//! Shadow-verification summary.
 //!
-//! This is a live counter, not the pre-registered seasonal verification report
-//! (served from `datos/outputs/verification_report.json`).
+//! The contingency counters come from the temporally joined
+//! `live_station_verification.json` artifact (forecast `valid_utc` matched to
+//! the nearest ASOS/METAR observation), not from comparing active alerts with
+//! simultaneous current observations. This is still a descriptive counter, not
+//! the pre-registered seasonal verification report.
 
 use axum::Json;
 use serde::Serialize;
+use std::path::PathBuf;
 
-use crate::{cached_live_mvp, current_epoch_secs, feeds, AppState};
+use crate::AppState;
 
 #[derive(Serialize)]
 pub(crate) struct ShadowMetrics {
@@ -39,46 +43,91 @@ pub(crate) struct VerificationSummary {
     shadow_metrics: ShadowMetrics,
 }
 
+async fn load_live_station_verification() -> Option<serde_json::Value> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(path) = std::env::var("ARA_LIVE_STATION_VERIFICATION") {
+        candidates.push(PathBuf::from(path));
+    }
+    if let Ok(dir) = std::env::var("ARA_ARTIFACTS_DIR") {
+        candidates.push(PathBuf::from(dir).join("live_station_verification.json"));
+    }
+    if let Ok(dir) = std::env::var("ARA_WEB_DIR") {
+        candidates.push(
+            PathBuf::from(dir)
+                .join("data")
+                .join("live_station_verification.json"),
+        );
+    }
+    candidates.push(PathBuf::from("artifacts/live_station_verification.json"));
+    candidates.push(PathBuf::from(
+        "web/public/data/live_station_verification.json",
+    ));
+    candidates.push(PathBuf::from("datos/outputs/live_station_verification.json"));
+    for path in candidates {
+        if let Ok(bytes) = tokio::fs::read(&path).await {
+            if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+                return Some(value);
+            }
+        }
+    }
+    None
+}
+
+fn json_count(value: &serde_json::Value, key: &str) -> usize {
+    value.get(key).and_then(|v| v.as_u64()).unwrap_or(0) as usize
+}
+
 pub(crate) async fn get_verification(
     state: axum::extract::State<AppState>,
 ) -> Json<VerificationSummary> {
-    let mvp = cached_live_mvp(&state).await;
-    let now_sec = current_epoch_secs();
-    let active_alerts = feeds::evaluate_public_alerts(
-        &mvp.meta.py_grid,
-        &mvp.py_frames,
-        &mvp.meta.data_mode,
-        now_sec,
-        None,
-    );
-    let live = state.live_stations.read().await;
-    let reps = state.reports.read().await;
-    let archive_recent = state.store.list_recent(200).len();
-
-    let alert_depts: std::collections::BTreeSet<String> = active_alerts
-        .iter()
-        .map(|a| a.area.dept_id.to_ascii_uppercase())
-        .collect();
-    let observed_depts: std::collections::BTreeSet<String> = reps
-        .iter()
-        .map(|r| r.dept_id.to_ascii_uppercase())
-        .chain(
-            live.stations
-                .iter()
-                .filter(|s| s.severity == "storm" || s.severity == "rain")
-                .map(|s| s.department.to_ascii_uppercase()),
+    let (
+        live_stations_count,
+        live_storm_reports,
+        wake_low_triggered,
+        wake_low_status,
+        pressure_network_active,
+        pressure_network_expected,
+    ) = {
+        let live = state.live_stations.read().await;
+        (
+            live.n_stations,
+            live.n_storm_wx,
+            live.wake_low_triggered,
+            live.wake_low_status.clone(),
+            live.pressure_network_active,
+            live.pressure_network_expected,
         )
-        .collect();
+    };
+    let archive_recent = state.store.list_recent(200).len();
+    let citizen_reports_count = state.reports.read().await.len();
 
-    let hits = alert_depts.intersection(&observed_depts).count();
-    let misses = observed_depts.difference(&alert_depts).count();
-    let false_alarms = alert_depts.difference(&observed_depts).count();
+    let artifact = load_live_station_verification().await;
+    let contingency = artifact
+        .as_ref()
+        .and_then(|value| value.get("temporal_contingency"));
 
-    let sample_size = hits + misses + false_alarms;
-    let descriptive_only = sample_size < 30;
-    // Below 30 events the protocol says descriptive only. Do not publish
-    // POD/FAR/CSI from a tiny live counter without a sample size; the raw
-    // counts stay visible with n and an explicit reason.
+    let (hits, misses, false_alarms, correct_negatives) = match contingency {
+        Some(value) => (
+            json_count(value, "hits"),
+            json_count(value, "misses"),
+            json_count(value, "false_alarms"),
+            json_count(value, "correct_negatives"),
+        ),
+        None => (0, 0, 0, 0),
+    };
+    let sample_size = contingency
+        .map(|value| json_count(value, "sample_size"))
+        .filter(|value| *value > 0)
+        .unwrap_or(hits + misses + false_alarms + correct_negatives);
+    let descriptive_only = contingency
+        .and_then(|value| value.get("descriptive_only"))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true)
+        || sample_size < 30;
+
+    // Below 30 matched station-lead events the protocol says descriptive only.
+    // Even above 30, the wind index is uncalibrated; POD/FAR/CSI are shown
+    // only as a provisional descriptive counter.
     let (pod, far, csi) = if descriptive_only {
         (None, None, None)
     } else {
@@ -92,12 +141,21 @@ pub(crate) async fn get_verification(
         } else {
             None
         };
-        let csi = if sample_size > 0 {
-            Some((hits as f64) / (sample_size as f64))
+        let denominator = sample_size.max(hits + misses + false_alarms + correct_negatives);
+        let csi = if denominator > 0 {
+            Some((hits as f64) / (denominator as f64))
         } else {
             None
         };
         (pod, far, csi)
+    };
+
+    let note = if contingency.is_none() {
+        "No temporally joined live_station_verification artifact yet; the old simultaneous-state counter is disabled. Not a verification report."
+    } else if descriptive_only {
+        "Temporal station-lead join from live_station_verification.json; sample_size < 30, so skill metrics are withheld. Not a verification report."
+    } else {
+        "Temporal station-lead join from live_station_verification.json; provisional descriptive counter on the uncalibrated wind index, not the pre-registered seasonal verification report."
     };
 
     Json(VerificationSummary {
@@ -112,14 +170,14 @@ pub(crate) async fn get_verification(
                 "isolated_cell": 30
             }
         }),
-        live_stations_count: live.n_stations,
-        live_storm_reports: live.n_storm_wx,
-        wake_low_triggered: live.wake_low_triggered,
-        wake_low_status: live.wake_low_status.clone(),
-        pressure_network_active: live.pressure_network_active,
-        pressure_network_expected: live.pressure_network_expected,
+        live_stations_count,
+        live_storm_reports,
+        wake_low_triggered,
+        wake_low_status,
+        pressure_network_active,
+        pressure_network_expected,
         archive_entries_recent: archive_recent,
-        citizen_reports_count: reps.len(),
+        citizen_reports_count,
         shadow_metrics: ShadowMetrics {
             hits,
             misses,
@@ -129,11 +187,7 @@ pub(crate) async fn get_verification(
             pod,
             far,
             csi,
-            note: if descriptive_only {
-                "Live department-level counter only; sample_size < 30, so skill metrics are withheld. Not a verification report."
-            } else {
-                "Live department-level counter; provisional and descriptive, not the pre-registered seasonal verification report."
-            },
+            note,
         },
     })
 }

@@ -17,6 +17,13 @@ The CAP 1.2 feed keeps the existing confidence mapping:
 
 This is the default and is unchanged unless the opt-in flag is set.
 
+## Alert probability fields
+
+Alert JSON exports `hazard_index` (0–100 composite screening index, **not** a
+probability) and `probability_calibrated` (calibrated exceedance probability
+when available; `null` in Phase 0). The old uncalibrated `peak / 100`
+`probability` field has been removed from the alert contract.
+
 ## Opt-in mapping
 
 Set:
@@ -25,7 +32,9 @@ Set:
 ARA_CAP_PROBABILITY_CERTAINTY=1
 ```
 
-Then the feed maps the calibrated probability:
+Then the feed maps **`probability_calibrated`** when it is present and finite; if
+it is `null`, the feed falls back to the confidence mapping above. The hazard
+index is never treated as a probability.
 
 | Probability | CAP `<certainty>` |
 |---:|---|
@@ -45,4 +54,5 @@ The default stays confidence-based until a multi-season calibration exists.
 ## Tests
 
 `crates/clima-server/src/feeds.rs` includes unit tests for both the default and
-the probability mapping, including a non-finite probability fallback.
+the probability mapping, including `None` fallback when no calibrated
+probability exists and a non-finite calibrated-probability fallback.

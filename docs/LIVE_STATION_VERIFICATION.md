@@ -67,6 +67,12 @@ quiet day and **cannot** be read as a false-alarm rate.
 - MCP: `get_live_station_verification` proxies the same endpoint.
 - OpenAPI: `/api/nowcast/live-verification`.
 - The payload always carries `descriptive_only: true` and `skill_claim: false`.
+- `temporal_contingency` publishes hits/misses/false alarms/correct negatives
+  for the wind-index threshold (default 50) on **temporally matched** rows
+  (forecast `valid_utc` vs nearest ASOS observation within `tolerance_min`).
+  The `/api/verification` shadow counter reads this artifact; the old
+  comparison of active alerts against simultaneous current observations was
+  removed.
 
 ## 5. What it does not do
 

@@ -350,6 +350,69 @@ fn test_goes_glm_flash_density_feeds_the_hazard_pass() {
 }
 
 #[test]
+fn test_goes_observation_is_applied_only_to_the_analysis_lead() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let goes = GoesNumeric {
+        frame_utc: "2026-12-15T18:00:20Z".into(),
+        bbox: grid.bbox,
+        nx: grid.nx,
+        ny: grid.ny,
+        bt_c13_c: vec![Some(-80.0); n],
+        btd_c08_c13_k: vec![Some(0.0); n],
+        btd_c13_c15_k: vec![Some(0.0); n],
+        cooling_k_per_min: vec![Some(0.0); n],
+        glm_flash_density: vec![Some(20.0); n],
+    };
+    let make_frames = || {
+        let mut frames = BTreeMap::new();
+        for key in ["6", "12"] {
+            let mut frame = compute_hourly_frame(&grid, 0);
+            frame.cape_jkg = Some(vec![2000; n]);
+            frame.cin_jkg = Some(vec![0; n]);
+            frame.shear_0_6km_ms = Some(vec![20.0; n]);
+            frame.freezing_level_m = Some(vec![3800.0; n]);
+            frame.lapse_700_500_c_km = Some(vec![7.0; n]);
+            frame.ens_rain_1mm = Some(vec![0.2; n]);
+            frame.ens_rain_15mm = Some(vec![0.1; n]);
+            frame.ens_gust_70kmh = Some(vec![0.2; n]);
+            frames.insert(key.to_string(), frame);
+        }
+        frames
+    };
+    let mut without = make_frames();
+    recompute_live_hazards_with_stations(
+        &mut without,
+        &grid,
+        None,
+        None,
+        None,
+        Some("2026-12-15T12:00:00Z"),
+    );
+    let mut with_goes = make_frames();
+    recompute_live_hazards_with_stations(
+        &mut with_goes,
+        &grid,
+        Some(&goes),
+        None,
+        None,
+        Some("2026-12-15T12:00:00Z"),
+    );
+    assert!(
+        with_goes["6"].storm[4] > without["6"].storm[4],
+        "GOES evidence must raise the analysis lead (+6 h valid 18Z)"
+    );
+    assert_eq!(
+        with_goes["12"].storm, without["12"].storm,
+        "instantaneous GOES evidence must not leak into +12 h"
+    );
+}
+
+#[test]
 fn test_live_soil_moisture_raises_the_raudal_risk() {
     // A 3x3 grid centred on Asunción, where the static urban-basin weight
     // is near 1.0.

@@ -178,6 +178,35 @@ def main() -> int:
         f"HTTP {status}",
     )
 
+    # Satellite optical-flow motion artifact (required by the 0-60 min nowcast).
+    status, headers, body = fetch(base + "/api/goes/motion.json", args.timeout)
+    try:
+        motion = json.loads(body)
+    except json.JSONDecodeError:
+        motion = {}
+    motion_obj = motion.get("motion") if isinstance(motion, dict) else None
+    vector = motion_obj if isinstance(motion_obj, dict) else {}
+    u = vector.get("u_kmh")
+    v = vector.get("v_kmh")
+    score = motion.get("score") if isinstance(motion, dict) else None
+    motion_vector_ok = (
+        isinstance(u, (int, float))
+        and not isinstance(u, bool)
+        and isinstance(v, (int, float))
+        and not isinstance(v, bool)
+        and isinstance(score, (int, float))
+        and not isinstance(score, bool)
+    )
+    check(
+        "goes_motion",
+        status == 200
+        and "json" in hget(headers, "content-type")
+        and isinstance(motion, dict)
+        and motion.get("status") in {"research-not-integrated", "ok"}
+        and motion_vector_ok,
+        f"HTTP {status} status={motion.get('status') if isinstance(motion, dict) else 'invalid'}",
+    )
+
     # Nowcast artifacts mounted from the host outputs directory.
     status, headers, body = fetch(base + "/api/capabilities", args.timeout)
     try:

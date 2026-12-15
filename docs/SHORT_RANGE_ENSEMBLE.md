@@ -82,6 +82,14 @@ independent R implementation of the same perturbation model. Its 20-minute
 spread (7.30 °C over five cases) is therefore not directly comparable to the
 +15/+30 minute artifact spreads above; both apply the same k=3 correction.
 
+## 4.1 Valid-time anchoring
+
+Like the deterministic nowcast, ensemble leads are valid at
+`reference_utc + lead_min`; members advect the observed C13 and GLM fields for
+`lead_min + observation_age_min` from their own scan times. The payload exposes
+`source_frame_utc`, `observation_age_min`, `glm_source_utc`,
+`glm_observation_age_min` and per-lead `advection` minutes.
+
 ## 5. Commands
 
 ```bash

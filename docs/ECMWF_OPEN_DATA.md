@@ -12,8 +12,11 @@ deterministic rolling snapshot archive and a model-to-model ECMWF-vs-GFS `--bias
 > example IFS 00Z f006 (valid 06Z) maps to GFS 06Z +0h; artifacts whose valid
 > time precedes the base cycle or maps to a lead absent from the base payload
 > are skipped and reported in the `ecmwf_ifs` source status. It never rewrites
-> the payload `cycle_utc`. ECMWF is still not used by the alert engine, and no
-> threshold depends on it.
+> the payload `cycle_utc`. The blended `10fg` and `mucape` fields at matching
+> leads feed the same live hazard recomputation as GFS/GEFS, so ECMWF can
+> influence the gust/cape-derived hazard index and alert triggers at those
+> leads; provenance labels use `nwp:gust_kmh` rather than attributing the value
+> to GFS. No threshold value or alert level rule depends on ECMWF.
 
 
 Last probe: **2026-12-12T03:33Z** with `--probe --model aifs` (AIFS-only inventory) and

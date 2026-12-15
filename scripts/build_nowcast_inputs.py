@@ -526,7 +526,9 @@ def build(
             "nwp_ecmwf", "nwp_global", ecmwf_path, ecmwf_utc, now,
             MAX_AGE_MIN["nwp_ecmwf"],
             status_override="invalid" if ecmwf_err else None,
-            notes=["ECMWF IFS Open Data probe; not yet an operational blend."],
+            notes=[
+                "ECMWF IFS Open Data deterministic blend (10fg, msl, mucape) is applied by clima-server when valid time matches; it is not an ensemble member."
+            ],
         ),
         "optical_flow": sensor_from_time(
             "optical_flow", "motion_research", goes_motion, motion_utc, now,

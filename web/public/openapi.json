@@ -1517,7 +1517,8 @@
           "hazard_severity",
           "civil_protection_level",
           "impact",
-          "probability",
+          "hazard_index",
+          "probability_calibrated",
           "area",
           "triggers",
           "sources",
@@ -1635,10 +1636,17 @@
               }
             }
           },
-          "probability": {
-            "type": "number",
+          "hazard_index": {
+            "type": "integer",
             "minimum": 0,
-            "maximum": 1
+            "maximum": 100,
+            "description": "Composite 0-100 hazard screening index. Not a calibrated probability."
+          },
+          "probability_calibrated": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Calibrated exceedance probability when available; null in Phase 0."
           },
           "area": {
             "type": "object"

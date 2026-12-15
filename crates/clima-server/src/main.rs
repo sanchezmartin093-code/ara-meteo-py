@@ -721,6 +721,7 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
     // `compute_hazard_cell` used by the core engine. This closes the previous
     // gap where the live path only used GFS linear indices.
     let station_obs = state.live_stations.read().await.stations.clone();
+    let cycle_utc = out.meta.generated_utc.clone();
     let goes_guard = state.goes_numeric.read().await;
     recompute_live_hazards_with_stations(
         &mut out.frames,
@@ -728,6 +729,7 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
         goes_guard.as_ref(),
         Some(&station_obs),
         state.raudal_susceptibility.as_ref(),
+        Some(cycle_utc.as_str()),
     );
     recompute_live_hazards_with_stations(
         &mut out.py_frames,
@@ -735,6 +737,7 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
         goes_guard.as_ref(),
         Some(&station_obs),
         state.raudal_susceptibility.as_ref(),
+        Some(cycle_utc.as_str()),
     );
     drop(goes_guard);
 
@@ -1361,7 +1364,19 @@ fn recompute_live_hazards(
     grid: &GridSpec,
     goes: Option<&GoesNumeric>,
 ) {
-    recompute_live_hazards_with_stations(frames, grid, goes, None, None);
+    recompute_live_hazards_with_stations(frames, grid, goes, None, None, None);
+}
+
+/// Lead hour (relative to the NWP cycle) whose valid time is closest to the
+/// GOES scan. The current observation is only applied to that analysis frame,
+/// never repeated on every hourly forecast lead.
+fn goes_analysis_lead(goes: Option<&GoesNumeric>, cycle_utc: Option<&str>) -> Option<u32> {
+    let goes_epoch = goes.and_then(|g| surface::parse_utc_to_epoch(&g.frame_utc))?;
+    let cycle_epoch = cycle_utc.and_then(surface::parse_utc_to_epoch)?;
+    if goes_epoch.saturating_add(1800) < cycle_epoch {
+        return None;
+    }
+    Some((goes_epoch.saturating_sub(cycle_epoch).saturating_add(1800) / 3_600) as u32)
 }
 
 fn recompute_live_hazards_with_stations(
@@ -1370,6 +1385,7 @@ fn recompute_live_hazards_with_stations(
     goes: Option<&GoesNumeric>,
     stations: Option<&[surface::LiveStation]>,
     susceptibility: Option<&RaudalSusceptibility>,
+    cycle_utc: Option<&str>,
 ) {
     let [w, s, e, n] = grid.bbox;
     let nx = grid.nx;
@@ -1380,8 +1396,16 @@ fn recompute_live_hazards_with_stations(
     let dlon = (e - w) / (nx - 1).max(1) as f64;
     let dlat = (n - s) / (ny - 1).max(1) as f64;
     let total = nx * ny;
+    let goes_lead = goes_analysis_lead(goes, cycle_utc);
 
-    for frame in frames.values_mut() {
+    for (key, frame) in frames.iter_mut() {
+        let frame_lead = key.parse::<u32>().ok();
+        let apply_goes = match (goes_lead, frame_lead) {
+            (Some(analysis_lead), Some(lead)) => analysis_lead == lead,
+            (None, Some(lead)) => lead == 0,
+            _ => false,
+        };
+        let goes = if apply_goes { goes } else { None };
         let Some(cape) = frame.cape_jkg.as_ref() else {
             continue;
         };

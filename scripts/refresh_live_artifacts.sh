@@ -45,6 +45,12 @@ case "${MODE}" in
     run_r Rscript scripts/fetch_goes_products.R \
       --out-dir /archive/goes \
       --products-dir /archive/goes/products
+    # Observed cloud motion from the two newest archived C13 frames. It is
+    # read by the nowcast pipeline every 10 min; a failure leaves the previous
+    # artifact in place and is visible in the systemd journal.
+    run_r Rscript scripts/nowcast_optical_flow.R \
+      --dir /archive/goes \
+      --out /archive/goes/goes19_motion_latest.json
     ;;
   nwp)
     run_r Rscript scripts/fetch_nwp_gfs.R /archive/nwp/gfs_live_latest.json

@@ -182,6 +182,8 @@ def build(
         det.write_payload(out_path, payload)
         return payload
 
+    timing = det.observation_timing(inputs, numeric, reference)
+
     motion, motion_err = det.load_json(motion_path)
     choice = det.choose_motion(inputs, motion)
     if choice["selected"] is None:
@@ -200,14 +202,20 @@ def build(
         lead = int(lead)
         if lead <= 0 or lead > 180:
             raise ValueError("leads must be in 1..180 minutes")
+        bt_advection_min = lead + timing["c13_age_min"]
+        glm_advection_min = lead + timing["glm_age_min"]
         member_bt = []
         member_glm = []
         for vector in vectors:
             member_bt.append(
-                det.advect(bt, nx, ny, bbox, vector["u_kmh"], vector["v_kmh"], lead)
+                det.advect(
+                    bt, nx, ny, bbox, vector["u_kmh"], vector["v_kmh"], bt_advection_min
+                )
             )
             member_glm.append(
-                det.advect(glm, nx, ny, bbox, vector["u_kmh"], vector["v_kmh"], lead)
+                det.advect(
+                    glm, nx, ny, bbox, vector["u_kmh"], vector["v_kmh"], glm_advection_min
+                )
                 if isinstance(glm, list)
                 else None
             )
@@ -255,6 +263,14 @@ def build(
             {
                 "lead_min": lead,
                 "valid_utc": iso(reference + timedelta(minutes=lead)),
+                "advection": {
+                    "bt_minutes": round(bt_advection_min, 2),
+                    "glm_minutes": round(glm_advection_min, 2)
+                    if isinstance(glm, list)
+                    else None,
+                    "source_frame_utc": iso(timing["c13_time"]),
+                    "glm_source_utc": iso(timing["glm_time"]),
+                },
                 "bt_p10_c": bt_p10,
                 "bt_p50_c": bt_p50,
                 "bt_p90_c": bt_p90,
@@ -285,8 +301,18 @@ def build(
         "schema": SCHEMA,
         "generated_utc": iso(utc_now()),
         "reference_utc": iso(reference),
+        "source_frame_utc": iso(timing["c13_time"]),
+        "observation_age_min": round(timing["c13_age_min"], 2),
+        "glm_source_utc": iso(timing["glm_time"]),
+        "glm_observation_age_min": round(timing["glm_age_min"], 2),
+        "valid_time_basis": (
+            "valid_utc = reference_utc + lead_min; "
+            "advection_min = lead_min + observation_age_min"
+        ),
         "target_grid": {"nx": nx, "ny": ny, "bbox": bbox, "row_order": "north to south"},
-        "status": "degraded" if inputs.get("status") == "degraded" else "ok",
+        "status": "degraded"
+        if inputs.get("status") == "degraded" or timing["notes"]
+        else "ok",
         "uncalibrated": True,
         "qc_status": inputs.get("status"),
         "motion": {
@@ -307,6 +333,7 @@ def build(
             "perturbation": "motion angle +/-25 deg, speed factor 0.75..1.25, member 0 unperturbed",
             "calibration_note": "Spread inflation is a provisional in-sample correction; it is not a calibration claim.",
             "truth_status": "not_evaluated",
+            "timing_notes": timing["notes"],
             "sensor_mask": mask,
         },
         "limitations": [
@@ -352,12 +379,21 @@ def selftest() -> int:
                 "optical_flow": False,
             },
             "derived": {
-                "steering": {"status": "ok", "fresh": True, "u_kmh": 10.0, "v_kmh": 5.0}
+                "steering": {"status": "ok", "fresh": True, "u_kmh": 10.0, "v_kmh": 5.0},
+                "glm": {
+                    "available": True,
+                    "fresh": True,
+                    "window_utc": {
+                        "start": "2026-12-13T10:26:00Z",
+                        "end": "2026-12-13T10:28:00Z",
+                    },
+                },
             },
         }
         numeric = {
             "nx": 3,
             "ny": 3,
+            "frame_utc": "2026-12-13T10:20:00Z",
             "bbox": [-60.0, -30.0, -50.0, -20.0],
             "bt_c13_c": [-40, -35, -20, -45, -30, -10, -50, -25, 0],
             "glm_flash_density": [1, 0.5, 0, 2, 0, 0, 3, 0, 0],
@@ -394,6 +430,12 @@ def selftest() -> int:
         check(payload["uncalibrated"] is True, "uncalibrated")
         check(payload["quality"]["uncalibrated"] is True, "quality uncalibrated")
         check(payload["quality"]["spread_inflation"] == 3.0, "spread inflation")
+        check(payload["source_frame_utc"] == "2026-12-13T10:20:00Z", "source frame time")
+        check(payload["observation_age_min"] == 10.0, "C13 observation age")
+        check(payload["glm_observation_age_min"] == 2.0, "GLM observation age")
+        check(lead["valid_utc"] == "2026-12-13T10:45:00Z", "valid time")
+        check(lead["advection"]["bt_minutes"] == 25.0, "C13 advection minutes")
+        check(lead["advection"]["glm_minutes"] == 17.0, "GLM advection minutes")
 
         bad_inputs = dict(inputs)
         bad_inputs["status"] = "insufficient_data"

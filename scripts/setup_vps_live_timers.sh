@@ -59,7 +59,7 @@ EOF
 # Ensure services exist (idempotent; ExecStart points at the host script).
 for spec in \
   "ara-live-goes|Refresh Ara Alert GOES-19 live IR/GLM artifacts|goes-live|15min" \
-  "ara-live-goes-products|Refresh Ara Alert quantitative GOES-19 products|goes-products|30min" \
+  "ara-live-goes-products|Refresh Ara Alert quantitative GOES-19 products + optical flow|goes-products|30min" \
   "ara-live-nwp|Refresh Ara Alert GFS/GEFS/ECMWF artifacts|nwp|45min"
 do
   IFS='|' read -r name desc mode timeout <<<"$spec"
