@@ -14,9 +14,11 @@ archive and emits one row per **station × forecast lead**:
 lead valid_utc  forecast_wind_gust_index  observed_gust_kmh  observed_event
 ```
 
-Stations: `SGAS` and `SGES` in Paraguay; `SARP`, `SARC` and `SARE` are
-Argentine airports near the border. They provide independent meteorological
-truth, not a national spatial sample.
+Stations: 12 Paraguayan airports (`SGAS`, `SGES`, `SGCO`, `SGEN`, `SGGR`,
+`SGLV`, `SGME`, `SGPC`, `SGPI`, `SGPJ`, `SGSJ`, `SGSP`) plus border airports in
+Argentina (`SARP`, `SARC`, `SARE`, `SARF`, `SARI`) and Brazil (`SBPP`, `SBFI`,
+`SBCA`). They provide independent meteorological truth and pressure coverage,
+not a dense national spatial sample.
 
 ## 2. Truth rules
 
@@ -112,8 +114,9 @@ datos/outputs/live_station_verification.json
 
 ## 8. Limitations
 
-- ASOS stations are sparse and border-heavy; they do not sample the Paraguayan
-  interior.
+- ASOS stations remain airport-based and unevenly distributed; many Paraguayan
+  interior airports report only a few times per day and still do not provide the
+  dense barometer network required for wake-low detection.
 - Hourly ASOS `p01i` can report `0.00` during convective rain flagged in the
   METAR text, so precipitation is recorded for context and is **not** used as
   truth here.

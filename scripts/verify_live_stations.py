@@ -23,9 +23,9 @@ Truth rules:
   * observations are cached under ``datos/archive/surface`` so reruns are
     offline and reproducible.
 
-Stations: SGAS/SGES are in Paraguay; SARP/SARC/SARE are Argentine airports
-near the border. They are used as independent meteorological truth, not as a
-national spatial sample (see ``docs/VERIFICATION_DATASET.md``).
+Stations: 12 Paraguayan airports plus border airports in Argentina and Brazil.
+They are used as independent meteorological truth, not as a national spatial
+sample (see ``docs/VERIFICATION_DATASET.md``).
 
 Usage:
     python3 scripts/verify_live_stations.py
@@ -69,13 +69,29 @@ ASOS_URL = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
 USER_AGENT = "ara-alert-live-verify/0.1 (+https://www.ara-alert.com)"
 LIVE_MODES = {"live_gfs_gefs", "live_gfs_0p25", "live_ecmwf", "live_ecmwf_open"}
 
-# ICAO -> (name, lat, lon). Border airports are included for truth coverage.
+# ICAO -> (name, lat, lon). Paraguayan airports and border airports in
+# Argentina/Brazil are included for pressure and verification coverage.
 STATIONS: dict[str, tuple[str, float, float]] = {
     "SGAS": ("Asunción (PY)", -25.2397, -57.5192),
     "SGES": ("Ciudad del Este (PY)", -25.4541, -54.8436),
+    "SGCO": ("Concepción (PY)", -23.4418, -57.4271),
+    "SGEN": ("Encarnación (PY)", -27.3000, -55.9000),
+    "SGGR": ("Saltos del Guairá (PY)", -24.0333, -54.3500),
+    "SGLV": ("Puerto Casado (PY)", -22.2833, -57.9333),
+    "SGME": ("Mariscal Estigarribia (PY)", -22.0167, -60.6000),
+    "SGPC": ("Pozo Colorado (PY)", -23.5000, -58.7833),
+    "SGPI": ("Pilar (PY)", -26.8815, -58.3180),
+    "SGPJ": ("Pedro Juan Caballero (PY)", -22.6414, -55.8300),
+    "SGSJ": ("San Juan Bautista (PY)", -26.6667, -57.1333),
+    "SGSP": ("San Pedro (PY)", -24.0833, -57.0833),
     "SARP": ("Posadas (AR)", -27.3861, -55.9706),
     "SARC": ("Corrientes (AR)", -27.4455, -58.7619),
     "SARE": ("Resistencia (AR)", -27.4497, -59.0561),
+    "SARF": ("Formosa (AR)", -26.2127, -58.2281),
+    "SARI": ("Puerto Iguazú (AR)", -25.7373, -54.4734),
+    "SBPP": ("Ponta Porã (BR)", -22.5500, -55.7000),
+    "SBFI": ("Foz do Iguaçu (BR)", -25.5167, -54.5833),
+    "SBCA": ("Cascavel (BR)", -25.0000, -53.5000),
 }
 
 CSV_FIELDS = [
@@ -958,7 +974,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--out-json", type=Path, default=DEFAULT_JSON)
     parser.add_argument("--observations", type=Path, help="truth CSV; bypasses ASOS fetch")
     parser.add_argument("--offline", action="store_true", help="use cached ASOS only")
-    parser.add_argument("--stations", default="SGAS,SGES,SARP,SARC,SARE")
+    parser.add_argument("--stations", default=",".join(STATIONS))
     parser.add_argument("--gust-kmh", type=float, default=70.0)
     parser.add_argument("--index-threshold", type=int, default=50)
     parser.add_argument("--tolerance-min", type=int, default=30)

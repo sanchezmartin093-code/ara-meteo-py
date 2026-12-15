@@ -35,11 +35,26 @@ USER_AGENT = "ara-alert-hindcast/0.1 (+https://www.ara-alert.com)"
 STATIONS = {
     "SGAS": (-25.240, -57.519),
     "SGES": (-25.455, -54.843),
+    "SGCO": (-23.4418, -57.4271),
+    "SGEN": (-27.300, -55.900),
+    "SGGR": (-24.0333, -54.350),
+    "SGLV": (-22.2833, -57.9333),
+    "SGME": (-22.0167, -60.600),
+    "SGPC": (-23.500, -58.7833),
+    "SGPI": (-26.8815, -58.318),
+    "SGPJ": (-22.6414, -55.830),
+    "SGSJ": (-26.6667, -57.1333),
+    "SGSP": (-24.0833, -57.0833),
     "SARP": (-27.386, -55.971),
     "SARC": (-27.445, -58.762),
     # Resistencia is at -59.056; the previous -58.762 duplicated SARC and put
     # SARE observations on top of Corrientes.
     "SARE": (-27.4497, -59.0561),
+    "SARF": (-26.2127, -58.2281),
+    "SARI": (-25.7373, -54.4734),
+    "SBPP": (-22.550, -55.700),
+    "SBFI": (-25.5167, -54.5833),
+    "SBCA": (-25.000, -53.500),
 }
 COLUMNS = [
     "event_id",

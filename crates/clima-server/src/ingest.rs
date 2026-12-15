@@ -190,7 +190,7 @@ pub fn initial_sources() -> SharedSources {
     let mut map = BTreeMap::new();
     let entries = [
         ("dmh_emas", "DMH EMAs (Paraguay)", 10),
-        ("metar", "METAR/SPECI (SGAS/SGES/NEA)", 15),
+        ("metar", "METAR/SPECI (PY/NEA/BR airports)", 15),
         ("ombg_una", "OMBG San Lorenzo (UNA)", 60),
         ("goes19", "GOES-19 ABI/GLM (NOAA S3)", 10),
         ("goes19_products", "GOES-19 ABI/GLM products (NOAA S3)", 30),
@@ -458,9 +458,9 @@ pub async fn run_ingest_cycle(
         }
     }
 
-    // 2. METAR / SPECI (SGAS, SGES, SARP, SARC, SARE)
+    // 2. METAR / SPECI (Paraguay airports + NEA Argentina / S Brazil)
     match fetch_url_bytes(
-        "https://aviationweather.gov/api/data/metar?ids=SGAS,SGES,SARP,SARC,SARE&format=raw&hours=2",
+        "https://aviationweather.gov/api/data/metar?ids=SGAS,SGES,SGCO,SGEN,SGGR,SGLV,SGME,SGPC,SGPI,SGPJ,SGSJ,SGSP,SARP,SARC,SARE,SARF,SARI,SBPP,SBFI,SBCA&format=raw&hours=2",
     )
     .await
     {
