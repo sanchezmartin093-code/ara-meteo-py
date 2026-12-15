@@ -238,14 +238,22 @@ def fetch_asos(
     cache_dir.mkdir(parents=True, exist_ok=True)
     csv_path, meta_path = cache_paths(stations, start, end, cache_dir)
     if csv_path.exists():
-        provenance = "cache"
+        meta = {}
         if meta_path.exists():
             try:
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                provenance = f"cache ({meta.get('source', 'IEM ASOS')})"
             except json.JSONDecodeError:
-                pass
-        return csv_path.read_text(encoding="utf-8"), provenance
+                meta = {}
+        fresh_cache = False
+        if not offline:
+            fetched = parse_utc(meta.get("fetched_utc"))
+            fresh_cache = (
+                fetched is not None
+                and (utc_now() - fetched) <= timedelta(minutes=10)
+            )
+        if offline or fresh_cache:
+            provenance = f"cache ({meta.get('source', 'IEM ASOS')})"
+            return csv_path.read_text(encoding="utf-8"), provenance
     if offline:
         raise FileNotFoundError(f"no cached ASOS observations at {csv_path}")
     url = asos_url(stations, start, end)
