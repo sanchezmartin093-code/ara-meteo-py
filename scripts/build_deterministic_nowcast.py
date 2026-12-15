@@ -54,6 +54,8 @@ KM_PER_DEG_LAT = 110.57
 KM_PER_DEG_LON_EQUATOR = 111.32
 COLD_CLOUD_C = -35.0
 MAX_ALIGNMENT_DEG = 60.0
+MIN_OPTICAL_SCORE = 0.30
+OPTICAL_CONFIDENCE_OK = {"medium", "high"}
 MIN_COVERAGE = 0.5
 MASS_RATIO_BOUNDS = (0.8, 1.2)
 MAX_JUMP_FRACTION = 0.05
@@ -332,10 +334,30 @@ def choose_motion(inputs: dict, motion: dict | None) -> dict:
 
     optical = ((motion or {}).get("motion") or {})
     optical_vec = vector(optical.get("u_kmh"), optical.get("v_kmh"))
-    optical_usable = (motion or {}).get("status") in {
+    optical_score = finite((motion or {}).get("score"))
+    optical_margin = finite((motion or {}).get("peak_margin"))
+    optical_confidence = (motion or {}).get("confidence")
+    optical_status_ok = (motion or {}).get("status") in {
         "ok",
         "research-not-integrated",
-    } and optical_vec is not None
+    }
+    optical_rejection = None
+    if optical_status_ok and optical_vec is not None:
+        if optical_score is None or optical_score < MIN_OPTICAL_SCORE:
+            optical_rejection = (
+                f"optical vector rejected: score {optical_score} < {MIN_OPTICAL_SCORE}"
+            )
+        elif optical_confidence not in OPTICAL_CONFIDENCE_OK:
+            optical_rejection = (
+                f"optical vector rejected: confidence {optical_confidence!r} is not medium/high"
+            )
+    elif optical_status_ok and optical_vec is None:
+        optical_rejection = "optical vector rejected: calm or non-finite vector"
+    optical_usable = (
+        optical_status_ok
+        and optical_vec is not None
+        and optical_rejection is None
+    )
 
     candidates = {
         "persistence": {"u_kmh": 0.0, "v_kmh": 0.0, "usable": True},
@@ -356,6 +378,10 @@ def choose_motion(inputs: dict, motion: dict | None) -> dict:
             "v_kmh": optical_vec[1] if optical_vec else None,
             "usable": optical_usable,
             "research": True,
+            "score": optical_score,
+            "peak_margin": optical_margin,
+            "confidence": optical_confidence,
+            "rejection_reason": optical_rejection,
         },
         "blend": {"u_kmh": None, "v_kmh": None, "usable": False},
     }
@@ -383,7 +409,9 @@ def choose_motion(inputs: dict, motion: dict | None) -> dict:
             note = "optical vector rejected: angle to steering > 60 deg"
     elif steer_vec:
         selected, source = steer_vec, "steering"
-        if not steer_fresh:
+        if optical_rejection:
+            note = f"{optical_rejection}; steering used"
+        elif not steer_fresh:
             note = "steering is stale but is the only usable motion vector"
     elif optical_usable:
         selected, source = optical_vec, "optical"
@@ -396,6 +424,14 @@ def choose_motion(inputs: dict, motion: dict | None) -> dict:
         "alignment_deg": round(alignment, 1) if alignment is not None else None,
         "steering_fresh": steer_fresh,
         "optical_research": optical_usable,
+        "optical_quality": {
+            "score": optical_score,
+            "peak_margin": optical_margin,
+            "confidence": optical_confidence,
+            "min_score": MIN_OPTICAL_SCORE,
+            "accepted": optical_usable,
+            "rejection_reason": optical_rejection,
+        },
         "candidates": candidates,
     }
 
@@ -595,6 +631,7 @@ def build(
             "alignment_to_steering_deg": choice["alignment_deg"],
             "steering_fresh": choice["steering_fresh"],
             "optical_research": choice["optical_research"],
+            "optical_quality": choice["optical_quality"],
             "note": choice["note"],
             "candidates": choice["candidates"],
         },
@@ -691,6 +728,9 @@ def selftest() -> int:
             "schema": "ara-alert/nowcast-optical-flow/v0",
             "status": "research-not-integrated",
             "generated_utc": "2026-12-13T10:20:00Z",
+            "score": 0.9,
+            "peak_margin": 0.1,
+            "confidence": "high",
             "motion": {"u_kmh": 10.0, "v_kmh": 5.0},
         }
         inputs_path = _write_fixture(root, "inputs.json", inputs)
@@ -732,6 +772,22 @@ def selftest() -> int:
         retained = retained_mass(field, 3, 3, numeric["bbox"], 10000.0, 0.0, 60.0)
         check(retained == 0.0, "out-of-domain source mass is not retained")
         check(mass_ratio(field, boundary, retained) is None, "zero retained mass skips gate")
+
+        # Low-quality optical flow must be rejected in favour of steering.
+        low_quality = dict(motion, score=0.1, confidence="low")
+        low_path = _write_fixture(root, "low_motion.json", low_quality)
+        low = build(
+            inputs_path=inputs_path,
+            numeric_path=numeric_path,
+            motion_path=low_path,
+            out_path=root / "low_nowcast.json",
+            leads=(15,),
+        )
+        check(low["motion"]["source"] == "steering", "low-quality optical rejected")
+        check(
+            low["motion"]["optical_quality"]["accepted"] is False,
+            "optical quality rejection flag",
+        )
 
         # QC insufficient => no fields.
         bad_inputs = dict(inputs)

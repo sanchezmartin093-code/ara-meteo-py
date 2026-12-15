@@ -1816,6 +1816,23 @@ fn assimilate_grid(
             for ix in 0..nx {
                 let lon = w + (ix as f64) * dlon;
                 let idx = iy * nx + ix;
+                // Consensus count: a lone station must not saturate a whole
+                // grid cell; two nearby storm/rain stations carry more weight.
+                let consensus = active_obs
+                    .iter()
+                    .enumerate()
+                    .filter(|(si, st)| {
+                        if !(st.severity == "storm" || st.severity == "rain") {
+                            return false;
+                        }
+                        let (u_kmh, v_kmh) = station_motions[*si];
+                        let st_lat = st.lat + (v_kmh * steering) / 110.57;
+                        let st_lon = st.lon + (u_kmh * steering) / (111.32 * cos_lat);
+                        let dx_km = (lon - st_lon) * 111.32 * cos_lat;
+                        let dy_km = (lat - st_lat) * 110.57;
+                        dx_km.hypot(dy_km) < cutoff_km
+                    })
+                    .count();
                 for (si, st) in active_obs.iter().enumerate() {
                     let (u_kmh, v_kmh) = station_motions[si];
                     let st_lat = st.lat + (v_kmh * steering) / 110.57;
@@ -1828,11 +1845,13 @@ fn assimilate_grid(
                     }
                     let weight = (-0.5 * (d_km / sigma_km).powi(2)).exp();
                     if st.severity == "storm" || st.severity == "rain" {
-                        let (storm_target, rain_target) = if st.severity == "storm" {
-                            (96.0, 92.0)
-                        } else {
-                            (72.0, 78.0)
-                        };
+                        let (storm_target, rain_target, weight) =
+                            match (st.severity.as_str(), consensus >= 2) {
+                                ("storm", true) => (92.0, 86.0, weight),
+                                ("storm", false) => (78.0, 72.0, weight * 0.65),
+                                (_, true) => (68.0, 76.0, weight),
+                                (_, false) => (60.0, 68.0, weight * 0.65),
+                            };
                         frame.storm[idx] = frame.storm[idx].max(
                             (frame.storm[idx] as f64 * (1.0 - weight) + storm_target * weight)
                                 .round() as u8,

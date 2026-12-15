@@ -117,6 +117,41 @@ def perturbed_vectors(base_u: float, base_v: float, members: int, seed: int) -> 
     return out
 
 
+def perturbation_scale(lead_min: int) -> float:
+    """Lead-dependent perturbation scale (design choice, not calibrated)."""
+    return round(min(1.0, math.sqrt(max(1, lead_min) / 60.0)), 4)
+
+
+def vectors_for_lead(base_vectors: list[dict], lead_min: int) -> list[dict]:
+    """Scale motion perturbations around the base vector as lead time grows."""
+    scale = perturbation_scale(lead_min)
+    out = []
+    for vector in base_vectors:
+        if vector["member"] == 0:
+            out.append({**vector, "scale": scale})
+            continue
+        angle = vector["angle_deg"] * scale
+        factor = 1.0 + (vector["speed_factor"] - 1.0) * scale
+        speed = math.hypot(vector["u_kmh"], vector["v_kmh"]) / max(
+            vector["speed_factor"], 1e-9
+        )
+        direction = math.atan2(vector["u_kmh"], vector["v_kmh"]) - math.radians(
+            vector["angle_deg"]
+        )
+        rad = direction + math.radians(angle)
+        out.append(
+            {
+                "member": vector["member"],
+                "angle_deg": round(angle, 2),
+                "speed_factor": round(factor, 3),
+                "u_kmh": round(speed * factor * math.sin(rad), 2),
+                "v_kmh": round(speed * factor * math.cos(rad), 2),
+                "scale": scale,
+            }
+        )
+    return out
+
+
 def insufficient(reason: str, reference: datetime | None = None) -> dict:
     return {
         "schema": SCHEMA,
@@ -202,11 +237,12 @@ def build(
         lead = int(lead)
         if lead <= 0 or lead > 180:
             raise ValueError("leads must be in 1..180 minutes")
+        lead_vectors = vectors_for_lead(vectors, lead)
         bt_advection_min = lead + timing["c13_age_min"]
         glm_advection_min = lead + timing["glm_age_min"]
         member_bt = []
         member_glm = []
-        for vector in vectors:
+        for vector in lead_vectors:
             member_bt.append(
                 det.advect(
                     bt, nx, ny, bbox, vector["u_kmh"], vector["v_kmh"], bt_advection_min
@@ -263,6 +299,8 @@ def build(
             {
                 "lead_min": lead,
                 "valid_utc": iso(reference + timedelta(minutes=lead)),
+                "perturbation_scale": perturbation_scale(lead),
+                "members": lead_vectors,
                 "advection": {
                     "bt_minutes": round(bt_advection_min, 2),
                     "glm_minutes": round(glm_advection_min, 2)
@@ -330,7 +368,8 @@ def build(
             "members": members,
             "seed": seed,
             "spread_inflation": spread_inflation,
-            "perturbation": "motion angle +/-25 deg, speed factor 0.75..1.25, member 0 unperturbed",
+            "perturbation": "motion angle +/-25 deg and speed factor 0.75..1.25 at +60 min, scaled by sqrt(lead/60); member 0 unperturbed",
+            "perturbation_growth": "sqrt(lead_min/60) bounded to 1.0; design choice, not calibrated",
             "calibration_note": "Spread inflation is a provisional in-sample correction; it is not a calibration claim.",
             "truth_status": "not_evaluated",
             "timing_notes": timing["notes"],
@@ -400,6 +439,9 @@ def selftest() -> int:
         }
         motion = {
             "status": "research-not-integrated",
+            "score": 0.9,
+            "peak_margin": 0.1,
+            "confidence": "high",
             "motion": {"u_kmh": 10.0, "v_kmh": 5.0},
         }
         paths = {}
@@ -423,6 +465,12 @@ def selftest() -> int:
         check(payload["members"] and len(payload["members"]) == 4, "members")
         check(len(payload["leads"]) == 1, "leads")
         lead = payload["leads"][0]
+        check(len(lead["members"]) == 4, "lead members")
+        check(lead["perturbation_scale"] == 0.5, "lead-dependent perturbation scale")
+        check(
+            all(abs(m["angle_deg"]) <= 12.5 for m in lead["members"][1:]),
+            "15-min angle amplitude scaled by sqrt(15/60)",
+        )
         check(len(lead["bt_p50_c"]) == 9, "p50 length")
         check(len(lead["p_cold_cloud"]) == 9, "p cold length")
         check(all(v is None or 0 <= v <= 1 for v in lead["p_cold_cloud"]), "p cold range")

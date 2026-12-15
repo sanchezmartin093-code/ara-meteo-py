@@ -41,6 +41,8 @@ environment variable is already reserved.
 
 A single **Alert Engine** inside `clima-server` evaluates gridded hazards (`py_frames`), surface pressure tendencies (`detect_wake_low`), and GOES-19 ABI/GLM triggers, applying **hysteresis (20 min)**, **quiet hours**, and **per-day caps** before emitting a canonical **CAP 1.2** object. All delivery channels consume this exact same source of truth.
 
+Current P1 evidence hardening: alerts require at least two distinct hazard channels (wind, rain, raudal, storm), at least 5% of department cells meeting a trigger threshold (`affected_area_fraction`, provisional spatial-support gate), and export `hazard_index` plus `probability_calibrated` (null until calibrated). GEFS gust ≥90 and ≥110 km/h member fractions are ingested as additional wind evidence; rain ≥30 mm/h GEFS probabilities remain explicitly a 3-hour mean rate.
+
 ```mermaid
 flowchart TD
   A["Ingest: GFS 0.25 + GOES-19 ABI/GLM + METAR/OMBG + Citizen Reports"] --> B["clima-core: Hazard Grids, Wake-Low & CAP Rules"]

@@ -965,6 +965,7 @@ mod tests {
             sectoral_impacts: crate::feeds::build_sectoral_impacts(0, 0, 0, 0, 0, "low", 0.0, 0.0),
             hazard_index: peak,
             probability_calibrated: None,
+            affected_area_fraction: 1.0,
             area: AlertArea {
                 dept_id: "CEN".into(),
                 dept_name: "Central".into(),

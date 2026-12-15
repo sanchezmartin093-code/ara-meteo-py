@@ -242,6 +242,12 @@ monitor-test:
 monitor:
 	python3 scripts/monitor_sources.py --base-url $(BASE_URL)
 
+p2-readiness-test:
+	python3 scripts/p2_readiness.py --selftest
+
+p2-readiness:
+	python3 scripts/p2_readiness.py --out datos/outputs/p2_readiness.json
+
 ingest-worker:
 	cargo run -p clima-server --bin clima-ingest -- $(ARGS)
 
@@ -311,7 +317,7 @@ data-check:
 archive-retention:
 	python3 scripts/archive_retention.py
 
-audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-pilot-test catalog-test baseline-test nowcast-inputs-test deterministic-nowcast-test nowcast-ablation-test short-range-ensemble-test ensemble-verify-test sectoral-test sector-layers-test live-verify-test ema-units-test shadow-status-test governance-test imerg-test sinarame-test wrf-test wrf-nwp-test hindcast-test monitor-test
+audit: check-env test hashes seo verify verify-spatial nwp-test motion-test optical-test goes-test ecmwf-test ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-pilot-test catalog-test baseline-test nowcast-inputs-test deterministic-nowcast-test nowcast-ablation-test short-range-ensemble-test ensemble-verify-test sectoral-test sector-layers-test live-verify-test ema-units-test shadow-status-test governance-test imerg-test sinarame-test wrf-test wrf-nwp-test hindcast-test monitor-test p2-readiness-test
 	@echo "audit: ok"
 
 clean:

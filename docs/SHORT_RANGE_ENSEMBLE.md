@@ -17,12 +17,17 @@ and GLM fields, and writes per-cell quantiles and threshold-exceedance
 probabilities.
 
 Member 0 is the unperturbed base. The remaining members use a deterministic
-seed and perturb:
+seed and perturb at +60 min:
 
 - motion direction by ±25°;
 - speed by a factor of 0.75–1.25.
 
-No growth/decay, microphysics or observation-error perturbation is applied yet.
+The perturbation amplitude is scaled per lead by `sqrt(lead_min / 60)` bounded
+to 1.0 (for example ±12.5° at +15 min, ±17.7° at +30 min). This is a design
+choice to make ensemble spread grow with lead time, **not** a calibrated
+uncertainty model. Per-lead effective member vectors and `perturbation_scale`
+are exported for audit. No growth/decay, microphysics or observation-error
+perturbation is applied yet.
 
 ## 2. Gate
 
@@ -113,6 +118,9 @@ set. The writer does not download data and does not write to `datos/raw/` or
 - Uncalibrated: `quality.uncalibrated = true`; no Brier/reliability claim.
 - Spread inflation is a provisional in-sample correction, not a posterior.
 - Only motion uncertainty is perturbed; growth/decay and microphysics are absent.
+- Low-quality optical flow (`score < 0.30` or `confidence` not medium/high) is
+  rejected by the shared motion selector, so the ensemble falls back to NWP
+  steering rather than amplifying an unreliable optical vector.
 - The optical-flow vector is research-only.
 - No truth is read; p50/p90 are ensemble quantiles, not validated forecast
   quantiles.

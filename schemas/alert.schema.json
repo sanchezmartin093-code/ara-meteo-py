@@ -16,6 +16,7 @@
     "impact",
     "hazard_index",
     "probability_calibrated",
+    "affected_area_fraction",
     "area",
     "triggers",
     "sources",
@@ -147,6 +148,12 @@
       "minimum": 0,
       "maximum": 1,
       "description": "Calibrated exceedance probability when available; null in Phase 0."
+    },
+    "affected_area_fraction": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Fraction of department cells meeting at least one public trigger threshold; provisional spatial-support metric."
     },
     "magnitude": {
       "type": "object",

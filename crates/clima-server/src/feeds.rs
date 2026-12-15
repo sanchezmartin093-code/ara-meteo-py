@@ -20,6 +20,11 @@ pub struct DeptDef {
     pub lat: f64,
 }
 
+/// Provisional minimum fraction of department cells that must meet at least
+/// one public trigger threshold. This is a spatial-support gate to avoid a
+/// single grid cell triggering an entire department; it is not calibrated.
+const MIN_ALERT_AREA_FRACTION: f64 = 0.05;
+
 pub const PY_DEPTS: &[DeptDef] = &[
     DeptDef {
         id: "ASU",
@@ -168,6 +173,10 @@ pub struct PublicAlert {
     pub hazard_index: u8,
     /// Calibrated exceedance probability once available. `None` in Phase 0.
     pub probability_calibrated: Option<f64>,
+    /// Fraction of department cells meeting at least one public trigger
+    /// threshold in the evaluation window. Provisional spatial-support metric,
+    /// not a calibrated probability.
+    pub affected_area_fraction: f64,
     pub area: AlertArea,
     pub triggers: Vec<String>,
     pub sources: Vec<String>,
@@ -673,9 +682,13 @@ pub fn evaluate_public_alerts(
         let mut max_storm = 0u8;
         let mut max_hail = 0u8;
         let mut max_gust_kmh: Option<f32> = None;
+        let mut max_gust_90_pct: Option<f32> = None;
+        let mut max_gust_110_pct: Option<f32> = None;
         let mut max_rain_mmh: Option<f32> = None;
         let mut best_hour = first_hour;
         let mut best_peak = 0u8;
+        let mut affected_cells: std::collections::BTreeSet<usize> =
+            std::collections::BTreeSet::new();
 
         for (h_str, frame) in py_frames {
             let h_num: u32 = h_str.parse().unwrap_or(0);
@@ -683,10 +696,11 @@ pub fn evaluate_public_alerts(
                 continue;
             }
             let w = max_u8_cells(&frame.wind_gust, &cells);
-            let r = match frame.rain_torrential.as_deref() {
-                Some(v) if !v.is_empty() => max_u8_cells(v, &cells),
-                _ => max_u8_cells(&frame.rain, &cells),
+            let rain_values = match frame.rain_torrential.as_deref() {
+                Some(v) if !v.is_empty() => v,
+                _ => &frame.rain,
             };
+            let r = max_u8_cells(rain_values, &cells);
             let fl = max_u8_cells(&frame.flash_flood, &cells);
             let st = max_u8_cells(&frame.storm, &cells);
             let ha = max_u8_cells(&frame.hail_proxy, &cells);
@@ -695,8 +709,25 @@ pub fn evaluate_public_alerts(
             max_wind = max_wind.max(w);
             max_rain = max_rain.max(r);
             max_raudal = max_raudal.max(fl);
+            for &cell_idx in &cells {
+                let cell_w = frame.wind_gust.get(cell_idx).copied().unwrap_or(0);
+                let cell_r = rain_values.get(cell_idx).copied().unwrap_or(0);
+                let cell_fl = frame.flash_flood.get(cell_idx).copied().unwrap_or(0);
+                let cell_st = frame.storm.get(cell_idx).copied().unwrap_or(0);
+                if cell_w >= 50 || cell_r >= 50 || cell_fl >= 50 || cell_st >= 70 {
+                    affected_cells.insert(cell_idx);
+                }
+            }
             if let Some(g) = max_f32_cells(&frame.gust_kmh, &cells) {
                 max_gust_kmh = Some(max_gust_kmh.map_or(g, |old| old.max(g)));
+            }
+            if let Some(g90) = max_f32_cells(&frame.ens_gust_90kmh, &cells) {
+                let pct = g90 * 100.0;
+                max_gust_90_pct = Some(max_gust_90_pct.map_or(pct, |old| old.max(pct)));
+            }
+            if let Some(g110) = max_f32_cells(&frame.ens_gust_110kmh, &cells) {
+                let pct = g110 * 100.0;
+                max_gust_110_pct = Some(max_gust_110_pct.map_or(pct, |old| old.max(pct)));
             }
             if let Some(rr) = max_f32_cells(&frame.rain_mmh, &cells) {
                 max_rain_mmh = Some(max_rain_mmh.map_or(rr, |old| old.max(rr)));
@@ -710,6 +741,14 @@ pub fn evaluate_public_alerts(
 
         let peak = max_wind.max(max_rain).max(max_raudal);
         if peak < 50 {
+            continue;
+        }
+        let affected_area_fraction = if cells.is_empty() {
+            0.0
+        } else {
+            affected_cells.len() as f64 / cells.len() as f64
+        };
+        if affected_area_fraction < MIN_ALERT_AREA_FRACTION {
             continue;
         }
 
@@ -732,6 +771,20 @@ pub fn evaluate_public_alerts(
                 format!("nwp:gust_kmh>={g:.0}km/h"),
                 "wind",
                 "nwp:gust_kmh".to_string(),
+            ));
+        }
+        if let Some(g90) = max_gust_90_pct.filter(|v| *v >= 30.0) {
+            trigger_entries.push((
+                format!("nwp:gefs:wind_gust_90_proxy>={g90:.0}%"),
+                "wind",
+                "nwp:gefs:wind_gust_90_proxy".to_string(),
+            ));
+        }
+        if let Some(g110) = max_gust_110_pct.filter(|v| *v >= 20.0) {
+            trigger_entries.push((
+                format!("nwp:gefs:wind_gust_110_proxy>={g110:.0}%"),
+                "wind",
+                "nwp:gefs:wind_gust_110_proxy".to_string(),
             ));
         }
         if max_rain >= 50 {
@@ -822,7 +875,7 @@ pub fn evaluate_public_alerts(
         let alert_id = format!("ara-{date_part}T{time_part}Z-{suffix}");
 
         let msg_es = format!(
-            "[{}] {} ({} · +{}h, índice de peligro {}/100, no calibrado). Lluvia ≥30 mm/h {}%, ráfaga ≥70 km/h {}%, raudal {}%. Experimental NO OFICIAL DMH.",
+            "[{}] {} ({} · +{}h, índice de peligro {}/100, no calibrado). Lluvia intensa (media 3 h ≥30 mm/h) {}%, ráfaga ≥70 km/h {}%, raudal {}%. Experimental NO OFICIAL DMH.",
             level.to_ascii_uppercase(),
             dept.name,
             hazard,
@@ -840,7 +893,7 @@ pub fn evaluate_public_alerts(
             peak
         );
         let msg_en = format!(
-            "[{}] {} ({} · +{}h, uncalibrated hazard index {}/100). Rain >=30 mm/h {}%, Gust >=70 km/h {}%, Flash flood {}%. Experimental non-official DMH.",
+            "[{}] {} ({} · +{}h, uncalibrated hazard index {}/100). Heavy rain (3 h mean >=30 mm/h) {}%, Gust >=70 km/h {}%, Flash flood {}%. Experimental non-official DMH.",
             level.to_ascii_uppercase(),
             dept.name,
             hazard,
@@ -857,10 +910,11 @@ pub fn evaluate_public_alerts(
             None => base_action,
         };
         let why = format!(
-            "Índice compuesto NWP (GFS/GEFS/ECMWF; no calibrado): lluvia ≥30 {}%, ráfaga ≥70 {}%, raudal {}%; máximos NWP {:.0} mm/h, {:.0} km/h",
+            "Índice compuesto NWP (GFS/GEFS/ECMWF; no calibrado): lluvia intensa (media 3 h) {}%, ráfaga ≥70 {}%, raudal {}%, área afectada {:.0}%; máximos NWP {:.0} mm/h, {:.0} km/h",
             max_rain,
             max_wind,
             max_raudal,
+            affected_area_fraction * 100.0,
             max_rain_mmh.unwrap_or(0.0),
             max_gust_kmh.unwrap_or(0.0)
         );
@@ -878,6 +932,7 @@ pub fn evaluate_public_alerts(
             sectoral_impacts,
             hazard_index: peak,
             probability_calibrated: None,
+            affected_area_fraction: (affected_area_fraction * 10_000.0).round() / 10_000.0,
             area: AlertArea {
                 dept_id: dept.id.to_string(),
                 dept_name: dept.name.to_string(),
@@ -1206,6 +1261,10 @@ pub fn build_alerts_cap_xml(
                     xml_escape(&a.impact.expected.join("; "))
                 ));
             }
+            xml.push_str(&format!(
+                "    <parameter><valueName>ARA:affected_area_fraction</valueName><value>{:.4}</value></parameter>\n",
+                a.affected_area_fraction
+            ));
             xml.push_str(&format!(
                 "    <parameter><valueName>ARA:sector_overall</valueName><value>{}</value></parameter>\n",
                 xml_escape(a.sectoral_impacts.overall)
@@ -1692,6 +1751,64 @@ mod tests {
         frames.insert("6".to_string(), frame);
         let alerts = evaluate_public_alerts(&grid, &frames, "live_gfs_gefs", 1797019200, Some("CEN"));
         assert!(alerts.is_empty(), "informativo is configured non-public");
+    }
+
+    #[test]
+    fn test_single_cell_support_is_suppressed_by_area_fraction() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 165,
+            ny: 165,
+        };
+        let cells = dept_cell_indices(&grid, &PY_DEPTS[1]);
+        assert!(cells.len() > 50, "Central must span enough cells: {}", cells.len());
+        let n = grid.nx * grid.ny;
+        let mut frame = clima_core::compute_hourly_frame(&grid, 0);
+        frame.wind_gust = vec![0; n];
+        frame.flash_flood = vec![0; n];
+        frame.rain = vec![0; n];
+        frame.rain_torrential = Some(vec![0; n]);
+        frame.storm = vec![0; n];
+        let idx = cells[cells.len() / 2];
+        frame.rain_torrential.as_mut().unwrap()[idx] = 90;
+        frame.storm[idx] = 90;
+        let mut frames = BTreeMap::new();
+        frames.insert("0".to_string(), frame);
+        let alerts = evaluate_public_alerts(&grid, &frames, "live_gfs_gefs", 1797019200, Some("CEN"));
+        assert!(
+            alerts.is_empty(),
+            "one affected cell must not trigger a whole department below area threshold"
+        );
+    }
+
+    #[test]
+    fn test_gefs_gust_90_110_fractions_add_wind_evidence() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 10,
+            ny: 10,
+        };
+        let n = grid.nx * grid.ny;
+        let mut frame = clima_core::compute_hourly_frame(&grid, 6);
+        frame.rain = vec![60; n];
+        frame.rain_torrential = Some(vec![60; n]);
+        frame.storm = vec![0; n];
+        frame.wind_gust = vec![0; n];
+        frame.flash_flood = vec![0; n];
+        frame.ens_gust_90kmh = Some(vec![0.8; n]);
+        frame.ens_gust_110kmh = Some(vec![0.4; n]);
+        let mut frames = BTreeMap::new();
+        frames.insert("6".to_string(), frame);
+        let alerts = evaluate_public_alerts(&grid, &frames, "live_gfs_gefs", 1797019200, Some("CEN"));
+        assert_eq!(alerts.len(), 1);
+        assert!(alerts[0]
+            .triggers
+            .iter()
+            .any(|t| t.contains("wind_gust_90_proxy>=80%")));
+        assert!(alerts[0]
+            .triggers
+            .iter()
+            .any(|t| t.contains("wind_gust_110_proxy>=40%")));
     }
 
     #[test]

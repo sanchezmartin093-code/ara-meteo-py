@@ -560,6 +560,12 @@ pub struct HourlyFrame {
     pub wrf_rain_mmh: Option<Vec<f32>>,
     #[serde(default, skip_serializing)]
     pub ens_gust_70kmh: Option<Vec<f32>>,
+    /// GEFS member fractions for severe/extreme gusts (km/h). Internal
+    /// alert-evidence fields, not calibrated probabilities.
+    #[serde(default, skip_serializing)]
+    pub ens_gust_90kmh: Option<Vec<f32>>,
+    #[serde(default, skip_serializing)]
+    pub ens_gust_110kmh: Option<Vec<f32>>,
     /// Optional Corfidi inputs/outputs from the GFS ingest (Phase 2).
     #[serde(default, skip_serializing)]
     pub u_mean_850_300: Option<Vec<f32>>,
@@ -798,6 +804,8 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
         ens_rain_30mm: None,
         wrf_rain_mmh: None,
         ens_gust_70kmh: None,
+        ens_gust_90kmh: None,
+        ens_gust_110kmh: None,
         u_mean_850_300: None,
         v_mean_850_300: None,
         u_mean_850_500: None,

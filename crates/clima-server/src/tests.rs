@@ -199,7 +199,24 @@ fn test_assimilate_grid_negative_and_positive() {
     frames2.insert("0".to_string(), frame2);
     let storm = live_station("storm", -58.5, -24.0);
     assimilate_grid(&mut frames2, &grid, &[&storm], 50.0, 200.0, None);
-    assert!(frames2["0"].storm[4] > 80, "storm station must boost");
+    assert!(
+        frames2["0"].storm[4] > 35 && frames2["0"].storm[4] < 70,
+        "a lone storm station boosts the cell without saturating it: {}",
+        frames2["0"].storm[4]
+    );
+
+    // Two nearby storm stations provide consensus and reach the high band.
+    let mut frames3 = BTreeMap::new();
+    let mut frame3 = compute_hourly_frame(&grid, 0);
+    frame3.storm = vec![0; n];
+    frame3.rain = vec![0; n];
+    frames3.insert("0".to_string(), frame3);
+    let storm2 = live_station("storm", -58.5, -24.0);
+    assimilate_grid(&mut frames3, &grid, &[&storm, &storm2], 50.0, 200.0, None);
+    assert!(
+        frames3["0"].storm[4] > 80,
+        "two nearby storm stations should reach the high band"
+    );
 }
 
 #[test]

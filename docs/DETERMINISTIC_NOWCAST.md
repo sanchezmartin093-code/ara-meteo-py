@@ -58,7 +58,10 @@ Selection rules:
    stale.
 
 The selected source, vector, speed, bearing and alignment are exported. The
-optical vector is always labelled research-only.
+optical vector is always labelled research-only. It is only accepted when the
+motion artifact has `score >= 0.30` and `confidence` medium/high; low-quality
+or missing-quality optical flow is rejected and recorded in
+`motion.optical_quality`, falling back to steering instead of blending noise.
 
 ## 4. Advection and physical gates
 

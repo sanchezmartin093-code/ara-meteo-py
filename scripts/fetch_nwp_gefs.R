@@ -91,8 +91,8 @@ pick_layer <- function(rr, pattern, default = 0) {
 acc <- function(n) list(
   n = 0L,
   rain1 = rep(0, n), rain15 = rep(0, n), rain30 = rep(0, n),
-  gust70 = rep(0, n), cape = rep(0, n), cin = rep(0, n),
-  rain_rate = rep(0, n), gust = rep(0, n)
+  gust70 = rep(0, n), gust90 = rep(0, n), gust110 = rep(0, n),
+  cape = rep(0, n), cin = rep(0, n), rain_rate = rep(0, n), gust = rep(0, n)
 )
 n_sa <- ncell(tmpl_sa); n_py <- ncell(tmpl_py)
 a_sa <- setNames(lapply(hours, function(h) acc(n_sa)), as.character(hours))
@@ -133,6 +133,8 @@ for (m in members) {
     sa$rain15 <- sa$rain15 + (rate_sa >= 15)
     sa$rain30 <- sa$rain30 + (rate_sa >= 30)
     sa$gust70 <- sa$gust70 + (gust_sa >= 70)
+    sa$gust90 <- sa$gust90 + (gust_sa >= 90)
+    sa$gust110 <- sa$gust110 + (gust_sa >= 110)
     sa$cape <- sa$cape + cape_sa
     sa$cin <- sa$cin + cin_sa
     sa$rain_rate <- sa$rain_rate + rate_sa
@@ -142,6 +144,8 @@ for (m in members) {
     py$rain15 <- py$rain15 + (rate_py >= 15)
     py$rain30 <- py$rain30 + (rate_py >= 30)
     py$gust70 <- py$gust70 + (gust_py >= 70)
+    py$gust90 <- py$gust90 + (gust_py >= 90)
+    py$gust110 <- py$gust110 + (gust_py >= 110)
     py$cape <- py$cape + cape_py
     py$cin <- py$cin + cin_py
     py$rain_rate <- py$rain_rate + rate_py
@@ -171,6 +175,8 @@ make_frame <- function(a, n) {
     ens_rain_15mm = norm(a, "rain15", n),
     ens_rain_30mm = norm(a, "rain30", n),
     ens_gust_70kmh = norm(a, "gust70", n),
+    ens_gust_90kmh = norm(a, "gust90", n),
+    ens_gust_110kmh = norm(a, "gust110", n),
     polygons = list()
   )
 }

@@ -793,6 +793,8 @@ fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) -> bool {
             bf.ens_rain_15mm = ef.ens_rain_15mm.clone();
             bf.ens_rain_30mm = ef.ens_rain_30mm.clone();
             bf.ens_gust_70kmh = ef.ens_gust_70kmh.clone();
+            bf.ens_gust_90kmh = ef.ens_gust_90kmh.clone();
+            bf.ens_gust_110kmh = ef.ens_gust_110kmh.clone();
         }
     }
     for (h, ef) in &ens.py_frames {
@@ -801,6 +803,8 @@ fn merge_ensemble(base: &mut LiveNwpDataset, ens: &LiveNwpDataset) -> bool {
             bf.ens_rain_15mm = ef.ens_rain_15mm.clone();
             bf.ens_rain_30mm = ef.ens_rain_30mm.clone();
             bf.ens_gust_70kmh = ef.ens_gust_70kmh.clone();
+            bf.ens_gust_90kmh = ef.ens_gust_90kmh.clone();
+            bf.ens_gust_110kmh = ef.ens_gust_110kmh.clone();
         }
     }
     // GEFS is 3-hourly; the deterministic GFS now carries hourly leads 0-6 h.
@@ -879,6 +883,14 @@ fn interpolate_ensemble_frame_gaps(
         if frame.ens_gust_70kmh.is_none() {
             frame.ens_gust_70kmh =
                 interpolate_ens_field(&lo.ens_gust_70kmh, &hi.ens_gust_70kmh, t);
+        }
+        if frame.ens_gust_90kmh.is_none() {
+            frame.ens_gust_90kmh =
+                interpolate_ens_field(&lo.ens_gust_90kmh, &hi.ens_gust_90kmh, t);
+        }
+        if frame.ens_gust_110kmh.is_none() {
+            frame.ens_gust_110kmh =
+                interpolate_ens_field(&lo.ens_gust_110kmh, &hi.ens_gust_110kmh, t);
         }
     }
 }
@@ -1736,6 +1748,8 @@ mod tests {
             ens_rain_30mm: None,
             wrf_rain_mmh: None,
             ens_gust_70kmh: None,
+            ens_gust_90kmh: None,
+            ens_gust_110kmh: None,
             u_mean_850_300: None,
             v_mean_850_300: None,
             u_mean_850_500: None,
