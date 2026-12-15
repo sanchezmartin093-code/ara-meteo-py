@@ -34,6 +34,8 @@
               ./Cargo.lock
               ./crates
               ./schemas
+              # Embedded by clima-server (feeds.rs include_str!) for department polygons.
+              ./web/public/data/paraguay_adm1.geojson
             ];
           };
 
