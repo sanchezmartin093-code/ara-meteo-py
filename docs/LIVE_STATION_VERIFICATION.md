@@ -73,6 +73,10 @@ quiet day and **cannot** be read as a false-alarm rate.
   The `/api/verification` shadow counter reads this artifact; the old
   comparison of active alerts against simultaneous current observations was
   removed.
+- Default runs accumulate one archived live snapshot per NWP cycle in the last
+  24 h (`--lookback-hours`), deduplicating 10-minute snapshots from the same
+  cycle so the sample does not pseudo-replicate. `--latest-only` reproduces the
+  previous single-snapshot mode; `--snapshot` remains available for fixtures.
 
 ## 5. What it does not do
 

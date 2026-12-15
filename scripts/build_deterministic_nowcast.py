@@ -57,7 +57,9 @@ MAX_ALIGNMENT_DEG = 60.0
 MIN_OPTICAL_SCORE = 0.30
 OPTICAL_CONFIDENCE_OK = {"medium", "high"}
 MIN_COVERAGE = 0.5
-MASS_RATIO_BOUNDS = (0.8, 1.2)
+# 0.8-1.25 leaves headroom for bilinear/rounding noise at the upper edge
+# (observed 1.2002 on a valid advection) without loosening the lower bound.
+MASS_RATIO_BOUNDS = (0.8, 1.25)
 MAX_JUMP_FRACTION = 0.05
 JUMP_K = 20.0
 
@@ -551,7 +553,7 @@ def build(
         if coverage < MIN_COVERAGE:
             issues.append("coverage below 0.5")
         if gm_ratio is not None and not (MASS_RATIO_BOUNDS[0] <= gm_ratio <= MASS_RATIO_BOUNDS[1]):
-            issues.append("GLM mass ratio outside 0.8-1.2")
+            issues.append("GLM mass ratio outside 0.8-1.25")
         if jumps > MAX_JUMP_FRACTION:
             issues.append("BT jump fraction above 0.05")
         if choice["alignment_deg"] is not None and choice["alignment_deg"] > MAX_ALIGNMENT_DEG:

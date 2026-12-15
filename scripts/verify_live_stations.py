@@ -49,6 +49,7 @@ import gzip
 import hashlib
 import io
 import json
+import re
 import sys
 import tempfile
 import urllib.error
@@ -148,6 +149,21 @@ def write_csv(path: Path, rows: Iterable[dict]) -> None:
 # ---------------------------------------------------------------------------
 
 
+SNAPSHOT_TS = re.compile(r"mvp_(\d{8})_(\d{6})Z")
+
+
+def issue_time_from_name(path: Path) -> datetime | None:
+    match = SNAPSHOT_TS.search(path.name)
+    if not match:
+        return None
+    try:
+        return datetime.strptime(
+            match.group(1) + match.group(2), "%Y%m%d%H%M%S"
+        ).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
 def latest_live_snapshot(directory: Path) -> Path | None:
     candidates = sorted(
         path
@@ -162,6 +178,40 @@ def latest_live_snapshot(directory: Path) -> Path | None:
         if payload.get("meta", {}).get("data_mode") in LIVE_MODES:
             return path
     return None
+
+
+def select_recent_snapshots(
+    directory: Path, lookback_hours: float = 24.0, now: datetime | None = None
+) -> list[Path]:
+    """Pick one archived live snapshot per NWP cycle in the lookback window.
+
+    Repeated 10-minute snapshots share the same NWP cycle and would otherwise
+    pseudo-replicate forecast rows. The earliest live snapshot per cycle is
+    used so the full forecast horizon is available for later valid times.
+    """
+    now = now or utc_now()
+    cutoff = now - timedelta(hours=lookback_hours)
+    by_cycle: dict[str, tuple[datetime, Path]] = {}
+    for path in sorted(directory.glob("mvp_*.json*")):
+        if path.suffix not in {".json", ".gz"}:
+            continue
+        issued = issue_time_from_name(path)
+        if issued is None or issued < cutoff or issued > now + timedelta(minutes=5):
+            continue
+        try:
+            payload = read_json(path)
+        except (OSError, json.JSONDecodeError, EOFError):
+            continue
+        meta = payload.get("meta", {})
+        if meta.get("data_mode") not in LIVE_MODES:
+            continue
+        cycle = meta.get("generated_utc")
+        if not isinstance(cycle, str) or not cycle:
+            continue
+        current = by_cycle.get(cycle)
+        if current is None or issued < current[0]:
+            by_cycle[cycle] = (issued, path)
+    return [path for _, path in sorted(by_cycle.values(), key=lambda item: item[0])]
 
 
 def grid_index(lon: float, lat: float, grid: dict) -> int | None:
@@ -600,6 +650,163 @@ def build_report(
     return rows, summary
 
 
+def build_accumulated_report(
+    snapshot_paths: list[Path],
+    stations: dict[str, tuple[str, float, float]],
+    gust_kmh: float,
+    tolerance_min: int,
+    truth: dict[str, list[dict]],
+    truth_sources: dict[str, str],
+    generated_utc: str,
+    index_threshold: int = 50,
+) -> tuple[list[dict], dict]:
+    """Combine temporally matched rows from one snapshot per recent NWP cycle."""
+    if len(snapshot_paths) == 1:
+        return build_report(
+            snapshot_paths[0],
+            stations,
+            gust_kmh,
+            tolerance_min,
+            truth,
+            truth_sources,
+            generated_utc,
+            index_threshold,
+        )
+
+    all_rows: list[dict] = []
+    summaries: list[dict] = []
+    for path in snapshot_paths:
+        rows, summary = build_report(
+            path,
+            stations,
+            gust_kmh,
+            tolerance_min,
+            truth,
+            truth_sources,
+            generated_utc,
+            index_threshold,
+        )
+        all_rows.extend(rows)
+        summaries.append(summary)
+
+    seen: set[tuple] = set()
+    rows: list[dict] = []
+    for row in sorted(
+        all_rows,
+        key=lambda r: (
+            r["valid_utc"],
+            r["station_id"],
+            r["cycle_utc"],
+            r["lead_hours"],
+        ),
+    ):
+        key = (
+            row["cycle_utc"],
+            row["station_id"],
+            row["valid_utc"],
+            row["lead_hours"],
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append(row)
+
+    latest = summaries[-1] if summaries else {}
+    cycles = sorted(
+        {
+            summary.get("cycle_utc")
+            for summary in summaries
+            if summary.get("cycle_utc")
+        }
+    )
+    skipped: dict[str, int] = {}
+    for summary in summaries:
+        for key, value in (summary.get("skipped") or {}).items():
+            skipped[key] = skipped.get(key, 0) + int(value)
+
+    now = parse_utc(generated_utc) or utc_now()
+    cycle_start = min(
+        (parse_utc(c) for c in cycles if parse_utc(c)), default=now
+    )
+    truth_window: dict[str, dict] = {}
+    for station_id in stations:
+        rows_in_window = [
+            row
+            for row in truth.get(station_id, [])
+            if cycle_start <= row["time"] <= now and row.get("valid", True)
+        ]
+        gusts = [
+            (row["gust_kt"], row["time"])
+            for row in rows_in_window
+            if row.get("gust_kt") is not None
+        ]
+        precip = sum(
+            row["precip_mm"]
+            for row in rows_in_window
+            if row.get("precip_mm") is not None
+        )
+        peak = max(gusts, key=lambda item: item[0]) if gusts else None
+        truth_window[station_id] = {
+            "n_reports": len(rows_in_window),
+            "n_gust_reports": len(gusts),
+            "n_no_gust_reported": len(rows_in_window) - len(gusts),
+            "max_gust_kmh": round(peak[0] * 1.852, 1) if peak else None,
+            "max_gust_utc": iso_utc(peak[1]) if peak else None,
+            "precip_mm": round(precip, 2),
+        }
+
+    indices = [
+        row["forecast_wind_gust_index"]
+        for row in rows
+        if isinstance(row.get("forecast_wind_gust_index"), int)
+    ]
+    gusts = [
+        row["observed_gust_kmh"]
+        for row in rows
+        if row.get("observed_gust_kmh") is not None
+    ]
+    gust_peaks = [
+        item["max_gust_kmh"]
+        for item in truth_window.values()
+        if item["max_gust_kmh"] is not None
+    ]
+    summary = {
+        "schema": SCHEMA,
+        "generated_utc": generated_utc,
+        "snapshot": f"{len(snapshot_paths)} archived snapshots",
+        "archived_snapshots": [path.name for path in snapshot_paths],
+        "data_mode": latest.get("data_mode", "unknown"),
+        "cycle_utc": latest.get("cycle_utc"),
+        "cycles": cycles,
+        "threshold_kmh": gust_kmh,
+        "tolerance_min": tolerance_min,
+        "truth_source": "Iowa Environmental Mesonet ASOS (public)",
+        "descriptive_only": True,
+        "skill_claim": False,
+        "calibration_note": latest.get("calibration_note", ""),
+        "status": "descriptive" if rows else "no_truth",
+        "n_rows": len(rows),
+        "n_positive": sum(row["observed_event"] for row in rows),
+        "n_negative": sum(1 for row in rows if row["observed_event"] == 0),
+        "n_gust_reported": sum(1 for row in rows if row["gust_status"] == "reported"),
+        "n_stations": len({row["station_id"] for row in rows}),
+        "event_day": any(row["observed_event"] == 1 for row in rows),
+        "observed_max_gust_kmh": max(gusts) if gusts else (max(gust_peaks) if gust_peaks else None),
+        "forecast_wind_gust_index_mean": round(sum(indices) / len(indices), 1)
+        if indices
+        else None,
+        "index_ge_50_count": sum(1 for value in indices if value >= 50),
+        "skipped": skipped,
+        "truth_window": truth_window,
+        "temporal_contingency": temporal_contingency(rows, index_threshold, gust_kmh),
+    }
+    if not rows:
+        summary["reason"] = (
+            "no station observation with a reported gust matched a forecast valid time"
+        )
+    return rows, summary
+
+
 # ---------------------------------------------------------------------------
 # Selftest
 # ---------------------------------------------------------------------------
@@ -701,6 +908,39 @@ def run_selftest() -> int:
         assert summary["skipped"].get("no_observation_in_window") == 1, summary
         checks += 2
 
+        # Accumulated mode: one snapshot per recent NWP cycle, not every
+        # 10-minute duplicate of the same cycle.
+        base_payload = json.loads(snapshot.read_text(encoding="utf-8"))
+        snap_a = root / "mvp_20260101_000500Z.json"
+        snap_a.write_text(json.dumps(base_payload), encoding="utf-8")
+        snap_dup = root / "mvp_20260101_002000Z.json"
+        snap_dup.write_text(json.dumps(base_payload), encoding="utf-8")
+        later = json.loads(json.dumps(base_payload))
+        later["meta"]["generated_utc"] = "2026-01-01T06:00:00Z"
+        snap_c = root / "mvp_20260101_060500Z.json"
+        snap_c.write_text(json.dumps(later), encoding="utf-8")
+        selected = select_recent_snapshots(
+            root, lookback_hours=24, now=parse_utc("2026-01-01T07:00:00Z")
+        )
+        assert [p.name for p in selected] == [
+            "mvp_20260101_000500Z.json",
+            "mvp_20260101_060500Z.json",
+        ], [p.name for p in selected]
+        acc_rows, acc_summary = build_accumulated_report(
+            selected,
+            stations,
+            70.0,
+            30,
+            truth,
+            {"SGFX": "selftest"},
+            iso_utc(utc_now()),
+        )
+        assert len(acc_rows) == 1, acc_rows
+        assert acc_summary["n_rows"] == 1, acc_summary
+        assert len(acc_summary["archived_snapshots"]) == 2, acc_summary
+        assert acc_summary["temporal_contingency"]["hits"] == 1, acc_summary
+        checks += 5
+
     print(f"selftest: OK ({checks} checks)")
     return 0
 
@@ -722,13 +962,28 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--gust-kmh", type=float, default=70.0)
     parser.add_argument("--index-threshold", type=int, default=50)
     parser.add_argument("--tolerance-min", type=int, default=30)
+    parser.add_argument("--lookback-hours", type=float, default=24.0)
+    parser.add_argument(
+        "--latest-only",
+        action="store_true",
+        help="use only the latest snapshot instead of accumulating recent archived cycles",
+    )
     parser.add_argument("--cache-dir", type=Path, default=CACHE_DIR)
     return parser.parse_args(argv)
 
 
 def run(args: argparse.Namespace) -> int:
-    snapshot = args.snapshot or latest_live_snapshot(SNAPSHOT_GLOB)
-    if snapshot is None:
+    if args.snapshot:
+        snapshots = [args.snapshot]
+    elif args.latest_only:
+        latest = latest_live_snapshot(SNAPSHOT_GLOB)
+        snapshots = [latest] if latest else []
+    else:
+        snapshots = select_recent_snapshots(SNAPSHOT_GLOB, args.lookback_hours)
+        if not snapshots:
+            latest = latest_live_snapshot(SNAPSHOT_GLOB)
+            snapshots = [latest] if latest else []
+    if not snapshots:
         print("live verification: no live snapshot found", file=sys.stderr)
         return 1
 
@@ -738,12 +993,16 @@ def run(args: argparse.Namespace) -> int:
         print("live verification: no known station in --stations", file=sys.stderr)
         return 2
 
-    cycle_epoch = parse_utc(read_json(snapshot).get("meta", {}).get("generated_utc"))
-    if cycle_epoch is None:
-        start = end = utc_now()
+    cycles = []
+    for snapshot in snapshots:
+        cycle_epoch = parse_utc(read_json(snapshot).get("meta", {}).get("generated_utc"))
+        if cycle_epoch is not None:
+            cycles.append(cycle_epoch)
+    if cycles:
+        start = min(cycles)
+        end = max(max(cycles) + timedelta(hours=30), utc_now() + timedelta(hours=1))
     else:
-        start = cycle_epoch
-        end = cycle_epoch + timedelta(hours=30)
+        start = end = utc_now()
 
     truth: dict[str, list[dict]] = {}
     sources: dict[str, str] = {}
@@ -760,8 +1019,8 @@ def run(args: argparse.Namespace) -> int:
         except (OSError, urllib.error.URLError) as exc:
             print(f"live verification: ASOS fetch failed: {exc}", file=sys.stderr)
 
-    rows, summary = build_report(
-        snapshot,
+    rows, summary = build_accumulated_report(
+        snapshots,
         stations,
         args.gust_kmh,
         args.tolerance_min,
@@ -778,7 +1037,7 @@ def run(args: argparse.Namespace) -> int:
 
     print(
         f"live verification: {summary['status']} | {summary['n_rows']} rows "
-        f"({summary['n_positive']} positive) | snapshot {snapshot.name}"
+        f"({summary['n_positive']} positive) | {summary['snapshot']}"
     )
     if summary.get("reason"):
         print(f"reason: {summary['reason']}")
