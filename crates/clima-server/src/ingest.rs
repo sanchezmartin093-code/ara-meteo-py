@@ -257,6 +257,36 @@ async fn fetch_url_bytes(url: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("http body error: {e}"))
 }
 
+/// Like `fetch_url_bytes`, but keeps a short upstream error body so a 429 or
+/// proxy error is visible in `/api/sources` instead of a generic status line.
+async fn fetch_url_bytes_detail(url: &str) -> Result<Vec<u8>, String> {
+    let response = crate::http::client()
+        .get(url)
+        .timeout(std::time::Duration::from_secs(12))
+        .send()
+        .await
+        .map_err(|e| format!("http error: {e}"))?;
+    let status = response.status();
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| format!("http body error: {e}"))?;
+    if !status.is_success() {
+        let text = String::from_utf8_lossy(&bytes);
+        let snippet: String = text.trim().chars().take(160).collect();
+        return Err(format!(
+            "http status {}{}",
+            status.as_u16(),
+            if snippet.is_empty() {
+                String::new()
+            } else {
+                format!(": {snippet}")
+            }
+        ));
+    }
+    Ok(bytes.to_vec())
+}
+
 fn goes19_prefix_for_epoch(epoch_sec: u64) -> String {
     // Compute YYYY/DDD/HH for NOAA GOES-19 S3 bucket
     let days_since_epoch = (epoch_sec / 86_400) as i64;
@@ -468,11 +498,33 @@ pub async fn run_ingest_cycle(
         Ok(_) => {}
     }
 
-    // 4. OMBG UNA. The old `/api/observations/latest` path returns 404; the
-    // public site exposes `proxy_ambient.php?limit=6`. An empty array is not
-    // "live": mark it degraded with an explicit reason instead of claiming ok.
-    match fetch_url_bytes("https://ombg.pol.una.py/proxy_ambient.php?limit=6").await {
-        Ok(bytes) if ombg_payload_has_observations(&bytes) => {
+    // 4. OMBG UNA. The public site uses `proxy_ambient.php?limit=576` (Ambient
+    // Weather proxy). If that returns an empty array, make one diagnostic call
+    // without the limit to capture the upstream 429/error reason for /sources.
+    // Empty/rate-limited payloads are never labelled live.
+    let ombg_primary =
+        fetch_url_bytes_detail("https://ombg.pol.una.py/proxy_ambient.php?limit=576").await;
+    let ombg_result = match ombg_primary {
+        Ok(bytes) if ombg_payload_has_observations(&bytes) => Ok(bytes),
+        Ok(bytes) => {
+            // Empty array: ask the plain endpoint for the failure reason (and
+            // accept it if it happens to carry a valid array).
+            match fetch_url_bytes_detail("https://ombg.pol.una.py/proxy_ambient.php").await {
+                Ok(fallback) if ombg_payload_has_observations(&fallback) => Ok(fallback),
+                Ok(_) => Err(format!(
+                    "OMBG proxy returned an empty array ({} bytes); upstream Ambient Weather unavailable or rate-limited",
+                    bytes.len()
+                )),
+                Err(err) => Err(format!(
+                    "OMBG proxy returned an empty array ({} bytes); diagnostic call failed: {err}",
+                    bytes.len()
+                )),
+            }
+        }
+        Err(err) => Err(err),
+    };
+    match ombg_result {
+        Ok(bytes) => {
             let fname = format!("ombg_{stamp}.json");
             let saved = store.write_snapshot("surface", &fname, "ombg_una", &bytes, "ok");
             let mut guard = sources.write().await;
@@ -485,18 +537,6 @@ pub async fn run_ingest_cycle(
                 if saved.is_ok() {
                     st.snapshots_saved += 1;
                 }
-            }
-        }
-        Ok(bytes) => {
-            let mut guard = sources.write().await;
-            if let Some(st) = guard.get_mut("ombg_una") {
-                st.last_attempt_utc = Some(now_utc);
-                st.last_bytes = bytes.len();
-                st.last_error = Some(
-                    "OMBG endpoint returned no current observations (empty payload); source degraded"
-                        .into(),
-                );
-                st.status = "degraded".into();
             }
         }
         Err(err) => {
