@@ -51,3 +51,17 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: web
           command: pages deploy dist --project-name=ara-alert --branch=main
+
+      - if: steps.creds.outputs.ready == 'true'
+        name: Purge favicons from Cloudflare cache
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          ZONE_ID="$(curl -fsS "https://api.cloudflare.com/client/v4/zones?name=ara-alert.com" \
+            -H "Authorization: Bearer ${CF_TOKEN}" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"][0]["id"])')"
+          curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache" \
+            -H "Authorization: Bearer ${CF_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"files":["https://www.ara-alert.com/","https://www.ara-alert.com/favicon.ico","https://www.ara-alert.com/favicon-32.png","https://www.ara-alert.com/favicon-48.png","https://www.ara-alert.com/favicon-96.png","https://www.ara-alert.com/icon-144.png","https://www.ara-alert.com/icon-192.png","https://www.ara-alert.com/icon-512.png","https://www.ara-alert.com/icon-maskable-512.png","https://www.ara-alert.com/icon-1024.png","https://www.ara-alert.com/apple-touch-icon.png"]}' >/dev/null
