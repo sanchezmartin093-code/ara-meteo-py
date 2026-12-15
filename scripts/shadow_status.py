@@ -151,6 +151,32 @@ def summarize(files: list[Path], now: datetime | None = None) -> dict:
                 }
             )
 
+    # Recent 24 h ending at the latest snapshot: separates current recorder
+    # health from historical gaps early in the season.
+    recent_end = last
+    recent_start_limit = recent_end - timedelta(hours=24)
+    recent_rows = [r for r in rows if r["generated_utc"] >= recent_start_limit]
+    recent_payload: dict = {"n_snapshots": 0, "coverage": 0.0}
+    if recent_rows:
+        r_first = recent_rows[0]["generated_utc"]
+        r_span_min = max(0.0, (recent_end - r_first).total_seconds() / 60.0)
+        r_expected = int(r_span_min // CADENCE_MIN) + 1 if r_span_min >= 0 else 1
+        r_demo = sum(1 for r in recent_rows if r["data_mode"].startswith("demo"))
+        r_live = sum(1 for r in recent_rows if r["data_mode"].startswith("live_"))
+        r_modes: dict[str, int] = {}
+        for r in recent_rows:
+            r_modes[r["data_mode"]] = r_modes.get(r["data_mode"], 0) + 1
+        recent_payload = {
+            "n_snapshots": len(recent_rows),
+            "first_utc": r_first.isoformat(),
+            "last_utc": recent_end.isoformat(),
+            "span_hours": round(r_span_min / 60.0, 2),
+            "coverage": round(min(1.0, len(recent_rows) / r_expected), 4) if r_expected else 0.0,
+            "demo_fraction": round(r_demo / len(recent_rows), 4),
+            "non_live_fraction": round((len(recent_rows) - r_live) / len(recent_rows), 4),
+            "modes": r_modes,
+        }
+
     return {
         "schema": "ara-alert/shadow-status/v1",
         "generated_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -168,6 +194,7 @@ def summarize(files: list[Path], now: datetime | None = None) -> dict:
         "modes": modes,
         "missing_py_frames": sum(1 for r in rows if not r["has_py_frames"]),
         "gaps": gaps,
+        "recent_24h": recent_payload,
         "cadence_min": CADENCE_MIN,
     }
 
@@ -204,6 +231,8 @@ def selftest() -> int:
         assert report["demo_fraction"] == round(1 / 6, 4)
         assert report["non_live_fraction"] == round(1 / 6, 4)
         assert report["span_days"] == 0.03 or report["span_days"] == 0.04
+        assert report["recent_24h"]["n_snapshots"] == 6, report["recent_24h"]
+        assert report["recent_24h"]["coverage"] == 1.0, report["recent_24h"]
         # Add a 60-min gap.
         meta = {
             "generated_utc": base.strftime("%Y-%m-%dT%H:%M:%SZ"),

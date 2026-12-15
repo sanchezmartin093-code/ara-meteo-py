@@ -45,6 +45,7 @@ REQUIRED_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("goes_products", "/api/goes/products.json"),
     ("goes_numeric", "/api/goes/numeric.json"),
     ("goes_motion", "/api/goes/motion.json"),
+    ("shadow_status", "/api/nowcast/shadow-status"),
     ("ecmwf", "/api/nwp/ecmwf.json"),
 )
 STATIONS_ENDPOINT = "/api/stations/live"
@@ -55,6 +56,8 @@ DEFAULT_THRESHOLDS: dict[str, float] = {
     "nwp_gefs_max_age_hours": 8.0,
     "goes_max_age_minutes": 40.0,
     "goes_motion_max_age_minutes": 40.0,
+    "archive_max_age_minutes": 40.0,
+    "archive_min_recent_coverage": 0.85,
     "ecmwf_max_age_hours": 24.0,
 }
 
@@ -479,6 +482,71 @@ def goes_motion_checks(
     return checks
 
 
+def archive_checks(
+    response: FetchResult,
+    now: datetime,
+    max_age_minutes: float,
+    min_recent_coverage: float,
+    endpoint: str,
+) -> list[dict[str, Any]]:
+    """Monitor that the shadow-season snapshot recorder is still running."""
+    if not response.ok:
+        return [finding("archive.fetch", "critical", "error",
+                        f"shadow-status probe failed: {response.error}", endpoint)]
+    payload = response.payload
+    if not isinstance(payload, dict):
+        return [finding("archive.schema", "critical", "invalid",
+                        "shadow-status payload is not a JSON object", endpoint)]
+    checks: list[dict[str, Any]] = []
+    status = payload.get("status")
+    if status == "ok":
+        checks.append(finding("archive.status", "ok", "ok",
+                              f"shadow archive: status=ok", endpoint))
+    elif status == "empty":
+        checks.append(finding("archive.status", "critical", "missing",
+                              "shadow archive: status=empty (no snapshots)", endpoint))
+    else:
+        checks.append(finding("archive.status", "warning", "unknown",
+                              f"shadow archive: status={status!r}", endpoint))
+
+    fresh = freshness(
+        "archive.freshness",
+        endpoint,
+        payload.get("last_utc"),
+        max_age_minutes * 60.0,
+        now,
+        "shadow archive last_utc",
+    )
+    if fresh.get("state") == "stale":
+        fresh["level"] = "critical"
+        fresh["detail"] += " (snapshot recorder stalled)"
+    checks.append(fresh)
+
+    recent = payload.get("recent_24h")
+    if isinstance(recent, dict):
+        coverage = recent.get("coverage")
+        if isinstance(coverage, (int, float)) and not isinstance(coverage, bool):
+            if coverage < min_recent_coverage:
+                checks.append(finding(
+                    "archive.recent_coverage", "warning", "degraded",
+                    f"shadow archive recent 24h coverage {coverage:.3f} < {min_recent_coverage:.2f}",
+                    endpoint,
+                ))
+            else:
+                checks.append(finding(
+                    "archive.recent_coverage", "ok", "ok",
+                    f"shadow archive recent 24h coverage {coverage:.3f}",
+                    endpoint,
+                ))
+        else:
+            checks.append(finding("archive.recent_coverage", "warning", "unknown",
+                                  "shadow archive recent_24h.coverage missing", endpoint))
+    else:
+        checks.append(finding("archive.recent_coverage", "warning", "unknown",
+                              "shadow archive recent_24h block missing", endpoint))
+    return checks
+
+
 def ecmwf_checks(
     response: FetchResult,
     now: datetime,
@@ -584,6 +652,13 @@ def evaluate(
         now,
         thresholds["goes_motion_max_age_minutes"],
         "/api/goes/motion.json",
+    ))
+    checks.extend(archive_checks(
+        responses.get("shadow_status", FetchResult(False, None, None, "not probed")),
+        now,
+        thresholds["archive_max_age_minutes"],
+        thresholds["archive_min_recent_coverage"],
+        "/api/nowcast/shadow-status",
     ))
     checks.extend(ecmwf_checks(
         responses.get("ecmwf", FetchResult(False, None, None, "not probed")),
@@ -751,6 +826,7 @@ def emit_dry_run(plan: dict[str, Any], as_json: bool) -> None:
     print(f"  GEFS last_ok_utc <= {plan['thresholds']['nwp_gefs_max_age_hours']} h")
     print(f"  GOES frame_utc <= {plan['thresholds']['goes_max_age_minutes']} min")
     print(f"  GOES motion generated_utc <= {plan['thresholds']['goes_motion_max_age_minutes']} min")
+    print(f"  Shadow archive last_utc <= {plan['thresholds']['archive_max_age_minutes']} min, recent 24h coverage >= {plan['thresholds']['archive_min_recent_coverage']:.2f}")
     print(f"  ECMWF cycle_utc <= {plan['thresholds']['ecmwf_max_age_hours']} h")
     print("wake-low insufficient_data is a warning, not a critical failure")
 
@@ -790,6 +866,12 @@ def _healthy_responses(now: datetime) -> dict[str, FetchResult]:
             "peak_margin": 0.12,
             "confidence": "high",
             "motion": {"u_kmh": 22.0, "v_kmh": -8.0, "speed_kmh": 23.4},
+        }, ""),
+        "shadow_status": FetchResult(True, 200, {
+            "schema": "ara-alert/shadow-status/v1",
+            "status": "ok",
+            "last_utc": at(2),
+            "recent_24h": {"n_snapshots": 144, "coverage": 0.98},
         }, ""),
         "ecmwf": FetchResult(True, 200, {
             "status": "fetch_ok",
@@ -956,6 +1038,15 @@ def selftest() -> int:
         assert _check(result, "goes_motion.confidence")["level"] == "warning"
         assert result["summary"]["critical"] == 0
         scenarios += 1
+
+        # 16. Stalled shadow snapshot recorder is critical.
+        responses = _healthy_responses(now)
+        responses["shadow_status"].payload["last_utc"] = iso_utc(now - timedelta(minutes=60))
+        result = run(responses)
+        check = _check(result, "archive.freshness")
+        assert check["level"] == "critical" and check["state"] == "stale", check
+        assert result["summary"]["critical"] >= 1
+        scenarios += 1
     except AssertionError as exc:
         print(f"monitor sources selftest: FAIL ({exc})", file=sys.stderr)
         return 1
@@ -976,6 +1067,8 @@ def main() -> int:
     parser.add_argument("--gefs-max-age-hours", type=float, default=8.0)
     parser.add_argument("--goes-max-age-minutes", type=float, default=40.0)
     parser.add_argument("--goes-motion-max-age-minutes", type=float, default=40.0)
+    parser.add_argument("--archive-max-age-minutes", type=float, default=40.0)
+    parser.add_argument("--archive-min-recent-coverage", type=float, default=0.85)
     parser.add_argument("--ecmwf-max-age-hours", type=float, default=24.0)
     parser.add_argument("--json", action="store_true", help="emit one-line JSON")
     parser.add_argument("--strict", action="store_true",
@@ -996,6 +1089,8 @@ def main() -> int:
         "nwp_gefs_max_age_hours": args.gefs_max_age_hours,
         "goes_max_age_minutes": args.goes_max_age_minutes,
         "goes_motion_max_age_minutes": args.goes_motion_max_age_minutes,
+        "archive_max_age_minutes": args.archive_max_age_minutes,
+        "archive_min_recent_coverage": args.archive_min_recent_coverage,
         "ecmwf_max_age_hours": args.ecmwf_max_age_hours,
     }
     for name, value in thresholds.items():
