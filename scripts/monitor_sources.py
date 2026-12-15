@@ -48,6 +48,7 @@ REQUIRED_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("ecmwf", "/api/nwp/ecmwf.json"),
 )
 STATIONS_ENDPOINT = "/api/stations/live"
+HEALTH_FALLBACK_ENDPOINT = "/api/health"
 
 DEFAULT_THRESHOLDS: dict[str, float] = {
     "nwp_gfs_max_age_hours": 8.0,
@@ -673,6 +674,13 @@ def fetch_all(base_url: str, timeout: float) -> dict[str, FetchResult]:
     responses: dict[str, FetchResult] = {}
     for name, path in REQUIRED_ENDPOINTS:
         responses[name] = fetch_json(base_url, path, timeout)
+
+    # The Rust local server exposes /health; the public Cloudflare Pages
+    # deployment exposes the same payload at /api/health.
+    if not responses["health"].ok and responses["health"].status == 404:
+        fallback = fetch_json(base_url, HEALTH_FALLBACK_ENDPOINT, timeout)
+        if fallback.ok:
+            responses["health"] = fallback
 
     health_payload = responses["health"].payload
     health_has_wake_low = (
