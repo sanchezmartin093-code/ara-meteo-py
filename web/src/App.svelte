@@ -51,6 +51,7 @@
   let hourIdx = $state(0);
   let followNow = $state(true);
   let nowTick = $state(Date.now());
+  let dataFetchedAt = $state(Date.now());
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
   let stationsVisible = $state(false);
@@ -86,9 +87,18 @@
   let stormMode = $state("cape");
   let raudalMode = $state("risk");
   let expertMode = $state(false);
-  let decisionOpen = $state(
-    typeof localStorage !== "undefined" ? localStorage.getItem("ara_decision_closed") !== "1" : true
-  );
+  function initialDecisionOpen() {
+    try {
+      const collapsed = localStorage.getItem("ara_decision_collapsed");
+      if (collapsed !== null) return collapsed !== "1";
+      // Migrate the old dismiss flag: dismissed users now keep a compact,
+      // always-available summary pill instead of losing the card forever.
+      return localStorage.getItem("ara_decision_closed") !== "1";
+    } catch {
+      return true;
+    }
+  }
+  let decisionOpen = $state(initialDecisionOpen());
 
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
@@ -144,10 +154,20 @@
   let legacyFullPromise = null;
   let fullDataLoading = false;
 
-  function dismissDecision() {
+  function collapseDecision() {
     decisionOpen = false;
     try {
-      localStorage.setItem("ara_decision_closed", "1");
+      localStorage.setItem("ara_decision_collapsed", "1");
+      localStorage.removeItem("ara_decision_closed");
+    } catch {
+      /* private mode */
+    }
+  }
+  function expandDecision() {
+    decisionOpen = true;
+    try {
+      localStorage.setItem("ara_decision_collapsed", "0");
+      localStorage.removeItem("ara_decision_closed");
     } catch {
       /* private mode */
     }
@@ -501,6 +521,7 @@
           try {
             const metaPayload = await mvpRes.value.json();
             if (metaPayload?.meta) {
+              dataFetchedAt = Date.now();
               const oldSig = metaSignature(mvpData);
               const newSig = metaSignature(metaPayload);
               if (force || !mvpData || oldSig !== newSig) {
@@ -578,23 +599,26 @@
   const dataStatus = $derived.by(() => {
     const mode = mvpData?.meta?.data_mode || "";
     const live = mode.startsWith("live");
-    const base = mvpData?.meta?.generated_utc || "";
-    const t0 = base ? new Date(base).getTime() : NaN;
-    const ageMin = Number.isNaN(t0)
-      ? null
-      : Math.max(0, Math.round((nowTick - t0) / 60000));
-    const age =
-      ageMin == null
-        ? ""
-        : ageMin < 60
-          ? `hace ${ageMin} min`
-          : `hace ${Math.floor(ageMin / 60)} h`;
+    const fetchedMin = Math.max(0, Math.round((nowTick - dataFetchedAt) / 60000));
+    const freshAge =
+      fetchedMin < 1
+        ? "recién actualizado"
+        : fetchedMin < 60
+          ? `actualizado hace ${fetchedMin} min`
+          : `actualizado hace ${Math.floor(fetchedMin / 60)} h`;
     const label = live
-      ? "Pronóstico"
+      ? "Datos"
       : mode === "demo_fallback"
         ? "DEMO"
-        : "datos";
-    return { live, label, age };
+        : "Datos";
+    // Distinguish ingestion freshness ("actualizado hace 2 min") from the NWP
+    // cycle label ("GFS 15 dic 06Z"): a cycle being hours old is not stale data.
+    const small = live
+      ? `${freshAge}${dataBadge ? ` · ${dataBadge}` : ""}`
+      : mode === "demo_fallback"
+        ? "DEMO · sin GFS live"
+        : freshAge;
+    return { live, label, age: freshAge, cycle: "", small };
   });
 
   function hazardActions({ rain, wind, raudal, storm }) {
@@ -1270,6 +1294,7 @@
     }
 
     mvpData = loaded;
+    dataFetchedAt = Date.now();
     // Open on the step closest to the current time, not the cycle's +0 h.
     // A GFS 00Z cycle starts at 21:00 PY the previous day; +0 h is the model
     // initial time, not "now".
@@ -1303,6 +1328,7 @@
           if (!res.ok) return;
           const metaPayload = await res.json();
           if (!metaPayload?.meta) return;
+          dataFetchedAt = Date.now();
           if (metaSignature(metaPayload) !== metaSignature(mvpData)) {
             frameRequests.clear();
             pointSeriesKey = "";
@@ -1436,54 +1462,28 @@
 {/if}
 
 <header class="topbar">
-  <div style="display:flex;align-items:flex-start;pointer-events:auto;">
-    <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
-      <button
-        class="circle-icon-btn"
-        onclick={() => (drawerOpen = !drawerOpen)}
-        aria-label="Abrir menú de Ára Alert"
-        title="Menú Ára Alert (Experimental · NO OFICIAL DMH)"
+  <div class="topbar-left">
+    <button
+      class="circle-icon-btn"
+      onclick={() => (drawerOpen = !drawerOpen)}
+      aria-label="Abrir menú de Ára Alert"
+      title="Menú Ára Alert (Experimental · NO OFICIAL DMH)"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="20"
+        height="20"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        aria-hidden="true"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="20"
-          height="20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.2"
-          stroke-linecap="round"
-          aria-hidden="true"
-        >
-          <line x1="4" y1="7" x2="20" y2="7" />
-          <line x1="4" y1="12" x2="20" y2="12" />
-          <line x1="4" y1="17" x2="20" y2="17" />
-        </svg>
-      </button>
-      <button
-        class="circle-icon-btn top-refresh-btn"
-        class:spinning={refreshing}
-        disabled={refreshing}
-        onclick={() => refreshMapData(true)}
-        aria-label="Actualizar datos del mapa"
-        title="Actualizar pronóstico y capas del mapa"
-        style="width:36px;height:36px;opacity:0.78;"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="17"
-          height="17"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.1"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <polyline points="23 4 23 10 17 10" />
-          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-        </svg>
-      </button>
-    </div>
+        <line x1="4" y1="7" x2="20" y2="7" />
+        <line x1="4" y1="12" x2="20" y2="12" />
+        <line x1="4" y1="17" x2="20" y2="17" />
+      </svg>
+    </button>
     {#if activeSaved && activeSavedDept}
       <button
         type="button"
@@ -1510,46 +1510,58 @@
 
 <div class="ara-status-chip" role="status" aria-live="polite">
   <span>Experimental · NO OFICIAL DMH</span>
-  <small>{dataStatus.label}{dataStatus.age ? ` · ${dataStatus.age}` : ""}</small>
+  <small>{dataStatus.small}</small>
 </div>
 
-{#if decisionOpen && decisionSummary}
+{#if decisionSummary}
   <aside
     class="decision-card"
+    class:collapsed={!decisionOpen}
     aria-label="Resumen ciudadano para decidir"
     style="border-left-color:{decisionSummary.level.color};"
   >
-    <div class="decision-head">
-      <div>
-        <span class="decision-kicker">Para {decisionSummary.place} · {decisionSummary.when} PY</span>
-        <strong class="decision-level" style="color:{decisionSummary.level.color};">
-          {decisionSummary.level.label}
-        </strong>
+    {#if decisionOpen}
+      <div class="decision-head">
+        <div>
+          <span class="decision-kicker">Para {decisionSummary.place} · válido {decisionSummary.when} PY</span>
+          <strong class="decision-level" style="color:{decisionSummary.level.color};">
+            {decisionSummary.level.label}
+          </strong>
+        </div>
+        <button type="button" class="sheet-close decision-close" onclick={collapseDecision} aria-label="Contraer resumen ciudadano" title="Contraer">–</button>
       </div>
-      <button type="button" class="sheet-close decision-close" onclick={dismissDecision} aria-label="Cerrar resumen ciudadano">✕</button>
-    </div>
-    {#if decisionSummary.drivers.length}
-      <div class="decision-drivers">
-        {#each decisionSummary.drivers as driver}
-          <span class="decision-chip">{driver}</span>
-        {/each}
+      {#if decisionSummary.drivers.length}
+        <div class="decision-drivers">
+          {#each decisionSummary.drivers as driver}
+            <span class="decision-chip">{driver}</span>
+          {/each}
+        </div>
+      {/if}
+      <p class="decision-action">{decisionSummary.action}</p>
+      <p class="decision-foot">
+        Probabilidades e índices experimentales, no calibrados. No es un aviso oficial.
+        <a href="https://www.meteorologia.gov.py/avisos/" target="_blank" rel="noopener">Avisos oficiales DMH-DINAC ↗</a>
+      </p>
+      <div class="decision-actions">
+        <button
+          type="button"
+          class="bm-tab"
+          onclick={() => { expertMode = true; layersOpen = true; }}
+        >
+          Capas y detalle técnico
+        </button>
+        <a class="bm-tab" href="/impacto/">Qué hacer</a>
+      </div>
+    {:else}
+      <div class="decision-compact">
+        <span class="decision-dot" style="background:{decisionSummary.level.color};" aria-hidden="true"></span>
+        <div class="decision-compact-text">
+          <span class="decision-kicker">Para {decisionSummary.place}</span>
+          <strong style="color:{decisionSummary.level.color};">{decisionSummary.level.label}</strong>
+        </div>
+        <button type="button" class="bm-tab" onclick={expandDecision} aria-label="Expandir resumen ciudadano">Ver</button>
       </div>
     {/if}
-    <p class="decision-action">{decisionSummary.action}</p>
-    <p class="decision-foot">
-      Probabilidades e índices experimentales, no calibrados. No es un aviso oficial.
-      <a href="https://www.meteorologia.gov.py/avisos/" target="_blank" rel="noopener">Avisos oficiales DMH-DINAC ↗</a>
-    </p>
-    <div class="decision-actions">
-      <button
-        type="button"
-        class="bm-tab"
-        onclick={() => { expertMode = true; layersOpen = true; }}
-      >
-        Capas y detalle técnico
-      </button>
-      <a class="bm-tab" href="/impacto/">Qué hacer</a>
-    </div>
   </aside>
 {/if}
 
@@ -1710,7 +1722,7 @@
         Alertas y reportes
       </div>
       {#if !decisionOpen}
-        <button class="drawer-nav-btn" type="button" onclick={() => { decisionOpen = true; drawerOpen = false; }}>
+        <button class="drawer-nav-btn" type="button" onclick={() => { expandDecision(); drawerOpen = false; }}>
           <span>🧭 Mostrar resumen ciudadano</span>
           <span>›</span>
         </button>
@@ -1732,7 +1744,7 @@
         <span>›</span>
       </button>
       <button class="drawer-nav-btn" type="button" onclick={() => { reportOpen = true; drawerOpen = false; }}>
-        <span>📸 Reporte ciudadano (ESWD)</span>
+        <span>📸 Reportar granizo, raudal o daño</span>
         <span>›</span>
       </button>
     </div>
@@ -1836,6 +1848,17 @@
   onJump={jumpToPlace}
   onClearRemote={() => (remoteHits = [])}
 />
+
+<button
+  type="button"
+  class="report-fab"
+  class:sheet-open={sheetOpen}
+  onclick={() => (reportOpen = true)}
+  aria-label="Enviar reporte ciudadano de granizo, raudal o daño"
+  title="Reportar granizo, raudal, viento o daño"
+>
+  📸 <span>Reportar</span>
+</button>
 
 <button
   class="locate-fab"

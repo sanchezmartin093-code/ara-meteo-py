@@ -28,6 +28,33 @@
       },
     ],
   };
+  // Keep the dark basemap geography and major cities, but drop noisy
+  // administrative/street/POI labels so the hazard raster and own labels lead.
+  const HIDDEN_BASEMAP_LAYERS = new Set([
+    "place_state",
+    "place_other",
+    "place_suburb",
+    "place_village",
+    "place_country_minor",
+    "place_country_other",
+    "highway_name_other",
+    "highway_name_motorway",
+    "road_oneway",
+    "road_oneway_opposite",
+    "water_name",
+    "poi",
+  ]);
+
+  async function loadCleanMapStyle() {
+    const res = await fetch(MAP_STYLE_URL, { cache: "force-cache" });
+    if (!res.ok) return null;
+    const style = await res.json();
+    if (!style || !Array.isArray(style.layers)) return null;
+    style.layers = style.layers.filter(
+      (layer) => !HIDDEN_BASEMAP_LAYERS.has(layer.id)
+    );
+    return style;
+  }
 
   let {
     data = null,
@@ -1127,11 +1154,14 @@
     // (refreshPilotDynamic -> loadPilotData); it is ~1.1 MB and not needed on
     // first paint.
     // MapLibre is ~800 kB: load it asynchronously so the shell (search, drawer,
-    // text summary) paints before the map engine is parsed on mobile.
+    // text summary) paints before the map engine is parsed on mobile. The
+    // decluttered style is fetched in parallel with the module import.
+    const cleanStylePromise = loadCleanMapStyle().catch(() => null);
     maplibregl = (await import("maplibre-gl")).default;
+    const cleanStyle = await cleanStylePromise;
     map = new maplibregl.Map({
       container: mapContainer,
-      style: MAP_STYLE_URL,
+      style: cleanStyle || MAP_STYLE_URL,
       center: domain === "focus_py" ? [-57.6, -24.5] : [-59.0, -21.0],
       zoom: domain === "focus_py" ? 4.9 : 2.7,
       attributionControl: false,

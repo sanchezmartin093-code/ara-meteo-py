@@ -43,6 +43,7 @@ use reports::{CitizenReport, ReportGuard};
 use serde::Deserialize;
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
 use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -844,9 +845,17 @@ async fn live_mvp_signature(state: &AppState) -> String {
     };
     let live_sig = {
         let guard = state.live_stations.read().await;
+        // Hash the actual station observations, not the ingest timestamp:
+        // an unchanged cycle must not invalidate the payload cache just because
+        // the poller bumped `updated_utc`.
+        let station_json = serde_json::to_string(&guard.stations).unwrap_or_default();
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        station_json.hash(&mut hasher);
         format!(
-            "{}|{}|{}",
-            guard.updated_utc, guard.n_stations, guard.n_storm_wx
+            "{}|{}|{:x}",
+            guard.n_stations,
+            guard.n_storm_wx,
+            hasher.finish()
         )
     };
     let goes_sig = {
@@ -2234,6 +2243,27 @@ async fn main() {
         last_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         digest_gate: Arc::new(tokio::sync::RwLock::new(notifier::DigestGate::default())),
     };
+
+    // Proactively warm the live payload cache whenever ingest inputs change.
+    // Without this, the first user request after every 10-min ingest paid the
+    // full ~2 s payload rebuild; with it, map/API requests stay fast.
+    let warmer_state = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        loop {
+            let signature = live_mvp_signature(&warmer_state).await;
+            let fresh = warmer_state
+                .mvp_cache
+                .read()
+                .await
+                .as_ref()
+                .is_some_and(|cached| cached.signature == signature);
+            if !fresh {
+                let _ = cached_live_mvp(&warmer_state).await;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+        }
+    });
 
     let auto_state = state.clone();
     tokio::spawn(async move {

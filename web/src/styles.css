@@ -54,6 +54,13 @@ html, body {
   gap: 8px;
   pointer-events: none;
 }
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  pointer-events: auto;
+}
 
 .brand-pill, .domain-pill {
   pointer-events: auto;
@@ -1367,6 +1374,31 @@ input[type="range"] {
   cursor: pointer;
 }
 
+.report-fab {
+  position: fixed;
+  right: 12px;
+  bottom: calc(256px + var(--safe-bottom));
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: var(--glass-strong);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+.report-fab.sheet-open {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .locate-fab.busy {
   opacity: 0.72;
   cursor: wait;
@@ -2181,6 +2213,11 @@ input[type="range"] {
     bottom: calc(136px + var(--safe-bottom));
   }
 
+  .report-fab {
+    bottom: calc(192px + var(--safe-bottom));
+    padding: 8px 10px;
+  }
+
   .locate-fab.sheet-open {
     opacity: 0;
     pointer-events: none;
@@ -2459,6 +2496,48 @@ input[type="range"] {
 }
 .decision-actions a.bm-tab {
   text-decoration: none;
+}
+.decision-card.collapsed {
+  width: auto;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 7px 9px;
+  gap: 0;
+}
+.decision-compact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.decision-compact-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.decision-compact .decision-kicker {
+  margin: 0;
+  max-width: min(210px, calc(100vw - 150px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.decision-compact strong {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.decision-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px rgba(148, 163, 184, 0.45);
+}
+.decision-compact .bm-tab {
+  padding: 4px 9px;
+  font-size: 10.5px;
+  flex-shrink: 0;
 }
 
 body.citizen-mode .left-layers-wrap {

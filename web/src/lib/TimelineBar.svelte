@@ -43,7 +43,7 @@
       const saved = localStorage.getItem("ara_timeline_collapsed");
       if (saved !== null) return saved === "1";
     } catch { /* private mode */ }
-    return typeof window !== "undefined" && window.innerWidth < 640;
+    return typeof window !== "undefined" && (window.innerWidth < 1100 || window.innerHeight < 900);
   }
   let collapsed = $state(initialCollapsed());
   function toggleCollapsed() {
@@ -271,7 +271,7 @@
             {:else}
               <span>{formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · {formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)}</span>
             {/if}
-            <span style="font-weight:500;color:#94a3b8;font-size:12px;">· {friendlyLayerName}{!minuteMode ? " (1h)" : ""}</span>
+            <span style="font-weight:500;color:#94a3b8;font-size:12px;">· {friendlyLayerName}{!minuteMode ? " · próxima hora" : ""}</span>
           </button>
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
             {#if hasMinutes || nowcastStatus === "loading"}

@@ -110,8 +110,8 @@
         <span class="v" id="data-updated">—</span>
       </div>
       <div class="status-card">
-        <span class="k">Horizonte</span>
-        <span class="v" id="data-horizon">0–18 h</span>
+        <span class="k">Válido en PY</span>
+        <span class="v" id="data-horizon">—</span>
       </div>
       <div class="status-card">
         <span class="k">Radar DMH</span>
@@ -281,7 +281,18 @@
           if (Array.isArray(m.forecast_hours) && m.forecast_hours.length) {
             const minH = Math.min(...m.forecast_hours);
             const maxH = Math.max(...m.forecast_hours);
-            set("data-horizon", `${minH}–${maxH} h` + (liveMode ? "" : " (demo)"));
+            const base = m.generated_utc ? new Date(m.generated_utc) : null;
+            if (base && !Number.isNaN(base.getTime())) {
+              const time = (h) => new Date(base.getTime() + h * 3600000).toLocaleTimeString("es-PY", {
+                timeZone: "America/Asuncion",
+                hour: "2-digit",
+                minute: "2-digit",
+                hourCycle: "h23",
+              });
+              set("data-horizon", `${time(minH)} → ${time(maxH)}` + (liveMode ? "" : " (demo)"));
+            } else {
+              set("data-horizon", `${minH}–${maxH} h` + (liveMode ? "" : " (demo)"));
+            }
           }
         })
         .catch(() => {});
