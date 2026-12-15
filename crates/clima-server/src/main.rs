@@ -2252,6 +2252,27 @@ async fn main() {
         digest_gate: Arc::new(tokio::sync::RwLock::new(notifier::DigestGate::default())),
     };
 
+    // Restore recent community PWS observations from the archive after a
+    // restart (the in-memory live snapshot is rebuilt by the ingest cycle).
+    {
+        let now_sec = current_epoch_secs();
+        let restored = ingest::load_community_stations(&state.store, now_sec);
+        if !restored.is_empty() {
+            let mut live = state.live_stations.write().await;
+            for station in restored {
+                if !live.stations.iter().any(|s| s.id == station.id) {
+                    live.stations.push(station);
+                }
+            }
+            live.n_stations = live.stations.len();
+            live.n_storm_wx = live
+                .stations
+                .iter()
+                .filter(|s| s.severity == "storm")
+                .count();
+        }
+    }
+
     // Proactively warm the live payload cache whenever ingest inputs change.
     // Without this, the first user request after every 10-min ingest paid the
     // full ~2 s payload rebuild; with it, map/API requests stay fast.

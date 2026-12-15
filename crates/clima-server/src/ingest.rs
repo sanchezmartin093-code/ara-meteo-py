@@ -340,6 +340,43 @@ fn load_rain_history(store: &ArchiveStore, now_sec: u64) -> RainHistory {
     history
 }
 
+/// Community PWS contributions are archived under `community_stations/` as
+/// one JSON snapshot per report. Reload the newest fresh record per station on
+/// startup so a restart does not silently discard the pilot observations.
+pub fn load_community_stations(store: &ArchiveStore, now_sec: u64) -> Vec<LiveStation> {
+    let dir = store.root.join("community_stations");
+    let mut latest: BTreeMap<String, (String, LiveStation)> = BTreeMap::new();
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("pws_") || !name.ends_with(".json") {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(entry.path()) else {
+            continue;
+        };
+        let Ok(station) = serde_json::from_slice::<LiveStation>(&bytes) else {
+            continue;
+        };
+        let fresh = parse_utc_to_epoch(&station.obs_local)
+            .map(|t| now_sec.saturating_sub(t) <= 6 * 3_600)
+            .unwrap_or(false);
+        if !fresh {
+            continue;
+        }
+        let replace = latest
+            .get(&station.id)
+            .map(|(existing, _)| name.as_str() > existing.as_str())
+            .unwrap_or(true);
+        if replace {
+            latest.insert(station.id.clone(), (name, station));
+        }
+    }
+    latest.into_values().map(|(_, station)| station).collect()
+}
+
 fn persist_rain_history(store: &ArchiveStore, history: &RainHistory) {
     let dir = store.root.join("surface");
     let _ = std::fs::create_dir_all(&dir);
@@ -465,6 +502,23 @@ pub async fn run_ingest_cycle(
     }
 
     if !collected_stations.is_empty() {
+        // Preserve fresh community PWS observations across the 10-min official
+        // station refresh (they are not re-fetched from DMH/METAR).
+        {
+            let live_guard = live_stations.read().await;
+            for station in live_guard
+                .stations
+                .iter()
+                .filter(|s| s.source == "COMMUNITY_PWS")
+            {
+                let fresh = parse_utc_to_epoch(&station.obs_local)
+                    .map(|t| now_sec.saturating_sub(t) <= 6 * 3_600)
+                    .unwrap_or(false);
+                if fresh && !collected_stations.iter().any(|s| s.id == station.id) {
+                    collected_stations.push(station.clone());
+                }
+            }
+        }
         let h_guard = history.read().await;
         let cold_cloud = read_cold_cloud_flag(store);
         let snap = build_live_snapshot(now_utc.clone(), collected_stations, &h_guard, cold_cloud);

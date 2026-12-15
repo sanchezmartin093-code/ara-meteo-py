@@ -22,7 +22,7 @@ struct PressureSample {
     qnh: f64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveStation {
     pub id: String,
     pub name: String,
