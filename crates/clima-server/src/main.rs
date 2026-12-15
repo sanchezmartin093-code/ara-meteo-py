@@ -517,6 +517,8 @@ async fn get_capabilities() -> Json<serde_json::Value> {
     let ensemble = artifact_available("ARA_SHORT_RANGE_ENSEMBLE", "short_range_ensemble.json");
     let inputs = artifact_available("ARA_NOWCAST_INPUTS", "nowcast_inputs.json");
     let sectoral = artifact_available("ARA_SECTORAL_IMPACTS", "sectoral_impacts.json");
+    let raudal_calibration =
+        artifact_available("ARA_RAUDAL_CALIBRATION", "raudal_calibration.json");
     let now_sec = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -528,7 +530,8 @@ async fn get_capabilities() -> Json<serde_json::Value> {
             "deterministic": deterministic,
             "ensemble": ensemble,
             "sectoral": sectoral,
-            "available": deterministic || ensemble || inputs || sectoral,
+            "raudal_calibration": raudal_calibration,
+            "available": deterministic || ensemble || inputs || sectoral || raudal_calibration,
         },
         "official_authority": "DMH-DINAC Paraguay (experimental, non-official)",
         "shadow_mode": runtime::shadow_mode(),
@@ -613,6 +616,15 @@ async fn get_sectoral_impacts() -> axum::response::Response {
         "ARA_SECTORAL_IMPACTS",
         "sectoral_impacts.json",
         "sectoral_impacts.json",
+    )
+    .await
+}
+
+async fn get_raudal_calibration() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_RAUDAL_CALIBRATION",
+        "raudal_calibration.json",
+        "raudal_calibration.json",
     )
     .await
 }
@@ -2083,6 +2095,7 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/api/nowcast/deterministic", get(get_deterministic_nowcast))
         .route("/api/nowcast/ensemble", get(get_short_range_ensemble))
         .route("/api/nowcast/sectoral", get(get_sectoral_impacts))
+        .route("/api/nowcast/raudal-calibration", get(get_raudal_calibration))
         .route(
             "/api/nowcast/live-verification",
             get(get_live_station_verification),

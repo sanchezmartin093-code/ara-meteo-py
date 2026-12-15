@@ -24,10 +24,13 @@
   let ensState = $state("idle");
   let shadow = $state(null);
   let shadowState = $state("idle");
+  let calib = $state(null);
+  let calibState = $state("idle");
 
   let openAsos = $state(false);
   let openEns = $state(false);
   let openShadow = $state(false);
+  let openCalib = $state(false);
 
   // Plain (non-reactive) guard: the science artifacts are fetched once per
   // modal life, not on every reactive re-run.
@@ -71,13 +74,14 @@
 
   async function loadScience() {
     if (STATIC_MODE) {
-      asosState = ensState = shadowState = "static";
+      asosState = ensState = shadowState = calibState = "static";
       return;
     }
-    const [a, e, s] = await Promise.all([
+    const [a, e, s, c] = await Promise.all([
       fetchArtifact("/api/nowcast/live-verification"),
       fetchArtifact("/api/nowcast/verification"),
       fetchArtifact("/api/nowcast/shadow-status"),
+      fetchArtifact("/api/nowcast/raudal-calibration"),
     ]);
     asos = a.data;
     asosState = a.state;
@@ -85,6 +89,8 @@
     ensState = e.state;
     shadow = s.data;
     shadowState = s.state;
+    calib = c.data;
+    calibState = c.state;
   }
 
   $effect(() => {
@@ -560,6 +566,69 @@
               kind="pending"
               title="Temporada en sombra pendiente"
               detail={availability(shadowState)}
+            />
+          {/if}
+        </section>
+      {/if}
+
+      <!-- Calibration readiness (raudal truth) -->
+      <button
+        type="button"
+        class="bm-tab"
+        style="width:100%;justify-content:space-between;border-radius:8px;margin-top:6px"
+        aria-expanded={openCalib}
+        aria-controls="science-calibration"
+        onclick={() => (openCalib = !openCalib)}
+      >
+        <span>🧪 Calibración y verdad</span>
+        <span aria-hidden="true">{openCalib ? "▾" : "▸"}</span>
+      </button>
+      {#if openCalib}
+        <section id="science-calibration" style="margin-top:6px">
+          {#if calibState === "ok" && calib}
+            <div class="verif-grid" style="grid-template-columns:repeat(2,1fr)">
+              <div class="hm-cell">
+                <span class="hm-k">Eventos reales</span>
+                <span class="hm-v">{int(calib.n_events)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Cruces SEN</span>
+                <span class="hm-v">{int(calib.n_matched_events)}/{int(calib.n_crosswalk)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Segmentos positivos</span>
+                <span class="hm-v">{int(calib.n_positive_segments)}</span>
+              </div>
+              <div class="hm-cell">
+                <span class="hm-k">Controles negativos</span>
+                <span class="hm-v">{int(calib.n_negative_controls)}</span>
+              </div>
+            </div>
+            <div class="bm-specs" style="margin-top:6px">
+              <div class="bm-spec-row">
+                <span>Estado de calibración:</span>
+                <span
+                  class="bm-tag"
+                  style={`border-color:${calib.calibration_ready ? "#22c55e" : "#eab308"};color:${calib.calibration_ready ? "#22c55e" : "#eab308"}`}
+                >
+                  {calib.status === "ready" ? "LISTA" : "NO LISTA"}
+                </span>
+              </div>
+              <div class="bm-spec-row">
+                <span>Criterio:</span>
+                <span class="bm-sub" style="margin:0">
+                  ≥{int(calib.criteria?.min_events)} eventos · ≥{int(calib.criteria?.min_negative_controls)} controles
+                </span>
+              </div>
+            </div>
+            <p class="al-impact-note" style="margin:4px 0 0">
+              {calib.caveat || "Sin calibración formal; no es un aviso."}
+            </p>
+          {:else}
+            <DataStateNote
+              kind="pending"
+              title="Calibración de raudal pendiente"
+              detail={availability(calibState)}
             />
           {/if}
         </section>

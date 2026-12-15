@@ -760,12 +760,16 @@
     const actions = hazardActions(hazards);
     const level =
       peak >= 75
-        ? { label: "PELIGRO ALTO", color: "#ef4444" }
+        ? { label: "PELIGRO ALTO", short: "Peligro alto", color: "#ef4444" }
         : peak >= 55
-          ? { label: "PRECAUCIÓN", color: "#f97316" }
+          ? { label: "PRECAUCIÓN", short: "Precaución", color: "#f97316" }
           : peak >= 30
-            ? { label: "VIGILANCIA", color: "#eab308" }
-            : { label: "SIN AMENAZA SIGNIFICATIVA", color: "#22c55e" };
+            ? { label: "VIGILANCIA", short: "Vigilancia", color: "#eab308" }
+            : {
+                label: "SIN AMENAZA SIGNIFICATIVA",
+                short: "Sin amenaza",
+                color: "#22c55e",
+              };
     const sectorBand = (value) =>
       value >= 75
         ? { label: "Alto", color: "#ef4444" }
@@ -1715,14 +1719,17 @@
         <a class="bm-tab" href="/impacto/">Qué hacer</a>
       </div>
     {:else}
-      <div class="decision-compact">
+      <button
+        type="button"
+        class="decision-compact-btn"
+        onclick={expandDecision}
+        aria-label={`Expandir resumen ciudadano de ${decisionSummary.place}: ${decisionSummary.level.label}`}
+        title={`Ver resumen ciudadano · ${decisionSummary.place}`}
+      >
         <span class="decision-dot" style="background:{decisionSummary.level.color};" aria-hidden="true"></span>
-        <div class="decision-compact-text">
-          <span class="decision-kicker">Para {decisionSummary.place}</span>
-          <strong style="color:{decisionSummary.level.color};">{decisionSummary.level.label}</strong>
-        </div>
-        <button type="button" class="bm-tab" onclick={expandDecision} aria-label="Expandir resumen ciudadano">Ver</button>
-      </div>
+        <strong style="color:{decisionSummary.level.color};">{decisionSummary.level.short}</strong>
+        <span class="decision-chevron" aria-hidden="true">▸</span>
+      </button>
     {/if}
   </aside>
 {/if}
