@@ -119,15 +119,11 @@ pub(crate) async fn get_verification(
         .map(|value| json_count(value, "sample_size"))
         .filter(|value| *value > 0)
         .unwrap_or(hits + misses + false_alarms + correct_negatives);
-    let descriptive_only = contingency
-        .and_then(|value| value.get("descriptive_only"))
-        .and_then(|value| value.as_bool())
-        .unwrap_or(true)
-        || sample_size < 30;
+    let descriptive_only = contingency.is_none() || sample_size < 30;
 
     // Below 30 matched station-lead events the protocol says descriptive only.
-    // Even above 30, the wind index is uncalibrated; POD/FAR/CSI are shown
-    // only as a provisional descriptive counter.
+    // Above that threshold this remains a provisional descriptive counter on
+    // the uncalibrated hazard index, not the seasonal verification report.
     let (pod, far, csi) = if descriptive_only {
         (None, None, None)
     } else {
@@ -141,7 +137,7 @@ pub(crate) async fn get_verification(
         } else {
             None
         };
-        let denominator = sample_size.max(hits + misses + false_alarms + correct_negatives);
+        let denominator = hits + misses + false_alarms;
         let csi = if denominator > 0 {
             Some((hits as f64) / (denominator as f64))
         } else {
@@ -152,7 +148,7 @@ pub(crate) async fn get_verification(
 
     let note = if contingency.is_none() {
         "No temporally joined live_station_verification artifact yet; the old simultaneous-state counter is disabled. Not a verification report."
-    } else if descriptive_only {
+    } else if sample_size < 30 {
         "Temporal station-lead join from live_station_verification.json; sample_size < 30, so skill metrics are withheld. Not a verification report."
     } else {
         "Temporal station-lead join from live_station_verification.json; provisional descriptive counter on the uncalibrated wind index, not the pre-registered seasonal verification report."
