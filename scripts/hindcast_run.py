@@ -70,7 +70,8 @@ def run_step(cmd: list[str], cwd: Path) -> dict:
 
 
 def snapshot_for_cycle(
-    grib_dir: Path, cycle: str, out: Path, snapshots_dir: Path, steps: list[dict]
+    grib_dir: Path, cycle: str, out: Path, snapshots_dir: Path, steps: list[dict],
+    snapshot_fields: str | None = None
 ) -> None:
     gribs = sorted(grib_dir.glob("gfs_f*_selected.grib2"))
     if not gribs:
@@ -83,26 +84,26 @@ def snapshot_for_cycle(
     if not leads:
         return
     snapshots_dir.mkdir(parents=True, exist_ok=True)
-    steps.append(
-        run_step(
-            [
-                "Rscript",
-                str(ROOT / "scripts" / "hindcast_snapshot.R"),
-                "--grib-dir",
-                str(grib_dir),
-                "--cycle-utc",
-                cycle,
-                "--out",
-                str(out),
-                "--leads",
-                ",".join(str(h) for h in sorted(set(leads))),
-            ],
-            ROOT,
-        )
-    )
+    cmd = [
+        "Rscript",
+        str(ROOT / "scripts" / "hindcast_snapshot.R"),
+        "--grib-dir",
+        str(grib_dir),
+        "--cycle-utc",
+        cycle,
+        "--out",
+        str(out),
+        "--leads",
+        ",".join(str(h) for h in sorted(set(leads))),
+    ]
+    if snapshot_fields:
+        cmd.extend(["--fields", snapshot_fields])
+    steps.append(run_step(cmd, ROOT))
 
 
-def build_gfs_snapshots(raw_dir: Path, snapshots_dir: Path) -> list[dict]:
+def build_gfs_snapshots(
+    raw_dir: Path, snapshots_dir: Path, snapshot_fields: str | None = None
+) -> list[dict]:
     """Decode downloaded GFS GRIB files into mvp_*.json snapshots.
 
     Supports both layouts:
@@ -134,6 +135,7 @@ def build_gfs_snapshots(raw_dir: Path, snapshots_dir: Path) -> list[dict]:
                 snapshots_dir / f"mvp_{event_dir.name}.json",
                 snapshots_dir,
                 steps,
+                snapshot_fields,
             )
 
         # Multi-cycle layout: one snapshot per cycle directory.
@@ -161,6 +163,7 @@ def build_gfs_snapshots(raw_dir: Path, snapshots_dir: Path) -> list[dict]:
                 snapshots_dir / f"mvp_{event_dir.name}_{sub.name}.json",
                 snapshots_dir,
                 steps,
+                snapshot_fields,
             )
     return steps
 
@@ -176,6 +179,9 @@ def pipeline(
     dry_run_fetch: bool,
     limit: int,
     build_snapshots: bool = True,
+    value_mode: str = "probability_index",
+    event_threshold: float = 90.0,
+    snapshot_fields: str | None = None,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     if snapshots_dir is None:
@@ -194,6 +200,8 @@ def pipeline(
         "catalog": str(catalog),
         "snapshots_dir": str(snapshots_dir),
         "field": field,
+        "value_mode": value_mode,
+        "event_threshold": event_threshold,
         "threshold": threshold,
         "bootstrap": bootstrap,
         "status": "running",
@@ -249,7 +257,9 @@ def pipeline(
             steps.append(run_step(fetch_cmd, ROOT))
 
         if build_snapshots:
-            steps.extend(build_gfs_snapshots(out_dir / "raw", snapshots_dir))
+            steps.extend(build_gfs_snapshots(
+                out_dir / "raw", snapshots_dir, snapshot_fields=snapshot_fields
+            ))
 
         steps.append(
             run_step(
@@ -262,6 +272,10 @@ def pipeline(
                     str(observations),
                     "--field",
                     field,
+                    "--value-mode",
+                    value_mode,
+                    "--event-threshold",
+                    str(event_threshold),
                     "--out",
                     str(dataset),
                     "--audit-out",
@@ -364,6 +378,17 @@ def main() -> int:
         help="Snapshot directory (default: <out-dir>/snapshots)",
     )
     parser.add_argument("--field", default="wind_gust")
+    parser.add_argument(
+        "--value-mode",
+        choices=["probability_index", "deterministic_exceedance"],
+        default="probability_index",
+    )
+    parser.add_argument("--event-threshold", type=float, default=90.0)
+    parser.add_argument(
+        "--snapshot-fields",
+        default=None,
+        help="Optional comma-separated frame fields to keep in decoded snapshots",
+    )
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--boot", type=int, default=1000)
     parser.add_argument("--skip-fetch", action="store_true")
@@ -386,6 +411,9 @@ def main() -> int:
             dry_run_fetch=args.dry_run_fetch,
             limit=args.limit,
             build_snapshots=not args.no_build_snapshots,
+            value_mode=args.value_mode,
+            event_threshold=args.event_threshold,
+            snapshot_fields=args.snapshot_fields,
         )
     except RuntimeError as exc:
         print(f"hindcast failed: {exc}", file=sys.stderr)

@@ -146,6 +146,53 @@
         "coordinates": [
           [
             [
+              -60.648449,
+              -22.06222
+            ],
+            [
+              -60.551551,
+              -22.06222
+            ],
+            [
+              -60.551551,
+              -21.97178
+            ],
+            [
+              -60.648449,
+              -21.97178
+            ],
+            [
+              -60.648449,
+              -22.06222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 48,
+        "grid_row": 52,
+        "lat": -22.017,
+        "lon": -60.6,
+        "names": [
+          "Mariscal Estigarribia (PY)"
+        ],
+        "primary_target_id": "station:SGME",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGME"
+        ],
+        "verification_cell_id": "vc10km_S22.017_W60.600"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
               -60.661453,
               -22.07422
             ],
@@ -232,6 +279,53 @@
           "dept:BOQ"
         ],
         "verification_cell_id": "vc10km_S22.250_W60.800"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.98154,
+              -22.32822
+            ],
+            [
+              -57.88446,
+              -22.32822
+            ],
+            [
+              -57.88446,
+              -22.23778
+            ],
+            [
+              -57.98154,
+              -22.23778
+            ],
+            [
+              -57.98154,
+              -22.32822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 91,
+        "grid_row": 57,
+        "lat": -22.283,
+        "lon": -57.933,
+        "names": [
+          "Puerto Casado (PY)"
+        ],
+        "primary_target_id": "station:SGLV",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGLV"
+        ],
+        "verification_cell_id": "vc10km_S22.283_W57.933"
       },
       "type": "Feature"
     },
@@ -373,6 +467,100 @@
           "district:AMA-PJC"
         ],
         "verification_cell_id": "vc10km_S22.547_W55.733"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.748634,
+              -22.59522
+            ],
+            [
+              -55.651366,
+              -22.59522
+            ],
+            [
+              -55.651366,
+              -22.50478
+            ],
+            [
+              -55.748634,
+              -22.50478
+            ],
+            [
+              -55.748634,
+              -22.59522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 128,
+        "grid_row": 61,
+        "lat": -22.55,
+        "lon": -55.7,
+        "names": [
+          "Ponta Porã (BR)"
+        ],
+        "primary_target_id": "station:SBPP",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SBPP"
+        ],
+        "verification_cell_id": "vc10km_S22.550_W55.700"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -55.878666,
+              -22.68622
+            ],
+            [
+              -55.781334,
+              -22.68622
+            ],
+            [
+              -55.781334,
+              -22.59578
+            ],
+            [
+              -55.878666,
+              -22.59578
+            ],
+            [
+              -55.878666,
+              -22.68622
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 126,
+        "grid_row": 63,
+        "lat": -22.641,
+        "lon": -55.83,
+        "names": [
+          "Pedro Juan Caballero (PY)"
+        ],
+        "primary_target_id": "station:SGPJ",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGPJ"
+        ],
+        "verification_cell_id": "vc10km_S22.641_W55.830"
       },
       "type": "Feature"
     },
@@ -569,6 +757,100 @@
         "coordinates": [
           [
             [
+              -57.475956,
+              -23.48722
+            ],
+            [
+              -57.378044,
+              -23.48722
+            ],
+            [
+              -57.378044,
+              -23.39678
+            ],
+            [
+              -57.475956,
+              -23.39678
+            ],
+            [
+              -57.475956,
+              -23.48722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 100,
+        "grid_row": 77,
+        "lat": -23.442,
+        "lon": -57.427,
+        "names": [
+          "Concepción (PY)"
+        ],
+        "primary_target_id": "station:SGCO",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGCO"
+        ],
+        "verification_cell_id": "vc10km_S23.442_W57.427"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -58.831978,
+              -23.54522
+            ],
+            [
+              -58.734022,
+              -23.54522
+            ],
+            [
+              -58.734022,
+              -23.45478
+            ],
+            [
+              -58.831978,
+              -23.45478
+            ],
+            [
+              -58.831978,
+              -23.54522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 77,
+        "grid_row": 78,
+        "lat": -23.5,
+        "lon": -58.783,
+        "names": [
+          "Pozo Colorado (PY)"
+        ],
+        "primary_target_id": "station:SGPC",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGPC"
+        ],
+        "verification_cell_id": "vc10km_S23.500_W58.783"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
               -58.84909,
               -23.84522
             ],
@@ -616,6 +898,53 @@
         "coordinates": [
           [
             [
+              -54.399179,
+              -24.07822
+            ],
+            [
+              -54.300821,
+              -24.07822
+            ],
+            [
+              -54.300821,
+              -23.98778
+            ],
+            [
+              -54.399179,
+              -23.98778
+            ],
+            [
+              -54.399179,
+              -24.07822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 150,
+        "grid_row": 87,
+        "lat": -24.033,
+        "lon": -54.35,
+        "names": [
+          "Saltos del Guairá (PY)"
+        ],
+        "primary_target_id": "station:SGGR",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGGR"
+        ],
+        "verification_cell_id": "vc10km_S24.033_W54.350"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
               -54.35619,
               -24.10822
             ],
@@ -655,6 +984,53 @@
           "district:CAN-SDG"
         ],
         "verification_cell_id": "vc10km_S24.063_W54.307"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.132198,
+              -24.12822
+            ],
+            [
+              -57.033802,
+              -24.12822
+            ],
+            [
+              -57.033802,
+              -24.03778
+            ],
+            [
+              -57.132198,
+              -24.03778
+            ],
+            [
+              -57.132198,
+              -24.12822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 105,
+        "grid_row": 88,
+        "lat": -24.083,
+        "lon": -57.083,
+        "names": [
+          "San Pedro (PY)"
+        ],
+        "primary_target_id": "station:SGSP",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGSP"
+        ],
+        "verification_cell_id": "vc10km_S24.083_W57.083"
       },
       "type": "Feature"
     },
@@ -843,6 +1219,53 @@
           "district:SPE-SAN"
         ],
         "verification_cell_id": "vc10km_S24.663_W56.440"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -53.549559,
+              -25.04522
+            ],
+            [
+              -53.450441,
+              -25.04522
+            ],
+            [
+              -53.450441,
+              -24.95478
+            ],
+            [
+              -53.549559,
+              -24.95478
+            ],
+            [
+              -53.549559,
+              -25.04522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 164,
+        "grid_row": 104,
+        "lat": -25.0,
+        "lon": -53.5,
+        "names": [
+          "Cascavel (BR)"
+        ],
+        "primary_target_id": "station:SBCA",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SBCA"
+        ],
+        "verification_cell_id": "vc10km_S25.000_W53.500"
       },
       "type": "Feature"
     },
@@ -2393,7 +2816,7 @@
         "lat": -25.455,
         "lon": -54.843,
         "names": [
-          "SGES"
+          "Guaraní (Ciudad del Este)"
         ],
         "primary_target_id": "station:SGES",
         "roles": [
@@ -2646,6 +3069,53 @@
         "coordinates": [
           [
             [
+              -54.63277,
+              -25.56222
+            ],
+            [
+              -54.53323,
+              -25.56222
+            ],
+            [
+              -54.53323,
+              -25.47178
+            ],
+            [
+              -54.63277,
+              -25.47178
+            ],
+            [
+              -54.63277,
+              -25.56222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 146,
+        "grid_row": 113,
+        "lat": -25.517,
+        "lon": -54.583,
+        "names": [
+          "Foz do Iguaçu (BR)"
+        ],
+        "primary_target_id": "station:SBFI",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SBFI"
+        ],
+        "verification_cell_id": "vc10km_S25.517_W54.583"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
               -54.660789,
               -25.60822
             ],
@@ -2732,6 +3202,53 @@
           "district:PAR-PAR"
         ],
         "verification_cell_id": "vc10km_S25.621_W57.147"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -54.522862,
+              -25.78222
+            ],
+            [
+              -54.423138,
+              -25.78222
+            ],
+            [
+              -54.423138,
+              -25.69178
+            ],
+            [
+              -54.522862,
+              -25.69178
+            ],
+            [
+              -54.522862,
+              -25.78222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 148,
+        "grid_row": 116,
+        "lat": -25.737,
+        "lon": -54.473,
+        "names": [
+          "Puerto Iguazú (AR)"
+        ],
+        "primary_target_id": "station:SARI",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SARI"
+        ],
+        "verification_cell_id": "vc10km_S25.737_W54.473"
       },
       "type": "Feature"
     },
@@ -2975,6 +3492,53 @@
         "coordinates": [
           [
             [
+              -58.278064,
+              -26.25822
+            ],
+            [
+              -58.177936,
+              -26.25822
+            ],
+            [
+              -58.177936,
+              -26.16778
+            ],
+            [
+              -58.278064,
+              -26.16778
+            ],
+            [
+              -58.278064,
+              -26.25822
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 86,
+        "grid_row": 125,
+        "lat": -26.213,
+        "lon": -58.228,
+        "names": [
+          "Formosa (AR)"
+        ],
+        "primary_target_id": "station:SARF",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SARF"
+        ],
+        "verification_cell_id": "vc10km_S26.213_W58.228"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
               -56.150123,
               -26.39522
             ],
@@ -3014,6 +3578,53 @@
           "dept:CAZ"
         ],
         "verification_cell_id": "vc10km_S26.350_W56.100"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.183262,
+              -26.71222
+            ],
+            [
+              -57.082738,
+              -26.71222
+            ],
+            [
+              -57.082738,
+              -26.62178
+            ],
+            [
+              -57.183262,
+              -26.62178
+            ],
+            [
+              -57.183262,
+              -26.71222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 104,
+        "grid_row": 132,
+        "lat": -26.667,
+        "lon": -57.133,
+        "names": [
+          "San Juan Bautista (PY)"
+        ],
+        "primary_target_id": "station:SGSJ",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGSJ"
+        ],
+        "verification_cell_id": "vc10km_S26.667_W57.133"
       },
       "type": "Feature"
     },
@@ -3108,6 +3719,53 @@
           "district:NEE-PIL"
         ],
         "verification_cell_id": "vc10km_S26.868_W58.306"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -58.368357,
+              -26.92722
+            ],
+            [
+              -58.267643,
+              -26.92722
+            ],
+            [
+              -58.267643,
+              -26.83678
+            ],
+            [
+              -58.368357,
+              -26.83678
+            ],
+            [
+              -58.368357,
+              -26.92722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 85,
+        "grid_row": 136,
+        "lat": -26.882,
+        "lon": -58.318,
+        "names": [
+          "Pilar (PY)"
+        ],
+        "primary_target_id": "station:SGPI",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGPI"
+        ],
+        "verification_cell_id": "vc10km_S26.882_W58.318"
       },
       "type": "Feature"
     },
@@ -3304,6 +3962,53 @@
         "coordinates": [
           [
             [
+              -55.950545,
+              -27.34522
+            ],
+            [
+              -55.849455,
+              -27.34522
+            ],
+            [
+              -55.849455,
+              -27.25478
+            ],
+            [
+              -55.950545,
+              -27.25478
+            ],
+            [
+              -55.950545,
+              -27.34522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 125,
+        "grid_row": 143,
+        "lat": -27.3,
+        "lon": -55.9,
+        "names": [
+          "Encarnación (PY)"
+        ],
+        "primary_target_id": "station:SGEN",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SGEN"
+        ],
+        "verification_cell_id": "vc10km_S27.300_W55.900"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
               -55.916559,
               -27.37522
             ],
@@ -3380,7 +4085,7 @@
         "lat": -27.386,
         "lon": -55.971,
         "names": [
-          "SARP"
+          "Posadas (AR)"
         ],
         "primary_target_id": "station:SARP",
         "roles": [
@@ -3437,6 +4142,100 @@
           "district:MIS-AYO"
         ],
         "verification_cell_id": "vc10km_S27.386_W56.847"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -58.812612,
+              -27.49022
+            ],
+            [
+              -58.711388,
+              -27.49022
+            ],
+            [
+              -58.711388,
+              -27.39978
+            ],
+            [
+              -58.812612,
+              -27.39978
+            ],
+            [
+              -58.812612,
+              -27.49022
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 78,
+        "grid_row": 146,
+        "lat": -27.445,
+        "lon": -58.762,
+        "names": [
+          "Corrientes (AR)"
+        ],
+        "primary_target_id": "station:SARC",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SARC"
+        ],
+        "verification_cell_id": "vc10km_S27.445_W58.762"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -59.106614,
+              -27.49522
+            ],
+            [
+              -59.005386,
+              -27.49522
+            ],
+            [
+              -59.005386,
+              -27.40478
+            ],
+            [
+              -59.106614,
+              -27.40478
+            ],
+            [
+              -59.106614,
+              -27.49522
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 73,
+        "grid_row": 146,
+        "lat": -27.45,
+        "lon": -59.056,
+        "names": [
+          "Resistencia (AR)"
+        ],
+        "primary_target_id": "station:SARE",
+        "roles": [
+          "station"
+        ],
+        "target_ids": [
+          "station:SARE"
+        ],
+        "verification_cell_id": "vc10km_S27.450_W59.056"
       },
       "type": "Feature"
     }

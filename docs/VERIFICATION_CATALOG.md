@@ -29,8 +29,8 @@ hydrological subbasin boundaries.
 | `subbasin_anchors.geojson` | The anchors as a Point FeatureCollection |
 | `catalog_manifest.json` | Grid, sources, ID rules, counts, hashes and limitations |
 
-The 2026-12-13 build produced **76 targets → 73 unique verification cells**,
-plus **6 subbasin anchors**. The exact counts and hashes are in
+The 2026-12-15 build (20-airport station registry) produced **93 targets →
+90 unique verification cells**, plus **6 subbasin anchors**. The exact counts and hashes are in
 `catalog_manifest.json`; they change only when the source target list changes.
 
 ## 3. Sources
@@ -41,7 +41,7 @@ plus **6 subbasin anchors**. The exact counts and hashes are in
 | `web/src/lib/departments.js` | Targets | `PY_DEPARTMENTS` and `PY_DISTRICTS` |
 | `web/src/lib/geo.js` | Subbasin anchors | Six `PY_RAUDAL_HOTSPOTS` |
 | `datos/pws/stations.csv` | Stations | Reference stations only; the example PWS is excluded |
-| `datos/hindcast/events.csv` | Stations | Unique station coordinates from the tracked event catalogue (SGAS, SGES, SARP) |
+| `datos/hindcast/events.csv` | Stations | Unique station coordinates from the tracked event catalogue (legacy SGAS, SGES, SARP) |
 
 The script hashes every source into the manifest. It does not download data and
 does not read `datos/raw/`.

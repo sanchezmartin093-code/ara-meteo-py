@@ -137,7 +137,16 @@ make hindcast-full
 
 # Fast, network-free tests.
 make hindcast-test
+
+# Multi-season W1 (gust >= 90 km/h) verification with compact GFS GUST fields.
+make hindcast-w1
 ```
+
+`hindcast-w1` uses `--gfs-only --field-set gust` (one ~0.6 MB GUST field per
+event instead of the full hazard GRIB set) and the deterministic exceedance
+dataset mode (`gust_kmh >= 90 km/h`). The 2026-12-15 build verified 31 W1 events
+and 120 negative controls over 5 complete convective seasons; the result is a
+deterministic GFS baseline, not a calibrated probability or a skill claim.
 
 Decode downloaded GRIB into a snapshot explicitly (the runner does this too):
 

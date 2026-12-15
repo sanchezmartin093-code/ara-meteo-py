@@ -170,16 +170,22 @@ def evaluate(root: Path = ROOT, env: dict | None = None, gpu_available: bool | N
         ens_blockers.append(
             f"ensemble verification cases {ensemble.get('n_cases', 0)} < {MIN_CALIBRATION_EVENTS}"
         )
+    ens_days = int(ensemble.get("n_independent_days", 0) or 0)
+    if ens_days < MIN_CALIBRATION_EVENTS:
+        ens_blockers.append(
+            f"ensemble independent days {ens_days} < {MIN_CALIBRATION_EVENTS}"
+        )
     if ensemble.get("status") != "calibrated":
         ens_blockers.append(
             f"ensemble status={ensemble.get('status', 'missing')} "
-            "(needs out-of-sample calibration with >=30 independent cases)"
+            "(needs out-of-sample calibration with >=30 independent cases/days)"
         )
     gates["ensemble_calibration"] = {
         "ready": not ens_blockers,
         "blockers": ens_blockers,
         "evidence": {
             "cases": ensemble.get("n_cases"),
+            "independent_days": ensemble.get("n_independent_days"),
             "status": ensemble.get("status"),
             "is_skill_claim": ensemble.get("is_skill_claim"),
             "calibrated_crps": ensemble.get("summary", {}).get("calibrated_crps")
@@ -310,7 +316,7 @@ def selftest() -> int:
             )
         )
         (outputs / "ensemble_verification.json").write_text(
-            json.dumps({"n_cases": 40, "status": "calibrated", "is_skill_claim": False})
+            json.dumps({"n_cases": 40, "n_independent_days": 35, "status": "calibrated", "is_skill_claim": False})
         )
         (outputs / "ecmwf_station_validation.json").write_text(
             json.dumps({"status": "ok", "n_matches": 35})

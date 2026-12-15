@@ -57,7 +57,7 @@ class TestVerificationCatalog(unittest.TestCase):
             self.assertEqual(manifest["schema"], "ara-alert/verification-catalog/v1")
             self.assertGreater(manifest["counts"]["verification_cells"], 0)
             self.assertEqual(manifest["counts"]["subbasin_anchors"], 6)
-            self.assertEqual(manifest["counts"]["targets"], 76)
+            self.assertEqual(manifest["counts"]["targets"], 93)
 
             cells = read_cells(out / "verification_cells.csv")
             self.assertEqual(len(cells), manifest["counts"]["verification_cells"])
@@ -72,6 +72,8 @@ class TestVerificationCatalog(unittest.TestCase):
             }
             self.assertIn("dept:ASU", all_targets)
             self.assertIn("station:SGAS", all_targets)
+            self.assertIn("station:SGES", all_targets)
+            self.assertIn("station:SBCA", all_targets)
             self.assertIn("subbasin:R1", all_targets)
             self.assertNotIn("station:PWS-EXAMPLE-01", all_targets)
 

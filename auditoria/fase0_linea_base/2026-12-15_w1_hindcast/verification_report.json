@@ -1,0 +1,201 @@
+{
+  "generated_utc": "2026-12-15T22:37:47Z",
+  "input": "datos/hindcast/w1_run/verification_dataset.csv",
+  "threshold": 0.5,
+  "bootstrap": 1000,
+  "model_version": null,
+  "mock": false,
+  "note": {},
+  "n_rows": 153,
+  "n_events": 140,
+  "overall": {
+    "n": 153,
+    "events": 140,
+    "hits": 0,
+    "false_alarms": 0,
+    "misses": 31,
+    "correct_negatives": 122,
+    "pod": 0,
+    "far": null,
+    "csi": 0,
+    "bias": 0,
+    "brier": 0.2026,
+    "brier_skill": -0.2541,
+    "descriptive_only": false,
+    "ci": {
+      "pod": [0, 0],
+      "far": [null, null],
+      "csi": [0, 0],
+      "bias": [0, 0],
+      "brier": [0.1419, 0.2638],
+      "brier_skill": [-0.3584, -0.1654]
+    }
+  },
+  "by_regime": {
+    "convective_wind": {
+      "n": 153,
+      "events": 140,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 31,
+      "correct_negatives": 122,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 0.2026,
+      "brier_skill": -0.2541,
+      "descriptive_only": false,
+      "ci": {
+        "pod": [0, 0],
+        "far": [null, null],
+        "csi": [0, 0],
+        "bias": [0, 0],
+        "brier": [0.1419, 0.2667],
+        "brier_skill": [-0.3637, -0.1654]
+      }
+    }
+  },
+  "by_lead_window": {
+    "0-30min": {
+      "n": 105,
+      "events": 98,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 3,
+      "correct_negatives": 102,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 0.0286,
+      "brier_skill": -0.0294,
+      "descriptive_only": false,
+      "ci": {
+        "pod": [0, 0],
+        "far": [null, null],
+        "csi": [0, 0],
+        "bias": [0, 0],
+        "brier": [0, 0.0654],
+        "brier_skill": [-0.0707, -0.0096]
+      }
+    },
+    "2-6h": {
+      "n": 19,
+      "events": 19,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 19,
+      "correct_negatives": 0,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 1,
+      "brier_skill": null,
+      "descriptive_only": true,
+      "ci": {
+        "pod": [0, 0],
+        "far": [null, null],
+        "csi": [0, 0],
+        "bias": [0, 0],
+        "brier": [1, 1],
+        "brier_skill": [null, null]
+      }
+    },
+    "30-120min": {
+      "n": 28,
+      "events": 24,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 8,
+      "correct_negatives": 20,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 0.2857,
+      "brier_skill": -0.4,
+      "descriptive_only": true,
+      "ci": {
+        "pod": [0, 0],
+        "far": [null, null],
+        "csi": [0, 0],
+        "bias": [0, 0],
+        "brier": [0.1333, 0.4615],
+        "brier_skill": [-0.8571, -0.1538]
+      }
+    },
+    "6-18h": {
+      "n": 1,
+      "events": 1,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 1,
+      "correct_negatives": 0,
+      "pod": 0,
+      "far": null,
+      "csi": 0,
+      "bias": 0,
+      "brier": 1,
+      "brier_skill": null,
+      "descriptive_only": true,
+      "ci": {}
+    }
+  },
+  "by_impact_level": {
+    "low": {
+      "n": 122,
+      "events": 113,
+      "hits": 0,
+      "false_alarms": 0,
+      "misses": 0,
+      "correct_negatives": 122,
+      "pod": null,
+      "far": null,
+      "csi": null,
+      "bias": null,
+      "brier": 0,
+      "brier_skill": null,
+      "descriptive_only": false,
+      "ci": {
+        "pod": [null, null],
+        "far": [null, null],
+        "csi": [null, null],
+        "bias": [null, null],
+        "brier": [0, 0],
+        "brier_skill": [null, null]
+      }
+    }
+  },
+  "reliability": [
+    {
+      "bin": "[0,0.1]",
+      "n": 153,
+      "mean_prob": 0,
+      "obs_freq": 0.2026
+    }
+  ],
+  "brier_decomposition": {
+    "reliability": 0.0411,
+    "resolution": 0,
+    "uncertainty": 0.1616,
+    "brier": 0.2026,
+    "bins": [
+      {
+        "bin": "[0,0.1]",
+        "n": 153,
+        "mean_prob": 0,
+        "obs_freq": 0.2026
+      }
+    ]
+  },
+  "crps": {
+    "available": false,
+    "note": "no ens_* and observed_value columns"
+  },
+  "fss": {
+    "available": false,
+    "note": "no x_km/y_km columns"
+  }
+}

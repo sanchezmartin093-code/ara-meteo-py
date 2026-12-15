@@ -1,0 +1,110 @@
+{
+  "catalog": "datos/hindcast/events_w1_2021_2026.csv",
+  "caveats": [
+    "Deterministic GFS 0.25 degree surface gust is not a calibrated probability.",
+    "No alert was issued at 90 km/h; POD 0 and FAR undefined are a negative result for the raw deterministic NWP field.",
+    "This is a hindcast baseline over station bin truth, not the pre-registered shadow season.",
+    "Impact labels are blank; this is not an impact-stratified verification.",
+    "It does not change shadow_mode, thresholds, SAP or any public feed."
+  ],
+  "copies": {
+    "catalog_audit.json": {
+      "bytes": 46808,
+      "path": "auditoria/fase0_linea_base/2026-12-15_w1_hindcast/catalog_audit.json",
+      "sha256": "0d638f01441bb3b338dc94dd2fa11d038fb05bf254ce8e7a9e656dc9d5fcf7f1"
+    },
+    "events_w1_2021_2026.csv": {
+      "bytes": 113455,
+      "path": "auditoria/fase0_linea_base/2026-12-15_w1_hindcast/events_w1_2021_2026.csv",
+      "sha256": "7c34832d4a6f1df478c99158b104005396c7a615a0b449677982d5da585f5f3d"
+    },
+    "observations.csv": {
+      "bytes": 14667,
+      "path": "auditoria/fase0_linea_base/2026-12-15_w1_hindcast/observations.csv",
+      "sha256": "01b9970a73aae7c1f756474ab9e177a73b272203fc7738415eb65288e4f2cfd8"
+    },
+    "run_manifest.json": {
+      "bytes": 69012,
+      "path": "auditoria/fase0_linea_base/2026-12-15_w1_hindcast/run_manifest.json",
+      "sha256": "42864631dd36a1312ff7d3b18400993ac778ee0abe12e3d04c65a5e3f0c06a99"
+    },
+    "verification_dataset.csv": {
+      "bytes": 16652,
+      "path": "auditoria/fase0_linea_base/2026-12-15_w1_hindcast/verification_dataset.csv",
+      "sha256": "6482209af0d2fd84f2188f16800bb938d695328d87fc4bd26892776565efa005"
+    },
+    "verification_dataset_audit.json": {
+      "bytes": 54495,
+      "path": "auditoria/fase0_linea_base/2026-12-15_w1_hindcast/verification_dataset_audit.json",
+      "sha256": "f612cf69f9ada5fbd85b3760fd1435af0d9aa03f3a58c9c7e7e3f81b2364eebd"
+    },
+    "verification_report.json": {
+      "bytes": 4125,
+      "path": "auditoria/fase0_linea_base/2026-12-15_w1_hindcast/verification_report.json",
+      "sha256": "9fa4ae80be30d7156827f4aa0de8c1f9b5665a48977314d5604427942a9e8677"
+    }
+  },
+  "counts": {
+    "catalog_negatives": 120,
+    "catalog_positives": 31,
+    "events": 140,
+    "negative_rows": 122,
+    "observations": 151,
+    "positive_rows": 31,
+    "rows": 153
+  },
+  "generated_utc": "2026-12-15T00:00:00Z",
+  "is_skill_claim": false,
+  "method": {
+    "event_definition": "W1 station gust >= 90 km/h (SAP section 2)",
+    "event_threshold_kmh": 90.0,
+    "forecast_field": "GFS 0.25 degree surface GUST (gust_kmh) at nearest station grid cell",
+    "solve_window": "nearest GFS lead within +/-30 min; single lead per event",
+    "split": "chronological event-time blocks 60/20/20",
+    "value_mode": "deterministic_exceedance"
+  },
+  "overall": {
+    "bias": 0,
+    "brier": 0.2026,
+    "brier_skill": -0.2541,
+    "ci": {
+      "bias": [
+        0,
+        0
+      ],
+      "brier": [
+        0.1419,
+        0.2638
+      ],
+      "brier_skill": [
+        -0.3584,
+        -0.1654
+      ],
+      "csi": [
+        0,
+        0
+      ],
+      "far": [
+        null,
+        null
+      ],
+      "pod": [
+        0,
+        0
+      ]
+    },
+    "correct_negatives": 122,
+    "csi": 0,
+    "descriptive_only": false,
+    "events": 140,
+    "false_alarms": 0,
+    "far": null,
+    "hits": 0,
+    "misses": 31,
+    "n": 153,
+    "pod": 0
+  },
+  "reproduce": "make hindcast-w1",
+  "schema": "ara-alert/w1-hindcast-freeze/v1",
+  "status": "deterministic_gfs_w1_descriptive_baseline"
+}

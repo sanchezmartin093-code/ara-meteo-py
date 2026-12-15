@@ -143,6 +143,16 @@ evaluate_case_raw <- function(t0_path, t1_path, t2_path, members, seed) {
   )
 }
 
+row_quantile_sorted <- function(sorted_vals, q) {
+  m <- ncol(sorted_vals)
+  pos <- (m - 1) * q + 1
+  lo <- as.integer(floor(pos))
+  hi <- as.integer(ceiling(pos))
+  weight <- pos - lo
+  if (lo == hi) return(sorted_vals[, lo])
+  sorted_vals[, lo] * (1 - weight) + sorted_vals[, hi] * weight
+}
+
 score_case <- function(raw, spread_inflation, threshold_c, members) {
   vals <- raw$member_matrix
   if (is.finite(spread_inflation) && spread_inflation != 1) {
@@ -150,19 +160,16 @@ score_case <- function(raw, spread_inflation, threshold_c, members) {
     vals <- centre + spread_inflation * (vals - centre)
   }
   truth_values <- raw$truth_values
-  n <- length(truth_values)
-  crps <- numeric(n)
-  rank <- numeric(n)
-  spread <- numeric(n)
-  for (j in seq_len(n)) {
-    x <- sort(vals[j, ])
-    crps[j] <- mean(abs(x - truth_values[j])) -
-      sum((2 * seq_len(members) - members - 1) * x) / (members * members)
-    rank[j] <- sum(vals[j, ] < truth_values[j]) +
-      0.5 * sum(vals[j, ] == truth_values[j])
-    spread[j] <- quantile(vals[j, ], 0.9, names = FALSE) -
-      quantile(vals[j, ], 0.1, names = FALSE)
-  }
+  # Row-wise sort once and evaluate every member statistic with vectorised
+  # matrix operations. This keeps leave-one-case-out calibration affordable.
+  sorted_vals <- t(apply(vals, 1, sort))
+  weights <- 2 * seq_len(members) - members - 1
+  crps <- rowMeans(abs(sorted_vals - truth_values)) -
+    as.vector(sorted_vals %*% weights) / (members * members)
+  rank <- rowSums(sorted_vals < truth_values) +
+    0.5 * rowSums(sorted_vals == truth_values)
+  spread <- row_quantile_sorted(sorted_vals, 0.9) -
+    row_quantile_sorted(sorted_vals, 0.1)
   p_cold <- rowMeans(vals <= threshold_c)
   truth_cold <- as.integer(truth_values <= threshold_c)
   mean_member <- rowMeans(vals)
@@ -217,9 +224,52 @@ selftest <- function() {
   check(pick$candidate == 2, "spread selection")
   pick_loo <- choose_spread(matrix(c(2.0, 2.2, 2.0, 1.5), nrow = 2, byrow = TRUE), c(1, 2), held_out = 2)
   check(pick_loo$candidate == 1, "LOO spread selection")
+  tmp <- tempfile("cases_")
+  dir.create(tmp)
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
+  for (stamp in c("20260101000000", "20260101002000", "20260101004000",
+                  "20260101010000", "20260101012000", "20260101014000")) {
+    file.create(file.path(tmp, paste0("goes19_c13_bt_apparent_", stamp, ".tif")))
+  }
+  np_cases <- discover_cases_non_overlapping(tmp)
+  check(length(np_cases) == 2, "non-overlapping triples")
 
   cat(sprintf("selftest: OK (%d checks)\n", checks))
   invisible(NULL)
+}
+
+discover_cases_non_overlapping <- function(frames_dir) {
+  files <- sort(list.files(frames_dir, pattern = "^goes19_c13_bt_apparent_.*[.]tif$",
+                           full.names = TRUE))
+  if (length(files) < 3) return(list())
+  times <- as.numeric(as.POSIXct(
+    sub(".*_([0-9]{14})[.]tif$", "\\1", basename(files)),
+    format = "%Y%m%d%H%M%S", tz = "UTC"
+  ))
+  candidates <- list()
+  for (i in seq_len(length(files) - 2)) {
+    gap1 <- (times[i + 1] - times[i]) / 60
+    gap2 <- (times[i + 2] - times[i + 1]) / 60
+    if (!is.finite(gap1) || !is.finite(gap2)) next
+    if (gap1 < 15 || gap1 > 90 || gap2 < 15 || gap2 > 90) next
+    ratio <- gap1 / gap2
+    if (!is.finite(ratio) || ratio < 0.5 || ratio > 2) next
+    candidates[[length(candidates) + 1]] <- list(
+      t0 = files[i], t1 = files[i + 1], t2 = files[i + 2],
+      t0_num = times[i], t2_num = times[i + 2]
+    )
+  }
+  # Non-overlapping triples only: sliding triples share two frames and are
+  # pseudo-replicates, not independent cases.
+  cases <- list()
+  last_end <- NA_real_
+  for (candidate in candidates) {
+    if (is.na(last_end) || candidate$t0_num >= last_end) {
+      cases[[length(cases) + 1]] <- candidate[c("t0", "t1", "t2")]
+      last_end <- candidate$t2_num
+    }
+  }
+  cases
 }
 
 main <- function() {
@@ -248,7 +298,7 @@ main <- function() {
   }
   if (!length(candidates)) stop("--spread-candidates must contain positive numbers", call. = FALSE)
 
-  cases <- discover_cases(frames_dir)
+  cases <- discover_cases_non_overlapping(frames_dir)
   if (!length(cases)) stop("No consecutive C13 frame triples found", call. = FALSE)
   raw_cases <- lapply(cases, function(case) {
     evaluate_case_raw(case$t0, case$t1, case$t2, members, seed)
@@ -351,10 +401,14 @@ main <- function() {
     rank_histogram = rank_histogram(cal_ranks, members)
   )
 
-  # Calibration claim only with enough independent cases AND improvement
-  # over the raw ensemble under the out-of-sample (LOO) procedure.
+  # Calibration claim only with enough non-overlapping cases, enough distinct
+  # days (so one convective episode cannot masquerade as 30 independent cases),
+  # AND an out-of-sample CRPS/Brier improvement.
+  case_days <- unique(substr(vapply(raw_cases, function(x) x$t1_utc, character(1)), 1, 10))
+  n_independent_days <- length(case_days)
   is_calibrated <- isTRUE(
     calibrate && !is.null(calibration) && n_cases >= 30 &&
+      n_independent_days >= 30 &&
       calibrated_summary$mean_crps < raw_summary$mean_crps &&
       calibrated_summary$mean_brier <= raw_summary$mean_brier
   )
@@ -367,6 +421,7 @@ main <- function() {
     status = status,
     is_skill_claim = FALSE,
     n_cases = n_cases,
+    n_independent_days = n_independent_days,
     members = members,
     seed = seed,
     threshold_c = threshold_c,
@@ -375,6 +430,8 @@ main <- function() {
     calibration = calibration,
     calibration_criteria = list(
       min_cases = 30L,
+      min_independent_days = 30L,
+      non_overlapping_triples = TRUE,
       require_crps_improvement = TRUE,
       require_brier_not_worse = TRUE
     ),
@@ -410,7 +467,7 @@ main <- function() {
       )
     }),
     limitations = c(
-      sprintf("%d opportunistic archived C13 triples; descriptive unless >=30 independent cases.", n_cases),
+      sprintf("%d non-overlapping archived C13 triples over %d distinct UTC days; descriptive unless >=30 cases, >=30 days and out-of-sample improvement.", n_cases, n_independent_days),
       "No skill claim until the frozen SAP season is evaluated.",
       "The optical vector is estimated from t0->t1 and perturbed; it is research-only.",
       "The cold-cloud threshold is a proxy, not a surface impact or warning truth.",

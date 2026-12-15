@@ -2,3 +2,22 @@ station_id,name,lat,lon,dept_id,owner_alias,sensor_model,pressure_height_m,insta
 SGAS,Silvio Pettirossi (Luque),-25.240,-57.519,CEN,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
 OMBG,San Lorenzo (UNA),-25.335,-57.516,CEN,UNA,academic,2,,OMBG,reference,Academic reference station
 PWS-EXAMPLE-01,Example volunteer station,-25.300,-57.550,CEN,Example organization,BMP390,2,,OMBG,example,Replace with a real station before use
+SGES,Guaraní (Ciudad del Este),-25.455,-54.843,APY,DMH/DINAC,METAR,6,,METAR,reference,Border airport reference station
+SGCO,Concepción (PY),-23.442,-57.427,CON,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SGEN,Encarnación (PY),-27.300,-55.900,ITA,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SGGR,Saltos del Guairá (PY),-24.033,-54.350,CAN,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SGLV,Puerto Casado (PY),-22.283,-57.933,CON,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SGME,Mariscal Estigarribia (PY),-22.017,-60.600,BOQ,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SGPC,Pozo Colorado (PY),-23.500,-58.783,PHA,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SGPI,Pilar (PY),-26.882,-58.318,NEE,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SGPJ,Pedro Juan Caballero (PY),-22.641,-55.830,AMA,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SGSJ,San Juan Bautista (PY),-26.667,-57.133,MIS,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SGSP,San Pedro (PY),-24.083,-57.083,SPD,DMH/DINAC,METAR,6,,METAR,reference,Airport reference station
+SARP,Posadas (AR),-27.386,-55.971,MIS-AR,SMN,METAR,6,,METAR,reference,Border airport reference station
+SARC,Corrientes (AR),-27.445,-58.762,COR-AR,SMN,METAR,6,,METAR,reference,Border airport reference station
+SARE,Resistencia (AR),-27.450,-59.056,CHA-AR,SMN,METAR,6,,METAR,reference,Border airport reference station
+SARF,Formosa (AR),-26.213,-58.228,FOR-AR,SMN,METAR,6,,METAR,reference,Border airport reference station
+SARI,Puerto Iguazú (AR),-25.737,-54.473,MIS-AR,SMN,METAR,6,,METAR,reference,Border airport reference station
+SBPP,Ponta Porã (BR),-22.550,-55.700,MS-BR,INMET,METAR,6,,METAR,reference,Border airport reference station
+SBFI,Foz do Iguaçu (BR),-25.517,-54.583,PR-BR,INMET,METAR,6,,METAR,reference,Border airport reference station
+SBCA,Cascavel (BR),-25.000,-53.500,PR-BR,INMET,METAR,6,,METAR,reference,Border airport reference station

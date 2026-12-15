@@ -19,12 +19,14 @@ For each archived C13 triple (`t0 → t1 → t2`):
 
 The original five-case snapshot (2026-12-13) is listed below as historical
 reference; the operational archive now grows automatically as live C13 frames
-accumulate. On 2026-12-15 the local archive contained 16 triples. The script no
-longer selects `k` by peeking at test cases: with `--calibrate` it performs
-leave-one-case-out selection over `--spread-candidates` (default 1,2,3,4) and
-reports the held-out CRPS/Brier. `status` becomes `calibrated` only with ≥30
-independent cases and an out-of-sample CRPS/Brier improvement; otherwise it
-stays `descriptive`.
+accumulate. The script keeps only **non-overlapping** triples (sliding triples
+that share two frames are pseudo-replicates, not independent cases) and, with
+`--calibrate`, performs leave-one-case-out selection over `--spread-candidates`
+(default 1,2,3,4). `status` becomes `calibrated` only with **≥30 non-overlapping
+cases over ≥30 distinct UTC days** and an out-of-sample CRPS/Brier improvement;
+otherwise it stays `descriptive`. Examples: local archive 16 cases (CRPS 5.081
+raw vs 4.967 calibrated); VPS archive has >50 non-overlapping triples but only
+a few days, so it remains descriptive and does not unlock the P2 gate.
 
 | Case | Motion from | Forecast applied to | Truth | Lead |
 |---|---|---|---|---:|

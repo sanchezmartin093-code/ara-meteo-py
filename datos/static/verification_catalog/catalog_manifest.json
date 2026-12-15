@@ -2,10 +2,10 @@
   "catalog_id": "ara-alert-verification-catalog-v1",
   "counts": {
     "subbasin_anchors": 6,
-    "targets": 76,
-    "verification_cells": 73
+    "targets": 93,
+    "verification_cells": 90
   },
-  "generated_utc": "2026-12-13T10:11:16Z",
+  "generated_utc": "2026-12-15T22:33:08Z",
   "grid": {
     "bbox": [
       -63.5,
@@ -45,13 +45,13 @@
     },
     "verification_cells_csv": {
       "path": "datos/static/verification_catalog/verification_cells.csv",
-      "rows": 73,
-      "sha256": "b2a0dde3caf60c3414be1c298ea5aba0617dfadcb9cbd34a32e3d9b0f43891f8"
+      "rows": 90,
+      "sha256": "816baace3b72cf51c20f5c9d2a09543b0b710b3bccec795753ee9cc13e65f7e2"
     },
     "verification_cells_geojson": {
-      "features": 73,
+      "features": 90,
       "path": "datos/static/verification_catalog/verification_cells.geojson",
-      "sha256": "d33927cae6f55057d85cf0665e89411e5e5e88a61ac4fa4b04c687813ae4359e"
+      "sha256": "f1510d2277a6b596965aff5a5a37e9fb7cab82cc13170249bef3f4e0b15a852b"
     }
   },
   "schema": "ara-alert/verification-catalog/v1",
@@ -59,7 +59,7 @@
     {
       "path": "config.yml",
       "role": "grid and bbox",
-      "sha256": "c8730ece723ec24983f36381a749614e320f84854f48cab32a5fbe2b1dd9fa59"
+      "sha256": "b56ab9a5027ede014306f25f047d0d00706f0711caa215bced101938f4534ed5"
     },
     {
       "path": "web/src/lib/departments.js",
@@ -69,12 +69,12 @@
     {
       "path": "web/src/lib/geo.js",
       "role": "raudal anchors",
-      "sha256": "ba3ea399c0c4c1c7b0bca3fef50c10715df9edb17e2c1cc1b0f9051fedba9038"
+      "sha256": "0a220f63993a387c92a1d7a7bb4c9c1d93894e8ac12c9af39bdff34bdbda86c9"
     },
     {
       "path": "datos/pws/stations.csv",
       "role": "reference stations",
-      "sha256": "9a869169a79ea4f72626346e3d20495581976fb318aad6ee80c4c1be00b7483d"
+      "sha256": "e5bed9243506ca33e4f2182690a9a228426d71fdf6e975fd2a75f050bad4abdb"
     },
     {
       "path": "datos/hindcast/events.csv",

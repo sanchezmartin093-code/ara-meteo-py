@@ -180,10 +180,12 @@ def requested_leads(event_dt: datetime, args) -> tuple[datetime, list[int]]:
     return cycle, list(args.leads)
 
 
-def is_gfs_field_selected(field: str, level: str) -> bool:
+def is_gfs_field_selected(field: str, level: str, field_set: str = "all") -> bool:
     """Keep the fields the hazard core needs, not every GFS level."""
     f = field.upper()
     lvl = level.lower()
+    if field_set == "gust":
+        return f == "GUST" and "surface" in lvl
     if f in {"PRATE", "GUST"}:
         return "surface" in lvl
     if f == "PRMSL":
@@ -211,7 +213,7 @@ def is_gfs_field_selected(field: str, level: str) -> bool:
     return False
 
 
-def parse_gfs_idx(text: str) -> list[dict]:
+def parse_gfs_idx(text: str, field_set: str = "all") -> list[dict]:
     """Parse a GRIB2 .idx file into records with byte ranges."""
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     offsets: list[int] = []
@@ -239,7 +241,7 @@ def parse_gfs_idx(text: str) -> list[dict]:
                 "offset": start,
                 "length": (end - start) if end is not None else None,
                 "selected": bool(GFS_FIELDS.search(f"{field} {level}"))
-                and is_gfs_field_selected(field, level),
+                and is_gfs_field_selected(field, level, field_set),
             }
         )
     return records
@@ -263,6 +265,8 @@ def fetch_event(event: dict, out_dir: Path, args) -> dict:
         "event_id": event_id,
         "event_time_utc": event["event_time_utc"],
         "stations": sorted(event["stations"]),
+        "gfs_only": bool(getattr(args, "gfs_only", False)),
+        "field_set": getattr(args, "field_set", "all"),
         "sources": {},
         "limitations": [
             "GOES/GLM entries are key metadata unless --download-goes is set.",
@@ -298,40 +302,42 @@ def fetch_event(event: dict, out_dir: Path, args) -> dict:
         )
         return manifest
 
-    # GOES ABI + GLM: list the hour and pick the nearest scan.
-    for name, product in (("goes_abi", "ABI-L2-CMIPF"), ("goes_glm", "GLM-L2-LCFA")):
-        prefix = goes_prefix(product, event_dt)
-        try:
-            keys = list_s3_keys(prefix)
-            if product == "ABI-L2-CMIPF":
-                # The CMIPF prefix contains every ABI channel; the hazard pipeline
-                # needs the clean IR window (C13), not C01/C02 visible bands.
-                keys = [k for k in keys if "C13" in k]
-            key, scan_dt, gap_min = nearest_key(keys, event_dt, args.max_gap_min)
-            entry = {
-                "prefix": prefix,
-                "n_keys": len(keys),
-                "status": "not_found",
-            }
-            if key:
-                entry.update(
-                    {
-                        "key": key,
-                        "url": f"{GOES_BUCKET}/{key}",
-                        "scan_utc": scan_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                        "gap_min": round(gap_min, 2) if gap_min is not None else None,
-                        "status": "listed",
-                    }
-                )
-                if args.download_goes:
+    # GOES ABI + GLM: list the hour and pick the nearest scan. Skipped in
+    # --gfs-only mode, where only the small GFS gust field is needed.
+    if not getattr(args, "gfs_only", False):
+        for name, product in (("goes_abi", "ABI-L2-CMIPF"), ("goes_glm", "GLM-L2-LCFA")):
+            prefix = goes_prefix(product, event_dt)
+            try:
+                keys = list_s3_keys(prefix)
+                if product == "ABI-L2-CMIPF":
+                    # The CMIPF prefix contains every ABI channel; the hazard pipeline
+                    # needs the clean IR window (C13), not C01/C02 visible bands.
+                    keys = [k for k in keys if "C13" in k]
+                key, scan_dt, gap_min = nearest_key(keys, event_dt, args.max_gap_min)
+                entry = {
+                    "prefix": prefix,
+                    "n_keys": len(keys),
+                    "status": "not_found",
+                }
+                if key:
                     entry.update(
-                        download(f"{GOES_BUCKET}/{key}", event_dir / "goes" / Path(key).name)
+                        {
+                            "key": key,
+                            "url": f"{GOES_BUCKET}/{key}",
+                            "scan_utc": scan_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                            "gap_min": round(gap_min, 2) if gap_min is not None else None,
+                            "status": "listed",
+                        }
                     )
-                    entry["status"] = "downloaded"
-            manifest["sources"][name] = entry
-        except Exception as exc:  # network or XML failure is recorded, not fatal
-            manifest["sources"][name] = {"prefix": prefix, "status": "error", "error": str(exc)}
-        time.sleep(0.2)
+                    if args.download_goes:
+                        entry.update(
+                            download(f"{GOES_BUCKET}/{key}", event_dir / "goes" / Path(key).name)
+                        )
+                        entry["status"] = "downloaded"
+                manifest["sources"][name] = entry
+            except Exception as exc:  # network or XML failure is recorded, not fatal
+                manifest["sources"][name] = {"prefix": prefix, "status": "error", "error": str(exc)}
+            time.sleep(0.2)
 
     # GFS index metadata for every requested lead (small). Byte-range GRIB
     # download is opt-in because one event can be hundreds of MB.
@@ -345,7 +351,7 @@ def fetch_event(event: dict, out_dir: Path, args) -> dict:
             entry = {"lead_hours": lead, "index_url": url, "status": "planned"}
             try:
                 text = http_get(url).decode("utf-8", errors="replace")
-                records = parse_gfs_idx(text)
+                records = parse_gfs_idx(text, getattr(args, "field_set", "all"))
                 selected = [r for r in records if r["selected"]]
                 entry.update(
                     {
@@ -401,30 +407,31 @@ def fetch_event(event: dict, out_dir: Path, args) -> dict:
     except Exception as exc:
         manifest["sources"]["gfs"] = {"status": "error", "error": str(exc)}
 
-    # METAR/SPECI per station, small text.
-    start = event_dt - timedelta(minutes=args.window_min)
-    end = event_dt + timedelta(minutes=args.window_min)
-    manifest["sources"]["metar"] = {}
-    for station in manifest["stations"]:
-        url = metar_url(station, start, end)
-        entry = {"url": url, "status": "planned"}
-        try:
-            data = http_get(url)
-            dest = event_dir / "metar" / f"{station}.raw"
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(data)
-            entry.update(
-                {
-                    "path": str(dest),
-                    "bytes": len(data),
-                    "sha256": sha256_file(dest),
-                    "status": "fetched",
-                }
-            )
-        except Exception as exc:
-            entry.update({"status": "error", "error": str(exc)})
-        manifest["sources"]["metar"][station] = entry
-        time.sleep(0.2)
+    # METAR/SPECI per station, small text. Skipped in --gfs-only mode.
+    if not getattr(args, "gfs_only", False):
+        start = event_dt - timedelta(minutes=args.window_min)
+        end = event_dt + timedelta(minutes=args.window_min)
+        manifest["sources"]["metar"] = {}
+        for station in manifest["stations"]:
+            url = metar_url(station, start, end)
+            entry = {"url": url, "status": "planned"}
+            try:
+                data = http_get(url)
+                dest = event_dir / "metar" / f"{station}.raw"
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(data)
+                entry.update(
+                    {
+                        "path": str(dest),
+                        "bytes": len(data),
+                        "sha256": sha256_file(dest),
+                        "status": "fetched",
+                    }
+                )
+            except Exception as exc:
+                entry.update({"status": "error", "error": str(exc)})
+            manifest["sources"]["metar"][station] = entry
+            time.sleep(0.2)
 
     (event_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -519,6 +526,8 @@ def selftest() -> int:
     assert records[1]["field"] == "GUST" and records[1]["length"] == 120
     assert all(r["selected"] for r in records[:3])
     assert not records[3]["selected"]
+    gust_only = parse_gfs_idx(idx, field_set="gust")
+    assert [r["field"] for r in gust_only if r["selected"]] == ["GUST"]
 
     print("hindcast fetch selftest: OK")
     return 0
@@ -545,6 +554,17 @@ def main() -> int:
         help="Comma-separated GFS forecast leads to index/download (default 0,1,3,6,18)",
     )
     parser.add_argument("--download-gfs", action="store_true")
+    parser.add_argument(
+        "--gfs-only",
+        action="store_true",
+        help="Skip GOES/S3 and METAR requests (used for GFS-only stationary verification)",
+    )
+    parser.add_argument(
+        "--field-set",
+        choices=["all", "gust"],
+        default="all",
+        help="GFS fields to select: 'all' (hazard core) or 'gust' (surface GUST only)",
+    )
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()

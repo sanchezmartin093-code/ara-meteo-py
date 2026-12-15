@@ -40,6 +40,7 @@ main <- function() {
   cycle_utc <- arg_value("--cycle-utc")
   out_path <- arg_value("--out")
   leads_arg <- arg_value("--leads", "0,1,2,3,6,12,18")
+  fields_arg <- arg_value("--fields", "")
   source_label <- arg_value(
     "--source",
     "NOAA GFS 0.25 AWS Open Data (hindcast; public domain)"
@@ -82,6 +83,16 @@ main <- function() {
       NULL
     })
     if (!is.null(f_sa) && !is.null(f_py)) {
+      if (nzchar(trimws(fields_arg))) {
+        keep <- trimws(strsplit(fields_arg, ",", fixed = TRUE)[[1]])
+        keep <- keep[nzchar(keep)]
+        f_sa <- f_sa[intersect(names(f_sa), keep)]
+        f_py <- f_py[intersect(names(f_py), keep)]
+      }
+      if (!length(f_sa) || !length(f_py)) {
+        skipped[[length(skipped) + 1]] <- list(lead = h, reason = "requested_fields_absent")
+        next
+      }
       frames_sa[[as.character(h)]] <- f_sa
       frames_py[[as.character(h)]] <- f_py
     }
