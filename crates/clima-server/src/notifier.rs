@@ -253,6 +253,9 @@ pub struct ChannelsStatus {
     pub web_push_subscribers_session: usize,
     pub push_total: usize,
     pub telegram_total: usize,
+    pub email_configured: bool,
+    pub email_total: usize,
+    pub email_confirmed: usize,
     pub last_dispatch_utc: Option<String>,
     pub tracked_departments: BTreeMap<String, DeptAlertState>,
 }

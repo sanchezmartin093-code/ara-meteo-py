@@ -638,7 +638,9 @@ URL: https://www.ara-alert.com/privacidad/
 - Búsqueda: si buscás una ciudad o barrio, el texto puede enviarse al servicio de geocodificación para resolver el lugar. No se conserva un historial personal.
 - Almacenamiento local: el navegador puede guardar preferencias (por ejemplo, el departamento fijado) y archivos en caché para funcionar sin conexión.
 - Analítica: se usa analítica agregada sin cookies de seguimiento. No se venden datos ni se crean perfiles publicitarios.
-Datos personales. Ára Alert no pide nombre, teléfono ni correo en esta versión.
+Datos personales. Ára Alert no pide nombre ni teléfono. El resumen opcional por correo
+requiere doble confirmación, se guarda solo en el registro privado del servidor junto a tu departamento
+y preferencias (Ley 7593/2025), y podés darte de baja con un enlace en cada correo.
 Cuando existan suscripciones, los datos vivirán en la base de producción y nunca en el repositorio
 público. Los teléfonos de suscriptores no se versionan en Git.
 #### Servicios de terceros

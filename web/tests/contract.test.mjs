@@ -199,6 +199,9 @@ const NOTIFICATION_KEYS = [
   "web_push_subscribers_session",
   "push_total",
   "telegram_total",
+  "email_configured",
+  "email_total",
+  "email_confirmed",
   "last_dispatch_utc",
   "tracked_departments",
 ];

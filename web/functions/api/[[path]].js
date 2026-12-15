@@ -289,6 +289,23 @@ async function demo(request, url, env) {
   if (path === "/api/alerts/subscribe" && request.method === "POST") {
     return json({ ok: false, note: "Demo mode: subscriptions require the API server." }, 503);
   }
+  if (path === "/api/alerts/email/subscribe" && request.method === "POST") {
+    return json(
+      {
+        ok: false,
+        error: "email_not_configured",
+        note: "Demo mode: el canal de correo requiere el servidor API.",
+      },
+      503
+    );
+  }
+  if (path === "/api/alerts/email/confirm" || path === "/api/alerts/email/unsubscribe") {
+    return text(
+      "<!doctype html><html lang=\"es-PY\"><meta charset=\"utf-8\"><title>Ára Alert</title><body style=\"background:#0b0f17;color:#e2e8f0;font-family:system-ui;padding:24px;\"><h1>Ára Alert</h1><p>Este enlace requiere el servidor API en producción.</p><a href=\"/\" style=\"color:#38bdf8;\">Volver al mapa</a></body></html>",
+      "text/html; charset=utf-8",
+      503
+    );
+  }
 
   if (path === "/api/notifications/status") {
     return json({
@@ -299,6 +316,9 @@ async function demo(request, url, env) {
       web_push_subscribers_session: 0,
       push_total: 0,
       telegram_total: 0,
+      email_configured: false,
+      email_total: 0,
+      email_confirmed: 0,
       last_dispatch_utc: null,
       tracked_departments: {},
     });

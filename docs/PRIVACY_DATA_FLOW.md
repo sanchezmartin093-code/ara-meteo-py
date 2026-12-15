@@ -10,6 +10,7 @@ never names or emails in Git.
 | Data | Where | Personal data? | Purpose | Retention |
 |---|---|---|---|---|
 | Telegram `chat_id` + preferences | `datos/private/subscribers.json` (0600) | Yes, pseudonymous identifier | Deliver alerts and commands | Until `/stop` or 12 months inactive |
+| Email address + preferences | `datos/private/subscribers.json` (0600) | Yes, contact identifier | Deliver email digest after double opt-in | Until unsubscribe link or 12 months inactive |
 | Web Push endpoint + `p256dh`/`auth` keys | private subscriber store | Yes, device identifier | Browser push | Until unsubscribe or endpoint gone |
 | Citizen report: dept, locality, hazard, severity, water depth, impassable, note | `datos/archive/reports/` + public API after moderation | Potentially, if the note contains a name/plate/address | Field verification | 24 months, then aggregate/delete |
 | Approx. coordinates | report JSON/CSV | Yes, but rounded to ~1.1 km | Spatial verification | 24 months |
@@ -36,7 +37,10 @@ Server → archive (forecasts, stations, reports) → verification report (aggre
 
 - Ley 7593/2025 (in force Nov 2027) and the Paraguayan Constitution (art. 33/135).
 - Purpose limitation: alert delivery and verification, not marketing or profiling.
-- Data minimisation: no names, emails, phones, exact GPS or plates.
+- Data minimisation: no names, phones, exact GPS or plates. The optional email
+  digest stores only the address and department/hazard preferences, with double
+  opt-in and a one-click unsubscribe link; the registry remains private (0600,
+  gitignored) and is never exposed by public APIs.
 - Transparency: this inventory and the public privacy page.
 - Security: private files mode 0600, no secrets in Git, rate limits and moderation.
 

@@ -30,6 +30,9 @@
   let quietEnd = $state(loadPref("ara_alert_qend", 6));
   let saveMsg = $state("");
   let pushStatus = $state("");
+  let emailInput = $state("");
+  let emailStatus = $state("");
+  let emailHoneypot = $state("");
   let pushEndpoint = $state(null);
   let pushDenied = $state(false);
   let iosNeedsInstall = $state(false);
@@ -410,6 +413,43 @@
     saveMsg = "Preferencias guardadas localmente (sin GPS en servidor · shadow_mode = true).";
   }
 
+  async function subscribeEmail() {
+    if (STATIC_MODE) {
+      emailStatus = "Modo demo: el correo requiere el servidor API.";
+      return;
+    }
+    const email = emailInput.trim();
+    if (!email || !email.includes("@")) {
+      emailStatus = "Ingresá un correo válido.";
+      return;
+    }
+    emailStatus = "Enviando confirmación...";
+    try {
+      const res = await fetch("/api/alerts/email/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          dept_id: deptId,
+          min_level: "amarillo",
+          hazards: ["severe_wind", "torrential_rain", "hail", "flash_flood"],
+          quiet_start_h: quietStart,
+          quiet_end_h: quietEnd,
+          website: emailHoneypot,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        emailStatus = data.message || "Revisá tu correo para confirmar la suscripción.";
+        emailInput = "";
+      } else {
+        emailStatus = data.note || data.message || "No se pudo iniciar la suscripción por correo.";
+      }
+    } catch {
+      emailStatus = "No se pudo conectar al servidor.";
+    }
+  }
+
   let helpKey = $state(null);
   function toggleHelp(k) {
     helpKey = helpKey === k ? null : k;
@@ -727,6 +767,47 @@
           {:else}
             El bot abre con tu departamento: {dept.name}. No pedimos tu número ni tu ubicación exacta.
           {/if}
+        </small>
+      </section>
+
+      <section
+        aria-label="Resumen por correo electrónico"
+        style="background:rgba(15,23,42,0.75);border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;"
+      >
+        <strong style="font-size:12px;">📧 Resumen por correo electrónico</strong>
+        <p class="bm-sub" style="margin:0;">
+          Resumen matutino y avisos según tus umbrales para {dept.name}. Doble confirmación obligatoria; podés darte de baja con un enlace en cada correo.
+        </p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <input
+            class="rep-input"
+            type="email"
+            inputmode="email"
+            autocomplete="email"
+            maxlength="254"
+            placeholder="nombre@ejemplo.com"
+            aria-label="Correo electrónico para el resumen"
+            bind:value={emailInput}
+            onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); void subscribeEmail(); } }}
+            style="flex:1;min-width:180px;"
+          />
+          <button class="bm-tab" type="button" onclick={subscribeEmail}>
+            Suscribirme por correo
+          </button>
+        </div>
+        <input
+          type="text"
+          tabindex="-1"
+          autocomplete="off"
+          aria-hidden="true"
+          bind:value={emailHoneypot}
+          style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;"
+        />
+        {#if emailStatus}
+          <span class="al-saved" aria-live="polite">{emailStatus}</span>
+        {/if}
+        <small class="bm-sub">
+          Guardamos tu correo solo en el registro privado del servidor (Ley 7593/2025). En modo sombra no se envían avisos públicos; el correo de confirmación sí se envía.
         </small>
       </section>
 

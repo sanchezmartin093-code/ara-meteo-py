@@ -467,14 +467,15 @@
     }
   }
 
-  // Lazy-load the active frame for the current domain/lead.
+  // Load both grids for the active hour: the macro South America raster is
+  // always the basemap field (even when the selected domain is Paraguay), so
+  // the whole continent is coloured and Paraguay is not an isolated square.
   $effect(() => {
     if (!mvpData || STATIC_MODE) return;
-    const d = domain;
     const h = activeHour;
     if (hasAllFrames(mvpData)) return;
-    const store = d === "macro_sa" ? mvpData.frames : mvpData.py_frames;
-    if (!store?.[String(h)]) void ensureCompactFrame(d, h);
+    if (!mvpData.py_frames?.[String(h)]) void ensureCompactFrame("focus_py", h);
+    if (!mvpData.frames?.[String(h)]) void ensureCompactFrame("macro_sa", h);
   });
 
   // Point meteogram is computed server-side (tiny JSON) instead of downloading
@@ -530,7 +531,10 @@
                 fullData = null;
                 mvpData = compactSkeleton(metaPayload);
                 if (followNow && !isPlaying && !minuteMode) hourIdx = closestLeadIndex(mvpData);
-                await ensureCompactFrame(domain, activeHour, true);
+                await Promise.allSettled([
+                  ensureCompactFrame("focus_py", activeHour, true),
+                  ensureCompactFrame("macro_sa", activeHour, true),
+                ]);
                 reloaded = true;
               } else {
                 mvpData = {
@@ -1305,7 +1309,10 @@
     applySharedView(sharedView, loaded);
     if (!STATIC_MODE && !hasAllFrames(mvpData)) {
       const h = forecastHours[hourIdx] ?? activeHour;
-      await ensureCompactFrame(domain, h);
+      await Promise.allSettled([
+        ensureCompactFrame("focus_py", h),
+        ensureCompactFrame("macro_sa", h),
+      ]);
     }
 
     if (!STATIC_MODE) {
@@ -1337,7 +1344,10 @@
             if (followNow && !isPlaying && !minuteMode) {
               hourIdx = closestLeadIndex(mvpData);
             }
-            await ensureCompactFrame(domain, activeHour);
+            await Promise.allSettled([
+              ensureCompactFrame("focus_py", activeHour),
+              ensureCompactFrame("macro_sa", activeHour),
+            ]);
           } else {
             // Same NWP cycle: refresh the small metadata (stations/ETA/lead
             // summaries) without re-downloading grid frames.

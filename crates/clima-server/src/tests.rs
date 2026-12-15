@@ -50,6 +50,7 @@ fn test_state_with_guard(guard: ReportGuard) -> AppState {
         raudal_susceptibility: None,
         reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
         reports_guard: guard,
+        email_guard: permissive_guard(),
         reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         alert_tracker: Arc::new(tokio::sync::RwLock::new(
             notifier::AlertStateTracker::default(),
@@ -58,6 +59,7 @@ fn test_state_with_guard(guard: ReportGuard) -> AppState {
         subs: subscribers::SubscriberStore::new_at(root.join("subs.json")),
         last_dispatch_sec: Arc::new(tokio::sync::RwLock::new(None)),
         last_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+        last_email_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         digest_gate: Arc::new(tokio::sync::RwLock::new(notifier::DigestGate::default())),
     }
 }
@@ -1155,6 +1157,49 @@ async fn test_shadow_mode_withholds_public_alert_feeds() {
     assert!(rss_text.contains("<rss version=\"2.0\">"));
     assert!(rss_text.contains("Sin avisos públicos en modo sombra"));
     assert!(!rss_text.contains("ROJO"));
+}
+
+#[tokio::test]
+async fn test_email_subscription_routes_validate_inputs() {
+    let app = test_app(test_state());
+    let (status, body) = post_json(
+        &app,
+        "/api/alerts/email/subscribe",
+        serde_json::json!({
+            "email": "not-an-email",
+            "dept_id": "CEN"
+        }),
+        "203.0.113.40",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "invalid_email");
+
+    let (status, body) = post_json(
+        &app,
+        "/api/alerts/email/subscribe",
+        serde_json::json!({
+            "email": "vecino@example.com",
+            "dept_id": "CEN",
+            "website": "bot-filled"
+        }),
+        "203.0.113.41",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "invalid_request");
+
+    let (status, _, body) =
+        get_response(&app, "/api/alerts/email/confirm?token=").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(String::from_utf8_lossy(&body).contains("Enlace inválido"));
+
+    let (status, _, body) =
+        get_response(&app, "/api/alerts/email/unsubscribe?token=unknown").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(String::from_utf8_lossy(&body).contains("Enlace inválido"));
 }
 
 #[tokio::test]

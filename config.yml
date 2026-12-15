@@ -81,7 +81,7 @@ channels:
   web:      {enabled: true,  status: "live_shadow"}          # public site live, alerts gated by shadow_mode
   push:     {enabled: true,  status: "implemented_shadow"}   # requires VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY
   telegram: {enabled: true,  status: "implemented_shadow"}   # bot + channel dispatcher; shadow chat only
-  email:    {enabled: false, status: "planned"}
+  email:    {enabled: true,  status: "implemented_shadow"}   # Resend-compatible API + double opt-in
   sms:      {enabled: false, status: "planned", provider: null}
   whatsapp: {enabled: false, status: "later"}
 

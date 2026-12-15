@@ -22,8 +22,8 @@ use crate::telegram::{
     audience_tip, channel_min_rank, digest_max_per_day, digest_min_gap_sec, main_menu_markup,
 };
 use crate::{
-    admin_guard, cached_live_mvp, compact_utc_stamp, current_epoch_secs, feeds, format_epoch_utc,
-    notifier, runtime, subscribers, AppState,
+    admin_guard, cached_live_mvp, compact_utc_stamp, current_epoch_secs, email, feeds,
+    format_epoch_utc, notifier, runtime, subscribers, AppState,
 };
 
 #[derive(Deserialize)]
@@ -404,6 +404,7 @@ pub(crate) async fn get_notifications_status(
         .is_some_and(|k| !k.trim().is_empty());
     let subs_count = state.push_subs.read().await.len();
     let counts = state.subs.counts();
+    let (email_configured, email_total, email_confirmed) = email::email_status_fields(&state);
     let tracker = state.alert_tracker.read().await.by_dept.clone();
     let last_dispatch_utc = state.last_dispatch_sec.read().await.map(format_epoch_utc);
 
@@ -415,6 +416,9 @@ pub(crate) async fn get_notifications_status(
         web_push_subscribers_session: subs_count,
         push_total: counts.push_total,
         telegram_total: counts.telegram_total,
+        email_configured,
+        email_total,
+        email_confirmed,
         last_dispatch_utc,
         tracked_departments: tracker,
     })
@@ -426,6 +430,7 @@ pub(crate) struct DispatchSummary {
     dispatched_after_hysteresis: usize,
     telegram_sent: usize,
     web_push_sent: usize,
+    email_sent: usize,
     skipped: usize,
 }
 
@@ -447,6 +452,7 @@ pub(crate) async fn run_dispatch(state: &AppState) -> DispatchSummary {
             dispatched_after_hysteresis: 0,
             telegram_sent: 0,
             web_push_sent: 0,
+            email_sent: 0,
             skipped: alerts.len(),
         };
     }
@@ -460,6 +466,7 @@ pub(crate) async fn run_dispatch(state: &AppState) -> DispatchSummary {
     let dispatched = to_dispatch.len();
     let mut tg_sent = 0usize;
     let mut push_sent = 0usize;
+    let mut email_sent = 0usize;
     let mut skipped = 0usize;
 
     let mut sent_chats: std::collections::HashSet<String> = Default::default();
@@ -573,6 +580,42 @@ pub(crate) async fn run_dispatch(state: &AppState) -> DispatchSummary {
             session_subs.retain(|s| !gone.iter().any(|endpoint| endpoint == &s.endpoint));
         }
     }
+
+    // Email digests: one consolidated message per confirmed subscriber and
+    // cycle, respecting their department, thresholds, hazards and quiet hours.
+    for sub in state.subs.email_subscribers() {
+        if !sub.active || !sub.confirmed {
+            continue;
+        }
+        let matches: Vec<&feeds::PublicAlert> = to_dispatch
+            .iter()
+            .copied()
+            .filter(|alert| alert.area.dept_id.eq_ignore_ascii_case(&sub.dept_id))
+            .filter(|alert| notifier::should_deliver(&sub, &alert.level, &alert.hazard, now_sec))
+            .collect();
+        if matches.is_empty() {
+            continue;
+        }
+        if !email::email_delivery_allowed(&sub.email) {
+            skipped += 1;
+            continue;
+        }
+        let gate_key = format!("email:{}", sub.email);
+        let allowed = {
+            let mut gate = state.digest_gate.write().await;
+            gate.allow(&gate_key, &matches, now_sec, min_gap, max_per_day)
+        };
+        if !allowed {
+            skipped += 1;
+            continue;
+        }
+        if email::dispatch_email_alert_digest(&sub, &matches).await {
+            email_sent += 1;
+        } else {
+            skipped += 1;
+        }
+    }
+
     // Opt-in daily summary at 07:00 America/Asuncion (10:00 UTC).
     // In shadow mode it is delivered only to the private shadow chat.
     {
@@ -629,6 +672,43 @@ pub(crate) async fn run_dispatch(state: &AppState) -> DispatchSummary {
                     .await
                     .insert(sub.chat_id, day.clone());
             }
+            // Optional email morning digest at the same 07:00 PY window.
+            let email_subs = state.subs.email_subscribers();
+            for sub in email_subs {
+                if !sub.active || !sub.confirmed {
+                    continue;
+                }
+                if !email::email_delivery_allowed(&sub.email) {
+                    continue;
+                }
+                let already = state
+                    .last_email_daily
+                    .read()
+                    .await
+                    .get(&sub.email)
+                    .cloned()
+                    .as_deref()
+                    == Some(day.as_str());
+                if already {
+                    continue;
+                }
+                let level = state
+                    .alert_tracker
+                    .read()
+                    .await
+                    .by_dept
+                    .get(&sub.dept_id)
+                    .map(|s| s.level.clone())
+                    .unwrap_or_else(|| "sin alerta".into());
+                if email::dispatch_email_daily(&sub, &level).await {
+                    state
+                        .last_email_daily
+                        .write()
+                        .await
+                        .insert(sub.email.clone(), day.clone());
+                    email_sent += 1;
+                }
+            }
         }
     }
 
@@ -640,6 +720,7 @@ pub(crate) async fn run_dispatch(state: &AppState) -> DispatchSummary {
         dispatched_after_hysteresis: dispatched,
         telegram_sent: tg_sent,
         web_push_sent: push_sent,
+        email_sent,
         skipped,
     }
 }

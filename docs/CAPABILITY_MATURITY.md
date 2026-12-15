@@ -55,7 +55,8 @@ gate in `docs/PLAN_REVIEW.md` is passed. "Implemented" never means "validated".
 | PWA (Svelte 5 + MapLibre) | Yes | Manual QA | No | Public site live in shadow mode |
 | Web Push (VAPID, RFC 8291/8292) | Yes | Partial | No | Shadow-only; delivery measured per batch |
 | Telegram bot/channel | Yes | Yes | No | Shadow chat only |
-| Email / SMS / WhatsApp | No | No | No | Planned; SMS requires a sponsor, cell broadcast is policy |
+| Email digest (double opt-in + Resend-compatible API) | Yes | Yes | No | Implemented; requires `ARA_EMAIL_API_KEY`, shadow-mode delivery to test address only |
+| SMS / WhatsApp | No | No | No | Planned; SMS requires a sponsor, cell broadcast is policy |
 | Citizen reports (`POST/GET /api/reports`) | Yes | Yes | No | HTTP integration tests cover dedup, honeypot, short-note rejection, per-IP rate limit and raudal water-depth/impassable fields |
 | Report moderation (`pending/accepted/rejected`) | Yes | Yes | No | HTTP integration test covers 401/400/404, reject, public hiding and admin filter |
 | Verification POD/FAR/CSI/Brier | Yes (R) | Yes | No | Shadow season not yet complete |

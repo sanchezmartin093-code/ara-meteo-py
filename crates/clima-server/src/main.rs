@@ -4,6 +4,7 @@
 
 mod alerts;
 mod archive;
+mod email;
 mod feeds;
 mod geocode;
 mod goes_routes;
@@ -397,12 +398,14 @@ struct AppState {
     raudal_susceptibility: Option<RaudalSusceptibility>,
     reports: Arc<tokio::sync::RwLock<Vec<CitizenReport>>>,
     reports_guard: ReportGuard,
+    email_guard: ReportGuard,
     reverse_cache: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
     alert_tracker: Arc<tokio::sync::RwLock<notifier::AlertStateTracker>>,
     push_subs: Arc<tokio::sync::RwLock<Vec<notifier::WebPushSubscription>>>,
     subs: subscribers::SubscriberStore,
     last_dispatch_sec: Arc<tokio::sync::RwLock<Option<u64>>>,
     last_daily: Arc<tokio::sync::RwLock<BTreeMap<i64, String>>>,
+    last_email_daily: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
     digest_gate: Arc<tokio::sync::RwLock<notifier::DigestGate>>,
 }
 
@@ -2054,6 +2057,9 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/api/alerts/subscribe", post(alerts::subscribe_shadow))
         .route("/api/alerts/unsubscribe", post(alerts::unsubscribe_push))
         .route("/api/alerts/resubscribe", post(alerts::resubscribe_push))
+        .route("/api/alerts/email/subscribe", post(email::subscribe_email))
+        .route("/api/alerts/email/confirm", get(email::confirm_email))
+        .route("/api/alerts/email/unsubscribe", get(email::unsubscribe_email))
         .route("/api/push/vapid-key", get(alerts::get_vapid_key))
         .route(
             "/api/notifications/status",
@@ -2227,6 +2233,7 @@ async fn main() {
         raudal_susceptibility,
         reports: Arc::new(tokio::sync::RwLock::new(Vec::new())),
         reports_guard: ReportGuard::from_env(),
+        email_guard: ReportGuard::from_env(),
         reverse_cache: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         alert_tracker: Arc::new(tokio::sync::RwLock::new(
             notifier::AlertStateTracker::default(),
@@ -2241,6 +2248,7 @@ async fn main() {
         subs: subs_store,
         last_dispatch_sec: Arc::new(tokio::sync::RwLock::new(None)),
         last_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+        last_email_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         digest_gate: Arc::new(tokio::sync::RwLock::new(notifier::DigestGate::default())),
     };
 

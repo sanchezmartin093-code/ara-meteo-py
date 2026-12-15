@@ -308,6 +308,141 @@
         }
       }
     },
+    "/api/alerts/email/subscribe": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "operationId": "subscribeEmailDigest",
+        "summary": "Request a double opt-in email digest",
+        "description": "Validates an email address and sends a one-time confirmation link. The address is persisted only after the provider accepts the confirmation message. Requires ARA_EMAIL_API_KEY on the API server; otherwise returns 503 email_not_configured.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "dept_id"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "dept_id": {
+                    "type": "string",
+                    "examples": [
+                      "CEN"
+                    ]
+                  },
+                  "min_level": {
+                    "type": "string",
+                    "enum": [
+                      "amarillo",
+                      "naranja",
+                      "rojo"
+                    ]
+                  },
+                  "hazards": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "quiet_start_h": {
+                    "type": "integer"
+                  },
+                  "quiet_end_h": {
+                    "type": "integer"
+                  },
+                  "website": {
+                    "type": "string",
+                    "description": "Honeypot field; must be empty."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Confirmation email sent or preferences updated"
+          },
+          "400": {
+            "description": "Invalid email or department"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "503": {
+            "description": "Email provider not configured"
+          }
+        }
+      }
+    },
+    "/api/alerts/email/confirm": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "operationId": "confirmEmailDigest",
+        "summary": "Confirm an email digest subscription",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Email confirmed (HTML page)"
+          },
+          "400": {
+            "description": "Missing token"
+          },
+          "404": {
+            "description": "Invalid or used token"
+          }
+        }
+      }
+    },
+    "/api/alerts/email/unsubscribe": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "operationId": "unsubscribeEmailDigest",
+        "summary": "Unsubscribe from email digest",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unsubscribed (HTML page)"
+          },
+          "400": {
+            "description": "Missing token"
+          },
+          "404": {
+            "description": "Unknown token"
+          }
+        }
+      }
+    },
     "/api/alerts/unsubscribe": {
       "post": {
         "tags": [

@@ -202,6 +202,52 @@ impl DeliveryPrefs for TelegramSubscriber {
     }
 }
 
+/// Email digest subscriber. Stored only in the private, 0600, gitignored
+/// registry with double opt-in; never exposed by public APIs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmailSubscriber {
+    pub email: String,
+    #[serde(default = "default_dept")]
+    pub dept_id: String,
+    #[serde(default = "default_min_level")]
+    pub min_level: String,
+    #[serde(default = "default_hazards")]
+    pub hazards: Vec<String>,
+    #[serde(default = "default_lang")]
+    pub lang: String,
+    #[serde(default = "default_quiet_start")]
+    pub quiet_start_h: u8,
+    #[serde(default = "default_quiet_end")]
+    pub quiet_end_h: u8,
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub confirmed: bool,
+    #[serde(default)]
+    pub created_at_sec: u64,
+    #[serde(default)]
+    pub confirmed_at_sec: u64,
+    #[serde(default)]
+    pub confirm_token_hash: String,
+    #[serde(default)]
+    pub unsubscribe_token_hash: String,
+}
+
+impl DeliveryPrefs for EmailSubscriber {
+    fn dept_id(&self) -> &str {
+        &self.dept_id
+    }
+    fn min_level(&self) -> &str {
+        &self.min_level
+    }
+    fn hazards(&self) -> &[String] {
+        &self.hazards
+    }
+    fn quiet_hours(&self) -> (u8, u8) {
+        (self.quiet_start_h, self.quiet_end_h)
+    }
+}
+
 impl TelegramSubscriber {
     /// Defaults used by `/start`: Central, amarillo, wind + rain, es, 23–6.
     pub fn defaults(chat_id: i64, dept_id: String, created_at_sec: u64) -> Self {
@@ -230,6 +276,8 @@ pub struct SubscriberDb {
     pub push: Vec<PushSubscriber>,
     #[serde(default)]
     pub telegram: Vec<TelegramSubscriber>,
+    #[serde(default)]
+    pub email: Vec<EmailSubscriber>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
@@ -237,6 +285,9 @@ pub struct SubscriberCounts {
     pub push_total: usize,
     pub telegram_total: usize,
     pub telegram_active: usize,
+    pub email_total: usize,
+    pub email_active: usize,
+    pub email_confirmed: usize,
 }
 
 /// Thread-safe, file-backed subscriber registry.
@@ -320,6 +371,22 @@ impl SubscriberStore {
             .and_then(|db| db.telegram.iter().find(|s| s.chat_id == chat_id).cloned())
     }
 
+    pub fn email_subscribers(&self) -> Vec<EmailSubscriber> {
+        self.db
+            .lock()
+            .map(|db| db.email.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn email_subscriber(&self, email: &str) -> Option<EmailSubscriber> {
+        self.db.lock().ok().and_then(|db| {
+            db.email
+                .iter()
+                .find(|s| s.email.eq_ignore_ascii_case(email))
+                .cloned()
+        })
+    }
+
     pub fn counts(&self) -> SubscriberCounts {
         let Ok(db) = self.db.lock() else {
             return SubscriberCounts::default();
@@ -328,6 +395,9 @@ impl SubscriberStore {
             push_total: db.push.len(),
             telegram_total: db.telegram.len(),
             telegram_active: db.telegram.iter().filter(|s| s.active).count(),
+            email_total: db.email.len(),
+            email_active: db.email.iter().filter(|s| s.active).count(),
+            email_confirmed: db.email.iter().filter(|s| s.active && s.confirmed).count(),
         }
     }
 
@@ -351,6 +421,60 @@ impl SubscriberStore {
             db.push.push(sub);
         }
         self.persist(&db)
+    }
+
+    /// Insert or replace an email subscriber keyed by normalized address.
+    pub fn upsert_email(&self, sub: EmailSubscriber) -> bool {
+        let Ok(mut db) = self.db.lock() else {
+            return false;
+        };
+        if let Some(existing) = db
+            .email
+            .iter_mut()
+            .find(|s| s.email.eq_ignore_ascii_case(&sub.email))
+        {
+            let created = if sub.created_at_sec == 0 {
+                existing.created_at_sec
+            } else {
+                sub.created_at_sec
+            };
+            *existing = EmailSubscriber {
+                created_at_sec: created,
+                ..sub
+            };
+        } else {
+            db.email.push(sub);
+        }
+        self.persist(&db)
+    }
+
+    /// Confirm a pending email subscriber by the hash of its single-use token.
+    pub fn confirm_email(&self, token_hash: &str, now_sec: u64) -> Option<EmailSubscriber> {
+        let mut db = self.db.lock().ok()?;
+        let sub = db
+            .email
+            .iter_mut()
+            .find(|s| !s.confirm_token_hash.is_empty() && s.confirm_token_hash == token_hash)?;
+        sub.active = true;
+        sub.confirmed = true;
+        sub.confirmed_at_sec = now_sec;
+        sub.confirm_token_hash.clear();
+        let updated = sub.clone();
+        self.persist(&db);
+        Some(updated)
+    }
+
+    /// Deactivate an email subscriber via its unsubscribe token hash.
+    pub fn unsubscribe_email(&self, token_hash: &str) -> Option<EmailSubscriber> {
+        let mut db = self.db.lock().ok()?;
+        let sub = db
+            .email
+            .iter_mut()
+            .find(|s| !s.unsubscribe_token_hash.is_empty() && s.unsubscribe_token_hash == token_hash)?;
+        sub.active = false;
+        let updated = sub.clone();
+        self.persist(&db);
+        Some(updated)
     }
 
     /// Insert or replace a Telegram subscriber keyed by chat id.
@@ -668,6 +792,44 @@ mod tests {
         let (matched, skipped) = store.matching_telegram("CEN", "rojo", "severe_wind", 15 * 3600);
         assert!(matched.is_empty());
         assert_eq!(skipped, 1);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn email_subscriber_confirm_and_unsubscribe_tokens() {
+        let path = unique_path("email");
+        let store = SubscriberStore::new_at(path.clone());
+        let sub = EmailSubscriber {
+            email: "vecino@example.com".into(),
+            dept_id: "CEN".into(),
+            min_level: "amarillo".into(),
+            hazards: vec!["severe_wind".into(), "torrential_rain".into()],
+            lang: "es".into(),
+            quiet_start_h: 23,
+            quiet_end_h: 6,
+            active: false,
+            confirmed: false,
+            created_at_sec: 100,
+            confirmed_at_sec: 0,
+            confirm_token_hash: "confirm-hash".into(),
+            unsubscribe_token_hash: "unsub-hash".into(),
+        };
+        assert!(store.upsert_email(sub));
+        assert_eq!(store.counts().email_total, 1);
+        assert_eq!(store.counts().email_confirmed, 0);
+        assert!(!store.email_subscribers()[0].active);
+
+        let confirmed = store.confirm_email("confirm-hash", 200).expect("confirm");
+        assert!(confirmed.active && confirmed.confirmed);
+        assert_eq!(confirmed.confirmed_at_sec, 200);
+        assert!(confirmed.confirm_token_hash.is_empty(), "token is single-use");
+        assert_eq!(store.counts().email_confirmed, 1);
+        assert!(store.confirm_email("confirm-hash", 201).is_none());
+
+        let removed = store.unsubscribe_email("unsub-hash").expect("unsubscribe");
+        assert!(!removed.active);
+        assert_eq!(store.counts().email_confirmed, 0);
+        assert!(store.unsubscribe_email("unknown").is_none());
         let _ = fs::remove_file(&path);
     }
 
