@@ -1461,7 +1461,9 @@ pub async fn refresh_goes_products(
     let needs_fetch = match std::fs::metadata(&json_path).and_then(|m| m.modified()) {
         Ok(mod_t) => SystemTime::now()
             .duration_since(mod_t)
-            .map(|d| d.as_secs() > 1_800)
+            // Refresh at the 10-min ABI cadence so the 20-min C13 freshness
+            // gate in nowcast_inputs does not expire before the next product.
+            .map(|d| d.as_secs() > 600)
             .unwrap_or(true),
         Err(_) => true,
     };
@@ -1588,10 +1590,8 @@ pub fn spawn_ingest_scheduler(
             run_ingest_cycle(&store, &sources, &live_stations, &history, &rain_history).await;
             check_border_radars(&sources).await;
             refresh_goes_live(&store).await;
-            if ticks.is_multiple_of(3) {
-                refresh_goes_products(&store, &sources, &goes_numeric).await;
-                refresh_optical_flow(&store, &goes_motion).await;
-            }
+            refresh_goes_products(&store, &sources, &goes_numeric).await;
+            refresh_optical_flow(&store, &goes_motion).await;
             if ticks.is_multiple_of(18) {
                 refresh_nwp_gfs(&store, &sources, &nwp_data).await;
                 refresh_nwp_gefs(&store, &sources, &nwp_data).await;

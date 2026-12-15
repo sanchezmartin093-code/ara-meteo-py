@@ -145,7 +145,7 @@ publish a status note, and do not promote ensemble-only language to the public U
 
 **Cadence.** ABI L2 CMIPF full-disk frames arrive about every 10 min. The ingestion
 scans the last 4 h and uses the latest C13 (fallback C08, then C15) within 900 s of the
-reference; the server refreshes the products JSON every 30 min. `make goes-test` is the
+reference; the server refreshes the products JSON every 10 min. `make goes-test` is the
 offline self-test only; the live run is `Rscript scripts/fetch_goes_products.R`.
 
 **Expected files.** `datos/archive/goes/goes19_products_latest.json` (latest-state

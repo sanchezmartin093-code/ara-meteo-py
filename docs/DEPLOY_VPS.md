@@ -82,6 +82,31 @@ curl -s https://api.ara-alert.com/api/nowcast/shadow-status | jq '.status'
 the image. `--verify` checks both the station contract and the artifact contract;
 `scripts/healthcheck.py` runs the same post-deploy smoke checks every 30 minutes.
 
+### Scheduled artifact refresh
+
+`scripts/setup_vps_ingest_cron.sh` installs three idempotent cron jobs:
+
+| Schedule (UTC) | Script | Purpose |
+|---|---|---|
+| `*/10 * * * *` | `/opt/ara-alert/ingest_tick.sh` | `clima-ingest --once` |
+| `2,12,22,32,42,52 * * * *` | `/opt/ara-alert/nowcast_tick.sh` | Refreshes `nowcast_inputs`, `deterministic_nowcast`, `short_range_ensemble`, `sectoral_impacts`, `shadow_status` and `live_station_verification` into `/opt/ara-alert/datos/outputs` atomically |
+| `10 6,18 * * *` | `/opt/ara-alert/wrf_tick.sh` | Fetches the WRF-SMN f003 artifact after matching GFS 00/12Z cycles |
+
+The nowcast wrapper uses a lock, staged directory and keeps the previous
+artifacts if a step fails. Logs are bounded at `/var/log/ara-ingest.log`,
+`/var/log/ara-nowcast.log` and `/var/log/ara-wrf.log`.
+
+### Production caveats
+
+- **OMBG:** the public `proxy_ambient.php` is a proxy to Ambient Weather. When the
+  upstream account is rate-limited (HTTP 429 / empty `[]`) the server reports
+  `ombg_una degraded` rather than inventing pressure. Recovery depends on the
+  upstream station/key; the server retries on the normal ingest cadence.
+- **WRF-SMN:** WRF publishes only 00/12 UTC cycles while GFS runs 00/06/12/18;
+  the source is intentionally `degraded` on non-matching GFS cycles.
+- **SINARAME radar:** returns 403 without token and the radar is out of service;
+  `degraded` is the expected state.
+
 `api5_mm` is part of the payload as soon as the new image runs. Its **value** is
 `null` until a station has accumulated at least 144 archived 10-minute samples
 (24 h). The archive retention is 120 h, so the field fills in on its own; nothing
