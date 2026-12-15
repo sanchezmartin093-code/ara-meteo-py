@@ -75,8 +75,10 @@ fi
 # Descriptive live station verification (network fetch of ASOS truth). A
 # failure here must not discard the nowcast artifacts built above.
 if [ -n "$LATEST_SNAP" ]; then
-  timeout 90 "$PY" scripts/verify_live_stations.py \
-    --snapshot "$LATEST_SNAP" \
+  # Accumulate one archived live snapshot per recent NWP cycle (default
+  # 24 h lookback) instead of only the latest snapshot, so the temporal
+  # verification sample grows over the day.
+  timeout 120 "$PY" scripts/verify_live_stations.py \
     --out-csv "$STAGE/live_station_verification.csv" \
     --out-json "$STAGE/live_station_verification.json" || true
 fi
