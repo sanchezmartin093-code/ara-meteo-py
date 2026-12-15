@@ -465,7 +465,7 @@ fn parse_ring(value: &serde_json::Value) -> Vec<(f64, f64)> {
 fn dept_polygons() -> &'static BTreeMap<String, Vec<Vec<(f64, f64)>>> {
     static POLYGONS: OnceLock<BTreeMap<String, Vec<Vec<(f64, f64)>>>> = OnceLock::new();
     POLYGONS.get_or_init(|| {
-        let raw = include_str!("../../../web/public/data/paraguay_adm1.geojson");
+        let raw = include_str!("../paraguay_adm1.geojson");
         let root: serde_json::Value =
             serde_json::from_str(raw).unwrap_or(serde_json::Value::Null);
         let mut map = BTreeMap::new();
