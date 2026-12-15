@@ -168,10 +168,14 @@ legitimidad ni reemplaza un aviso oficial.
 #### Respuesta corta
 Los sistemas oficiales de la región son amplios, tempranos y legales: cubren
 múltiples amenazas, todo el territorio y horizontes de 6 a 48 horas, con niveles de color y
-canales institucionales. Ára Alert es local, corto y probabilístico: dos
-amenazas, los 18 departamentos, 0–60 minutos, polígonos de 10 km, evidencia física por aviso y
-verificación publicada. No compite: ocupa la franja sub-horaria que el aviso departamental no
-resuelve, y lo hace en modo sombra hasta demostrar que gana minutos sin aumentar falsas alarmas.
+canales institucionales. Ára Alert es local, corto y en modo sombra: viento
+severo y lluvia torrencial, los 18 departamentos, una malla de visualización de ~6 km
+(el NWP de fondo es de 25 km), 0–18 h con nowcast 0–60 min en desarrollo, evidencia física
+por aviso y un protocolo de verificación escrito. Los feeds CAP/RSS/JSON son técnicos y
+están retenidos mientras shadow_mode = true; el polígono por objeto, la
+calibración y el reporte público de skill están pendientes. No compite: ocupa la franja
+sub-horaria que el aviso departamental no resuelve y debe demostrar que gana minutos sin
+aumentar falsas alarmas antes de publicar avisos.
 #### Cómo se compara
 Seis criterios, elegidos porque cambian decisiones reales y no solo la presentación:
 - Mandato: quién puede emitir un aviso oficial y con qué responsabilidad legal.
@@ -264,26 +268,26 @@ los mandatos, presupuestos y perfiles de amenaza son demasiado distintos para pu
 | Mandato legal | Sí | Ninguno | Ganan los oficiales
 | Amenazas | Multi-amenaza, nacional | Viento y lluvia torrencial, granizo (proxy), raudal; Asunción/Central | Ganan los oficiales
 | Horizonte | 6–48 h y 1–6 h donde hay radar | 0–18 h de entorno; 0–60 min de nowcast | Complemento
-| Unidad espacial | Departamento / provincia / zona | Grilla de 10 km y polígono por objeto | Ára Alert más fino
+| Unidad espacial | Departamento / provincia / zona | Malla de visualización ~6 km (NWP 25 km); alerta por departamento en fase 0; polígono por objeto en diseño | Más fina para visualizar; avisos aún departamentales
 | Frecuencia | Horas | 10 min satélite/superficie (diseño) | Ára Alert más rápido
-| Probabilidad | Texto determinista | P50/P90 y probabilidad calibrada (diseño) | Ára Alert agrega
+| Probabilidad | Texto determinista | P(≥15 mm/h) y P(≥30 mm/h) GEFS + P(ráfaga ≥70 km/h); índices no calibrados (calibración pendiente) | Agrega capas probabilísticas sin calibrar
 | Evidencia | Narrativa | BT, GLM, presión, viento y NWP por aviso | Ára Alert agrega
-| CAP | Parcial en la región | CAP 1.2, RSS y JSON | Compatible
+| CAP | Parcial en la región | CAP 1.2, RSS y JSON técnicos; sin avisos públicos mientras shadow_mode = true (status Test) | Compatible; aún no operativo
 | Entrega masiva | Cell broadcast / SMS / app, variable | PWA, email y Telegram (push previsto) | Ganan los oficiales
-| Verificación | Rara vez pública | POD/FAR/CSI/Brier pre-registrados | Ára Alert agrega
+| Verificación | Rara vez pública | Protocolo escrito con POD/FAR/CSI/Brier; SAP en borrador pre-freeze y reporte pendiente al cerrar la temporada | Agrega protocolo; aún sin reporte
 | Apertura | Productos cerrados | Código AGPL, expediente CC BY, feeds abiertos | Ára Alert agrega
 | Costo | Presupuesto público | ≈ USD 0–5/mes de infraestructura | No comparable
 | Operación 24/7 | Institucional | Mejor esfuerzo | Ganan los oficiales
 | Cobertura rural | Nacional | Sistemas organizados, red urbana | Ganan los oficiales
 #### Qué puede y qué no puede afirmar Ára Alert
 ##### Puede afirmar
-- Polígono de 20–60 min para sistemas organizados (líneas de turbonada, MCS, bajas de estela), con disparadores y confianza explícitos.
+- Malla de visualización de ~6 km sobre Paraguay, capas físicas y probabilísticas con disparadores explícitos y feeds técnicos CAP 1.2/RSS/JSON en modo sombra (status Test).
 - Un «sin alerta» defendible cuando el entorno es favorable pero no hay organización.
-- POD/FAR/anticipación públicos a un FAR fijo, con archivo y hashes reproducibles.
-- Una capa CAP/RSS/JSON que una defensa civil o una radio comunitaria puede consumir sin contrato.
-- Mensajes en español y guaraní con criterios de accesibilidad y bajo ancho de banda.
+- Un protocolo de verificación escrito con POD/FAR/CSI/Brier, bootstrap e IC; el SAP está en borrador pre-freeze y el reporte se publicará al cerrar la temporada.
+- Mensajes en español y guaraní en piloto (revisión nativa pendiente).
 ##### No puede afirmar
 - Estatus oficial ni paridad con el mandato nacional de la DMH.
+- Avisos públicos o polígono por objeto operativo mientras shadow_mode = true; ni probabilidades calibradas antes de cerrar el SAP y la temporada sombra.
 - Sesenta minutos para celdas aisladas (la física permite 20–30).
 - Magnitud exacta de ráfaga: da rango y probabilidad, no «120 km/h».
 - Cobertura 24/7 de seguridad de vida sin personal y sin sede institucional.
@@ -300,8 +304,9 @@ los mandatos, presupuestos y perfiles de amenaza son demasiado distintos para pu
 #### Posicionamiento honesto
 Ára Alert es una capa cívica, abierta y sub-horaria para viento severo y lluvia torrencial en
 Paraguay. Complementa —y nunca reemplaza— los avisos de la DMH-DINAC y la coordinación
-de la SEN. Su valor se mide en minutos de anticipación a un FAR fijo, en polígonos en lugar de
-departamentos y en un registro público de verificación que la región hoy no tiene.
+de la SEN. Su valor se medirá en minutos de anticipación a un FAR fijo, en avisos
+verificables y, cuando esté validado, en mayor resolución espacial que el departamento y en
+un protocolo y registro público de verificación que la región hoy no tiene.
 Si la temporada en sombra no muestra una ganancia medible de anticipación a un FAR fijo, el
 proyecto no debe lanzarse. Esa es la regla de decisión, pública y previa a los resultados.
 [Ver metodología y límites](https://www.ara-alert.com/metodologia/)

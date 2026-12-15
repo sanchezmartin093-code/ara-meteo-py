@@ -18,6 +18,15 @@ const DISCOVERY_LINK =
   '</openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json", ' +
   '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"';
 
+const EDGE_CACHE_RULES = [
+  { test: (p) => p === "/api/mvp_hourly.json", ttl: 300, swr: 600 },
+  { test: (p) => p === "/api/mvp_hourly.meta.json", ttl: 300, swr: 600 },
+  { test: (p) => p.startsWith("/api/mvp_hourly/frame/"), ttl: 300, swr: 600 },
+  { test: (p) => p === "/api/goes/products.json", ttl: 60, swr: 120 },
+  { test: (p) => p === "/api/goes/glm.json", ttl: 30, swr: 60 },
+  { test: (p) => p === "/api/goes/c13.png", ttl: 60, swr: 120 },
+];
+
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "cache-control": "public, max-age=300",
@@ -122,6 +131,8 @@ function alertsJson(now) {
     data_mode: "demo_fallback",
     alerts_count: 0,
     alerts: [],
+    public_feeds_withheld: true,
+    withheld_reason: "shadow_mode: public alert feeds are withheld until the public-alert gate (G2/G3) is passed",
   };
 }
 
@@ -136,6 +147,12 @@ async function demo(request, url, env) {
       if (asset.ok) return asset;
     } catch { /* no asset binding */ }
     return json({ error: "demo_data_missing" }, 503);
+  }
+  if (path === "/api/mvp_hourly.meta.json" || path.startsWith("/api/mvp_hourly/frame/")) {
+    return json({ status: "pending", note: "Compact live endpoints require the API server; use /api/mvp_hourly.json in demo mode." }, 404);
+  }
+  if (path === "/api/mvp_hourly/point.json") {
+    return json({ status: "pending", note: "Point series requires the API server in demo mode." }, 404);
   }
 
   if (path === "/api/health") {
@@ -212,7 +229,7 @@ async function demo(request, url, env) {
 
   if (path === "/api/verification") {
     return json({
-      protocol: "VERIFICATION_PROTOCOL.md (pre-registered shadow season)",
+      protocol: "VERIFICATION_PROTOCOL.md (protocol written; SAP freeze and pre-registration pending)",
       shadow_mode: true,
       targets: {
         pod_min: 0.6,
@@ -231,6 +248,8 @@ async function demo(request, url, env) {
         hits: 0,
         misses: 0,
         false_alarms: 0,
+        sample_size: 0,
+        descriptive_only: true,
         pod: null,
         far: null,
         csi: null,
@@ -247,7 +266,7 @@ async function demo(request, url, env) {
     return json({ status: "pending", note: "No verification report published yet." }, 404);
   }
 
-  if (path === "/api/alerts.json") return json(alertsJson(now));
+  if (path === "/api/alerts.json") return json(alertsJson(now), 200, { "cache-control": "no-store" });
   if (path === "/api/alerts.rss") return text(rssXml(now, site), "application/rss+xml; charset=utf-8");
   if (path === "/api/alerts.cap.xml") return text(capXml(now), "application/cap+xml; charset=utf-8");
   if (path === "/api/alerts/preview") {
@@ -316,6 +335,15 @@ export async function onRequest(context) {
     const headers = new Headers(request.headers);
     headers.delete("host");
     headers.delete("content-length");
+    const cacheRule =
+      request.method === "GET" ? EDGE_CACHE_RULES.find((rule) => rule.test(url.pathname)) : null;
+    const edgeCache =
+      cacheRule && typeof caches !== "undefined" && caches.default ? caches.default : null;
+    const cacheKey = edgeCache ? new Request(url.toString(), { method: "GET" }) : null;
+    if (edgeCache && cacheKey) {
+      const hit = await edgeCache.match(cacheKey);
+      if (hit) return hit;
+    }
     const init = { method: request.method, headers, redirect: "follow" };
     if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
     const upstream = await fetch(target.toString(), init);
@@ -343,14 +371,21 @@ export async function onRequest(context) {
     // suppressed even if the older binary still evaluates them.
     if (url.pathname === "/api/alerts.json") {
       const data = await upstream.clone().json().catch(() => null);
-      if (data && data.data_mode === "demo_fallback") {
+      if (data && (data.data_mode === "demo_fallback" || data.shadow_mode === true)) {
+        const demo = data.data_mode === "demo_fallback";
         data.alerts = [];
         data.alerts_count = 0;
         data.shadow_mode = true;
-        data.suppressed_reason = "demo_data";
-        data.note = "Demo field: public alerts are suppressed until live GFS/GEFS data is available.";
+        data.public_feeds_withheld = true;
+        data.withheld_reason =
+          data.withheld_reason ||
+          "shadow_mode: public alert feeds are withheld until the public-alert gate (G2/G3) is passed";
+        data.suppressed_reason = demo ? "demo_data" : "shadow_mode";
+        data.note = demo
+          ? "Demo field: public alerts are suppressed until live GFS/GEFS data is available."
+          : "Shadow mode: public alert feeds are withheld; use /api/alerts/preview and /api/verification for diagnostics.";
       }
-      return json(data, upstream.status);
+      return json(data, upstream.status, { "cache-control": "no-store" });
     }
     // Verification counters may include demo-season alarms; label them so no
     // consumer mistakes them for skill on live data.
@@ -408,21 +443,34 @@ export async function onRequest(context) {
         data.would_dispatch = false;
         data.suppressed_reason = data.suppressed_reason || "shadow_mode";
       }
-      return json(data, upstream.status);
+      return json(data, upstream.status, { "cache-control": "no-store" });
     }
     const responseHeaders = new Headers(upstream.headers);
     for (const [key, value] of Object.entries(CORS_HEADERS)) responseHeaders.set(key, value);
     if (!responseHeaders.has("link")) responseHeaders.set("link", DISCOVERY_LINK);
+    if (cacheRule) {
+      responseHeaders.set(
+        "cache-control",
+        `public, max-age=${cacheRule.ttl}, stale-while-revalidate=${cacheRule.swr}`
+      );
+      responseHeaders.delete("set-cookie");
+    }
     // The IR frame changes every 10 minutes; a 4 h edge/browser cache would
     // keep a stale (or blank) frame after a producer fix.
-    if (url.pathname === "/api/goes/c13.png") {
+    if (url.pathname === "/api/goes/c13.png" && !cacheRule) {
       responseHeaders.set("cache-control", "public, max-age=300");
     }
-    return new Response(upstream.body, {
+    const response = new Response(upstream.body, {
       status: upstream.status,
       statusText: upstream.statusText,
       headers: responseHeaders,
     });
+    if (edgeCache && cacheKey && cacheRule && upstream.ok) {
+      const put = edgeCache.put(cacheKey, response.clone()).catch(() => {});
+      if (typeof context.waitUntil === "function") context.waitUntil(put);
+      else await put;
+    }
+    return response;
   }
 
   return demo(request, url, env);

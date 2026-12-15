@@ -39,7 +39,7 @@
         "inLanguage": "es-PY",
         "isPartOf": { "@id": "https://www.ara-alert.com/#website" },
         "description": "Protocolo y reporte de verificación de Ára Alert: POD, FAR, CSI, Brier, IC 95% y temporada sombra.",
-        "dateModified": "2026-12-12"
+        "dateModified": "2026-12-14"
       },
       {
         "@type": "Dataset",
@@ -120,6 +120,7 @@
         <tr><td>Muestras</td><td>≥ 30 eventos por estrato (MCS, wake low, celda aislada); si no, solo descriptivo.</td></tr>
         <tr><td>Incertidumbre</td><td>Bootstrap por evento (1.000 remuestreos), no por observación.</td></tr>
         <tr><td>Estratos</td><td>MCS / línea de turbonada, wake low, celda aislada, frente / SALLJ.</td></tr>
+        <tr><td>Estado del SAP</td><td>Borrador v0.1 pre-freeze; el pre-registro formal (OSF + tag v0.1-sap-frozen) está pendiente.</td></tr>
       </tbody>
     </table>
 
@@ -138,6 +139,7 @@
 
     <h2>Reporte de verificación</h2>
     <p id="report-note" class="meta">Cargando reporte…</p>
+    <p id="live-counter" class="meta">Contador sombra en vivo: consultando…</p>
     <div class="status-grid">
       <div class="status-card"><span class="k">POD</span><span class="v" id="m-pod">—</span></div>
       <div class="status-card"><span class="k">FAR</span><span class="v" id="m-far">—</span></div>
@@ -297,6 +299,22 @@
         ).join("") || '<tr><td colspan="4" class="meta">Sin datos</td></tr>';
       };
 
+      fetch("/api/verification", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((v) => {
+          const el = $("live-counter");
+          if (!el) return;
+          if (!v || !v.shadow_metrics) {
+            el.textContent = "Contador sombra en vivo: no disponible.";
+            return;
+          }
+          const sm = v.shadow_metrics;
+          const n = sm.sample_size ?? "—";
+          el.textContent = sm.descriptive_only
+            ? `Contador sombra en vivo (no es un reporte de skill): n = ${n} comparaciones departamentales; muestra insuficiente, métricas de skill retenidas.`
+            : `Contador sombra en vivo (provisional, descriptivo): n = ${n} comparaciones departamentales; el reporte pre-registrado se publica al cerrar la temporada.`;
+        })
+        .catch(() => {});
       fetch("/api/verification/report", { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .then(render)

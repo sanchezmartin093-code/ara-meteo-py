@@ -148,7 +148,11 @@ pub fn compute_raudal_risk(x: RaudalInputs) -> f32 {
 
 /// Compute hourly hazard probabilities and experimental proxies (no radar).
 pub fn compute_hazard_cell(x: CellInputs) -> HazardCell {
-    let rain_prob = x.ens_rain_1mm.clamp(0.0, 1.0);
+    // The public "heavy rain" hazard is P(rain >= 15 mm/h), not P(rain >= 1 mm/h).
+    // A 97% chance of >= 1 mm/h is common light rain and must never drive a
+    // torrential-rain warning. The >= 1 mm/h fraction remains available as a
+    // separate diagnostic (`rain_any`) in HourlyFrame.
+    let rain_prob = x.ens_rain_15mm.clamp(0.0, 1.0);
 
     // Storm probability combines CAPE/shear environment with live GOES/GLM if present.
     // CIN is a suppressor: high CAPE under a strong cap is not a trigger.
@@ -490,9 +494,17 @@ pub struct GridSpec {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HourlyFrame {
-    /// Rain hazard index [0..100]. With GEFS this is P(rain >= 1 mm/h);
+    /// Heavy-rain hazard index [0..100]. With GEFS this is P(rain >= 15 mm/h);
     /// the deterministic GFS fallback is a normalized intensity proxy.
     pub rain: Vec<u8>,
+    /// Any-rain probability [0..100]: GEFS P(rain >= 1 mm/h), kept separate
+    /// from the heavy-rain hazard and never used as a torrential-rain trigger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rain_any: Option<Vec<u8>>,
+    /// Torrential-rain probability [0..100]: GEFS P(rain >= 30 mm/h). This is
+    /// the ensemble input for R1-style alerts; `None` when not produced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rain_torrential: Option<Vec<u8>>,
     /// Storm probability proxy [0..100] from CAPE/CIN/shear/rain (and GOES/GLM
     /// when present).
     pub storm: Vec<u8>,
@@ -645,6 +657,7 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
     let total = spec.nx * spec.ny;
 
     let mut rain = Vec::with_capacity(total);
+    let mut rain_any = Vec::with_capacity(total);
     let mut storm = Vec::with_capacity(total);
     let mut wind_gust = Vec::with_capacity(total);
     let mut hail_proxy = Vec::with_capacity(total);
@@ -752,6 +765,7 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
             });
 
             rain.push((haz.rain_prob * 100.0).round() as u8);
+            rain_any.push((ens_rain_1mm * 100.0).round() as u8);
             storm.push((haz.storm_prob * 100.0).round() as u8);
             wind_gust.push((haz.wind_gust_prob * 100.0).round() as u8);
             hail_proxy.push((haz.hail_proxy * 100.0).round() as u8);
@@ -761,6 +775,8 @@ pub fn compute_hourly_frame(spec: &GridSpec, hour: u32) -> HourlyFrame {
 
     HourlyFrame {
         rain,
+        rain_any: Some(rain_any),
+        rain_torrential: None,
         storm,
         wind_gust,
         hail_proxy,

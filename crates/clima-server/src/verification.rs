@@ -6,16 +6,21 @@
 use axum::Json;
 use serde::Serialize;
 
-use crate::{build_live_mvp, current_epoch_secs, feeds, AppState};
+use crate::{cached_live_mvp, current_epoch_secs, feeds, AppState};
 
 #[derive(Serialize)]
 pub(crate) struct ShadowMetrics {
     hits: usize,
     misses: usize,
     false_alarms: usize,
+    /// Total department-level comparisons in this live counter.
+    sample_size: usize,
+    /// True when sample_size < 30; metrics are withheld as descriptive-only.
+    descriptive_only: bool,
     pod: Option<f64>,
     far: Option<f64>,
     csi: Option<f64>,
+    note: &'static str,
 }
 
 #[derive(Serialize)]
@@ -37,7 +42,7 @@ pub(crate) struct VerificationSummary {
 pub(crate) async fn get_verification(
     state: axum::extract::State<AppState>,
 ) -> Json<VerificationSummary> {
-    let mvp = build_live_mvp(&state).await;
+    let mvp = cached_live_mvp(&state).await;
     let now_sec = current_epoch_secs();
     let active_alerts = feeds::evaluate_public_alerts(
         &mvp.meta.py_grid,
@@ -69,24 +74,34 @@ pub(crate) async fn get_verification(
     let misses = observed_depts.difference(&alert_depts).count();
     let false_alarms = alert_depts.difference(&observed_depts).count();
 
-    let pod = if hits + misses > 0 {
-        Some((hits as f64) / ((hits + misses) as f64))
+    let sample_size = hits + misses + false_alarms;
+    let descriptive_only = sample_size < 30;
+    // Below 30 events the protocol says descriptive only. Do not publish
+    // POD/FAR/CSI from a tiny live counter without a sample size; the raw
+    // counts stay visible with n and an explicit reason.
+    let (pod, far, csi) = if descriptive_only {
+        (None, None, None)
     } else {
-        None
-    };
-    let far = if hits + false_alarms > 0 {
-        Some((false_alarms as f64) / ((hits + false_alarms) as f64))
-    } else {
-        None
-    };
-    let csi = if hits + misses + false_alarms > 0 {
-        Some((hits as f64) / ((hits + misses + false_alarms) as f64))
-    } else {
-        None
+        let pod = if hits + misses > 0 {
+            Some((hits as f64) / ((hits + misses) as f64))
+        } else {
+            None
+        };
+        let far = if hits + false_alarms > 0 {
+            Some((false_alarms as f64) / ((hits + false_alarms) as f64))
+        } else {
+            None
+        };
+        let csi = if sample_size > 0 {
+            Some((hits as f64) / (sample_size as f64))
+        } else {
+            None
+        };
+        (pod, far, csi)
     };
 
     Json(VerificationSummary {
-        protocol: "VERIFICATION_PROTOCOL.md (pre-registered shadow season)",
+        protocol: "VERIFICATION_PROTOCOL.md (protocol written; SAP freeze and pre-registration pending)",
         shadow_mode: true,
         targets: serde_json::json!({
             "pod_min": 0.60,
@@ -109,9 +124,16 @@ pub(crate) async fn get_verification(
             hits,
             misses,
             false_alarms,
+            sample_size,
+            descriptive_only,
             pod,
             far,
             csi,
+            note: if descriptive_only {
+                "Live department-level counter only; sample_size < 30, so skill metrics are withheld. Not a verification report."
+            } else {
+                "Live department-level counter; provisional and descriptive, not the pre-registered seasonal verification report."
+            },
         },
     })
 }

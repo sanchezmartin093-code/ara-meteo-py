@@ -105,10 +105,14 @@
     <p>
       Los sistemas oficiales de la región son <strong>amplios, tempranos y legales</strong>: cubren
       múltiples amenazas, todo el territorio y horizontes de 6 a 48 horas, con niveles de color y
-      canales institucionales. Ára Alert es <strong>local, corto y probabilístico</strong>: dos
-      amenazas, los 18 departamentos, 0–60 minutos, polígonos de 10 km, evidencia física por aviso y
-      verificación publicada. No compite: ocupa la franja sub-horaria que el aviso departamental no
-      resuelve, y lo hace en modo sombra hasta demostrar que gana minutos sin aumentar falsas alarmas.
+      canales institucionales. Ára Alert es <strong>local, corto y en modo sombra</strong>: viento
+      severo y lluvia torrencial, los 18 departamentos, una malla de visualización de ~6 km
+      (el NWP de fondo es de 25 km), 0–18 h con nowcast 0–60 min en desarrollo, evidencia física
+      por aviso y un protocolo de verificación escrito. Los feeds CAP/RSS/JSON son técnicos y
+      están retenidos mientras <code>shadow_mode = true</code>; el polígono por objeto, la
+      calibración y el reporte público de skill están pendientes. No compite: ocupa la franja
+      sub-horaria que el aviso departamental no resuelve y debe demostrar que gana minutos sin
+      aumentar falsas alarmas antes de publicar avisos.
     </p>
 
     <h2>Cómo se compara</h2>
@@ -256,13 +260,13 @@
         <tr><td>Mandato legal</td><td>Sí</td><td>Ninguno</td><td>Ganan los oficiales</td></tr>
         <tr><td>Amenazas</td><td>Multi-amenaza, nacional</td><td>Viento y lluvia torrencial, granizo (proxy), raudal; Asunción/Central</td><td>Ganan los oficiales</td></tr>
         <tr><td>Horizonte</td><td>6–48 h y 1–6 h donde hay radar</td><td>0–18 h de entorno; 0–60 min de nowcast</td><td>Complemento</td></tr>
-        <tr><td>Unidad espacial</td><td>Departamento / provincia / zona</td><td>Grilla de 10 km y polígono por objeto</td><td><strong>Ára Alert más fino</strong></td></tr>
+        <tr><td>Unidad espacial</td><td>Departamento / provincia / zona</td><td>Malla de visualización ~6 km (NWP 25 km); alerta por departamento en fase 0; polígono por objeto en diseño</td><td>Más fina para visualizar; avisos aún departamentales</td></tr>
         <tr><td>Frecuencia</td><td>Horas</td><td>10 min satélite/superficie (diseño)</td><td><strong>Ára Alert más rápido</strong></td></tr>
-        <tr><td>Probabilidad</td><td>Texto determinista</td><td>P50/P90 y probabilidad calibrada (diseño)</td><td><strong>Ára Alert agrega</strong></td></tr>
+        <tr><td>Probabilidad</td><td>Texto determinista</td><td>P(≥15 mm/h) y P(≥30 mm/h) GEFS + P(ráfaga ≥70 km/h); índices no calibrados (calibración pendiente)</td><td>Agrega capas probabilísticas sin calibrar</td></tr>
         <tr><td>Evidencia</td><td>Narrativa</td><td>BT, GLM, presión, viento y NWP por aviso</td><td><strong>Ára Alert agrega</strong></td></tr>
-        <tr><td>CAP</td><td>Parcial en la región</td><td>CAP 1.2, RSS y JSON</td><td>Compatible</td></tr>
+        <tr><td>CAP</td><td>Parcial en la región</td><td>CAP 1.2, RSS y JSON técnicos; sin avisos públicos mientras <code>shadow_mode = true</code> (status Test)</td><td>Compatible; aún no operativo</td></tr>
         <tr><td>Entrega masiva</td><td>Cell broadcast / SMS / app, variable</td><td>PWA, email y Telegram (push previsto)</td><td>Ganan los oficiales</td></tr>
-        <tr><td>Verificación</td><td>Rara vez pública</td><td>POD/FAR/CSI/Brier pre-registrados</td><td><strong>Ára Alert agrega</strong></td></tr>
+        <tr><td>Verificación</td><td>Rara vez pública</td><td>Protocolo escrito con POD/FAR/CSI/Brier; SAP en borrador pre-freeze y reporte pendiente al cerrar la temporada</td><td>Agrega protocolo; aún sin reporte</td></tr>
         <tr><td>Apertura</td><td>Productos cerrados</td><td>Código AGPL, expediente CC BY, feeds abiertos</td><td><strong>Ára Alert agrega</strong></td></tr>
         <tr><td>Costo</td><td>Presupuesto público</td><td>≈ USD 0–5/mes de infraestructura</td><td>No comparable</td></tr>
         <tr><td>Operación 24/7</td><td>Institucional</td><td>Mejor esfuerzo</td><td>Ganan los oficiales</td></tr>
@@ -275,17 +279,17 @@
       <div class="card">
         <h3>Puede afirmar</h3>
         <ul>
-          <li>Polígono de 20–60 min para sistemas organizados (líneas de turbonada, MCS, bajas de estela), con disparadores y confianza explícitos.</li>
+          <li>Malla de visualización de ~6 km sobre Paraguay, capas físicas y probabilísticas con disparadores explícitos y feeds técnicos CAP 1.2/RSS/JSON en modo sombra (status Test).</li>
           <li>Un «sin alerta» defendible cuando el entorno es favorable pero no hay organización.</li>
-          <li>POD/FAR/anticipación públicos a un FAR fijo, con archivo y hashes reproducibles.</li>
-          <li>Una capa CAP/RSS/JSON que una defensa civil o una radio comunitaria puede consumir sin contrato.</li>
-          <li>Mensajes en español y guaraní con criterios de accesibilidad y bajo ancho de banda.</li>
+          <li>Un protocolo de verificación escrito con POD/FAR/CSI/Brier, bootstrap e IC; el SAP está en borrador pre-freeze y el reporte se publicará al cerrar la temporada.</li>
+          <li>Mensajes en español y guaraní en piloto (revisión nativa pendiente).</li>
         </ul>
       </div>
       <div class="card">
         <h3>No puede afirmar</h3>
         <ul>
           <li>Estatus oficial ni paridad con el mandato nacional de la DMH.</li>
+          <li>Avisos públicos o polígono por objeto operativo mientras <code>shadow_mode = true</code>; ni probabilidades calibradas antes de cerrar el SAP y la temporada sombra.</li>
           <li>Sesenta minutos para celdas aisladas (la física permite 20–30).</li>
           <li>Magnitud exacta de ráfaga: da rango y probabilidad, no «120 km/h».</li>
           <li>Cobertura 24/7 de seguridad de vida sin personal y sin sede institucional.</li>
@@ -310,8 +314,9 @@
     <p>
       Ára Alert es una capa cívica, abierta y sub-horaria para viento severo y lluvia torrencial en
       Paraguay. Complementa —y nunca reemplaza— los avisos de la DMH-DINAC y la coordinación
-      de la SEN. Su valor se mide en minutos de anticipación a un FAR fijo, en polígonos en lugar de
-      departamentos y en un registro público de verificación que la región hoy no tiene.
+      de la SEN. Su valor se medirá en minutos de anticipación a un FAR fijo, en avisos
+      verificables y, cuando esté validado, en mayor resolución espacial que el departamento y en
+      un protocolo y registro público de verificación que la región hoy no tiene.
     </p>
     <p>
       Si la temporada en sombra no muestra una ganancia medible de anticipación a un FAR fijo, el

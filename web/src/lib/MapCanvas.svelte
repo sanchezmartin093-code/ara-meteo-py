@@ -78,6 +78,7 @@
   // place and refreshes the source. A reactive proxy here re-triggers the map
   // effect on every property write, which hangs the renderer.
   let pilotData = null;
+  let pilotLoading = false;
 
   function createPulseMarkerEl() {
     const el = document.createElement("div");
@@ -241,6 +242,7 @@
   }
 
   function valuesForLayer(frame, layerKey, grid) {
+    if (!frame) return [];
     if (layerKey === "threat") return hazardIndex(frame, grid);
     if (layerKey === "wind_gust" && windMode === "speed") return frame.gust_kmh || frame.wind_gust;
     if (layerKey === "rain" && rainMode === "rate") {
@@ -276,6 +278,7 @@
       return { grid: nowcast.grid, values: nowcast.values };
     }
     const { grid, frame } = getRenderGridForDomain(data, activeHour, domain);
+    if (!frame) return { grid, frame: null, values: [] };
     return { grid, frame, values: valuesForLayer(frame, layer, grid) };
   }
 
@@ -363,8 +366,31 @@
     return sampleGridValue(field.values, field.grid, lon, lat);
   }
 
+  async function loadPilotData() {
+    if (pilotData || pilotLoading) return;
+    pilotLoading = true;
+    try {
+      const res = await fetch("/data/raudal_pilot_segments.geojson");
+      if (res.ok) {
+        pilotData = await res.json();
+        if (map?.getSource("raudal-pilot")) {
+          map.getSource("raudal-pilot").setData(pilotData);
+          refreshPilotDynamic();
+        }
+      }
+    } catch {
+      /* optional layer */
+    } finally {
+      pilotLoading = false;
+    }
+  }
+
   function refreshPilotDynamic() {
-    if (!map || !pilotData || !map.getSource("raudal-pilot")) return;
+    if (!map || !map.getSource("raudal-pilot")) return;
+    if (!pilotData) {
+      if (layer === "flash_flood") void loadPilotData();
+      return;
+    }
     applyPilotKernel(pilotData.features, {
       stations: liveSnapshot?.stations || [],
       nowcastAt,
@@ -620,7 +646,7 @@
     // hazard engine.
     map.addSource("raudal-pilot", {
       type: "geojson",
-      data: pilotData || "/data/raudal_pilot_segments.geojson",
+      data: { type: "FeatureCollection", features: [] },
     });
     map.addLayer({
       id: "raudal-pilot-line",
@@ -1097,15 +1123,9 @@
     };
     animFrameId = requestAnimationFrame(animate);
 
-    // Street-level pilot layer is a static diagnostic; the dynamic risk is
-    // computed from the active hourly/nowcast field once it is loaded.
-    try {
-      const pilotRes = await fetch("/data/raudal_pilot_segments.geojson");
-      if (pilotRes.ok) pilotData = await pilotRes.json();
-    } catch {
-      /* optional layer */
-    }
-
+    // Street-level pilot layer is loaded lazily only when Raudal is selected
+    // (refreshPilotDynamic -> loadPilotData); it is ~1.1 MB and not needed on
+    // first paint.
     // MapLibre is ~800 kB: load it asynchronously so the shell (search, drawer,
     // text summary) paints before the map engine is parsed on mobile.
     maplibregl = (await import("maplibre-gl")).default;

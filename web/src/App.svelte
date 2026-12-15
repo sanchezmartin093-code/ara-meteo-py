@@ -4,6 +4,7 @@
     LAYER_META,
     classifyWatchWarning,
     compassDirection,
+    decodeFrameBinary,
     effectiveForecastBaseUtc,
     getBestGridForPoint,
     getRenderGridForDomain,
@@ -42,9 +43,10 @@
 
   // Svelte 5 Runes reactive state
   let mvpData = $state(null);
+  let fullData = $state(null);
   let sources = $state([]);
   let liveSnapshot = $state(null);
-  let domain = $state(readViewState().domain ?? "macro_sa");
+  let domain = $state(readViewState().domain ?? "focus_py");
   let layer = $state("threat");
   let hourIdx = $state(0);
   let followNow = $state(true);
@@ -83,6 +85,10 @@
   let rainMode = $state("rate");
   let stormMode = $state("cape");
   let raudalMode = $state("risk");
+  let expertMode = $state(false);
+  let decisionOpen = $state(
+    typeof localStorage !== "undefined" ? localStorage.getItem("ara_decision_closed") !== "1" : true
+  );
 
   let layersOpen = $state(false);
   let drawerOpen = $state(false);
@@ -132,10 +138,24 @@
   // and applied after the hourly payload loads (see applySharedView). The
   // camera and any picked point are never serialized.
   const sharedView = readViewState();
+  let pointSeriesData = $state(null);
+  let pointSeriesKey = "";
+  const frameRequests = new Map();
+  let legacyFullPromise = null;
+  let fullDataLoading = false;
+
+  function dismissDecision() {
+    decisionOpen = false;
+    try {
+      localStorage.setItem("ara_decision_closed", "1");
+    } catch {
+      /* private mode */
+    }
+  }
 
   // Camera command for MapCanvas. Every flyTo replaces the object so the
   // component can react to the monotonically increasing tick.
-  let mapView = $state({ lon: -59.0, lat: -21.0, zoom: 2.7, tick: 0 });
+  let mapView = $state({ lon: -57.6, lat: -24.5, zoom: 4.9, tick: 0 });
   function flyTo(lon, lat, zoom) {
     mapView = { lon, lat, zoom, tick: mapView.tick + 1 };
   }
@@ -161,6 +181,9 @@
       activeSavedDept.lon,
       activeSavedDept.lat,
     );
+    if (!frame) {
+      return { pct: 0, color: "#64748b", label: "cargando" };
+    }
     const pct = Math.round(
       Math.max(
         ...["rain", "storm", "wind_gust", "hail_proxy", "flash_flood"].map((key) =>
@@ -169,7 +192,7 @@
       ) * 100,
     );
     const label =
-      pct >= 75 ? "riesgo alto" : pct >= 50 ? "riesgo medio" : pct >= 30 ? "vigilar" : "sin amenaza";
+      pct >= 75 ? "riesgo alto" : pct >= 55 ? "precaución" : pct >= 30 ? "vigilancia" : "sin amenaza";
     return { pct, color: severityColor(pct / 100), label };
   });
 
@@ -303,22 +326,212 @@
     }
   }
 
-  async function refreshMapData() {
+  function compactSkeleton(payload) {
+    return {
+      meta: payload.meta,
+      stations: payload.stations || [],
+      eta_vectors: payload.eta_vectors || [],
+      lead_summaries: payload.lead_summaries || {},
+      frames: {},
+      py_frames: {},
+    };
+  }
+
+  function hasAllFrames(data) {
+    if (!data?.meta) return false;
+    const hours = data.meta.forecast_hours || [];
+    return hours.length > 0 && hours.every((h) => data.frames?.[String(h)] && data.py_frames?.[String(h)]);
+  }
+
+  function metaSignature(data) {
+    const m = data?.meta;
+    if (!m) return "";
+    return [m.data_mode, m.generated_utc, (m.forecast_hours || []).join(",")].join("|");
+  }
+
+  async function fetchLegacySnapshot() {
+    const res = await fetch("/api/mvp_hourly.json");
+    if (!res.ok) throw new Error(`legacy ${res.status}`);
+    return res.json();
+  }
+
+  async function ensureFullData() {
+    if (fullData && hasAllFrames(fullData)) return fullData;
+    if (STATIC_MODE) {
+      if (mvpData) fullData = mvpData;
+      return fullData;
+    }
+    if (mvpData && hasAllFrames(mvpData)) {
+      fullData = mvpData;
+      return fullData;
+    }
+    if (legacyFullPromise) return legacyFullPromise;
+    fullDataLoading = true;
+    legacyFullPromise = (async () => {
+      try {
+        const payload = await fetchLegacySnapshot();
+        fullData = payload;
+        return payload;
+      } catch {
+        return null;
+      } finally {
+        fullDataLoading = false;
+        legacyFullPromise = null;
+      }
+    })();
+    return legacyFullPromise;
+  }
+
+  function installCompactFrame(domainKey, hour, frame) {
+    if (!mvpData) return;
+    const prop = domainKey === "macro_sa" ? "frames" : "py_frames";
+    mvpData = {
+      ...mvpData,
+      [prop]: { ...(mvpData[prop] || {}), [String(hour)]: frame },
+    };
+  }
+
+  async function ensureCompactFrame(domainKey, hour, force = false) {
+    if (!mvpData || STATIC_MODE) return;
+    const prop = domainKey === "macro_sa" ? "frames" : "py_frames";
+    if (!force && mvpData[prop]?.[String(hour)]) return;
+    const key = `${domainKey}:${hour}`;
+    if (!force && frameRequests.has(key)) return frameRequests.get(key);
+    const meta = mvpData.meta;
+    const grid = domainKey === "macro_sa" ? meta.grid : meta.py_grid;
+    const p = (async () => {
+      try {
+        const res = await fetch(`/api/mvp_hourly/frame/${hour}?domain=${domainKey}`, {
+          cache: "default",
+        });
+        if (!res.ok) throw new Error(`frame ${res.status}`);
+        const buf = await res.arrayBuffer();
+        const frame = decodeFrameBinary(buf, grid);
+        if (!frame) throw new Error("decode");
+        installCompactFrame(domainKey, hour, frame);
+      } catch {
+        // Compact endpoints unavailable (older API or static demo proxy): fall
+        // back once to the legacy full snapshot so the map remains usable.
+        try {
+          const legacy = await fetchLegacySnapshot();
+          fullData = legacy;
+          mvpData = legacy;
+          hourIdx = closestLeadIndex(legacy);
+        } catch {
+          /* keep current state */
+        }
+      } finally {
+        frameRequests.delete(key);
+      }
+    })();
+    frameRequests.set(key, p);
+    return p;
+  }
+
+  async function loadPointSeries(lon, lat) {
+    if (STATIC_MODE || !mvpData) return;
+    const key = `${lon.toFixed(4)},${lat.toFixed(4)}|${mvpData.meta?.generated_utc || ""}`;
+    if (pointSeriesKey === key && pointSeriesData) return;
+    try {
+      const res = await fetch(
+        `/api/mvp_hourly/point.json?lon=${lon.toFixed(5)}&lat=${lat.toFixed(5)}`
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data?.leads) && data.leads.length) {
+        pointSeriesKey = key;
+        pointSeriesData = data;
+      }
+    } catch {
+      /* local frame fallback remains available */
+    }
+  }
+
+  // Lazy-load the active frame for the current domain/lead.
+  $effect(() => {
+    if (!mvpData || STATIC_MODE) return;
+    const d = domain;
+    const h = activeHour;
+    if (hasAllFrames(mvpData)) return;
+    const store = d === "macro_sa" ? mvpData.frames : mvpData.py_frames;
+    if (!store?.[String(h)]) void ensureCompactFrame(d, h);
+  });
+
+  // Point meteogram is computed server-side (tiny JSON) instead of downloading
+  // every grid frame for every hour.
+  $effect(() => {
+    if (!pickedPoint || !mvpData) return;
+    void loadPointSeries(pickedPoint.lon, pickedPoint.lat);
+  });
+
+  // Legacy full snapshot is loaded only when a detail modal explicitly needs it.
+  $effect(() => {
+    if (alertsOpen || bulletinOpen) void ensureFullData();
+  });
+
+  // Raudal street kernel reads the short-range nowcast field; load it only when
+  // that layer is actually selected.
+  $effect(() => {
+    if (layer === "flash_flood" && !STATIC_MODE && !nowcastLoaded) {
+      void ensureNowcast(false);
+    }
+  });
+
+  // Citizen mode hides the technical layer rail; expert mode restores it.
+  $effect(() => {
+    if (typeof document !== "undefined") {
+      document.body.classList.toggle("citizen-mode", !expertMode);
+    }
+  });
+
+  async function refreshMapData(force = false) {
     if (refreshing) return;
+    if (typeof force !== "boolean") force = true;
     refreshing = true;
     nowTick = Date.now();
     try {
       if (!STATIC_MODE) {
         const [mvpRes, liveRes, repRes] = await Promise.allSettled([
-          fetch("/api/mvp_hourly.json", { cache: "no-store" }),
+          fetch("/api/mvp_hourly.meta.json", { cache: "no-cache" }),
           fetch("/api/stations/live", { cache: "no-store" }),
           fetch("/api/reports", { cache: "no-store" }),
         ]);
+        let reloaded = false;
         if (mvpRes.status === "fulfilled" && mvpRes.value?.ok) {
-          const payload = await mvpRes.value.json();
-          if (payload?.meta) {
-            mvpData = payload;
-            if (followNow && !isPlaying && !minuteMode) hourIdx = closestLeadIndex(payload);
+          try {
+            const metaPayload = await mvpRes.value.json();
+            if (metaPayload?.meta) {
+              const oldSig = metaSignature(mvpData);
+              const newSig = metaSignature(metaPayload);
+              if (force || !mvpData || oldSig !== newSig) {
+                frameRequests.clear();
+                pointSeriesKey = "";
+                fullData = null;
+                mvpData = compactSkeleton(metaPayload);
+                if (followNow && !isPlaying && !minuteMode) hourIdx = closestLeadIndex(mvpData);
+                await ensureCompactFrame(domain, activeHour, true);
+                reloaded = true;
+              } else {
+                mvpData = {
+                  ...mvpData,
+                  stations: metaPayload.stations || mvpData.stations,
+                  eta_vectors: metaPayload.eta_vectors || mvpData.eta_vectors,
+                  lead_summaries: metaPayload.lead_summaries || mvpData.lead_summaries,
+                };
+              }
+            }
+          } catch {
+            /* fall through to legacy snapshot */
+          }
+        }
+        if (!reloaded && !mvpData) {
+          try {
+            const legacy = await fetchLegacySnapshot();
+            fullData = legacy;
+            mvpData = legacy;
+            if (followNow && !isPlaying && !minuteMode) hourIdx = closestLeadIndex(legacy);
+          } catch {
+            /* keep current state */
           }
         }
         if (liveRes.status === "fulfilled" && liveRes.value?.ok) {
@@ -327,10 +540,14 @@
         if (repRes.status === "fulfilled" && repRes.value?.ok) {
           recentReports = await repRes.value.json();
         }
-        await loadNowcast();
+        if (nowcastLoaded) await loadNowcast();
       } else {
         const res = await fetch(`./data/mvp_hourly.json?t=${Date.now()}`, { cache: "no-store" });
-        if (res.ok) mvpData = await res.json();
+        if (res.ok) {
+          const legacy = await res.json();
+          fullData = legacy;
+          mvpData = legacy;
+        }
       }
     } catch {
       /* keep current state */
@@ -380,30 +597,52 @@
     return { live, label, age };
   });
 
+  function hazardActions({ rain, wind, raudal, storm }) {
+    const parts = [];
+    if (rain >= 55) parts.push("Evitá zonas bajas y anegables y buscá resguardo seguro.");
+    if (wind >= 55) parts.push("Asegurá objetos sueltos y evitá zonas arboladas.");
+    if (raudal >= 55) parts.push("Evitá cruces de arroyos y calles con historial de raudal.");
+    if (storm >= 55) parts.push("Evitá espacios abiertos y buscá techo seguro.");
+    return parts;
+  }
+
+  function hazardDrivers({ rain, wind, raudal, storm }) {
+    const parts = [];
+    if (rain >= 30) parts.push("lluvia intensa (≥15 mm/h)");
+    if (wind >= 30) parts.push("ráfagas ≥70 km/h");
+    if (raudal >= 30) parts.push("índice de raudal");
+    if (storm >= 30) parts.push("convección organizada");
+    return parts;
+  }
+
   const drawerSummary = $derived.by(() => {
     if (!mvpData) return null;
     const sampleDept = (d) => {
       const { grid, frame } = getBestGridForPoint(mvpData, activeHour, d.lon, d.lat);
+      if (!frame) return { name: d.name, rain: 0, wind: 0, raudal: 0, storm: 0 };
       return {
         name: d.name,
         rain: Math.round(sampleGridValue(frame.rain, grid, d.lon, d.lat) * 100),
         wind: Math.round(sampleGridValue(frame.wind_gust, grid, d.lon, d.lat) * 100),
         raudal: Math.round(sampleGridValue(frame.flash_flood, grid, d.lon, d.lat) * 100),
+        storm: Math.round(sampleGridValue(frame.storm, grid, d.lon, d.lat) * 100),
       };
     };
 
     let rain = 0;
     let wind = 0;
     let raudal = 0;
+    let storm = 0;
     let title = "Paraguay (Nivel Nacional)";
     let peakDept = "";
 
     if (drawerScope === "NAT") {
       for (const d of PY_DEPARTMENTS) {
         const s = sampleDept(d);
-        if (s.rain > rain) { rain = s.rain; peakDept = s.name; }
+        if (s.rain > rain) { rain = s.rain; peakDept = d.name; }
         if (s.wind > wind) wind = s.wind;
         if (s.raudal > raudal) raudal = s.raudal;
+        if (s.storm > storm) storm = s.storm;
       }
     } else {
       const d = PY_DEPARTMENTS.find((x) => x.id === drawerScope) || PY_DEPARTMENTS[1];
@@ -411,29 +650,76 @@
       rain = s.rain;
       wind = s.wind;
       raudal = s.raudal;
+      storm = s.storm;
       title = `${d.name} (${d.region})`;
     }
 
-    const peak = Math.max(rain, wind, raudal);
-    let headline = "Tiempo estable y sin riesgos mayores";
-    let simpleText = "No se esperan lluvias intensas ni ráfagas peligrosas en este horario.";
+    const peak = Math.max(rain, wind, raudal, storm);
+    const hazards = { rain, wind, raudal, storm };
+    const actions = hazardActions(hazards);
+    const drivers = hazardDrivers(hazards);
+    let headline = "Sin amenazas significativas en este horario";
+    let simpleText = "No hay señales de lluvia intensa, ráfagas ≥70 km/h, convección organizada ni raudal en este horario.";
     let badgeColor = "#22c55e";
 
-    if (peak >= 80) {
-      headline = "Tormenta fuerte y ráfagas posibles";
-      simpleText = peakDept
-        ? `Mayor actividad prevista cerca de ${peakDept}. Evitá circular por zonas con raudal y asegurá objetos sueltos.`
-        : "Alta probabilidad de lluvia intensa, viento fuerte o raudal. Buscá resguardo seguro.";
-      badgeColor = "#ef4444";
-    } else if (peak >= 55) {
-      headline = "Lluvias moderadas o viento en aumento";
-      simpleText = peakDept
-        ? `Núcleos de lluvia y ráfagas moderadas hacia ${peakDept}. Mantenete atento a actualizaciones.`
-        : "Probabilidad media de lluvias o ráfagas. Conviene revisar el pronóstico antes de salir.";
-      badgeColor = "#f59e0b";
+    if (peak >= 55) {
+      headline = `Amenaza alta: ${drivers.join(", ") || "revisá el detalle"}`;
+      simpleText = `${peakDept ? `Mayor señal cerca de ${peakDept}. ` : ""}${actions.join(" ")}`;
+      badgeColor = severityColor(peak / 100);
+    } else if (peak >= 30) {
+      headline = `Vigilancia: ${drivers.join(", ") || "señales moderadas"}`;
+      simpleText = "Señales moderadas; mantenete atento a las actualizaciones y a los avisos oficiales de la DMH-DINAC.";
+      badgeColor = severityColor(peak / 100);
     }
 
-    return { title, rain, wind, raudal, headline, simpleText, badgeColor };
+    return { title, rain, wind, raudal, storm, headline, simpleText, badgeColor, drivers, actions, peak };
+  });
+
+  const decisionSummary = $derived.by(() => {
+    if (!mvpData) return null;
+    const place = pickedPoint
+      ? { label: pickedPoint.label || "Punto seleccionado", lon: pickedPoint.lon, lat: pickedPoint.lat }
+      : activeSavedDept
+        ? { label: activeSavedDept.name, lon: activeSavedDept.lon, lat: activeSavedDept.lat }
+        : { label: "Asunción", lon: -57.635, lat: -25.282 };
+    const { grid, frame } = getBestGridForPoint(mvpData, activeHour, place.lon, place.lat);
+    if (!frame) return null;
+    const rain = Math.round(sampleGridValue(frame.rain, grid, place.lon, place.lat) * 100);
+    const wind = Math.round(sampleGridValue(frame.wind_gust, grid, place.lon, place.lat) * 100);
+    const storm = Math.round(sampleGridValue(frame.storm, grid, place.lon, place.lat) * 100);
+    const raudal = Math.round(sampleGridValue(frame.flash_flood, grid, place.lon, place.lat) * 100);
+    const peak = Math.max(rain, wind, storm, raudal);
+    const hazards = { rain, wind, raudal, storm };
+    const drivers = hazardDrivers(hazards);
+    const actions = hazardActions(hazards);
+    const level =
+      peak >= 75
+        ? { label: "PELIGRO ALTO", color: "#ef4444" }
+        : peak >= 55
+          ? { label: "PRECAUCIÓN", color: "#f97316" }
+          : peak >= 30
+            ? { label: "VIGILANCIA", color: "#eab308" }
+            : { label: "SIN AMENAZA SIGNIFICATIVA", color: "#22c55e" };
+    const when = formatAsuncionDateTime(
+      effectiveForecastBaseUtc(mvpData?.meta, nowTick),
+      activeHour
+    );
+    return {
+      place: place.label,
+      rain,
+      wind,
+      storm,
+      raudal,
+      peak,
+      drivers,
+      action: actions.length
+        ? actions.join(" ")
+        : drivers.length
+          ? `Señales moderadas de ${drivers.join(", ")}. Seguí las actualizaciones y los avisos oficiales de la DMH-DINAC.`
+          : "Seguí el pronóstico y los avisos oficiales de la DMH-DINAC.",
+      level,
+      when,
+    };
   });
 
   const maxPct = $derived.by(() => {
@@ -446,8 +732,22 @@
   });
 
   // Severity per hourly step for the timeline sparkline (domain maximum).
+  // Prefer the compact lead summaries so all 25 leads do not require fetching
+  // every grid up front.
   const hourSeverity = $derived.by(() => {
     if (!mvpData) return [];
+    const domainKey = domain === "macro_sa" ? "macro_sa" : "focus_py";
+    const summaries = mvpData.lead_summaries?.[domainKey];
+    if (summaries) {
+      return forecastHours.map((h) => {
+        const s = summaries[String(h)];
+        if (!s) return 0;
+        if (layer === "threat") {
+          return s.peak ?? Math.max(s.rain || 0, s.storm || 0, s.wind_gust || 0, s.hail_proxy || 0, s.flash_flood || 0);
+        }
+        return s[layer] ?? 0;
+      });
+    }
     return forecastHours.map((h) => {
       const { frame } = getRenderGridForDomain(mvpData, h, domain);
       const arr = frame?.[layer] ?? [];
@@ -460,23 +760,47 @@
   const sevDotColor = $derived(severityColor(maxPct / 100));
 
   const pickerSeries = $derived.by(() => {
-    if (!pickedPoint || !mvpData) return [];
-    return forecastHours.map((h) => {
-      const { grid, frame: f } = getBestGridForPoint(mvpData, h, pickedPoint.lon, pickedPoint.lat);
-      const rain = sampleGridValue(f.rain, grid, pickedPoint.lon, pickedPoint.lat);
-      const storm = sampleGridValue(f.storm, grid, pickedPoint.lon, pickedPoint.lat);
-      const wind_gust = sampleGridValue(f.wind_gust, grid, pickedPoint.lon, pickedPoint.lat);
-      const hail_proxy = sampleGridValue(f.hail_proxy, grid, pickedPoint.lon, pickedPoint.lat);
-      const flash_flood = sampleGridValue(f.flash_flood, grid, pickedPoint.lon, pickedPoint.lat);
-      const threat = Math.max(rain, storm, wind_gust, hail_proxy, flash_flood);
-      // Real physical values from NOAA GFS 0.25 deg (never fabricate QNH)
-      const qnh = f.qnh_hpa ? samplePhysicalValue(f.qnh_hpa, grid, pickedPoint.lon, pickedPoint.lat) : null;
-      const rainMmh = f.rain_mmh ? samplePhysicalValue(f.rain_mmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
-      const gustKmh = f.gust_kmh ? samplePhysicalValue(f.gust_kmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
-      const salljKmh = f.sallj_kmh ? samplePhysicalValue(f.sallj_kmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
-      const cape = f.cape_jkg ? samplePhysicalValue(f.cape_jkg, grid, pickedPoint.lon, pickedPoint.lat) : null;
-      return { h, rain, storm, wind_gust, hail_proxy, flash_flood, threat, qnh, rainMmh, gustKmh, salljKmh, cape };
-    });
+    if (!pickedPoint) return [];
+    if (pointSeriesData?.leads?.length) {
+      const byH = new Map(pointSeriesData.leads.map((l) => [l.h, l]));
+      const mapped = forecastHours
+        .map((h) => byH.get(h))
+        .filter(Boolean)
+        .map((l) => ({
+          h: l.h,
+          rain: l.rain,
+          storm: l.storm,
+          wind_gust: l.wind_gust,
+          hail_proxy: l.hail_proxy,
+          flash_flood: l.flash_flood,
+          threat: l.threat,
+          qnh: l.qnh,
+          rainMmh: l.rain_mmh,
+          gustKmh: l.gust_kmh,
+          salljKmh: l.sallj_kmh,
+          cape: l.cape_jkg,
+        }));
+      if (mapped.length) return mapped;
+    }
+    if (!mvpData) return [];
+    return forecastHours
+      .map((h) => {
+        const { grid, frame: f } = getBestGridForPoint(mvpData, h, pickedPoint.lon, pickedPoint.lat);
+        if (!f) return null;
+        const rain = sampleGridValue(f.rain, grid, pickedPoint.lon, pickedPoint.lat);
+        const storm = sampleGridValue(f.storm, grid, pickedPoint.lon, pickedPoint.lat);
+        const wind_gust = sampleGridValue(f.wind_gust, grid, pickedPoint.lon, pickedPoint.lat);
+        const hail_proxy = sampleGridValue(f.hail_proxy, grid, pickedPoint.lon, pickedPoint.lat);
+        const flash_flood = sampleGridValue(f.flash_flood, grid, pickedPoint.lon, pickedPoint.lat);
+        const threat = Math.max(rain, storm, wind_gust, hail_proxy, flash_flood);
+        const qnh = f.qnh_hpa ? samplePhysicalValue(f.qnh_hpa, grid, pickedPoint.lon, pickedPoint.lat) : null;
+        const rainMmh = f.rain_mmh ? samplePhysicalValue(f.rain_mmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
+        const gustKmh = f.gust_kmh ? samplePhysicalValue(f.gust_kmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
+        const salljKmh = f.sallj_kmh ? samplePhysicalValue(f.sallj_kmh, grid, pickedPoint.lon, pickedPoint.lat) : null;
+        const cape = f.cape_jkg ? samplePhysicalValue(f.cape_jkg, grid, pickedPoint.lon, pickedPoint.lat) : null;
+        return { h, rain, storm, wind_gust, hail_proxy, flash_flood, threat, qnh, rainMmh, gustKmh, salljKmh, cape };
+      })
+      .filter(Boolean);
   });
 
   const currentPick = $derived(pickerSeries[hourIdx] ?? null);
@@ -862,6 +1186,35 @@
     flashShareStatus(ok ? "copied" : "error");
   }
 
+  // Non-critical metadata (sources, stations, GOES feed/products) is fetched
+  // in parallel and applied as each response arrives. It must never block the
+  // hourly grid or the first map frame: /api/goes/glm.json alone can take >2 s.
+  async function loadAuxiliaryData() {
+    const load = async (url, apply) => {
+      try {
+        const res = await fetch(url);
+        if (res.ok) apply(await res.json());
+      } catch {
+        /* optional metadata */
+      }
+    };
+    await Promise.allSettled([
+      load("/api/sources", (data) => { sources = data; }),
+      load("/api/stations/live", (data) => { liveSnapshot = data; }),
+      load("/api/goes/glm.json", (data) => {
+        glmMeta = data;
+        satGlmAvailable = (data?.n_flashes || 0) > 0;
+      }),
+      load("/api/goes/products.json", (data) => {
+        // Do not probe c13.png with a HEAD request: a missing IR artifact would
+        // still surface a 404 in the console. The quantitative products summary
+        // is the availability signal for C13; GLM can exist without the IR PNG.
+        satIrAvailable = data?.bands?.C13?.status === "ok";
+        satIrVersion = data?.generated_utc || data?.frame_utc || "";
+      }),
+    ]);
+  }
+
   onMount(async () => {
     places = migrateLegacyPlaces();
     activeSaved = activePlace();
@@ -891,38 +1244,29 @@
 
     let loaded = null;
     if (!STATIC_MODE) {
+      // Start optional metadata immediately, in parallel with the map payload.
+      void loadAuxiliaryData();
+      // Compact meta payload (~few kB) + one binary frame on demand. If the
+      // compact endpoints are not deployed yet, fall back to the legacy full
+      // snapshot once.
       try {
-        const apiRes = await fetch("/api/mvp_hourly.json");
-        if (apiRes.ok) loaded = await apiRes.json();
-      } catch { /* demo fallback */ }
-      try {
-        const srcRes = await fetch("/api/sources");
-        if (srcRes.ok) sources = await srcRes.json();
-      } catch { /* demo fallback */ }
-      try {
-        const liveRes = await fetch("/api/stations/live");
-        if (liveRes.ok) liveSnapshot = await liveRes.json();
-      } catch { /* demo fallback */ }
-      try {
-        const glmRes = await fetch("/api/goes/glm.json");
-        if (glmRes.ok) glmMeta = await glmRes.json();
-      } catch { /* demo fallback */ }
-      // Do not probe c13.png with a HEAD request: a missing IR artifact would
-      // still surface a 404 in the console. The quantitative products summary
-      // is the availability signal for C13; GLM can exist without the IR PNG.
-      try {
-        const prodRes = await fetch("/api/goes/products.json");
-        if (prodRes.ok) {
-          const products = await prodRes.json();
-          satIrAvailable = products?.bands?.C13?.status === "ok";
-          satIrVersion = products?.generated_utc || products?.frame_utc || "";
+        const metaRes = await fetch("/api/mvp_hourly.meta.json");
+        if (metaRes.ok) {
+          const metaPayload = await metaRes.json();
+          if (metaPayload?.meta) loaded = compactSkeleton(metaPayload);
         }
-      } catch { /* no IR */ }
-      satGlmAvailable = (glmMeta?.n_flashes || 0) > 0;
+      } catch { /* legacy fallback below */ }
+      if (!loaded) {
+        try {
+          loaded = await fetchLegacySnapshot();
+          fullData = loaded;
+        } catch { /* demo fallback below */ }
+      }
     }
     if (!loaded) {
       const dataRes = await fetch("./data/mvp_hourly.json");
       loaded = await dataRes.json();
+      fullData = loaded;
     }
 
     mvpData = loaded;
@@ -931,17 +1275,13 @@
     // initial time, not "now".
     hourIdx = closestLeadIndex(loaded);
 
-    // If the live field has a raudal signal, open on Raudal instead of the
-    // broad "threat" composite. This makes the dynamic layer visible without
-    // hiding the other hazards.
-    const frame0 = loaded?.py_frames?.["0"]?.flash_flood || [];
-    if (layer === "threat" && frame0.some((v) => Number(v) >= 30)) {
-      layer = "flash_flood";
-    }
-
-    // A shared link wins over both the defaults and the raudal heuristic:
+    // A shared link wins over the defaults and the camera/domain choice:
     // it encodes an explicit layer, sub-mode, domain and forecast lead.
     applySharedView(sharedView, loaded);
+    if (!STATIC_MODE && !hasAllFrames(mvpData)) {
+      const h = forecastHours[hourIdx] ?? activeHour;
+      await ensureCompactFrame(domain, h);
+    }
 
     if (!STATIC_MODE) {
       const loadStations = async () => {
@@ -952,29 +1292,46 @@
           /* keep the last snapshot */
         }
       };
-      loadStations();
+      // The initial station snapshot was already requested by loadAuxiliaryData().
       stationsTimer = setInterval(loadStations, 300000);
       // The NWP cycle changes every 6 h and the server reloads artifacts on a
       // 10 min cadence. Poll the same cadence so an open tab never keeps a
       // stale cycle until the user reloads the page.
       const loadMvp = async () => {
         try {
-          const res = await fetch("/api/mvp_hourly.json", { cache: "no-store" });
+          const res = await fetch("/api/mvp_hourly.meta.json", { cache: "no-cache" });
           if (!res.ok) return;
-          const payload = await res.json();
-          if (payload?.meta) {
-            mvpData = payload;
+          const metaPayload = await res.json();
+          if (!metaPayload?.meta) return;
+          if (metaSignature(metaPayload) !== metaSignature(mvpData)) {
+            frameRequests.clear();
+            pointSeriesKey = "";
+            fullData = null;
+            mvpData = compactSkeleton(metaPayload);
             if (followNow && !isPlaying && !minuteMode) {
-              hourIdx = closestLeadIndex(payload);
+              hourIdx = closestLeadIndex(mvpData);
             }
+            await ensureCompactFrame(domain, activeHour);
+          } else {
+            // Same NWP cycle: refresh the small metadata (stations/ETA/lead
+            // summaries) without re-downloading grid frames.
+            mvpData = {
+              ...mvpData,
+              stations: metaPayload.stations || mvpData.stations,
+              eta_vectors: metaPayload.eta_vectors || mvpData.eta_vectors,
+              lead_summaries: metaPayload.lead_summaries || mvpData.lead_summaries,
+            };
           }
         } catch {
           /* keep the last live payload */
         }
       };
       nwpTimer = setInterval(loadMvp, 600000);
-      ensureNowcast(false);
-      nowcastTimer = setInterval(() => loadNowcast(), 600000);
+      // The 0-60 min ensemble is multi-megabyte: load it only after the user
+      // asks for minute mode, opens the nowcast panel or selects Raudal.
+      nowcastTimer = setInterval(() => {
+        if (nowcastLoaded) void loadNowcast();
+      }, 600000);
       const loadReports = async () => {
         try {
           const res = await fetch("/api/reports?format=geojson");
@@ -1106,7 +1463,7 @@
         class="circle-icon-btn top-refresh-btn"
         class:spinning={refreshing}
         disabled={refreshing}
-        onclick={refreshMapData}
+        onclick={() => refreshMapData(true)}
         aria-label="Actualizar datos del mapa"
         title="Actualizar pronóstico y capas del mapa"
         style="width:36px;height:36px;opacity:0.78;"
@@ -1132,15 +1489,69 @@
         type="button"
         onclick={openActiveSaved}
         aria-label={`Ver ${activeSaved.label}: ${hudThreat.label}`}
-        style="display:flex;align-items:center;gap:6px;margin-left:8px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.82);color:#e2e8f0;font-size:12px;cursor:pointer;pointer-events:auto;max-width:min(195px, calc(100vw - 175px));"
+        style="display:flex;align-items:center;gap:6px;margin-left:8px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.82);color:#e2e8f0;font-size:12px;cursor:pointer;pointer-events:auto;max-width:min(190px, calc(100vw - 285px));"
       >
         <span style="width:9px;height:9px;border-radius:50%;background:{hudThreat.color};flex-shrink:0;"></span>
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{activeSaved.label}</span>
         <small style="color:{hudThreat.color};white-space:nowrap;">{hudThreat.label}</small>
       </button>
     {/if}
+    <button
+      type="button"
+      class="bm-tab mode-toggle"
+      onclick={() => (expertMode = !expertMode)}
+      aria-pressed={expertMode}
+      title={expertMode ? "Cambiar a vista ciudadano (resumen simple)" : "Cambiar a vista técnica (capas y detalles)"}
+    >
+      {expertMode ? "🧭 Ciudadano" : "🔬 Técnico"}
+    </button>
   </div>
 </header>
+
+<div class="ara-status-chip" role="status" aria-live="polite">
+  <span>Experimental · NO OFICIAL DMH</span>
+  <small>{dataStatus.label}{dataStatus.age ? ` · ${dataStatus.age}` : ""}</small>
+</div>
+
+{#if decisionOpen && decisionSummary}
+  <aside
+    class="decision-card"
+    aria-label="Resumen ciudadano para decidir"
+    style="border-left-color:{decisionSummary.level.color};"
+  >
+    <div class="decision-head">
+      <div>
+        <span class="decision-kicker">Para {decisionSummary.place} · {decisionSummary.when} PY</span>
+        <strong class="decision-level" style="color:{decisionSummary.level.color};">
+          {decisionSummary.level.label}
+        </strong>
+      </div>
+      <button type="button" class="sheet-close decision-close" onclick={dismissDecision} aria-label="Cerrar resumen ciudadano">✕</button>
+    </div>
+    {#if decisionSummary.drivers.length}
+      <div class="decision-drivers">
+        {#each decisionSummary.drivers as driver}
+          <span class="decision-chip">{driver}</span>
+        {/each}
+      </div>
+    {/if}
+    <p class="decision-action">{decisionSummary.action}</p>
+    <p class="decision-foot">
+      Probabilidades e índices experimentales, no calibrados. No es un aviso oficial.
+      <a href="https://www.meteorologia.gov.py/avisos/" target="_blank" rel="noopener">Avisos oficiales DMH-DINAC ↗</a>
+    </p>
+    <div class="decision-actions">
+      <button
+        type="button"
+        class="bm-tab"
+        onclick={() => { expertMode = true; layersOpen = true; }}
+      >
+        Capas y detalle técnico
+      </button>
+      <a class="bm-tab" href="/impacto/">Qué hacer</a>
+    </div>
+  </aside>
+{/if}
 
 {#if drawerOpen}
   <div class="drawer-backdrop" onclick={() => (drawerOpen = false)} role="presentation"></div>
@@ -1179,11 +1590,12 @@
               impulsa.
             </li>
             <li>
-              <strong>Lluvia vs Convección.</strong> Lluvia es probabilidad de lluvia;
-              Convección es probabilidad de tormenta organizada. No son lo mismo.
+              <strong>Lluvia vs Convección.</strong> Lluvia intensa es la probabilidad de
+              lluvia ≥15 mm/h (GEFS); Convección es la probabilidad de tormenta organizada.
+              No son lo mismo y no equivalen a lluvia acumulada.
             </li>
             <li>
-              <strong>Movete en el tiempo.</strong> La barra +0h…+24h cambia el pronóstico.
+              <strong>Movete en el tiempo.</strong> La barra de horas cambia el pronóstico.
               El satélite muestra la nube actual, no el paso temporal.
             </li>
             <li>
@@ -1254,10 +1666,14 @@
           </div>
 
           <div class="drawer-stat-row">
-            <div class="drawer-stat"><span>Lluvia</span><strong>{drawerSummary.rain}%</strong></div>
-            <div class="drawer-stat"><span>Viento</span><strong>{drawerSummary.wind}%</strong></div>
-            <div class="drawer-stat"><span>Raudal</span><strong>{drawerSummary.raudal}%</strong></div>
+            <div class="drawer-stat" title="Probabilidad GEFS de lluvia ≥15 mm/h"><span>Lluvia ≥15</span><strong>{drawerSummary.rain}%</strong></div>
+            <div class="drawer-stat" title="Probabilidad GEFS de ráfaga ≥70 km/h"><span>Viento ≥70</span><strong>{drawerSummary.wind}%</strong></div>
+            <div class="drawer-stat" title="Índice de convección organizada; no es lluvia"><span>Convec.</span><strong>{drawerSummary.storm}%</strong></div>
+            <div class="drawer-stat" title="Índice de raudal no calibrado"><span>Raudal</span><strong>{drawerSummary.raudal}%</strong></div>
           </div>
+          <small class="al-impact-note">
+            Lluvia = P(≥15 mm/h) · Viento = P(ráfaga ≥70 km/h) · Convección y Raudal = índices no calibrados.
+          </small>
 
           {#if drawerScope !== "NAT"}
             <button
@@ -1293,7 +1709,13 @@
       <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">
         Alertas y reportes
       </div>
-      <button class="drawer-nav-btn" type="button" onclick={() => { refreshMapData(); drawerOpen = false; }}>
+      {#if !decisionOpen}
+        <button class="drawer-nav-btn" type="button" onclick={() => { decisionOpen = true; drawerOpen = false; }}>
+          <span>🧭 Mostrar resumen ciudadano</span>
+          <span>›</span>
+        </button>
+      {/if}
+      <button class="drawer-nav-btn" type="button" onclick={() => { void refreshMapData(true); drawerOpen = false; }}>
         <span>🔄 Actualizar mapa</span>
         <span>›</span>
       </button>
@@ -1301,11 +1723,11 @@
         <span>⏱ Ahora (0–60 min)</span>
         <span>›</span>
       </button>
-      <button class="drawer-nav-btn" type="button" onclick={() => { alertsOpen = true; drawerOpen = false; }}>
+      <button class="drawer-nav-btn" type="button" onclick={() => { alertsOpen = true; drawerOpen = false; void ensureFullData(); }}>
         <span>🔔 Configurar alertas</span>
         <span>›</span>
       </button>
-      <button class="drawer-nav-btn" type="button" onclick={() => { bulletinOpen = true; drawerOpen = false; }}>
+      <button class="drawer-nav-btn" type="button" onclick={() => { bulletinOpen = true; drawerOpen = false; void ensureFullData(); }}>
         <span>📋 Boletín por Departamento</span>
         <span>›</span>
       </button>
@@ -1481,7 +1903,7 @@
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px;">
       <button class="bm-tab" type="button" onclick={savePickedPlace}>⭐ Guardar lugar</button>
       <button class="bm-tab" type="button" onclick={openReportHere}>📸 Reportar aquí</button>
-      <button class="bm-tab" type="button" onclick={() => (alertsOpen = true)}>🔔 Alertas</button>
+      <button class="bm-tab" type="button" onclick={() => { alertsOpen = true; void ensureFullData(); }}>🔔 Alertas</button>
       <button class="bm-tab" type="button" onclick={copyWhatsApp}>📋 WhatsApp</button>
     </div>
     {#if saveStatus}
@@ -1558,7 +1980,7 @@
       {/if}
 
       <div class="hazard-matrix">
-        {#each [["rain", "Lluvia"], ["storm", "Torm."], ["wind_gust", "Viento"], ["hail_proxy", "Granizo*"], ["flash_flood", "Raudal"]] as [k, lbl]}
+        {#each [["rain", "Lluvia ≥15"], ["storm", "Convec."], ["wind_gust", "Viento ≥70"], ["hail_proxy", "Granizo*"], ["flash_flood", "Raudal"]] as [k, lbl]}
           {@const pct = Math.round(currentPick[k] * 100)}
           {@const col = severityColor(currentPick[k])}
           <div class="hm-cell" style="border-top: 2px solid {col}">
@@ -1569,9 +1991,9 @@
       </div>
 
       <div class="sheet-note">
-        <strong>Por qué:</strong> Raudal {Math.round((currentPick.flash_flood || 0) * 100)}% combina lluvia
-        {Math.round((currentPick.rain || 0) * 100)}%, humedad antecedente y susceptibilidad estática del terreno.
-        Es un índice de screening, no una probabilidad calibrada ni una profundidad de inundación.
+        <strong>Por qué:</strong> Lluvia = P(≥15 mm/h) GEFS; Viento = P(ráfaga ≥70 km/h) GEFS;
+        Convección y Raudal son índices de screening no calibrados (no probabilidades ni profundidad de inundación).
+        Raudal combina lluvia intensa, humedad antecedente y susceptibilidad estática del terreno.
       </div>
 
       {#if nearbyStationHit}
@@ -1727,10 +2149,12 @@
 </section>
 
 {#if bulletinOpen}
-  {#await import("./lib/BulletinModal.svelte") then { default: BulletinModal }}
+  {#await import("./lib/BulletinModal.svelte")}
+    <div class="sheet-note" role="status">Cargando boletín…</div>
+  {:then { default: BulletinModal }}
     <BulletinModal
       open={bulletinOpen}
-      {mvpData}
+      mvpData={fullData || mvpData}
       {sources}
       activeHourIdx={hourIdx}
       onClose={() => (bulletinOpen = false)}
@@ -1740,21 +2164,29 @@
         followNow = false;
       }}
     />
+  {:catch}
+    <div class="sheet-note" role="alert">No se pudo cargar el boletín (el sitio pudo actualizarse). <button class="bm-tab" type="button" onclick={() => location.reload()}>Recargar</button></div>
   {/await}
 {/if}
 
 {#if alertsOpen}
-  {#await import("./lib/AlertsModal.svelte") then { default: AlertsModal }}
+  {#await import("./lib/AlertsModal.svelte")}
+    <div class="sheet-note" role="status">Cargando alertas…</div>
+  {:then { default: AlertsModal }}
     <AlertsModal
       open={alertsOpen}
-      {mvpData}
+      mvpData={fullData || mvpData}
       onClose={() => (alertsOpen = false)}
     />
+  {:catch}
+    <div class="sheet-note" role="alert">No se pudo cargar el panel de alertas. <button class="bm-tab" type="button" onclick={() => location.reload()}>Recargar</button></div>
   {/await}
 {/if}
 
 {#if reportOpen}
-  {#await import("./lib/ReportModal.svelte") then { default: ReportModal }}
+  {#await import("./lib/ReportModal.svelte")}
+    <div class="sheet-note" role="status">Cargando formulario…</div>
+  {:then { default: ReportModal }}
     <ReportModal
       open={reportOpen}
       initialDept={pickedPoint ? nearestDepartment(pickedPoint.lon, pickedPoint.lat).id : null}
@@ -1764,21 +2196,30 @@
         : null}
       onClose={() => (reportOpen = false)}
     />
+  {:catch}
+    <div class="sheet-note" role="alert">No se pudo cargar el formulario de reporte. <button class="bm-tab" type="button" onclick={() => location.reload()}>Recargar</button></div>
   {/await}
 {/if}
 
 {#if scienceOpen}
-  {#await import("./lib/ScienceModal.svelte") then { default: ScienceModal }}
+  {#await import("./lib/ScienceModal.svelte")}
+    <div class="sheet-note" role="status">Cargando verificación…</div>
+  {:then { default: ScienceModal }}
     <ScienceModal
       open={scienceOpen}
       {mvpData}
+      {activeHour}
       onClose={() => (scienceOpen = false)}
     />
+  {:catch}
+    <div class="sheet-note" role="alert">No se pudo cargar el panel de verificación. <button class="bm-tab" type="button" onclick={() => location.reload()}>Recargar</button></div>
   {/await}
 {/if}
 
 {#if nowcastOpen}
-  {#await import("./lib/NowcastNow.svelte") then { default: NowcastNow }}
+  {#await import("./lib/NowcastNow.svelte")}
+    <div class="sheet-note" role="status">Cargando nowcast…</div>
+  {:then { default: NowcastNow }}
     <NowcastNow
       open={nowcastOpen}
       det={nowcastDet}
@@ -1786,6 +2227,8 @@
       point={nowcastPoint}
       onClose={() => (nowcastOpen = false)}
     />
+  {:catch}
+    <div class="sheet-note" role="alert">No se pudo cargar el panel de nowcast. <button class="bm-tab" type="button" onclick={() => location.reload()}>Recargar</button></div>
   {/await}
 {/if}
 

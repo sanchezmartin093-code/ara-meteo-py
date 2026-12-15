@@ -188,6 +188,11 @@ pub struct AlertsFeedJson {
     pub data_mode: String,
     pub alerts_count: usize,
     pub alerts: Vec<PublicAlert>,
+    /// True when shadow mode withholds the public feed. Diagnostics remain
+    /// available through internal verification counters and the preview API.
+    pub public_feeds_withheld: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub withheld_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -428,16 +433,192 @@ pub(crate) fn build_sectoral_impacts(
     }
 }
 
-fn sample_grid_pct(values: &[u8], grid: &GridSpec, lon: f64, lat: f64) -> u8 {
-    if values.is_empty() || grid.nx < 2 || grid.ny < 2 {
-        return 0;
+fn normalize_geo_name(name: &str) -> String {
+    name.trim()
+        .to_lowercase()
+        .replace(['á', 'à', 'ä'], "a")
+        .replace(['é', 'è', 'ë'], "e")
+        .replace(['í', 'ì', 'ï'], "i")
+        .replace(['ó', 'ò', 'ö'], "o")
+        .replace(['ú', 'ù', 'ü'], "u")
+        .replace('ñ', "n")
+        .replace("pdte. hayes", "presidente hayes")
+}
+
+fn parse_ring(value: &serde_json::Value) -> Vec<(f64, f64)> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pt| {
+            let arr = pt.as_array()?;
+            let lon = arr.first()?.as_f64()?;
+            let lat = arr.get(1)?.as_f64()?;
+            Some((lon, lat))
+        })
+        .collect()
+}
+
+/// Real department polygons (outer rings + holes ignored for containment as
+/// ray-casting with all rings toggled handles the common simple polygons).
+/// Loaded once from the public GeoJSON already shipped to the web client.
+fn dept_polygons() -> &'static BTreeMap<String, Vec<Vec<(f64, f64)>>> {
+    static POLYGONS: OnceLock<BTreeMap<String, Vec<Vec<(f64, f64)>>>> = OnceLock::new();
+    POLYGONS.get_or_init(|| {
+        let raw = include_str!("../../../web/public/data/paraguay_adm1.geojson");
+        let root: serde_json::Value =
+            serde_json::from_str(raw).unwrap_or(serde_json::Value::Null);
+        let mut map = BTreeMap::new();
+        for feature in root["features"].as_array().into_iter().flatten() {
+            let name = feature["properties"]["name"].as_str().unwrap_or("");
+            if name.is_empty() {
+                continue;
+            }
+            let geom = &feature["geometry"];
+            let mut rings = Vec::new();
+            match geom["type"].as_str() {
+                Some("Polygon") => {
+                    for ring in geom["coordinates"].as_array().into_iter().flatten() {
+                        let pts = parse_ring(ring);
+                        if pts.len() >= 3 {
+                            rings.push(pts);
+                        }
+                    }
+                }
+                Some("MultiPolygon") => {
+                    for poly in geom["coordinates"].as_array().into_iter().flatten() {
+                        for ring in poly.as_array().into_iter().flatten() {
+                            let pts = parse_ring(ring);
+                            if pts.len() >= 3 {
+                                rings.push(pts);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            if !rings.is_empty() {
+                map.insert(normalize_geo_name(name), rings);
+            }
+        }
+        map
+    })
+}
+
+fn dept_rings(dept: &DeptDef) -> Option<&'static Vec<Vec<(f64, f64)>>> {
+    dept_polygons().get(&normalize_geo_name(dept.name))
+}
+
+fn point_in_ring(lon: f64, lat: f64, ring: &[(f64, f64)]) -> bool {
+    let mut inside = false;
+    let mut j = ring.len().saturating_sub(1);
+    for i in 0..ring.len() {
+        let (xi, yi) = ring[i];
+        let (xj, yj) = ring[j];
+        let intersects =
+            ((yi > lat) != (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi);
+        if intersects {
+            inside = !inside;
+        }
+        j = i;
     }
+    inside
+}
+
+fn point_in_dept(lon: f64, lat: f64, rings: &[Vec<(f64, f64)>]) -> bool {
+    // Even-odd across all rings also handles holes in GeoJSON polygons.
+    let mut inside = false;
+    for ring in rings {
+        let min_lon = ring.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+        let max_lon = ring.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
+        let min_lat = ring.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+        let max_lat = ring.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+        if lon < min_lon || lon > max_lon || lat < min_lat || lat > max_lat {
+            continue;
+        }
+        if point_in_ring(lon, lat, ring) {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// Indices of national-grid cells whose centers fall inside the department
+/// polygon. Falls back to the nearest grid cell to the centroid when no cell
+/// center is inside (e.g. synthetic tiny test grids or very small areas).
+fn dept_cell_indices(grid: &GridSpec, dept: &DeptDef) -> Vec<usize> {
     let [w, s, e, n] = grid.bbox;
-    let fx = ((lon - w) / (e - w)).clamp(0.0, 1.0) * (grid.nx - 1) as f64;
-    let fy = ((n - lat) / (n - s)).clamp(0.0, 1.0) * (grid.ny - 1) as f64;
-    let ix = (fx.round() as usize).min(grid.nx - 1);
-    let iy = (fy.round() as usize).min(grid.ny - 1);
-    values.get(iy * grid.nx + ix).copied().unwrap_or(0)
+    if grid.nx < 2 || grid.ny < 2 {
+        return vec![0];
+    }
+    let dlon = (e - w) / (grid.nx - 1) as f64;
+    let dlat = (n - s) / (grid.ny - 1) as f64;
+    let mut cells = Vec::new();
+    if let Some(rings) = dept_rings(dept) {
+        let all: Vec<(f64, f64)> = rings.iter().flatten().copied().collect();
+        let min_lon = all.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+        let max_lon = all.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
+        let min_lat = all.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+        let max_lat = all.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+        let iy_min = (((n - max_lat) / dlat).floor() as isize).clamp(0, grid.ny as isize - 1);
+        let iy_max = (((n - min_lat) / dlat).ceil() as isize).clamp(0, grid.ny as isize - 1);
+        let ix_min = (((min_lon - w) / dlon).floor() as isize).clamp(0, grid.nx as isize - 1);
+        let ix_max = (((max_lon - w) / dlon).ceil() as isize).clamp(0, grid.nx as isize - 1);
+        for iy in iy_min..=iy_max {
+            let lat = n - iy as f64 * dlat;
+            for ix in ix_min..=ix_max {
+                let lon = w + ix as f64 * dlon;
+                if point_in_dept(lon, lat, rings) {
+                    cells.push(iy as usize * grid.nx + ix as usize);
+                }
+            }
+        }
+    }
+    if cells.is_empty() {
+        let fx = ((dept.lon - w) / (e - w)).clamp(0.0, 1.0) * (grid.nx - 1) as f64;
+        let fy = ((n - dept.lat) / (n - s)).clamp(0.0, 1.0) * (grid.ny - 1) as f64;
+        let ix = (fx.round() as usize).min(grid.nx - 1);
+        let iy = (fy.round() as usize).min(grid.ny - 1);
+        cells.push(iy * grid.nx + ix);
+    }
+    cells
+}
+
+fn max_u8_cells(values: &[u8], cells: &[usize]) -> u8 {
+    cells
+        .iter()
+        .filter_map(|&i| values.get(i))
+        .copied()
+        .max()
+        .unwrap_or(0)
+}
+
+fn max_f32_cells(values: &Option<Vec<f32>>, cells: &[usize]) -> Option<f32> {
+    let vals = values.as_ref()?;
+    cells
+        .iter()
+        .filter_map(|&i| vals.get(i))
+        .copied()
+        .filter(|v| v.is_finite())
+        .reduce(f32::max)
+}
+
+fn action_for_hazards(max_wind: u8, max_rain: u8, max_raudal: u8) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    if max_wind >= 55 {
+        parts.push("Asegurá objetos sueltos y evitá zonas arboladas o tendidos eléctricos.");
+    }
+    if max_raudal >= 55 {
+        parts.push("Evitá cruces de arroyos y calles con historial de raudal.");
+    }
+    if max_rain >= 55 {
+        parts.push("Evitá zonas bajas y anegables y buscá resguardo seguro.");
+    }
+    if parts.is_empty() {
+        "Seguí las indicaciones de la DMH-DINAC y monitoreá actualizaciones.".to_string()
+    } else {
+        parts.join(" ")
+    }
 }
 
 pub fn evaluate_public_alerts(
@@ -458,7 +639,18 @@ pub fn evaluate_public_alerts(
     let date_part = stamp.get(0..8).unwrap_or("20261211");
     let time_part = stamp.get(9..13).unwrap_or("0000");
     let issued = format_epoch_utc(now_sec);
-    let valid_to = format_epoch_utc(now_sec + 3 * 3600);
+    // The evaluation window is the next 6 h from the first lead available in
+    // the trimmed live artifact (leads are hours since the NWP cycle). The old
+    // `h_num > 6` loop accidentally evaluated only lead 6 when the live
+    // artifact started at 6, ignoring the actual future hours.
+    let mut leads: Vec<u32> = py_frames
+        .keys()
+        .filter_map(|k| k.parse::<u32>().ok())
+        .collect();
+    leads.sort_unstable();
+    let first_hour = leads.first().copied().unwrap_or(0);
+    let window_end = first_hour.saturating_add(6);
+    let valid_to = format_epoch_utc(now_sec + 6 * 3600);
 
     let mut alerts = Vec::new();
     let filter_upper = dept_filter.map(|s| s.trim().to_ascii_uppercase());
@@ -469,43 +661,80 @@ pub fn evaluate_public_alerts(
                 continue;
             }
         }
+        let cells = dept_cell_indices(py_grid, dept);
 
         let mut max_wind = 0u8;
         let mut max_rain = 0u8;
         let mut max_raudal = 0u8;
         let mut max_storm = 0u8;
         let mut max_hail = 0u8;
-        let mut best_hour = 0u32;
+        let mut max_gust_kmh: Option<f32> = None;
+        let mut max_rain_mmh: Option<f32> = None;
+        let mut best_hour = first_hour;
+        let mut best_peak = 0u8;
 
         for (h_str, frame) in py_frames {
             let h_num: u32 = h_str.parse().unwrap_or(0);
-            if h_num > 6 {
+            if h_num < first_hour || h_num > window_end {
                 continue;
             }
-            let w = sample_grid_pct(&frame.wind_gust, py_grid, dept.lon, dept.lat);
-            let r = sample_grid_pct(&frame.rain, py_grid, dept.lon, dept.lat);
-            let fl = sample_grid_pct(&frame.flash_flood, py_grid, dept.lon, dept.lat);
-            let st = sample_grid_pct(&frame.storm, py_grid, dept.lon, dept.lat);
-            let ha = sample_grid_pct(&frame.hail_proxy, py_grid, dept.lon, dept.lat);
+            let w = max_u8_cells(&frame.wind_gust, &cells);
+            let r = match frame.rain_torrential.as_deref() {
+                Some(v) if !v.is_empty() => max_u8_cells(v, &cells),
+                _ => max_u8_cells(&frame.rain, &cells),
+            };
+            let fl = max_u8_cells(&frame.flash_flood, &cells);
+            let st = max_u8_cells(&frame.storm, &cells);
+            let ha = max_u8_cells(&frame.hail_proxy, &cells);
             max_storm = max_storm.max(st);
             max_hail = max_hail.max(ha);
-            if w > max_wind {
-                max_wind = w;
+            max_wind = max_wind.max(w);
+            max_rain = max_rain.max(r);
+            max_raudal = max_raudal.max(fl);
+            if let Some(g) = max_f32_cells(&frame.gust_kmh, &cells) {
+                max_gust_kmh = Some(max_gust_kmh.map_or(g, |old| old.max(g)));
+            }
+            if let Some(rr) = max_f32_cells(&frame.rain_mmh, &cells) {
+                max_rain_mmh = Some(max_rain_mmh.map_or(rr, |old| old.max(rr)));
+            }
+            let frame_peak = w.max(r).max(fl);
+            if frame_peak > best_peak {
+                best_peak = frame_peak;
                 best_hour = h_num;
-            }
-            if r > max_rain {
-                max_rain = r;
-                if r >= max_wind {
-                    best_hour = h_num;
-                }
-            }
-            if fl > max_raudal {
-                max_raudal = fl;
             }
         }
 
         let peak = max_wind.max(max_rain).max(max_raudal);
         if peak < 50 {
+            continue;
+        }
+
+        // Independent evidence channels. Naranja/rojo require at least two
+        // distinct triggers; a single trigger never gets a fabricated second
+        // one (the previous `nowcast_window=+6h` placeholder is gone).
+        let mut triggers = Vec::new();
+        if max_wind >= 50 {
+            triggers.push(format!("wind_gust_proxy>={max_wind}%"));
+        }
+        if let Some(g) = max_gust_kmh.filter(|g| *g >= 70.0) {
+            triggers.push(format!("gfs_gust>={g:.0}km/h"));
+        }
+        if max_rain >= 50 {
+            triggers.push(format!("rain_torrential_proxy>={max_rain}%"));
+        }
+        if let Some(rr) = max_rain_mmh.filter(|rr| *rr >= 30.0) {
+            triggers.push(format!("gfs_rain_rate>={rr:.0}mm/h"));
+        }
+        if max_raudal >= 50 {
+            triggers.push(format!("flash_flood_proxy>={max_raudal}%"));
+        }
+        if max_storm >= 70 {
+            triggers.push(format!("storm_proxy>={max_storm}%"));
+        }
+        if triggers.len() < 2 {
+            // Fail closed: no single-source orange/red (or schema-invalid
+            // yellow) item leaves the engine. Shadow diagnostics can still see
+            // the raw fields through `/api/verification` and artifacts.
             continue;
         }
 
@@ -525,20 +754,6 @@ pub fn evaluate_public_alerts(
         let action = CivilProtectionLevel::from_impact(impact.level);
         let level = action.as_str();
 
-        let mut triggers = Vec::new();
-        if max_wind >= 50 {
-            triggers.push(format!("wind_gust_proxy>={max_wind}%"));
-        }
-        if max_rain >= 50 {
-            triggers.push(format!("rain_proxy>={max_rain}%"));
-        }
-        if max_raudal >= 50 {
-            triggers.push(format!("flash_flood_proxy>={max_raudal}%"));
-        }
-        if triggers.len() < 2 {
-            triggers.push(format!("nowcast_window=+{best_hour}h"));
-        }
-
         let sources = vec![
             format!("nwp:{data_mode}"),
             "goes19:abi_glm".to_string(),
@@ -546,17 +761,16 @@ pub fn evaluate_public_alerts(
         ];
 
         let confidence = if peak >= 75 { "medium" } else { "low" };
-        let sectoral_impacts =
-            build_sectoral_impacts(
-                max_wind,
-                max_rain,
-                max_raudal,
-                max_storm,
-                max_hail,
-                confidence,
-                dept.lon,
-                dept.lat,
-            );
+        let sectoral_impacts = build_sectoral_impacts(
+            max_wind,
+            max_rain,
+            max_raudal,
+            max_storm,
+            max_hail,
+            confidence,
+            dept.lon,
+            dept.lat,
+        );
 
         let suffix = format!(
             "{:03}{:03}",
@@ -566,51 +780,47 @@ pub fn evaluate_public_alerts(
         let alert_id = format!("ara-{date_part}T{time_part}Z-{suffix}");
 
         let msg_es = format!(
-            "[{}] {} ({} · +{}h, máx {}%). Viento {}%, Lluvia {}%, Raudal {}%. Experimental NO OFICIAL DMH.",
+            "[{}] {} ({} · +{}h, P30 máx {}%). Lluvia ≥30 mm/h {}%, ráfaga ≥70 km/h {}%, raudal {}%. Experimental NO OFICIAL DMH.",
             level.to_ascii_uppercase(),
             dept.name,
             hazard,
             best_hour,
             peak,
-            max_wind,
             max_rain,
+            max_wind,
             max_raudal
         );
         let msg_gn = format!(
-            "[{}] {} (+{} aravo, {}%). Yvytu {}%, Ama {}%. Nda'éi DMH tee.",
+            "[{}] {} (+{}h, {}%). Traducción al guaraní pendiente de revisión nativa. NO OFICIAL DMH-DINAC.",
             level.to_ascii_uppercase(),
             dept.name,
             best_hour,
-            peak,
-            max_wind,
-            max_rain
+            peak
         );
         let msg_en = format!(
-            "[{}] {} ({} · +{}h, peak {}%). Wind {}%, Rain {}%, Flash flood {}%. Experimental non-official DMH.",
+            "[{}] {} ({} · +{}h, max {}%). Rain >=30 mm/h {}%, Gust >=70 km/h {}%, Flash flood {}%. Experimental non-official DMH.",
             level.to_ascii_uppercase(),
             dept.name,
             hazard,
             best_hour,
             peak,
-            max_wind,
             max_rain,
+            max_wind,
             max_raudal
         );
 
-        let base_action = match hazard {
-            "severe_wind" => {
-                "Asegurá objetos sueltos y evitá zonas arboladas o tendidos eléctricos."
-            }
-            "torrential_rain" => "Evitá cruces de arroyos y calles con historial de raudal.",
-            _ => "Buscá resguardo seguro, evitá raudales y desconectá equipos sensibles.",
-        };
+        let base_action = action_for_hazards(max_wind, max_rain, max_raudal);
         let impact_action = match impact.expected.first() {
             Some(first) => format!("{base_action} Impacto esperado: {first}."),
-            None => base_action.to_string(),
+            None => base_action,
         };
         let why = format!(
-            "GFS 0.25 + GOES-19 ABI/GLM + Superficie (viento {}%, lluvia {}%, raudal {}%)",
-            max_wind, max_rain, max_raudal
+            "GFS 0.25 + GOES-19 ABI/GLM + Superficie (P30 lluvia {}%, ráfaga ≥70 {}%, raudal {}%; GFS máx {:.0} mm/h, {:.0} km/h)",
+            max_rain,
+            max_wind,
+            max_raudal,
+            max_rain_mmh.unwrap_or(0.0),
+            max_gust_kmh.unwrap_or(0.0)
         );
 
         alerts.push(PublicAlert {
@@ -670,6 +880,8 @@ pub fn build_alerts_json(
         data_mode: data_mode.to_string(),
         alerts_count: alerts.len(),
         alerts,
+        public_feeds_withheld: false,
+        withheld_reason: None,
     }
 }
 
@@ -745,6 +957,37 @@ fn dept_polygon_wgs84(lat: f64, lon: f64) -> String {
         lat - d,
         lon - d
     )
+}
+
+/// CAP polygon using the real department boundary (largest outer ring), not a
+/// ±0.30 degree box around the centroid. Falls back to the box only if the
+/// geometry file is unavailable.
+fn dept_polygon_cap(dept_id: &str, dept_name: &str, lat: f64, lon: f64) -> String {
+    let dept = PY_DEPTS
+        .iter()
+        .find(|d| d.id == dept_id)
+        .or_else(|| PY_DEPTS.iter().find(|d| d.name == dept_name));
+    if let Some(dept) = dept {
+        if let Some(rings) = dept_rings(dept) {
+            if let Some(ring) = rings.iter().max_by_key(|r| r.len()) {
+                if ring.len() >= 3 {
+                    let mut coords: Vec<(f64, f64)> = ring
+                        .iter()
+                        .map(|&(x, y)| ((x * 10_000.0).round() / 10_000.0, (y * 10_000.0).round() / 10_000.0))
+                        .collect();
+                    if coords.first() != coords.last() {
+                        coords.push(coords[0]);
+                    }
+                    return coords
+                        .iter()
+                        .map(|(x, y)| format!("{y:.4},{x:.4}"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                }
+            }
+        }
+    }
+    dept_polygon_wgs84(lat, lon)
 }
 
 /// CAP 1.2 XSD requires an explicit numeric offset, not `Z`.
@@ -845,11 +1088,10 @@ pub fn build_alerts_cap_xml(
                 )
             } else {
                 format!(
-                    "ID: {} | Probabilidad: {:.0}% | Evidencia: {} | Guarani: {}",
+                    "ID: {} | Probabilidad: {:.0}% | Evidencia: {}",
                     a.alert_id,
                     a.probability * 100.0,
-                    a.why,
-                    a.message.gn
+                    a.why
                 )
             };
             xml.push_str("  <info>\n");
@@ -936,11 +1178,7 @@ pub fn build_alerts_cap_xml(
             ));
             xml.push_str(&format!(
                 "      <polygon>{}</polygon>\n",
-                dept_polygon_wgs84(a.area.lat, a.area.lon)
-            ));
-            xml.push_str(&format!(
-                "      <circle>{:.3},{:.3} 35.0</circle>\n",
-                a.area.lat, a.area.lon
+                dept_polygon_cap(&a.area.dept_id, &a.area.dept_name, a.area.lat, a.area.lon)
             ));
             xml.push_str(&format!(
                 "      <geocode><valueName>PY-DEPT</valueName><value>{}</value></geocode>\n",
@@ -1019,6 +1257,82 @@ pub fn build_alerts_rss(
     }
 
     rss.push_str("</channel>\n</rss>\n");
+    rss
+}
+
+/// Valid CAP 1.2 envelope used while shadow mode withholds public alerts.
+pub fn build_withheld_cap_xml(now_sec: u64) -> String {
+    let sent = format_epoch_utc(now_sec);
+    let stamp = compact_utc_stamp(now_sec);
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    xml.push_str("<alert xmlns=\"urn:oasis:names:tc:emergency:cap:1.2\">\n");
+    xml.push_str(&format!(
+        "  <identifier>ara-alert-feed-{}</identifier>\n",
+        xml_escape(&stamp)
+    ));
+    xml.push_str("  <sender>alerts@ara-alert.com</sender>\n");
+    xml.push_str(&format!(
+        "  <sent>{}</sent>\n",
+        xml_escape(&cap_time(&sent))
+    ));
+    xml.push_str("  <status>Test</status>\n");
+    xml.push_str("  <msgType>Alert</msgType>\n");
+    xml.push_str("  <scope>Public</scope>\n");
+    xml.push_str("  <note>Experimental shadow-mode nowcasting by Ara Alert (Martin Sanchez). NOT an official DMH warning.</note>\n");
+    xml.push_str("  <info>\n");
+    xml.push_str("    <language>es-PY</language>\n");
+    xml.push_str("    <category>Met</category>\n");
+    xml.push_str("    <event>Sin avisos públicos en modo sombra</event>\n");
+    xml.push_str("    <urgency>Unknown</urgency>\n");
+    xml.push_str("    <severity>Unknown</severity>\n");
+    xml.push_str("    <certainty>Unknown</certainty>\n");
+    xml.push_str(&format!(
+        "    <effective>{}</effective>\n",
+        xml_escape(&cap_time(&sent))
+    ));
+    xml.push_str(&format!(
+        "    <onset>{}</onset>\n",
+        xml_escape(&cap_time(&sent))
+    ));
+    xml.push_str(&format!(
+        "    <expires>{}</expires>\n",
+        xml_escape(&cap_time(&format_epoch_utc(now_sec + 3600)))
+    ));
+    xml.push_str("    <senderName>Ara Alert (Experimental - NO OFICIAL DMH)</senderName>\n");
+    xml.push_str("    <headline>Sin avisos públicos: shadow_mode activo</headline>\n");
+    xml.push_str("    <description>El motor registra decisiones en sombra hasta completar la temporada de verificación y la compuerta pública (G2/G3).</description>\n");
+    xml.push_str("    <instruction>Seguí los avisos oficiales de la DMH-DINAC y las indicaciones de la SEN.</instruction>\n");
+    xml.push_str("    <web>https://www.ara-alert.com</web>\n");
+    xml.push_str("    <area><areaDesc>Paraguay</areaDesc></area>\n");
+    xml.push_str("  </info>\n</alert>\n");
+    xml
+}
+
+/// Valid RSS 2.0 channel used while shadow mode withholds public alerts.
+pub fn build_withheld_rss(now_sec: u64) -> String {
+    let pub_date = format_epoch_utc(now_sec);
+    let mut rss = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    rss.push_str("<rss version=\"2.0\">\n<channel>\n");
+    rss.push_str("  <title>Ára Alert — Feed Abierto de Alertas (Paraguay · Experimental)</title>\n");
+    rss.push_str("  <link>https://www.ara-alert.com</link>\n");
+    rss.push_str("  <description>Nowcasting experimental en modo sombra. Sin avisos públicos. Autoridad oficial: DMH-DINAC. Licencia AGPL-3.0.</description>\n");
+    rss.push_str("  <language>es-py</language>\n");
+    rss.push_str(&format!(
+        "  <lastBuildDate>{}</lastBuildDate>\n",
+        xml_escape(&pub_date)
+    ));
+    rss.push_str("  <item>\n");
+    rss.push_str("    <title>Sin avisos públicos en modo sombra</title>\n");
+    rss.push_str("    <link>https://www.ara-alert.com/estado/</link>\n");
+    rss.push_str(&format!(
+        "    <guid isPermaLink=\"false\">ara-withheld-{now_sec}</guid>\n"
+    ));
+    rss.push_str(&format!(
+        "    <pubDate>{}</pubDate>\n",
+        xml_escape(&pub_date)
+    ));
+    rss.push_str("    <description>Shadow mode: el motor evalúa sin emitir avisos públicos hasta superar la compuerta de verificación (G2) y gobernanza (G3). Seguí los avisos oficiales de DMH-DINAC.</description>\n");
+    rss.push_str("  </item>\n</channel>\n</rss>\n");
     rss
 }
 
@@ -1201,6 +1515,98 @@ mod tests {
             out.status.success(),
             "CAP XSD validation failed: {}",
             String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    #[test]
+    fn test_public_rain_is_heavy_rain_and_alert_needs_two_triggers() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 10,
+            ny: 10,
+        };
+        let n = grid.nx * grid.ny;
+        let mut frame = clima_core::compute_hourly_frame(&grid, 6);
+        // 97% chance of >= 15 mm/h (or >= 1 mm/h) with a 0.6 mm/h deterministic
+        // rate must NOT produce a red torrential-rain alert.
+        frame.rain = vec![97; n];
+        frame.rain_any = Some(vec![97; n]);
+        frame.rain_torrential = Some(vec![0; n]);
+        frame.storm = vec![40; n];
+        frame.wind_gust = vec![0; n];
+        frame.flash_flood = vec![0; n];
+        frame.rain_mmh = Some(vec![0.6; n]);
+        frame.gust_kmh = Some(vec![20.0; n]);
+        let mut frames = BTreeMap::new();
+        frames.insert("6".to_string(), frame);
+        let alerts = evaluate_public_alerts(&grid, &frames, "live_gfs_gefs", 1797019200, None);
+        assert!(
+            alerts.is_empty(),
+            "heavy-rain probability with light deterministic rain must not trigger torrential alert"
+        );
+    }
+
+    #[test]
+    fn test_alert_window_uses_first_lead_plus_six_hours_and_requires_two_evidence_triggers() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 10,
+            ny: 10,
+        };
+        let n = grid.nx * grid.ny;
+        let make = |rain30: u8, rate: f32| {
+            let mut f = clima_core::compute_hourly_frame(&grid, 6);
+            f.rain = vec![90; n];
+            f.rain_any = Some(vec![97; n]);
+            f.rain_torrential = Some(vec![rain30; n]);
+            f.storm = vec![40; n];
+            f.wind_gust = vec![0; n];
+            f.flash_flood = vec![0; n];
+            f.rain_mmh = Some(vec![rate; n]);
+            f.gust_kmh = Some(vec![20.0; n]);
+            f
+        };
+        let mut frames = BTreeMap::new();
+        frames.insert("6".to_string(), make(0, 0.6));
+        frames.insert("12".to_string(), make(92, 35.0)); // inside first_lead+6
+        frames.insert("13".to_string(), make(100, 80.0)); // outside window
+        let alerts = evaluate_public_alerts(&grid, &frames, "live_gfs_gefs", 1797019200, Some("CEN"));
+        assert_eq!(alerts.len(), 1, "expected one alert inside the +6h window");
+        let a = &alerts[0];
+        assert!(a.triggers.len() >= 2, "orange/red needs two triggers");
+        assert!(a.triggers.iter().any(|t| t.contains("rain_torrential_proxy")));
+        assert!(a.triggers.iter().any(|t| t.contains("gfs_rain_rate")));
+        assert!(!a.triggers.iter().any(|t| t.contains("nowcast_window")));
+        assert_eq!(a.hazard, "torrential_rain");
+
+        // Only the out-of-window frame is strong -> no alert.
+        let mut late = BTreeMap::new();
+        late.insert("6".to_string(), make(0, 0.6));
+        late.insert("13".to_string(), make(100, 80.0));
+        assert!(evaluate_public_alerts(&grid, &late, "live_gfs_gefs", 1797019200, Some("CEN")).is_empty());
+    }
+
+    #[test]
+    fn test_department_cells_use_real_polygon_and_cap_polygon_is_boundary() {
+        let grid = GridSpec {
+            bbox: [-63.5, -28.5, -53.5, -19.0],
+            nx: 165,
+            ny: 165,
+        };
+        let central = &PY_DEPTS[1];
+        let cells = dept_cell_indices(&grid, central);
+        assert!(
+            cells.len() > 5,
+            "Central polygon must cover several grid cells, got {}",
+            cells.len()
+        );
+        let polygon = dept_polygon_cap(central.id, central.name, central.lat, central.lon);
+        let points = polygon.split_whitespace().count();
+        assert!(points > 20, "expected real boundary, got {points} points");
+        assert_eq!(
+            polygon.split_whitespace().next(),
+            polygon.split_whitespace().last(),
+            "CAP polygon ring must close"
         );
     }
 

@@ -86,7 +86,7 @@
         ],
         "operationId": "getAlerts",
         "summary": "Current alerts as JSON",
-        "description": "Current alert state in shadow mode. The payload declares the JSON Schema, licence, official authority and disclaimer.",
+        "description": "Alert envelope. While shadow_mode=true, public alert items are withheld (alerts_count=0, public_feeds_withheld=true) until the public-alert gate is passed.",
         "security": [],
         "parameters": [
           {
@@ -605,7 +605,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Verification targets and a descriptive live shadow counter. Below 30 comparisons, skill metrics are withheld (descriptive_only=true). Not the pre-registered seasonal report."
       }
     },
     "/api/verification/report": {
@@ -1204,6 +1205,121 @@
           },
           "404": {
             "description": "Artifact not generated yet"
+          }
+        }
+      }
+    },
+    "/api/mvp_hourly.meta.json": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getHourlyNowcastMeta",
+        "summary": "Compact map metadata",
+        "description": "Small metadata payload with stations, ETA vectors, per-lead summaries and the binary frame schema. Use with /api/mvp_hourly/frame/{hour}.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Metadata and lead summaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mvp_hourly/frame/{hour}": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getHourlyNowcastFrame",
+        "summary": "Compact binary hazard frame",
+        "description": "ARAF v1 binary frame: 10-byte header + seven u8 hazard arrays (rain=P>=15 mm/h, storm, wind_gust, hail_proxy, flash_flood, rain_any=P>=1 mm/h, rain_torrential=P>=30 mm/h) + five u16 LE physical arrays + one u8 flag array.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "hour",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "focus_py",
+                "macro_sa"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary frame",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Frame not found"
+          }
+        }
+      }
+    },
+    "/api/mvp_hourly/point.json": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getHourlyNowcastPoint",
+        "summary": "Point meteogram series",
+        "description": "Sampled per-lead hazard probabilities and physical fields for one coordinate.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per-lead point series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid coordinates"
           }
         }
       }

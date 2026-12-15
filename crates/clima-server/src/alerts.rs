@@ -22,7 +22,7 @@ use crate::telegram::{
     audience_tip, channel_min_rank, digest_max_per_day, digest_min_gap_sec, main_menu_markup,
 };
 use crate::{
-    admin_guard, build_live_mvp, compact_utc_stamp, current_epoch_secs, feeds, format_epoch_utc,
+    admin_guard, cached_live_mvp, compact_utc_stamp, current_epoch_secs, feeds, format_epoch_utc,
     notifier, runtime, subscribers, AppState,
 };
 
@@ -76,15 +76,39 @@ pub(crate) async fn get_alerts_json(
     headers: HeaderMap,
     Query(q): Query<AlertsFeedQuery>,
 ) -> axum::response::Response {
-    let mvp = build_live_mvp(&state).await;
-    let feed = feeds::build_alerts_json(
-        &mvp.meta.py_grid,
-        &mvp.py_frames,
-        &mvp.meta.data_mode,
-        &mvp.meta.generated_utc,
-        current_epoch_secs(),
-        q.dept.as_deref(),
-    );
+    let mvp = cached_live_mvp(&state).await;
+    let now_sec = current_epoch_secs();
+    let empty_frames = std::collections::BTreeMap::new();
+    let mut feed = if runtime::shadow_mode() {
+        // Shadow mode never exposes public warning items. The envelope stays
+        // valid and machine-readable, but the alert list is explicitly
+        // withheld until the public-alert gate (G2/G3) is passed.
+        let mut feed = feeds::build_alerts_json(
+            &mvp.meta.py_grid,
+            &empty_frames,
+            &mvp.meta.data_mode,
+            &mvp.meta.generated_utc,
+            now_sec,
+            q.dept.as_deref(),
+        );
+        feed.shadow_mode = true;
+        feed.public_feeds_withheld = true;
+        feed.withheld_reason = Some(
+            "shadow_mode: public alert feeds are withheld until the public-alert gate (G2/G3) is passed"
+                .into(),
+        );
+        feed
+    } else {
+        feeds::build_alerts_json(
+            &mvp.meta.py_grid,
+            &mvp.py_frames,
+            &mvp.meta.data_mode,
+            &mvp.meta.generated_utc,
+            now_sec,
+            q.dept.as_deref(),
+        )
+    };
+    feed.alerts_count = feed.alerts.len();
     let body = serde_json::to_string(&feed).unwrap_or_else(|_| "{}".into());
     feed_response(&headers, body, "application/json; charset=utf-8")
 }
@@ -94,15 +118,19 @@ pub(crate) async fn get_alerts_cap_xml(
     headers: HeaderMap,
     Query(q): Query<AlertsFeedQuery>,
 ) -> axum::response::Response {
-    let mvp = build_live_mvp(&state).await;
-    let xml = feeds::build_alerts_cap_xml(
-        &mvp.meta.py_grid,
-        &mvp.py_frames,
-        &mvp.meta.data_mode,
-        current_epoch_secs(),
-        q.dept.as_deref(),
-        q.mode.as_deref() == Some("cb"),
-    );
+    let xml = if runtime::shadow_mode() {
+        feeds::build_withheld_cap_xml(current_epoch_secs())
+    } else {
+        let mvp = cached_live_mvp(&state).await;
+        feeds::build_alerts_cap_xml(
+            &mvp.meta.py_grid,
+            &mvp.py_frames,
+            &mvp.meta.data_mode,
+            current_epoch_secs(),
+            q.dept.as_deref(),
+            q.mode.as_deref() == Some("cb"),
+        )
+    };
     feed_response(&headers, xml, "application/cap+xml; charset=utf-8")
 }
 
@@ -111,14 +139,18 @@ pub(crate) async fn get_alerts_rss(
     headers: HeaderMap,
     Query(q): Query<AlertsFeedQuery>,
 ) -> axum::response::Response {
-    let mvp = build_live_mvp(&state).await;
-    let rss = feeds::build_alerts_rss(
-        &mvp.meta.py_grid,
-        &mvp.py_frames,
-        &mvp.meta.data_mode,
-        current_epoch_secs(),
-        q.dept.as_deref(),
-    );
+    let rss = if runtime::shadow_mode() {
+        feeds::build_withheld_rss(current_epoch_secs())
+    } else {
+        let mvp = cached_live_mvp(&state).await;
+        feeds::build_alerts_rss(
+            &mvp.meta.py_grid,
+            &mvp.py_frames,
+            &mvp.meta.data_mode,
+            current_epoch_secs(),
+            q.dept.as_deref(),
+        )
+    };
     feed_response(&headers, rss, "application/rss+xml; charset=utf-8")
 }
 
@@ -190,7 +222,7 @@ pub(crate) async fn subscribe_shadow(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let live = build_live_mvp(&state).await;
+    let live = cached_live_mvp(&state).await;
     if !live.meta.data_mode.starts_with("live_gfs") {
         return Json(ShadowSubscribeRes {
             saved: false,
@@ -399,7 +431,7 @@ pub(crate) struct DispatchSummary {
 
 /// Single dispatch path shared by the HTTP trigger and the background scheduler.
 pub(crate) async fn run_dispatch(state: &AppState) -> DispatchSummary {
-    let mvp = build_live_mvp(state).await;
+    let mvp = cached_live_mvp(state).await;
     let now_sec = current_epoch_secs();
     let alerts = feeds::evaluate_public_alerts(
         &mvp.meta.py_grid,

@@ -15,6 +15,9 @@ Allow: /api/health
 Allow: /api/sources
 Allow: /api/verification
 Allow: /api/mvp_hourly.json
+Allow: /api/mvp_hourly.meta.json
+Allow: /api/mvp_hourly/frame/
+Allow: /api/mvp_hourly/point.json
 Allow: /api/search
 Allow: /api/reverse
 Allow: /.well-known/

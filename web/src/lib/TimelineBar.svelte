@@ -381,7 +381,6 @@
     class="legend-strip"
     onclick={() => (legendHelpOpen = !legendHelpOpen)}
     style="width:100%;background:transparent;border:0;padding:5px 0 0;cursor:pointer;display:flex;flex-direction:column;gap:4px;color:#cbd5e1;font-size:10.5px;"
-    aria-label="Ver detalles de la escala"
     aria-expanded={legendHelpOpen}
     title="Tocar para ver qué significa cada color"
   >

@@ -19,8 +19,9 @@ mod verification;
 
 use archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
 use axum::{
+    extract::{Path, Query},
     http::{header, HeaderMap, StatusCode},
-    response::IntoResponse,
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -148,6 +149,42 @@ struct MvpPayload {
     eta_vectors: Vec<EtaVector>,
     frames: BTreeMap<String, HourlyFrame>,
     py_frames: BTreeMap<String, HourlyFrame>,
+}
+
+#[derive(Serialize, Clone, Default)]
+struct LeadSummary {
+    rain: u8,
+    storm: u8,
+    wind_gust: u8,
+    hail_proxy: u8,
+    flash_flood: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rain_any: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rain_torrential: Option<u8>,
+    peak: u8,
+}
+
+#[derive(Serialize)]
+struct BinaryInfo {
+    magic: &'static str,
+    version: u8,
+    header_bytes: usize,
+    hazard_fields: [&'static str; 7],
+    u16_fields: [&'static str; 5],
+    trailing_flag: &'static str,
+    scales: serde_json::Value,
+}
+
+#[derive(Serialize)]
+struct MvpMetaResponse {
+    meta: MvpMeta,
+    stations: Vec<StationInfo>,
+    eta_vectors: Vec<EtaVector>,
+    /// Per-domain, per-lead compact maxima so the timeline sparkline and
+    /// layer summaries do not need the full grids.
+    lead_summaries: BTreeMap<String, BTreeMap<String, LeadSummary>>,
+    binary: BinaryInfo,
 }
 
 fn build_mvp_payload() -> MvpPayload {
@@ -337,8 +374,16 @@ impl RaudalSusceptibility {
 }
 
 #[derive(Clone)]
+struct CachedMvpPayload {
+    signature: String,
+    payload: Arc<MvpPayload>,
+}
+
+#[derive(Clone)]
 struct AppState {
     payload: Arc<MvpPayload>,
+    mvp_cache: Arc<tokio::sync::RwLock<Option<CachedMvpPayload>>>,
+    mvp_build_lock: Arc<tokio::sync::Mutex<()>>,
     store: ArchiveStore,
     http: reqwest::Client,
     sources: SharedSources,
@@ -595,48 +640,61 @@ async fn get_shadow_status() -> axum::response::Response {
 }
 
 async fn build_live_mvp(state: &AppState) -> MvpPayload {
-    let mut out = (*state.payload).clone();
-    let nwp_guard = state.nwp_data.read().await;
-    if let Some(ref gfs) = *nwp_guard {
-        out.meta.data_mode = if gfs.source.contains("GEFS") {
-            "live_gfs_gefs".into()
-        } else {
-            "live_gfs_0p25".into()
-        };
-        out.meta.nwp_source = format!("{} · Ciclo {}", gfs.source, gfs.cycle_utc);
-        out.meta.generated_utc = gfs.cycle_utc.clone();
-        out.meta.grid = gfs.grid.clone();
-        out.meta.py_grid = gfs.py_grid.clone();
-        out.frames = gfs.frames.clone();
-        out.py_frames = gfs.py_frames.clone();
-        // The reader must report the leads that actually exist in the live
-        // artifact. The GFS producer writes hourly 0-6 h plus 12/18/24 h, so
-        // the UI can open on the step that contains "now" instead of the
-        // cycle's +0 h. The demo payload keeps its own constant.
-        let mut hours: Vec<u32> = gfs
-            .frames
-            .keys()
-            .filter_map(|k| k.parse::<u32>().ok())
-            .collect();
-        hours.sort_unstable();
-        hours.dedup();
-        if !hours.is_empty() {
-            let trimmed = trim_live_horizon(&hours, &gfs.cycle_utc, current_epoch_secs());
-            if trimmed.len() < hours.len() {
-                let keep: std::collections::HashSet<u32> = trimmed.iter().copied().collect();
-                out.frames
-                    .retain(|k, _| k.parse::<u32>().map(|h| keep.contains(&h)).unwrap_or(false));
-                out.py_frames
-                    .retain(|k, _| k.parse::<u32>().map(|h| keep.contains(&h)).unwrap_or(false));
+    let mut out = {
+        let nwp_guard = state.nwp_data.read().await;
+        if let Some(ref gfs) = *nwp_guard {
+            // Build the live payload directly instead of cloning the demo
+            // payload first and then overwriting both 15 MB frame maps.
+            let mut meta = state.payload.meta.clone();
+            meta.data_mode = if gfs.source.contains("GEFS") {
+                "live_gfs_gefs".into()
+            } else {
+                "live_gfs_0p25".into()
+            };
+            meta.nwp_source = format!("{} · Ciclo {}", gfs.source, gfs.cycle_utc);
+            meta.generated_utc = gfs.cycle_utc.clone();
+            meta.grid = gfs.grid.clone();
+            meta.py_grid = gfs.py_grid.clone();
+            let mut frames = gfs.frames.clone();
+            let mut py_frames = gfs.py_frames.clone();
+            // The reader must report the leads that actually exist in the live
+            // artifact. The GFS producer writes hourly 0-6 h plus 12/18/24 h, so
+            // the UI can open on the step that contains "now" instead of the
+            // cycle's +0 h. The demo payload keeps its own constant.
+            let mut hours: Vec<u32> = gfs
+                .frames
+                .keys()
+                .filter_map(|k| k.parse::<u32>().ok())
+                .collect();
+            hours.sort_unstable();
+            hours.dedup();
+            if !hours.is_empty() {
+                let trimmed = trim_live_horizon(&hours, &gfs.cycle_utc, current_epoch_secs());
+                if trimmed.len() < hours.len() {
+                    let keep: std::collections::HashSet<u32> = trimmed.iter().copied().collect();
+                    frames.retain(|k, _| {
+                        k.parse::<u32>().map(|h| keep.contains(&h)).unwrap_or(false)
+                    });
+                    py_frames.retain(|k, _| {
+                        k.parse::<u32>().map(|h| keep.contains(&h)).unwrap_or(false)
+                    });
+                }
+                meta.forecast_hours = trimmed;
             }
-            out.meta.forecast_hours = trimmed;
+            MvpPayload {
+                meta,
+                stations: state.payload.stations.clone(),
+                // Demo ETA vectors are hard-coded in the fallback payload. Never
+                // carry them into a live view: they are replaced below only when
+                // a real storm station produces a usable motion vector.
+                eta_vectors: Vec::new(),
+                frames,
+                py_frames,
+            }
+        } else {
+            (*state.payload).clone()
         }
-        // Demo ETA vectors are hard-coded in the fallback payload. Never carry
-        // them into a live view: they are replaced below only when a real storm
-        // station produces a usable motion vector.
-        out.eta_vectors.clear();
-    }
-    drop(nwp_guard);
+    };
 
     // Recompute the hazard fields from the physical NWP arrays with the same
     // `compute_hazard_cell` used by the core engine. This closes the previous
@@ -756,8 +814,428 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
     out
 }
 
-async fn get_mvp(state: axum::extract::State<AppState>) -> Json<MvpPayload> {
-    Json(build_live_mvp(&state).await)
+/// Cheap fingerprint of every input that `build_live_mvp` reads. The live
+/// payload is ~30 MB of grids and its construction recomputes hazards over all
+/// frames, so rebuilding it on every page load or frame request added seconds
+/// of TTFB. Cache it until the NWP cycle, station snapshot, GOES products or
+/// optical-flow vector changes (or the hourly horizon trim crosses an hour).
+async fn live_mvp_signature(state: &AppState) -> String {
+    let nwp_sig = {
+        let guard = state.nwp_data.read().await;
+        match guard.as_ref() {
+            Some(g) => {
+                let mut keys: Vec<&str> = g.frames.keys().map(String::as_str).collect();
+                keys.sort_unstable();
+                format!(
+                    "{}|{}|{}|{}",
+                    g.source,
+                    g.cycle_utc,
+                    g.frames.len(),
+                    keys.join(",")
+                )
+            }
+            None => "none".to_string(),
+        }
+    };
+    let live_sig = {
+        let guard = state.live_stations.read().await;
+        format!(
+            "{}|{}|{}",
+            guard.updated_utc, guard.n_stations, guard.n_storm_wx
+        )
+    };
+    let goes_sig = {
+        let guard = state.goes_numeric.read().await;
+        guard
+            .as_ref()
+            .map(|g| g.frame_utc.clone())
+            .unwrap_or_default()
+    };
+    let motion_sig = {
+        let guard = state.goes_motion.read().await;
+        guard
+            .as_ref()
+            .map(|m| format!("{}|{:.4}|{:.4}", m.generated_utc, m.motion.u_kmh, m.motion.v_kmh))
+            .unwrap_or_default()
+    };
+    format!(
+        "{nwp_sig}#{live_sig}#{goes_sig}#{motion_sig}#{}",
+        current_epoch_secs() / 3600
+    )
+}
+
+pub(crate) async fn cached_live_mvp(state: &AppState) -> Arc<MvpPayload> {
+    let signature = live_mvp_signature(state).await;
+    if let Some(cached) = state.mvp_cache.read().await.as_ref() {
+        if cached.signature == signature {
+            return cached.payload.clone();
+        }
+    }
+    // Single-flight: concurrent meta/frame/point requests wait for one build
+    // instead of each cloning and recomputing the full payload.
+    let _build_guard = state.mvp_build_lock.lock().await;
+    if let Some(cached) = state.mvp_cache.read().await.as_ref() {
+        if cached.signature == signature {
+            return cached.payload.clone();
+        }
+    }
+    let payload = Arc::new(build_live_mvp(state).await);
+    *state.mvp_cache.write().await = Some(CachedMvpPayload {
+        signature,
+        payload: payload.clone(),
+    });
+    payload
+}
+
+fn binary_info() -> BinaryInfo {
+    BinaryInfo {
+        magic: "ARAF",
+        version: 1,
+        header_bytes: 10,
+        hazard_fields: [
+            "rain",
+            "storm",
+            "wind_gust",
+            "hail_proxy",
+            "flash_flood",
+            "rain_any",
+            "rain_torrential",
+        ],
+        u16_fields: ["rain_mmh", "gust_kmh", "sallj_kmh", "qnh_hpa", "cape_jkg"],
+        trailing_flag: "sallj_flag",
+        scales: serde_json::json!({
+            "rain_mmh": 100,
+            "gust_kmh": 10,
+            "sallj_kmh": 10,
+            "qnh_hpa": 10,
+            "cape_jkg": 1,
+        }),
+    }
+}
+
+fn summarize_frame(frame: &HourlyFrame) -> LeadSummary {
+    let max_u8 = |values: &[u8]| values.iter().copied().max().unwrap_or(0);
+    let rain = max_u8(&frame.rain);
+    let storm = max_u8(&frame.storm);
+    let wind_gust = max_u8(&frame.wind_gust);
+    let hail_proxy = max_u8(&frame.hail_proxy);
+    let flash_flood = max_u8(&frame.flash_flood);
+    LeadSummary {
+        rain,
+        storm,
+        wind_gust,
+        hail_proxy,
+        flash_flood,
+        rain_any: frame.rain_any.as_deref().map(max_u8),
+        rain_torrential: frame.rain_torrential.as_deref().map(max_u8),
+        peak: rain.max(storm).max(wind_gust).max(hail_proxy).max(flash_flood),
+    }
+}
+
+fn summarize_domain(frames: &BTreeMap<String, HourlyFrame>) -> BTreeMap<String, LeadSummary> {
+    frames
+        .iter()
+        .map(|(k, frame)| (k.clone(), summarize_frame(frame)))
+        .collect()
+}
+
+fn push_u16_field(out: &mut Vec<u8>, values: &Option<Vec<f32>>, cells: usize, scale: f32) {
+    for i in 0..cells {
+        let raw = values
+            .as_ref()
+            .and_then(|v| v.get(i))
+            .copied()
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0);
+        let q = (raw * scale).round().clamp(0.0, 65535.0) as u16;
+        out.extend_from_slice(&q.to_le_bytes());
+    }
+}
+
+fn push_u8_field(out: &mut Vec<u8>, values: &[u8], cells: usize) {
+    if values.len() == cells {
+        out.extend_from_slice(values);
+    } else {
+        out.extend(std::iter::repeat(0u8).take(cells));
+    }
+}
+
+/// Compact binary representation of one frame and grid. Layout (little-endian):
+/// header 10 B = magic "ARAF" + version u8 + nx u16 + ny u16 + flags u8; then
+/// 7 x u8 arrays (rain, storm, wind_gust, hail_proxy, flash_flood, rain_any,
+/// rain_torrential), 5 x u16 scaled arrays (rain_mmh x100, gust_kmh x10,
+/// sallj_kmh x10, qnh_hpa x10, cape_jkg x1) and 1 x u8 sallj_flag array.
+fn encode_frame_binary(frame: &HourlyFrame, grid: &GridSpec) -> Vec<u8> {
+    let cells = grid.nx * grid.ny;
+    let mut out = Vec::with_capacity(10 + cells * 18);
+    out.extend_from_slice(b"ARAF");
+    out.push(1u8);
+    out.extend_from_slice(&(grid.nx as u16).to_le_bytes());
+    out.extend_from_slice(&(grid.ny as u16).to_le_bytes());
+    out.push(0u8);
+    for values in [
+        &frame.rain,
+        &frame.storm,
+        &frame.wind_gust,
+        &frame.hail_proxy,
+        &frame.flash_flood,
+    ] {
+        push_u8_field(&mut out, values, cells);
+    }
+    for values in [&frame.rain_any, &frame.rain_torrential] {
+        match values {
+            Some(v) if v.len() == cells => out.extend_from_slice(v),
+            _ => out.extend(std::iter::repeat(0u8).take(cells)),
+        }
+    }
+    push_u16_field(&mut out, &frame.rain_mmh, cells, 100.0);
+    push_u16_field(&mut out, &frame.gust_kmh, cells, 10.0);
+    push_u16_field(&mut out, &frame.sallj_kmh, cells, 10.0);
+    push_u16_field(&mut out, &frame.qnh_hpa, cells, 10.0);
+    for i in 0..cells {
+        let raw = frame
+            .cape_jkg
+            .as_ref()
+            .and_then(|v| v.get(i))
+            .copied()
+            .unwrap_or(0);
+        let q = raw.clamp(0, 65535) as u16;
+        out.extend_from_slice(&q.to_le_bytes());
+    }
+    match &frame.sallj_flag {
+        Some(v) if v.len() == cells => out.extend_from_slice(v),
+        _ => out.extend(std::iter::repeat(0u8).take(cells)),
+    }
+    out
+}
+
+fn json_cache_response(body: Vec<u8>, content_type: &'static str) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, content_type),
+            (
+                header::CACHE_CONTROL,
+                "public, max-age=300, stale-while-revalidate=600",
+            ),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+async fn get_mvp(state: axum::extract::State<AppState>) -> Response {
+    let payload = cached_live_mvp(&state).await;
+    let body = serde_json::to_vec(&*payload).unwrap_or_default();
+    json_cache_response(body, "application/json; charset=utf-8")
+}
+
+async fn get_mvp_meta(state: axum::extract::State<AppState>) -> Response {
+    let payload = cached_live_mvp(&state).await;
+    let mut lead_summaries = BTreeMap::new();
+    lead_summaries.insert("macro_sa".to_string(), summarize_domain(&payload.frames));
+    lead_summaries.insert("focus_py".to_string(), summarize_domain(&payload.py_frames));
+    let body = serde_json::to_vec(&MvpMetaResponse {
+        meta: payload.meta.clone(),
+        stations: payload.stations.clone(),
+        eta_vectors: payload.eta_vectors.clone(),
+        lead_summaries,
+        binary: binary_info(),
+    })
+    .unwrap_or_default();
+    json_cache_response(body, "application/json; charset=utf-8")
+}
+
+#[derive(Deserialize)]
+struct FrameQuery {
+    domain: Option<String>,
+}
+
+async fn get_mvp_frame(
+    state: axum::extract::State<AppState>,
+    Path(hour): Path<String>,
+    Query(q): Query<FrameQuery>,
+) -> Response {
+    let hour = hour.trim_end_matches(".bin").to_string();
+    let payload = cached_live_mvp(&state).await;
+    let domain = q.domain.as_deref().unwrap_or("focus_py");
+    let (grid, frames) = if domain == "macro_sa" {
+        (&payload.meta.grid, &payload.frames)
+    } else {
+        (&payload.meta.py_grid, &payload.py_frames)
+    };
+    let Some(frame) = frames.get(&hour) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({
+                "error": "frame_not_found",
+                "hour": hour,
+                "domain": domain,
+                "available": frames.keys().cloned().collect::<Vec<_>>()
+            })),
+        )
+            .into_response();
+    };
+    let bytes = encode_frame_binary(frame, grid);
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (
+                header::CACHE_CONTROL,
+                "public, max-age=300, stale-while-revalidate=600",
+            ),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+#[derive(Deserialize)]
+struct PointQuery {
+    lon: f64,
+    lat: f64,
+}
+
+#[derive(Serialize)]
+struct PointLead {
+    h: u32,
+    rain: f64,
+    storm: f64,
+    wind_gust: f64,
+    hail_proxy: f64,
+    flash_flood: f64,
+    rain_any: Option<f64>,
+    rain_torrential: Option<f64>,
+    threat: f64,
+    qnh: Option<f64>,
+    rain_mmh: Option<f64>,
+    gust_kmh: Option<f64>,
+    sallj_kmh: Option<f64>,
+    cape_jkg: Option<f64>,
+}
+
+fn grid_sample_index(grid: &GridSpec, lon: f64, lat: f64) -> Option<usize> {
+    let [w, s, e, n] = grid.bbox;
+    if grid.nx < 2 || grid.ny < 2 || !lon.is_finite() || !lat.is_finite() {
+        return None;
+    }
+    if lon < w || lon > e || lat < s || lat > n {
+        return None;
+    }
+    let fx = ((lon - w) / (e - w)).clamp(0.0, 1.0) * (grid.nx - 1) as f64;
+    let fy = ((n - lat) / (n - s)).clamp(0.0, 1.0) * (grid.ny - 1) as f64;
+    let ix = (fx.round() as usize).min(grid.nx - 1);
+    let iy = (fy.round() as usize).min(grid.ny - 1);
+    Some(iy * grid.nx + ix)
+}
+
+fn sample_u8_at(values: &[u8], grid: &GridSpec, lon: f64, lat: f64) -> f64 {
+    grid_sample_index(grid, lon, lat)
+        .and_then(|i| values.get(i))
+        .map(|v| *v as f64 / 100.0)
+        .unwrap_or(0.0)
+}
+
+fn sample_opt_f32_at(
+    values: &Option<Vec<f32>>,
+    grid: &GridSpec,
+    lon: f64,
+    lat: f64,
+) -> Option<f64> {
+    let idx = grid_sample_index(grid, lon, lat)?;
+    values
+        .as_ref()
+        .and_then(|v| v.get(idx))
+        .copied()
+        .filter(|v| v.is_finite())
+        .map(|v| v as f64)
+}
+
+fn sample_cape_at(values: &Option<Vec<i32>>, grid: &GridSpec, lon: f64, lat: f64) -> Option<f64> {
+    let idx = grid_sample_index(grid, lon, lat)?;
+    values
+        .as_ref()
+        .and_then(|v| v.get(idx))
+        .copied()
+        .map(|v| v as f64)
+}
+
+async fn get_mvp_point(
+    state: axum::extract::State<AppState>,
+    Query(q): Query<PointQuery>,
+) -> Response {
+    if !q.lon.is_finite() || !q.lat.is_finite() || !(-180.0..=180.0).contains(&q.lon) || !(-90.0..=90.0).contains(&q.lat) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "invalid_coordinates" })),
+        )
+            .into_response();
+    }
+    let payload = cached_live_mvp(&state).await;
+    let [w, s, e, n] = payload.meta.py_grid.bbox;
+    let in_py = q.lon >= w && q.lon <= e && q.lat >= s && q.lat <= n;
+    let (domain, grid, frames) = if in_py {
+        ("focus_py", &payload.meta.py_grid, &payload.py_frames)
+    } else {
+        ("macro_sa", &payload.meta.grid, &payload.frames)
+    };
+    let mut keys: Vec<u32> = frames
+        .keys()
+        .filter_map(|k| k.parse::<u32>().ok())
+        .collect();
+    keys.sort_unstable();
+    let mut leads = Vec::new();
+    for h in keys {
+        let Some(frame) = frames.get(&h.to_string()) else {
+            continue;
+        };
+        let rain = sample_u8_at(&frame.rain, grid, q.lon, q.lat);
+        let storm = sample_u8_at(&frame.storm, grid, q.lon, q.lat);
+        let wind_gust = sample_u8_at(&frame.wind_gust, grid, q.lon, q.lat);
+        let hail_proxy = sample_u8_at(&frame.hail_proxy, grid, q.lon, q.lat);
+        let flash_flood = sample_u8_at(&frame.flash_flood, grid, q.lon, q.lat);
+        let rain_any = frame
+            .rain_any
+            .as_ref()
+            .map(|v| sample_u8_at(v, grid, q.lon, q.lat));
+        let rain_torrential = frame
+            .rain_torrential
+            .as_ref()
+            .map(|v| sample_u8_at(v, grid, q.lon, q.lat));
+        let threat = rain.max(storm).max(wind_gust).max(hail_proxy).max(flash_flood);
+        leads.push(PointLead {
+            h,
+            rain,
+            storm,
+            wind_gust,
+            hail_proxy,
+            flash_flood,
+            rain_any,
+            rain_torrential,
+            threat,
+            qnh: sample_opt_f32_at(&frame.qnh_hpa, grid, q.lon, q.lat),
+            rain_mmh: sample_opt_f32_at(&frame.rain_mmh, grid, q.lon, q.lat),
+            gust_kmh: sample_opt_f32_at(&frame.gust_kmh, grid, q.lon, q.lat),
+            sallj_kmh: sample_opt_f32_at(&frame.sallj_kmh, grid, q.lon, q.lat),
+            cape_jkg: sample_cape_at(&frame.cape_jkg, grid, q.lon, q.lat),
+        });
+    }
+    let body = serde_json::to_vec(&serde_json::json!({
+        "data_mode": payload.meta.data_mode,
+        "generated_utc": payload.meta.generated_utc,
+        "domain": domain,
+        "lon": q.lon,
+        "lat": q.lat,
+        "leads": leads,
+    }))
+    .unwrap_or_default();
+    (
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=60"),
+        ],
+        body,
+    )
+        .into_response()
 }
 
 fn current_epoch_secs() -> u64 {
@@ -896,6 +1374,21 @@ fn recompute_live_hazards_with_stations(
             .as_ref()
             .map(|v| v.len() == total)
             .unwrap_or(false);
+        let has_ensemble_rain30 = frame
+            .ens_rain_30mm
+            .as_ref()
+            .map(|v| v.len() == total)
+            .unwrap_or(false);
+        let mut rain_any_out = if has_ensemble_rain {
+            Some(vec![0u8; total])
+        } else {
+            None
+        };
+        let mut rain_torrential_out = if has_ensemble_rain30 {
+            Some(vec![0u8; total])
+        } else {
+            None
+        };
 
         for i in 0..total {
             let iy = i / nx;
@@ -905,7 +1398,7 @@ fn recompute_live_hazards_with_stations(
             let rain1 = value_at(&frame.ens_rain_1mm, i)
                 .unwrap_or_else(|| frame.rain.get(i).copied().unwrap_or(0) as f32 / 100.0);
             let rain15 = value_at(&frame.ens_rain_15mm, i)
-                .unwrap_or_else(|| frame.flash_flood.get(i).copied().unwrap_or(0) as f32 / 100.0);
+                .unwrap_or_else(|| frame.rain.get(i).copied().unwrap_or(0) as f32 / 100.0);
             let rain30 = value_at(&frame.ens_rain_30mm, i).unwrap_or(0.0);
             let gust = value_at(&frame.ens_gust_70kmh, i)
                 .unwrap_or_else(|| frame.wind_gust.get(i).copied().unwrap_or(0) as f32 / 100.0);
@@ -973,8 +1466,14 @@ fn recompute_live_hazards_with_stations(
             });
             frame.storm[i] = (haz.storm_prob * 100.0).round() as u8;
             frame.hail_proxy[i] = (haz.hail_proxy * 100.0).round() as u8;
-            if has_ensemble_rain {
+            if has_ensemble_rain15 {
                 frame.rain[i] = (haz.rain_prob * 100.0).round() as u8;
+            }
+            if let Some(ref mut out) = rain_any_out {
+                out[i] = (rain1.clamp(0.0, 1.0) * 100.0).round() as u8;
+            }
+            if let Some(ref mut out) = rain_torrential_out {
+                out[i] = (rain30.clamp(0.0, 1.0) * 100.0).round() as u8;
             }
             if has_ensemble_gust {
                 frame.wind_gust[i] = (haz.wind_gust_prob * 100.0).round() as u8;
@@ -983,6 +1482,8 @@ fn recompute_live_hazards_with_stations(
                 frame.flash_flood[i] = (haz.flash_flood_risk * 100.0).round() as u8;
             }
         }
+        frame.rain_any = rain_any_out;
+        frame.rain_torrential = rain_torrential_out;
     }
 }
 
@@ -1523,6 +2024,9 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/health", get(health))
         .route("/api/health", get(health))
         .route("/api/mvp_hourly.json", get(get_mvp))
+        .route("/api/mvp_hourly.meta.json", get(get_mvp_meta))
+        .route("/api/mvp_hourly/frame/:hour", get(get_mvp_frame))
+        .route("/api/mvp_hourly/point.json", get(get_mvp_point))
         .route("/api/sources", get(get_sources))
         .route("/api/archive", get(get_archive))
         .route("/api/archive/verify", get(get_archive_verify))
@@ -1695,6 +2199,8 @@ async fn main() {
 
     let state = AppState {
         payload,
+        mvp_cache: Arc::new(tokio::sync::RwLock::new(None)),
+        mvp_build_lock: Arc::new(tokio::sync::Mutex::new(())),
         store,
         http: http::client().clone(),
         sources,
@@ -1764,7 +2270,7 @@ async fn main() {
         let mut interval = tokio::time::interval(Duration::from_secs(600));
         loop {
             interval.tick().await;
-            let payload = build_live_mvp(&shadow_state).await;
+            let payload = cached_live_mvp(&shadow_state).await;
             if !should_archive_shadow_snapshot(&payload.meta.data_mode, allow_demo) {
                 continue;
             }

@@ -31,10 +31,11 @@ On 8 December 2026, a severe convective event struck Asunción and the Central D
   - Every alert carries an **impact assessment** (`impact.level`, `impact.expected`, indicators) anchored on ANDE outages, tree fall, roof damage and flash-flood crossings; the Phase 0 matrix is explicitly **uncalibrated** ([`docs/IBF.md`](docs/IBF.md)).
   - CAP exports the hazard as `<severity>` and the action/impact layers as `ARA:*` `<parameter>` elements, so aggregators can consume both without conflating them.
 - **Open Public Feeds (Interoperable Standards):**
-  - `GET /api/alerts.json` — Machine-readable alerts following [`schemas/alert.schema.json`](schemas/alert.schema.json) (optional `?dept=CEN`).
+  - `GET /api/alerts.json` — Machine-readable alert envelope following [`schemas/alert.schema.json`](schemas/alert.schema.json) (optional `?dept=CEN`). While `shadow_mode = true`, public alert items are withheld (`public_feeds_withheld: true`) until the G2/G3 public-alert gate is passed.
   - `GET /api/alerts.cap.xml` — **OASIS CAP 1.2** Common Alerting Protocol XML feed for civil defense, radio stations, and emergency services.
   - `GET /api/alerts.rss` — **RSS 2.0** feed for community media, Telegram/WhatsApp bots, and feed readers.
   - `GET /api/nowcast/{inputs,deterministic,ensemble,sectoral,live-verification,verification,shadow-status}` — **read-only** diagnostic artifacts with explicit QC/status; 404 `pending` when absent.
+  - **Compact map loading:** `GET /api/mvp_hourly.meta.json` (small metadata + per-lead summaries), `GET /api/mvp_hourly/frame/:hour?domain=focus_py|macro_sa` (compact binary `ARAF` v1 frame), and `GET /api/mvp_hourly/point.json?lon=&lat=` (point meteogram series). The legacy `GET /api/mvp_hourly.json` remains for compatibility and on-demand detail modals.
 - **Structured Citizen Field Reports (ESWD-style):**
   - `POST /api/reports` & `GET /api/reports` (supports `?dept=CEN&format=csv|geojson|json`) for hail, *raudal* (flash flood), damaging wind, fallen trees, and ANDE power outages without storing personal identifiers or exact home GPS coordinates.
   - Abuse protection is built in: per-IP + global rate limits, a 15-minute duplicate window, a honeypot field, and an authenticated moderation workflow (`pending → accepted|rejected`) via `POST /api/reports/:id/moderate`.
@@ -105,7 +106,7 @@ cp .env.example .env
 node scripts/push_worker.mjs --keygen
 ```
 - **Community Barometers / PWS:** `POST /api/stations/contribute` accepts validated surface pressure, gust, and rain readings (`850–1050 hPa`, Paraguay bounds).
-- **Live Shadow Verification:** `GET /api/verification` computes real-time `hits`, `misses`, `false_alarms`, `POD`, `FAR`, and `CSI`.
+- **Live Shadow Verification:** `GET /api/verification` reports live `hits`, `misses`, `false_alarms` and `sample_size`; below 30 comparisons it is explicitly descriptive-only and POD/FAR/CSI stay `null`.
 
 ### 4. Reproducible Case Audit & Verification
 ```bash
@@ -166,7 +167,7 @@ in the `api-contract` job.
 | [`docs/RAUDAL.md`](docs/RAUDAL.md) | Raudal chain: GEFS rain, GFS soil moisture, static urban weight, verification tiers and limits |
 | [`docs/WRF_SMN.md`](docs/WRF_SMN.md) | WRF-SMN 4 km source probe, data volume and integration plan |
 | [`docs/PRODUCT_PLAN.md`](docs/PRODUCT_PLAN.md) | Users, scope, latency budget, channels, KPIs and roadmap |
-| [`docs/SAP.md`](docs/SAP.md) | Pre-registered statistical analysis plan and verification gates |
+| [`docs/SAP.md`](docs/SAP.md) | Statistical analysis plan v0.1 draft (pre-freeze) and verification gates |
 | [`docs/VERIFICATION_PROTOCOL.md`](docs/VERIFICATION_PROTOCOL.md) | POD/FAR/CSI/Brier definitions and shadow-season protocol |
 | [`docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md`](docs/EXTERNAL_ROADMAP_AUDIT_2026-12-12.md) | Claim-by-claim check of an external radar-free nowcasting roadmap, and what was applied |
 | [`docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md`](docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md) | Verified evolution roadmap: physics-informed nowcast, probabilistic engine and sectoral impact, with corrections, phases and gates |

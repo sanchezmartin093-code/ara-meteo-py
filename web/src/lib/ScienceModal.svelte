@@ -7,6 +7,7 @@
   let {
     open = false,
     mvpData = null,
+    activeHour = 0,
     onClose = () => {},
   } = $props();
 
@@ -201,13 +202,26 @@
   const qcFlags = $derived(qc?.data_quality?.quality_flags ?? qc?.quality_flags ?? []);
 
   const fast3gSummary = $derived.by(() => {
-    if (!mvpData) return [];
-    return PY_DEPARTMENTS.map((d) => {
-      const { grid, frame } = getBestGridForPoint(mvpData, 0, d.lon, d.lat);
+    if (!mvpData?.meta) return [];
+    const hours = mvpData.meta.forecast_hours || [];
+    const candidates = [activeHour, ...hours].filter((h, i, arr) => arr.indexOf(h) === i);
+    const rows = [];
+    for (const d of PY_DEPARTMENTS) {
+      let picked = null;
+      for (const h of candidates) {
+        const r = getBestGridForPoint(mvpData, h, d.lon, d.lat);
+        if (r.frame && r.grid) {
+          picked = { grid: r.grid, frame: r.frame, hour: h };
+          break;
+        }
+      }
+      if (!picked) continue;
+      const { grid, frame, hour } = picked;
       const rain = Math.round(sampleGridValue(frame.rain, grid, d.lon, d.lat) * 100);
       const wind = Math.round(sampleGridValue(frame.wind_gust, grid, d.lon, d.lat) * 100);
-      return { name: d.name, rain, wind };
-    }).sort((a, b) => Math.max(b.rain, b.wind) - Math.max(a.rain, a.wind));
+      rows.push({ name: d.name, rain, wind, hour });
+    }
+    return rows.sort((a, b) => Math.max(b.rain, b.wind) - Math.max(a.rain, a.wind));
   });
 </script>
 
@@ -285,6 +299,15 @@
             <span>Horizonte estratificado:</span>
             <span class="bm-tag" style="border-color:#eab308">MCS 60m · Wake Low 45m · Celda 30m</span>
           </div>
+          {#if verif.shadow_metrics}
+            <div class="bm-spec-row">
+              <span>Contador sombra en vivo:</span>
+              <span class="bm-tag" style="border-color:#64748b">
+                n = {verif.shadow_metrics.sample_size ?? "—"}
+                {verif.shadow_metrics.descriptive_only ? "· muestra insuficiente (sin skill)" : "· provisional"}
+              </span>
+            </div>
+          {/if}
         </div>
       {/if}
 
@@ -545,16 +568,19 @@
       <section class="fast-3g">
         <div class="al-prev-tag">
           {lang === "gn"
-            ? "Modo 3G (Guaraní piloto): Ama ha Yvytu ko'ág̃a"
-            : "Modo Texto Rápido (3G / Baja señal) — Ahora (+0h)"}
+            ? `Modo 3G (Guaraní piloto) — +${activeHour}h`
+            : `Modo Texto Rápido (3G / Baja señal) — +${activeHour}h`}
         </div>
+        {#if fast3gSummary.length === 0}
+          <p class="bm-sub" style="margin:0;">Cargando resumen o sin frame disponible para este paso.</p>
+        {/if}
         {#each fast3gSummary as row}
           <div class="fast-3g-row">
             <strong>{row.name}</strong>
             <span>
               {lang === "gn"
-                ? `Ama ${row.rain}% · Yvytu hatã ${row.wind}%`
-                : `Lluvia ${row.rain}% · Viento ${row.wind}%`}
+                ? `Ama ≥15 ${row.rain}% · Yvytu ≥70 ${row.wind}%`
+                : `Lluvia ≥15 mm/h ${row.rain}% · Ráfaga ≥70 km/h ${row.wind}%`}
             </span>
           </div>
         {/each}

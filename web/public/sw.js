@@ -1,7 +1,6 @@
-const CACHE_NAME = "ara-alert-v8";
+const CACHE_NAME = "ara-alert-v9";
 const CORE_ASSETS = [
   "/manifest.webmanifest",
-  "/data/mvp_hourly.json",
   "/api/alerts.json",
   "/sobre/",
   "/metodologia/",
@@ -36,7 +35,19 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigation, live API, and hourly JSON (falls back to cache offline)
+  // Never write the multi-megabyte hourly grid (or the demo snapshot) into
+  // Cache Storage. Frame binaries are fetched on demand and cached in memory;
+  // storing them in Cache Storage would consume tens of MB on low-end phones.
+  if (
+    url.pathname === "/api/mvp_hourly.json" ||
+    url.pathname === "/data/mvp_hourly.json" ||
+    url.pathname.startsWith("/api/mvp_hourly/frame/")
+  ) {
+    event.respondWith(fetch(event.request));
+    return;
+  }
+
+  // Network-first for HTML navigation, live API, and small JSON metadata (falls back to cache offline)
   if (
     event.request.mode === "navigate" ||
     url.pathname === "/" ||

@@ -322,6 +322,19 @@ fn persist_rain_history(store: &ArchiveStore, history: &RainHistory) {
     }
 }
 
+fn ombg_payload_has_observations(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes);
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    match serde_json::from_str::<serde_json::Value>(trimmed) {
+        Ok(serde_json::Value::Array(items)) => !items.is_empty(),
+        Ok(serde_json::Value::Object(map)) => !map.is_empty(),
+        _ => false,
+    }
+}
+
 pub async fn run_ingest_cycle(
     store: &ArchiveStore,
     sources: &SharedSources,
@@ -455,9 +468,11 @@ pub async fn run_ingest_cycle(
         Ok(_) => {}
     }
 
-    // 4. OMBG UNA
-    match fetch_url_bytes("https://ombg.pol.una.py/api/observations/latest").await {
-        Ok(bytes) if !bytes.is_empty() => {
+    // 4. OMBG UNA. The old `/api/observations/latest` path returns 404; the
+    // public site exposes `proxy_ambient.php?limit=6`. An empty array is not
+    // "live": mark it degraded with an explicit reason instead of claiming ok.
+    match fetch_url_bytes("https://ombg.pol.una.py/proxy_ambient.php?limit=6").await {
+        Ok(bytes) if ombg_payload_has_observations(&bytes) => {
             let fname = format!("ombg_{stamp}.json");
             let saved = store.write_snapshot("surface", &fname, "ombg_una", &bytes, "ok");
             let mut guard = sources.write().await;
@@ -472,7 +487,18 @@ pub async fn run_ingest_cycle(
                 }
             }
         }
-        Ok(_) => {}
+        Ok(bytes) => {
+            let mut guard = sources.write().await;
+            if let Some(st) = guard.get_mut("ombg_una") {
+                st.last_attempt_utc = Some(now_utc);
+                st.last_bytes = bytes.len();
+                st.last_error = Some(
+                    "OMBG endpoint returned no current observations (empty payload); source degraded"
+                        .into(),
+                );
+                st.status = "degraded".into();
+            }
+        }
         Err(err) => {
             let mut guard = sources.write().await;
             if let Some(st) = guard.get_mut("ombg_una") {
@@ -1558,6 +1584,8 @@ mod tests {
     fn blank_frame(n: usize) -> HourlyFrame {
         HourlyFrame {
             rain: vec![0; n],
+            rain_any: None,
+            rain_torrential: None,
             storm: vec![0; n],
             wind_gust: vec![0; n],
             hail_proxy: vec![0; n],

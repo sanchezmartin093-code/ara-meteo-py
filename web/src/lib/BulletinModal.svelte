@@ -72,6 +72,9 @@
       return { val: 0, maxVal: 0, ico: "·", label: "-", rain: 0, wind_gust: 0, hail_proxy: 0, storm: 0, flash_flood: 0 };
     }
     const { grid, frame: f } = getBestGridForPoint(mvpData, h, dept.lon, dept.lat);
+    if (!f || !grid) {
+      return { val: 0, maxVal: 0, ico: "·", label: "…", rain: 0, wind_gust: 0, hail_proxy: 0, storm: 0, flash_flood: 0 };
+    }
     const rain = sampleGridValue(f.rain, grid, dept.lon, dept.lat);
     const storm = sampleGridValue(f.storm, grid, dept.lon, dept.lat);
     const wind_gust = sampleGridValue(f.wind_gust, grid, dept.lon, dept.lat);

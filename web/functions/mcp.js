@@ -211,7 +211,7 @@ function demoPayload(tool, now) {
     };
   if (tool === "get_verification")
     return {
-      protocol: "VERIFICATION_PROTOCOL.md (pre-registered shadow season)",
+      protocol: "VERIFICATION_PROTOCOL.md (protocol written; SAP freeze and pre-registration pending)",
       shadow_mode: true,
       targets: {
         pod_min: 0.6,
@@ -230,6 +230,8 @@ function demoPayload(tool, now) {
         hits: 0,
         misses: 0,
         false_alarms: 0,
+        sample_size: 0,
+        descriptive_only: true,
         pod: null,
         far: null,
         csi: null,

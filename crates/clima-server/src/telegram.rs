@@ -11,7 +11,7 @@ use axum::{
 use serde::Deserialize;
 
 use crate::{
-    build_live_mvp, compact_utc_stamp, current_epoch_secs, feeds, format_epoch_utc, notifier,
+    cached_live_mvp, compact_utc_stamp, current_epoch_secs, feeds, format_epoch_utc, notifier,
     reports::CitizenReport, runtime, subscribers, AppState,
 };
 
@@ -212,7 +212,7 @@ pub(crate) fn audience_tip(audience: &str) -> &'static str {
 
 async fn send_now_card(state: &AppState, chat: &str, dept: &str) {
     let label = subscribers::dept_label(dept);
-    let mvp = build_live_mvp(state).await;
+    let mvp = cached_live_mvp(state).await;
     let alerts = feeds::evaluate_public_alerts(
         &mvp.meta.py_grid,
         &mvp.py_frames,
@@ -959,7 +959,7 @@ async fn handle_telegram_message(
                 .map(|s| s.dept_id.clone())
                 .unwrap_or_else(|| "CEN".into());
             let label = subscribers::dept_label(&dept);
-            let mvp = build_live_mvp(state).await;
+            let mvp = cached_live_mvp(state).await;
             let alerts = feeds::evaluate_public_alerts(
                 &mvp.meta.py_grid,
                 &mvp.py_frames,

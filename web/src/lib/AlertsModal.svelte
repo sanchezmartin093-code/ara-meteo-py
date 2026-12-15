@@ -204,7 +204,8 @@
     let action = "Monitoreo normal.";
 
     for (const h of hours) {
-      const f = mvpData.frames[String(h)];
+      const f = mvpData.frames?.[String(h)];
+      if (!f) continue;
       const w = Math.round(sampleGridValue(f.wind_gust, grid, dept.lon, dept.lat) * 100);
       const r = Math.round(sampleGridValue(f.rain, grid, dept.lon, dept.lat) * 100);
       const fl = Math.round(sampleGridValue(f.flash_flood, grid, dept.lon, dept.lat) * 100);
@@ -223,7 +224,7 @@
       }
       if (r >= minRain && r > bestVal) {
         bestVal = r;
-        bestPhenom = "Lluvia Intensa / Tormenta";
+        bestPhenom = "Lluvia intensa (≥15 mm/h) / Tormenta";
         bestHour = h;
         action = "Señal informativa compatible con tormenta intensa; consultá avisos oficiales.";
       }
@@ -421,7 +422,7 @@
       minRaudal = 60;
       quietStart = 23;
       quietEnd = 6;
-      saveMsg = "Perfil predeterminado aplicado (70% viento · 75% lluvia · 60% raudal).";
+      saveMsg = "Perfil predeterminado aplicado (70% ráfaga ≥70 km/h · 75% lluvia ≥15 mm/h · 60% índice de raudal).";
     } else if (mode === "sensitive") {
       minWind = 55;
       minRain = 60;
@@ -468,7 +469,7 @@
         <label class="al-slider">
           <div>
             <span>
-              💨 Avisar si Viento ≥
+              💨 Avisar si ráfaga ≥70 km/h (prob.) ≥
               <button type="button" class="bm-tab" style="padding:1px 6px;font-size:11px;margin-left:4px;" onclick={(e) => { e.preventDefault(); toggleHelp("wind"); }}>?</button>
             </span>
             <strong>{minWind}%</strong>
@@ -482,28 +483,28 @@
         <label class="al-slider">
           <div>
             <span>
-              🌧 Avisar si Lluvia ≥
+              🌧 Avisar si lluvia intensa (≥15 mm/h) ≥
               <button type="button" class="bm-tab" style="padding:1px 6px;font-size:11px;margin-left:4px;" onclick={(e) => { e.preventDefault(); toggleHelp("rain"); }}>?</button>
             </span>
             <strong>{minRain}%</strong>
           </div>
           <input type="range" min="30" max="95" step="5" bind:value={minRain} />
           {#if helpKey === "rain"}
-            <small class="bm-sub" style="display:block;margin-top:4px;">Probabilidad de lluvia intensa o tormenta eléctrica en tu departamento. 75% filtra lloviznas leves.</small>
+            <small class="bm-sub" style="display:block;margin-top:4px;">Probabilidad GEFS de lluvia ≥15 mm/h en tu departamento (no es P(≥1 mm/h) ni lluvia acumulada).</small>
           {/if}
         </label>
 
         <label class="al-slider">
           <div>
             <span>
-              🌊 Avisar si Raudal ≥
+              🌊 Avisar si índice de raudal ≥
               <button type="button" class="bm-tab" style="padding:1px 6px;font-size:11px;margin-left:4px;" onclick={(e) => { e.preventDefault(); toggleHelp("raudal"); }}>?</button>
             </span>
             <strong>{minRaudal}%</strong>
           </div>
           <input type="range" min="30" max="95" step="5" bind:value={minRaudal} />
           {#if helpKey === "raudal"}
-            <small class="bm-sub" style="display:block;margin-top:4px;">Riesgo de acumulación rápida en calles y arroyos urbanos según lluvia acumulada previa. Recomendado: 60%.</small>
+            <small class="bm-sub" style="display:block;margin-top:4px;">Índice de raudal no calibrado (lluvia intensa, humedad previa y susceptibilidad urbana); no es una probabilidad ni profundidad de agua.</small>
           {/if}
         </label>
 

@@ -10,6 +10,8 @@ import {
   isForecastExpired,
   nearbyReports,
   nearestStation,
+  decodeFrameBinary,
+  LAYER_META,
 } from "../src/lib/geo.js";
 
 function installMemoryStorage() {
@@ -146,4 +148,46 @@ test("calendar helpers handle America/Asuncion midnight, demo_fallback anchoring
     isForecastExpired({ data_mode: "live_gfs", generated_utc: "2026-12-14T12:00:00Z" }, [0, 24], nowMs),
     false,
   );
+});
+
+
+test("decodeFrameBinary reads compact ARAF frame layout and rejects bad magic", () => {
+  const nx = 2;
+  const ny = 2;
+  const cells = nx * ny;
+  const buf = new ArrayBuffer(10 + cells * 18);
+  const bytes = new Uint8Array(buf);
+  const view = new DataView(buf);
+  bytes.set([0x41, 0x52, 0x41, 0x46]); // ARAF
+  bytes[4] = 1;
+  view.setUint16(5, nx, true);
+  view.setUint16(7, ny, true);
+  bytes[9] = 0;
+  let off = 10;
+  // 7 hazard arrays: rain, storm, wind_gust, hail_proxy, flash_flood, rain_any, rain_torrential
+  for (let k = 0; k < 7; k += 1) {
+    bytes.set([k * 10 + 1, k * 10 + 2, k * 10 + 3, k * 10 + 4], off);
+    off += cells;
+  }
+  const scales = [100, 10, 10, 10, 1];
+  for (let k = 0; k < 5; k += 1) {
+    for (let i = 0; i < cells; i += 1) {
+      view.setUint16(off + i * 2, 10 * scales[k], true);
+    }
+    off += cells * 2;
+  }
+  bytes.set([0, 1, 0, 1], off);
+  const frame = decodeFrameBinary(buf, { nx, ny });
+  assert.ok(frame);
+  assert.equal(frame.rain[0], 1);
+  assert.equal(frame.rain_torrential[0], 61);
+  assert.equal(frame.rain_mmh[0], 10);
+  assert.equal(frame.gust_kmh[0], 10);
+  assert.equal(frame.cape_jkg[0], 10);
+  assert.deepEqual(Array.from(frame.sallj_flag), [0, 1, 0, 1]);
+
+  const bad = new Uint8Array(buf);
+  bad[0] = 0;
+  assert.equal(decodeFrameBinary(bad, { nx, ny }), null);
+  assert.match(LAYER_META.rain.full, /≥15 mm\/h/);
 });

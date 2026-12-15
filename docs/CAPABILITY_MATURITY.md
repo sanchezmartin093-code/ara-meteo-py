@@ -109,3 +109,4 @@ A capability moves to **Shadow-verified** only when:
 | 2026-12-13 | PWA: GEFS vs motion-ensemble labels, unified demo/pending notes, composite follows the active domain (South America) |
 | 2026-12-13 | PWA: wind speed (km/h) vs P(≥70 km/h) toggle; storm-vector help card |
 | 2026-12-13 | PWA: rain probability vs mm/h, storm probability vs CAPE, raudal risk vs street depth |
+| 2026-12-14 | P0/P1: public `rain` = P(≥15 mm/h), separate `rain_any` (≥1) and `rain_torrential` (≥30); alerts require two independent triggers and sample the real department polygon (CAP polygon from boundary); shadow mode withholds public alert/CAP/RSS items; pre-registration wording corrected; compact meta/binary-frame/point endpoints + edge cache + lazy raudal layer; PWA citizen card, default Paraguay view, accessible labels and 3G modal crash fixed |

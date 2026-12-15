@@ -11,12 +11,12 @@ export const LAYER_META = {
   },
   rain: {
     short: "Lluvia intensa",
-    full: "Lluvia intensa — probabilidad GEFS (0–100)",
+    full: "Lluvia intensa — prob. GEFS ≥15 mm/h (0–100)",
     cuts: [
-      { color: "#22c55e", label: "<30 Bajo", meaning: "Probabilidad GEFS baja; lluvia estimada <2 mm/h. Sin color = por debajo del umbral." },
-      { color: "#eab308", label: "30–54 Moderado", meaning: "Probabilidad GEFS moderada; lluvia estimada 2–10 mm/h." },
-      { color: "#f97316", label: "55–74 Alto", meaning: "Probabilidad GEFS alta; lluvia estimada 10–25 mm/h y encharcamientos rápidos." },
-      { color: "#ef4444", label: "≥75 Muy alto", meaning: "Probabilidad GEFS muy alta; lluvia estimada >25 mm/h, raudales y anegamientos." },
+      { color: "#22c55e", label: "<30% Baja", meaning: "Probabilidad baja de lluvia ≥15 mm/h. No es lluvia acumulada ni P(≥1 mm/h)." },
+      { color: "#eab308", label: "30–54% Moderada", meaning: "Probabilidad moderada de lluvia ≥15 mm/h; revisá la capa de intensidad GFS (mm/h)." },
+      { color: "#f97316", label: "55–74% Alta", meaning: "Probabilidad alta de lluvia ≥15 mm/h; encharcamientos posibles." },
+      { color: "#ef4444", label: "≥75% Muy alta", meaning: "Probabilidad muy alta de lluvia ≥15 mm/h. La alerta de lluvia torrencial usa P(≥30 mm/h) y requiere dos disparadores." },
     ],
   },
   rain_rate: {
@@ -509,22 +509,83 @@ export function renderGridToDataUrl(values, grid, options = {}) {
 }
 
 export function getBestGridForPoint(mvpData, hour, lon, lat) {
-  const pyGrid = mvpData?.meta?.py_grid;
-  const pyFrame = mvpData?.py_frames?.[String(hour)];
+  if (!mvpData?.meta) return { grid: null, frame: null };
+  const pyGrid = mvpData.meta.py_grid;
+  const pyFrame = mvpData.py_frames?.[String(hour)] ?? null;
   if (pyGrid && pyFrame) {
     const [w, s, e, n] = pyGrid.bbox;
     if (lon >= w && lon <= e && lat >= s && lat <= n) {
       return { grid: pyGrid, frame: pyFrame };
     }
   }
-  return { grid: mvpData.meta.grid, frame: mvpData.frames[String(hour)] };
+  return { grid: mvpData.meta.grid, frame: mvpData.frames?.[String(hour)] ?? null };
 }
 
 export function getRenderGridForDomain(mvpData, hour, domain) {
-  if (domain === "focus_py" && mvpData?.meta?.py_grid && mvpData?.py_frames?.[String(hour)]) {
-    return { grid: mvpData.meta.py_grid, frame: mvpData.py_frames[String(hour)] };
+  if (!mvpData?.meta) return { grid: null, frame: null };
+  if (domain === "focus_py" && mvpData.meta.py_grid) {
+    return {
+      grid: mvpData.meta.py_grid,
+      frame: mvpData.py_frames?.[String(hour)] ?? null,
+    };
   }
-  return { grid: mvpData.meta.grid, frame: mvpData.frames[String(hour)] };
+  return {
+    grid: mvpData.meta.grid,
+    frame: mvpData.frames?.[String(hour)] ?? null,
+  };
+}
+
+/**
+ * Decode the compact binary frame served by `/api/mvp_hourly/frame/:hour`.
+ * Layout: 10-byte header ("ARAF", version, nx, ny, flags) followed by seven
+ * u8 hazard arrays (rain, storm, wind_gust, hail_proxy, flash_flood,
+ * rain_any, rain_torrential), five u16 LE physical arrays (rain_mmh x100,
+ * gust_kmh x10, sallj_kmh x10, qnh_hpa x10, cape_jkg x1) and one u8 flag
+ * array (sallj_flag). Returns null if the payload is malformed.
+ */
+export function decodeFrameBinary(buffer, grid) {
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  if (bytes.length < 10) return null;
+  const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+  const version = bytes[4];
+  const nx = bytes[5] | (bytes[6] << 8);
+  const ny = bytes[7] | (bytes[8] << 8);
+  if (magic !== "ARAF" || version !== 1) return null;
+  if (grid && (nx !== grid.nx || ny !== grid.ny)) return null;
+  const cells = nx * ny;
+  const hazardNames = [
+    "rain",
+    "storm",
+    "wind_gust",
+    "hail_proxy",
+    "flash_flood",
+    "rain_any",
+    "rain_torrential",
+  ];
+  const expected = 10 + cells * (7 + 5 * 2 + 1);
+  if (bytes.length < expected) return null;
+  const frame = { polygons: [] };
+  let offset = 10;
+  for (const name of hazardNames) {
+    // Plain arrays: the rest of the renderer uses `Array.isArray` checks and
+    // JSON-compatible frames. A frame is small in memory and fetched per lead.
+    frame[name] = Array.from(bytes.subarray(offset, offset + cells));
+    offset += cells;
+  }
+  const u16Names = ["rain_mmh", "gust_kmh", "sallj_kmh", "qnh_hpa", "cape_jkg"];
+  const scales = [100, 10, 10, 10, 1];
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let k = 0; k < u16Names.length; k += 1) {
+    const arr = new Array(cells);
+    const scale = scales[k];
+    for (let i = 0; i < cells; i += 1) {
+      arr[i] = view.getUint16(offset + i * 2, true) / scale;
+    }
+    frame[u16Names[k]] = arr;
+    offset += cells * 2;
+  }
+  frame.sallj_flag = Array.from(bytes.subarray(offset, offset + cells));
+  return frame;
 }
 
 export function sampleGridValue(values, grid, lon, lat) {

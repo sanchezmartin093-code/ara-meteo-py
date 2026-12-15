@@ -36,6 +36,8 @@ fn test_state_with_guard(guard: ReportGuard) -> AppState {
     let root = std::env::temp_dir().join(format!("ara_test_{}_{}", std::process::id(), nanos));
     AppState {
         payload: shared_payload(),
+        mvp_cache: Arc::new(tokio::sync::RwLock::new(None)),
+        mvp_build_lock: Arc::new(tokio::sync::Mutex::new(())),
         store: ArchiveStore::new(root.join("archive")),
         http: http::client().clone(),
         sources: initial_sources(),
@@ -121,6 +123,25 @@ async fn get_json(app: &Router, uri: &str, token: Option<&str>) -> (StatusCode, 
         status,
         serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null),
     )
+}
+
+async fn get_response(
+    app: &Router,
+    uri: &str,
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let request = Request::builder()
+        .method("GET")
+        .uri(uri)
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, headers, bytes)
 }
 
 fn live_station(severity: &str, lon: f64, lat: f64) -> surface::LiveStation {
@@ -1081,4 +1102,82 @@ fn trim_live_horizon_keeps_all_when_cycle_is_stale() {
     let now_sec = crate::surface::parse_utc_to_epoch("2026-12-14T17:30:00Z").unwrap();
     let trimmed = crate::trim_live_horizon(&hours, cycle, now_sec);
     assert_eq!(trimmed, hours);
+}
+
+
+#[tokio::test]
+async fn test_compact_meta_frame_and_point_endpoints() {
+    let app = test_app(test_state());
+    let (status, meta) = get_json(&app, "/api/mvp_hourly.meta.json", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(meta["meta"]["data_mode"], "demo_fallback");
+    assert!(meta["lead_summaries"]["focus_py"].is_object());
+    assert_eq!(meta["binary"]["magic"], "ARAF");
+
+    let (status, headers, bytes) = get_response(&app, "/api/mvp_hourly/frame/0?domain=focus_py").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers.get("content-type").unwrap(), "application/octet-stream");
+    assert_eq!(&bytes[0..4], b"ARAF");
+    assert_eq!(bytes[4], 1);
+    let nx = u16::from_le_bytes([bytes[5], bytes[6]]) as usize;
+    let ny = u16::from_le_bytes([bytes[7], bytes[8]]) as usize;
+    let cells = nx * ny;
+    assert_eq!(bytes.len(), 10 + cells * 18, "binary frame layout length");
+
+    let (status, point) =
+        get_json(&app, "/api/mvp_hourly/point.json?lon=-57.6&lat=-25.3", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(point["domain"], "focus_py");
+    assert!(point["leads"].as_array().unwrap().len() >= 6);
+}
+
+#[tokio::test]
+async fn test_shadow_mode_withholds_public_alert_feeds() {
+    let app = test_app(test_state());
+    let (status, feed) = get_json(&app, "/api/alerts.json", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(feed["alerts_count"], 0);
+    assert!(feed["alerts"].as_array().unwrap().is_empty());
+    assert_eq!(feed["public_feeds_withheld"], true);
+    assert!(feed["withheld_reason"].as_str().unwrap().contains("shadow_mode"));
+
+    let (status, _, cap) = get_response(&app, "/api/alerts.cap.xml").await;
+    assert_eq!(status, StatusCode::OK);
+    let cap_text = String::from_utf8(cap).unwrap();
+    assert!(cap_text.contains("urn:oasis:names:tc:emergency:cap:1.2"));
+    assert!(cap_text.contains("<status>Test</status>"));
+    assert!(cap_text.contains("Sin avisos públicos"));
+    assert!(!cap_text.contains("ROJO"));
+
+    let (status, _, rss) = get_response(&app, "/api/alerts.rss").await;
+    assert_eq!(status, StatusCode::OK);
+    let rss_text = String::from_utf8(rss).unwrap();
+    assert!(rss_text.contains("<rss version=\"2.0\">"));
+    assert!(rss_text.contains("Sin avisos públicos en modo sombra"));
+    assert!(!rss_text.contains("ROJO"));
+}
+
+#[tokio::test]
+async fn test_compact_frame_binary_encoding_roundtrip_layout() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 4,
+        ny: 4,
+    };
+    let mut frame = compute_hourly_frame(&grid, 0);
+    frame.rain = vec![12; 16];
+    frame.rain_torrential = Some(vec![34; 16]);
+    frame.rain_mmh = Some(vec![1.25; 16]);
+    frame.gust_kmh = Some(vec![42.5; 16]);
+    frame.qnh_hpa = Some(vec![1008.3; 16]);
+    frame.cape_jkg = Some(vec![1234; 16]);
+    let bytes = encode_frame_binary(&frame, &grid);
+    assert_eq!(bytes.len(), 10 + 16 * 18);
+    assert_eq!(&bytes[0..4], b"ARAF");
+    // Hazard offset: 10 + 16*4 is rain_torrential (7th hazard array).
+    assert_eq!(bytes[10 + 16 * 6], 34);
+    // First u16 physical field begins after the 7 u8 hazard arrays.
+    let u16_off = 10 + 16 * 7;
+    let rain_q = u16::from_le_bytes([bytes[u16_off], bytes[u16_off + 1]]);
+    assert_eq!(rain_q, 125);
 }

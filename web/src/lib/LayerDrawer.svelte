@@ -67,7 +67,7 @@
 
   let {
     layersOpen = $bindable(false),
-    domain = "macro_sa",
+    domain = "focus_py",
     layer = $bindable("threat"),
     showFullField = $bindable(false),
     raudalPointsVisible = $bindable(false),
@@ -104,8 +104,8 @@
         class="rail-btn"
         class:active={layer === "rain"}
         onclick={() => selectLayer("rain")}
-        aria-label="Lluvia intensa: probabilidad GEFS de lluvia, no convección"
-        title="Lluvia intensa — probabilidad GEFS de lluvia (≥1 mm/h, 31 miembros). No mide convección."
+        aria-label="Lluvia intensa: probabilidad GEFS de lluvia ≥15 mm/h, no convección"
+        title="Lluvia intensa — probabilidad GEFS de lluvia ≥15 mm/h (31 miembros). No es lluvia acumulada ni ≥1 mm/h."
       >
         <span class="ico">🌧</span><span class="lbl">Lluvia</span>
       </button>
@@ -231,7 +231,7 @@
                   <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
                 {/each}
               </ul>
-              <p class="sat-note">P(≥1 mm/h). % ≠ mm/h.</p>
+              <p class="sat-note">P(≥15 mm/h). % ≠ mm/h.</p>
             {:else}
               <ul class="sat-rows">
                 {#each LAYER_META.rain_rate.cuts as cut}

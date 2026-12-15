@@ -39,7 +39,7 @@
         "inLanguage": "es-PY",
         "isPartOf": { "@id": "https://www.ara-alert.com/#website" },
         "description": "Estado operativo de Ára Alert: modo sombra, datos, radar, fuentes, verificación y entrega.",
-        "dateModified": "2026-12-12"
+        "dateModified": "2026-12-14"
       },
       {
         "@type": "BreadcrumbList",
@@ -80,7 +80,7 @@
     <h1>Estado del servicio</h1>
     <p class="lead">
       Transparencia operativa: qué está funcionando, qué está degradado y qué no está
-      disponible. Última revisión: 12 de diciembre de 2026.
+      disponible. Última revisión: 14 de diciembre de 2026.
     </p>
 
     <div class="notice">
@@ -99,14 +99,14 @@
     <div class="status-grid" aria-live="polite">
       <div class="status-card">
         <span class="k">Modo de datos</span>
-        <span class="v" id="data-mode">Demo (sin datos en vivo)</span>
+        <span class="v" id="data-mode">Consultando…</span>
       </div>
       <div class="status-card">
         <span class="k">Notificaciones</span>
         <span class="v" id="notif-mode">Sombra (sin envíos)</span>
       </div>
       <div class="status-card">
-        <span class="k">Última actualización</span>
+        <span class="k">Ciclo NWP</span>
         <span class="v" id="data-updated">—</span>
       </div>
       <div class="status-card">
@@ -131,7 +131,7 @@
       </div>
       <div class="status-card">
         <span class="k">Kill switch</span>
-        <span class="v" id="kill-switch">No armado (demo)</span>
+        <span class="v" id="kill-switch">—</span>
       </div>
     </div>
 
@@ -143,18 +143,23 @@
     <table>
       <thead><tr><th>Fuente</th><th>Uso</th><th>Estado</th></tr></thead>
       <tbody>
-        <tr><td>NOAA GFS 0.25°</td><td>Campo de fondo NWP</td><td><span class="badge" id="src-nwp">archivo</span></td></tr>
+        <tr><td>NOAA GFS 0.25°</td><td>Campo de fondo NWP</td><td><span class="badge" id="src-nwp_gfs">archivo</span></td></tr>
+        <tr><td>NOAA GEFS 31 miembros</td><td>Probabilidades de lluvia y ráfaga</td><td><span class="badge" id="src-nwp_gefs">archivo</span></td></tr>
+        <tr><td>ECMWF IFS 0.25°</td><td>Blend determinista (opcional)</td><td><span class="badge" id="src-ecmwf_ifs">archivo</span></td></tr>
         <tr><td>GOES-19 ABI/GLM</td><td>Satélite y rayos</td><td><span class="badge" id="src-goes19">archivo</span></td></tr>
         <tr><td>METAR/SPECI</td><td>Observación puntual</td><td><span class="badge" id="src-metar">archivo</span></td></tr>
         <tr><td>EMAs DMH</td><td>Estaciones de superficie</td><td><span class="badge" id="src-dmh_emas">archivo</span></td></tr>
+        <tr><td>WRF-SMN 4 km</td><td>Apoyo de alta resolución</td><td><span class="badge" id="src-wrf_smn">archivo</span></td></tr>
         <tr><td>OMBG-UNA</td><td>Barómetros</td><td><span class="badge" id="src-ombg_una">archivo</span></td></tr>
+        <tr><td>SINARAME</td><td>Radar (fuera de servicio)</td><td><span class="badge" id="src-sinarame_radar">archivo</span></td></tr>
       </tbody>
     </table>
 
     <h2>Verificación</h2>
     <p>
-      El protocolo está escrito y pre-registrado en el repositorio. Todavía no hay una
-      temporada completa en sombra; por eso no se publican métricas de skill.
+      El protocolo está escrito. El congelamiento del SAP y el pre-registro formal
+      (OSF y tag v0.1-sap-frozen) están pendientes; todavía no hay una temporada completa
+      en sombra y por eso no se publican métricas de skill.
     </p>
     <div class="status-grid">
       <div class="status-card"><span class="k">Estaciones vivas</span><span class="v" id="v-stations">—</span></div>
@@ -171,6 +176,7 @@
     <table>
       <thead><tr><th>Fecha</th><th>Estado</th><th>Detalle</th></tr></thead>
       <tbody>
+        <tr><td>2026-12-14</td><td><span class="badge ok">operativo</span></td><td>Corrección de semántica de lluvia (P≥15/P≥30 mm/h), feeds públicos retenidos en modo sombra, alertas con dos disparadores y polígono departamental real; optimización de carga.</td></tr>
         <tr><td>2026-12-12</td><td><span class="badge ok">operativo</span></td><td>Deploy de API/feeds demo, estado público y verificación SEO.</td></tr>
         <tr><td>2026-12-11</td><td><span class="badge ok">operativo</span></td><td>Publicación del sitio, sitemap, llms.txt y datos estructurados.</td></tr>
         <tr><td>2026-05</td><td><span class="badge off">degradado</span></td><td>Radar DMH fuera de servicio; granizo pasa a proxy experimental.</td></tr>
@@ -253,19 +259,29 @@
 
       fetch("/api/health", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
-        .then((h) => { if (h) set("kill-switch", h.kill_switch ? "ARMADO — sin avisos" : "No armado (demo)"); })
+        .then((h) => { if (h) set("kill-switch", h.kill_switch ? "ARMADO — sin avisos" : "No armado"); })
         .catch(() => {});
 
-      fetch("/api/mvp_hourly.json", { cache: "no-store" })
+      const metaPromise = fetch("/api/mvp_hourly.meta.json", { cache: "no-cache" })
         .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
+        .then((meta) => {
+          if (meta?.meta) return meta;
+          return fetch("/api/mvp_hourly.json", { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null);
+        });
+      metaPromise
         .then((d) => {
-          if (!d || !d.meta) return;
-          const m = d.meta;
-          set("data-mode", m.data_mode === "live_gfs_0p25" ? "GFS/GOES en vivo" : "Demo (grilla base)");
-          set("data-updated", m.generated_utc ? fmt(m.generated_utc) : "Demo: sin timestamp en vivo");
+          const m = d?.meta;
+          if (!m) return;
+          const liveMode = typeof m.data_mode === "string" && m.data_mode.startsWith("live_gfs");
+          set("data-mode", liveMode ? "GFS/GOES en vivo" : "Demo (grilla base)");
+          set("data-updated", m.generated_utc ? fmt(m.generated_utc) : "Sin timestamp en vivo");
           if (Array.isArray(m.forecast_hours) && m.forecast_hours.length) {
+            const minH = Math.min(...m.forecast_hours);
             const maxH = Math.max(...m.forecast_hours);
-            set("data-horizon", "0–" + maxH + " h" + (m.data_mode === "live_gfs_0p25" ? "" : " (demo)"));
+            set("data-horizon", `${minH}–${maxH} h` + (liveMode ? "" : " (demo)"));
           }
         })
         .catch(() => {});
