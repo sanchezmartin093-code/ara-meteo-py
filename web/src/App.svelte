@@ -1349,6 +1349,7 @@
   function handleOffline() { offline = true; }
 
   onMount(async () => {
+    if (viewMode === "municipal") decisionOpen = true;
     places = migrateLegacyPlaces();
     activeSaved = activePlace();
     window.addEventListener("ara-places-changed", syncPlaces);
