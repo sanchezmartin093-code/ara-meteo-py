@@ -583,7 +583,8 @@ split_audit <- function(rows, split_info, train_fraction, validation_fraction) {
 # Sampling and dataset construction
 # ---------------------------------------------------------------------------
 
-sample_cell <- function(snap, h, lat, lon) {
+sample_cell <- function(snap, h, lat, lon, value_mode = "probability_index",
+                        event_threshold = 90) {
   if (!is.finite(lat) || !is.finite(lon)) {
     return(list(ok = FALSE, reason = "missing_coordinates"))
   }
@@ -621,6 +622,12 @@ sample_cell <- function(snap, h, lat, lon) {
   if (length(val) != 1 || is.na(val) || !is.finite(val)) {
     return(list(ok = FALSE, reason = "cell_missing"))
   }
+  if (identical(value_mode, "deterministic_exceedance")) {
+    if (val < 0) {
+      return(list(ok = FALSE, reason = "invalid_gust_kmh"))
+    }
+    return(list(ok = TRUE, prob = if (val >= event_threshold) 1 else 0))
+  }
   if (val < 0 || val > 100) {
     return(list(ok = FALSE, reason = "invalid_probability"))
   }
@@ -641,7 +648,8 @@ bump_window <- function(x, window, reason) {
 }
 
 build_rows <- function(obs, snaps, field, max_gap_min, event_round_min,
-                       default_regime) {
+                       default_regime, value_mode = "probability_index",
+                       event_threshold = 90) {
   rows <- list()
   skips <- list()
   skip_reasons <- list()
@@ -770,7 +778,9 @@ build_rows <- function(obs, snaps, field, max_gap_min, event_round_min,
       window_reasons <- character(0)
       for (j in seq_len(nrow(cc))) {
         snap <- snaps[[cc$snap_idx[j]]]
-        sampled <- sample_cell(snap, cc$h[j], row$lat, row$lon)
+        sampled <- sample_cell(snap, cc$h[j], row$lat, row$lon,
+                               value_mode = value_mode,
+                               event_threshold = event_threshold)
         if (isTRUE(sampled$ok)) {
           rows[[length(rows) + 1]] <- data.frame(
             event_id = event_id,
@@ -905,7 +915,9 @@ build_dataset <- function(snapshots_dir, observations_path, field,
                           max_gap_min, event_round_min, default_regime,
                           catalog_path = CATALOG_DEFAULT,
                           train_fraction = 0.6, validation_fraction = 0.2,
-                          out_csv, out_audit, generated_utc, mock = FALSE) {
+                          out_csv, out_audit, generated_utc, mock = FALSE,
+                          value_mode = "probability_index",
+                          event_threshold = 90) {
   obs <- read_observations(observations_path)
   catalog <- read_catalog(catalog_path)
   if (is.null(catalog)) {
@@ -920,8 +932,13 @@ build_dataset <- function(snapshots_dir, observations_path, field,
   )
   obs$split <- split_info$split
   snapshots <- load_snapshots(snapshots_dir, field)
+  if (!value_mode %in% c("probability_index", "deterministic_exceedance")) {
+    stop("value_mode must be probability_index or deterministic_exceedance",
+         call. = FALSE)
+  }
   built <- build_rows(obs, snapshots$ok, field, max_gap_min, event_round_min,
-                      default_regime)
+                      default_regime, value_mode = value_mode,
+                      event_threshold = event_threshold)
 
   rows <- built$rows
   write_dataset_csv(rows, out_csv)
@@ -1025,6 +1042,8 @@ build_dataset <- function(snapshots_dir, observations_path, field,
     ),
     parameters = list(
       field = field,
+      value_mode = value_mode,
+      event_threshold = event_threshold,
       max_gap_min = max_gap_min,
       event_round_min = event_round_min,
       default_regime = default_regime,
@@ -1076,7 +1095,11 @@ build_dataset <- function(snapshots_dir, observations_path, field,
     ),
     limitations = c(
       "Absence of archived snapshots or station observations yields an empty table, not a negative result.",
-      "The probability is a quantised MVP field sampled at the station cell; it is not a calibrated product.",
+      if (identical(value_mode, "deterministic_exceedance")) {
+        "forecast_prob is a deterministic 0/1 exceedance of the sampled field at event_threshold; it is not a calibrated probability."
+      } else {
+        "The probability is a quantised MVP field sampled at the station cell; it is not a calibrated product."
+      },
       "Snapshots are matched by frame valid time, not by an independent forecast issue log; the tolerance is declared.",
       "A station observation is used as binary truth only when observed is exactly 0 or 1.",
       "The chronological split is a reproducibility aid, not a substitute for the frozen SAP or a prospective shadow season.",
@@ -1297,6 +1320,15 @@ selftest <- function() {
   stopifnot(aj$counts$n_events == 2)
   stopifnot(aj$outputs$csv$n_rows == 5)
 
+  # Exceedance mode converts a physical gust field to a deterministic 0/1
+  # threshold exceedance without the 0-100 index scaling.
+  ex_snap <- prepare_snapshot(file.path(sdir, "mvp_20260101_000000Z.json"), "storm")
+  stopifnot(isTRUE(ex_snap$ok))
+  ex_hit <- sample_cell(ex_snap, 0, -25, -55, "deterministic_exceedance", 50)
+  ex_miss <- sample_cell(ex_snap, 0, -25, -55, "deterministic_exceedance", 51)
+  stopifnot(isTRUE(ex_hit$ok), ex_hit$prob == 1)
+  stopifnot(isTRUE(ex_miss$ok), ex_miss$prob == 0)
+
   cat("verification dataset selftest: OK\n")
 }
 
@@ -1316,7 +1348,16 @@ main <- function() {
     stop("--observations is required (or use --selftest)", call. = FALSE)
   }
   field <- arg_value("--field", "storm")
-  if (!field %in% HAZARD_FIELDS) {
+  value_mode <- arg_value("--value-mode", "probability_index")
+  event_threshold <- suppressWarnings(as.numeric(arg_value("--event-threshold", "90")))
+  if (!value_mode %in% c("probability_index", "deterministic_exceedance")) {
+    stop("--value-mode must be probability_index or deterministic_exceedance",
+         call. = FALSE)
+  }
+  if (!is.finite(event_threshold) || event_threshold <= 0) {
+    stop("--event-threshold must be a positive number", call. = FALSE)
+  }
+  if (!field %in% HAZARD_FIELDS && !identical(value_mode, "deterministic_exceedance")) {
     stop("--field must be one of: ", paste(HAZARD_FIELDS, collapse = ", "),
          call. = FALSE)
   }
@@ -1367,7 +1408,9 @@ main <- function() {
     out_csv = out_csv,
     out_audit = out_audit,
     generated_utc = generated_utc,
-    mock = mock
+    mock = mock,
+    value_mode = value_mode,
+    event_threshold = event_threshold
   )
 
   a <- res$audit

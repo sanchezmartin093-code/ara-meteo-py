@@ -98,6 +98,22 @@ km/h). Station truth is verified from the archive's `valid` timestamp; impact
 labels remain blank and must be curated separately. The 2026–27 season is
 excluded until the SAP is frozen.
 
+The dataset builder can verify the W1 event definition directly from a GFS
+gust field instead of treating the 0-100 index as a probability:
+
+```bash
+Rscript scripts/build_verification_dataset.R \
+  --snapshots-dir datos/hindcast/snapshots \
+  --observations datos/hindcast/observations_w1.csv \
+  --field gust_kmh --value-mode deterministic_exceedance --event-threshold 90 \
+  --out datos/hindcast/verification_dataset_w1.csv \
+  --audit-out datos/hindcast/verification_dataset_w1_audit.json
+```
+
+This emits a deterministic 0/1 exceedance probability (gust ≥ 90 km/h), so
+POD/FAR/CSI are meaningful; it is still a deterministic NWP exceedance, not a
+calibrated ensemble probability.
+
 ## 4. Commands
 
 ```bash
