@@ -190,6 +190,7 @@
         url: renderGridToDataUrl(values, grid, {
           fullField: showFullField || forceFull,
           mode,
+          layer,
         }),
         coordinates: [[w, n], [e, n], [e, s], [w, s]],
       });
@@ -422,6 +423,7 @@
     }
     applyPilotKernel(pilotData.features, {
       stations: liveSnapshot?.stations || [],
+      reports: reports || [],
       nowcastAt,
       nowcastWeightMmH: 20,
       durationMin: 60,
@@ -457,7 +459,7 @@
 
     map.addSource("hazard-raster", {
       type: "image",
-      url: renderGridToDataUrl(initial.values, initial.grid, { fullField: showFullField, mode }),
+      url: renderGridToDataUrl(initial.values, initial.grid, { fullField: showFullField, mode, layer }),
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     map.addLayer(
@@ -477,7 +479,7 @@
       const [mw, ms, me, mn] = macro.grid.bbox;
       map.addSource("hazard-raster-macro", {
         type: "image",
-        url: renderGridToDataUrl(macro.values, macro.grid, { fullField: true, mode }),
+        url: renderGridToDataUrl(macro.values, macro.grid, { fullField: true, mode, layer }),
         coordinates: [[mw, mn], [me, mn], [me, ms], [mw, ms]],
       });
       map.addLayer(
@@ -1253,6 +1255,7 @@ map.addLayer(
     void nowcast;
     void raudalNowcast;
     void liveSnapshot;
+    void reports;
     void showFullField;
     void raudalPointsVisible;
     void layersReady;

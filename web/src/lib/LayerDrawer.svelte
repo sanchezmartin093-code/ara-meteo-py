@@ -137,6 +137,7 @@
     satFrames = [],
     satFrameIdx = $bindable(-1),
     satPlaying = false,
+    goesMotion = null,
     onToggleSatPlay = () => {},
     onStopSatPlay = () => {},
     stationsVisible = false,
@@ -599,6 +600,11 @@
             <div class="legend-easy">
               <strong>Lectura fácil</strong>
               <p>Muestra nubes de tormenta reales captadas por satélite hace ~10 minutos y rayos detectados en vivo.</p>
+              {#if goesMotion && Number.isFinite(Number(goesMotion.speed_kmh))}
+                <p style="margin-top:4px;color:var(--accent);font-weight:600;">
+                  Desplazamiento: {Math.round(Number(goesMotion.speed_kmh))} km/h {goesMotion.compass || ""}
+                </p>
+              {/if}
             </div>
             {#if satFrames.length > 1}
               <div style="display:flex;align-items:center;gap:6px;margin-bottom:7px;padding:5px 7px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid var(--border);">

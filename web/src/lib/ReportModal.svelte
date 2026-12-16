@@ -12,12 +12,13 @@
   } = $props();
 
   const HAZARDS = [
-    { id: "granizo", label: "🧊 Granizo" },
-    { id: "raudal", label: "🌊 Raudal" },
-    { id: "viento_fuerte", label: "💨 Viento fuerte" },
-    { id: "tormenta", label: "⛈ Tormenta" },
-    { id: "arbol_caido", label: "🌳 Árbol caído" },
-    { id: "sin_energia", label: "⚡ Corte ANDE" },
+    { id: "granizo", label: "Granizo" },
+    { id: "raudal", label: "Raudal" },
+    { id: "sin_raudal", label: "Sin raudal (transitable)" },
+    { id: "viento_fuerte", label: "Viento fuerte" },
+    { id: "tormenta", label: "Tormenta" },
+    { id: "arbol_caido", label: "Árbol caído" },
+    { id: "sin_energia", label: "Corte ANDE" },
   ];
 
   const SEVERITIES = [

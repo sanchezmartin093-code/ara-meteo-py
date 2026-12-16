@@ -349,10 +349,10 @@ export function classifyWatchWarning(pick, activeHour) {
   };
 }
 
-function sampleRamp(val0to100) {
-  const v = Math.max(0, Math.min(100, val0to100));
-  for (let i = 0; i < RAMP.length - 1; i++) {
-    const a = RAMP[i], b = RAMP[i + 1];
+function interpolateRamp(ramp, val0to100) {
+  const v = Math.max(0, Math.min(100, Number(val0to100) || 0));
+  for (let i = 0; i < ramp.length - 1; i++) {
+    const a = ramp[i], b = ramp[i + 1];
     if (v <= b[0]) {
       const t = (v - a[0]) / Math.max(1e-6, b[0] - a[0]);
       return [
@@ -363,7 +363,72 @@ function sampleRamp(val0to100) {
       ];
     }
   }
-  return [192, 38, 211, 245];
+  const last = ramp[ramp.length - 1];
+  return [last[1], last[2], last[3], last[4]];
+}
+
+const RAIN_RAMP = [
+  [0,    92, 138, 184,   0],
+  [29,   92, 138, 184,   0],
+  [30,   59, 110, 165, 185],
+  [54,   59, 110, 165, 195],
+  [55,   37,  75, 130, 212],
+  [74,   37,  75, 130, 222],
+  [75,   59,  32, 102, 234],
+  [100,  59,  32, 102, 242],
+];
+
+const STORM_RAMP = [
+  [0,   140, 133, 104,   0],
+  [29,  140, 133, 104,   0],
+  [30,  201, 154,  66, 185],
+  [54,  201, 154,  66, 195],
+  [55,  212, 107,  39, 212],
+  [74,  212, 107,  39, 222],
+  [75,  158,  42,  43, 234],
+  [100, 124,  29,  38, 242],
+];
+
+const WIND_RAMP = [
+  [0,    91, 132, 158,   0],
+  [29,   91, 132, 158,   0],
+  [30,  113, 107, 156, 185],
+  [54,  113, 107, 156, 195],
+  [55,  139,  83, 140, 212],
+  [74,  139,  83, 140, 222],
+  [75,  161,  59, 110, 234],
+  [100, 125,  32,  75, 242],
+];
+
+const HAIL_RAMP = [
+  [0,   100, 130, 156,   0],
+  [29,  100, 130, 156,   0],
+  [30,  123, 116, 168, 185],
+  [54,  123, 116, 168, 195],
+  [55,  153,  90, 163, 212],
+  [74,  153,  90, 163, 222],
+  [75,  184,  50, 104, 234],
+  [100, 150,  32,  82, 242],
+];
+
+const RAUDAL_RAMP = [
+  [0,    61, 122, 128,   0],
+  [29,   61, 122, 128,   0],
+  [30,   47, 143, 131, 185],
+  [54,   47, 143, 131, 195],
+  [55,  212, 143,  42, 212],
+  [74,  212, 143,  42, 222],
+  [75,  184,  59,  40, 234],
+  [100, 138,  28,  28, 242],
+];
+
+function sampleRamp(val0to100, layer = "threat") {
+  if (layer === "rain" || layer === "rain_rate") return interpolateRamp(RAIN_RAMP, val0to100);
+  if (layer === "storm" || layer === "storm_cape") return interpolateRamp(STORM_RAMP, val0to100);
+  if (layer === "wind_gust") return interpolateRamp(WIND_RAMP, val0to100);
+  if (layer === "hail_proxy") return interpolateRamp(HAIL_RAMP, val0to100);
+  if (layer === "flash_flood" || layer === "raudal_depth") return interpolateRamp(RAUDAL_RAMP, val0to100);
+  return interpolateRamp(RAMP, val0to100);
 }
 
 // Sequential, colour-blind-safe Acton-inspired ramp for physical gust speed (km/h).
@@ -492,9 +557,9 @@ export function renderGridToDataUrl(values, grid, options = {}) {
       const [r, g, b, a] =
         options.mode === "speed"
           ? sampleSpeedRamp(val)
-          : options.mode === "severity"
+          : options.mode === "severity" && (!options.layer || options.layer === "threat")
             ? sampleSeverityRamp(val)
-            : sampleRamp(val);
+            : sampleRamp(val, options.layer);
       // "Campo completo" reveals low-value cells with a faint tint instead of
       // hiding everything below the color threshold. Zero cells stay clear.
       const alpha = fullField && val > 0 ? Math.max(a, 42) : a;

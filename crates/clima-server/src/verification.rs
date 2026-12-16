@@ -40,6 +40,7 @@ pub(crate) struct VerificationSummary {
     pressure_network_expected: usize,
     archive_entries_recent: usize,
     citizen_reports_count: usize,
+    negative_controls_count: usize,
     shadow_metrics: ShadowMetrics,
 }
 
@@ -99,7 +100,11 @@ pub(crate) async fn get_verification(
         )
     };
     let archive_recent = state.store.list_recent(200).len();
-    let citizen_reports_count = state.reports.read().await.len();
+    let (citizen_reports_count, negative_controls_count) = {
+        let reports = state.reports.read().await;
+        let neg = reports.iter().filter(|r| r.hazard == "sin_raudal").count();
+        (reports.len(), neg)
+    };
 
     let artifact = load_live_station_verification().await;
     let contingency = artifact
@@ -156,7 +161,7 @@ pub(crate) async fn get_verification(
 
     Json(VerificationSummary {
         protocol: "VERIFICATION_PROTOCOL.md (protocol written; SAP freeze and pre-registration pending)",
-        shadow_mode: true,
+        shadow_mode: crate::runtime::shadow_mode(),
         targets: serde_json::json!({
             "pod_min": 0.60,
             "far_max": 0.30,
@@ -174,6 +179,7 @@ pub(crate) async fn get_verification(
         pressure_network_expected,
         archive_entries_recent: archive_recent,
         citizen_reports_count,
+        negative_controls_count,
         shadow_metrics: ShadowMetrics {
             hits,
             misses,

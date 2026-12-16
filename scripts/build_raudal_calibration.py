@@ -138,7 +138,8 @@ def build_rows(events, crosswalk, points, segments, reports, with_controls):
 
     for report in reports:
         props = report.get("properties") or report
-        if props.get("hazard") != "raudal":
+        hazard = props.get("hazard")
+        if hazard not in ("raudal", "sin_raudal"):
             continue
         lon = props.get("approx_lon")
         lat = props.get("approx_lat")
@@ -147,19 +148,20 @@ def build_rows(events, crosswalk, points, segments, reports, with_controls):
         segment, distance = nearest_segment(float(lon), float(lat), segments)
         if not segment or distance > 3.0:
             continue
+        is_negative = hazard == "sin_raudal"
         rows.append({
-            "source_type": "citizen_report",
+            "source_type": "citizen_negative_control" if is_negative else "citizen_report",
             "event_id": props.get("id") or props.get("event_id") or "",
             "event_date": (props.get("timestamp_utc") or "")[:10],
             "edge_id": segment["properties"]["edge_id"],
-            "observed": 1,
-            "label_quality": "citizen_report",
+            "observed": 0 if is_negative else 1,
+            "label_quality": "citizen_negative_control" if is_negative else "citizen_report",
             "distance_km": round(distance, 2),
-            "impact_level": props.get("severity") or "unknown",
+            "impact_level": "none" if is_negative else (props.get("severity") or "unknown"),
             "locality": props.get("locality") or props.get("dept_id") or "",
-            "hazard": "raudal",
-            "water_depth_cm": props.get("water_depth_cm") or "",
-            "impassable": props.get("impassable"),
+            "hazard": hazard,
+            "water_depth_cm": 0 if is_negative else (props.get("water_depth_cm") or ""),
+            "impassable": False if is_negative else props.get("impassable"),
             "source_url": "",
             "notes": props.get("note") or "",
         })

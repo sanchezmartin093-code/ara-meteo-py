@@ -69,6 +69,7 @@
   let satFrameIdx = $state(-1);
   let satPlaying = $state(false);
   let satPlayTimer = null;
+  let goesMotion = $state(null);
   let satFrameUrl = $derived.by(() => {
     if (!satFrames.length) return "";
     const idx = satFrameIdx >= 0 && satFrameIdx < satFrames.length ? satFrameIdx : satFrames.length - 1;
@@ -813,6 +814,43 @@
       effectiveForecastBaseUtc(mvpData?.meta, nowTick),
       activeHour
     );
+    const framePeakAt = (h) => {
+      const { grid: g, frame: f } = getBestGridForPoint(mvpData, h, place.lon, place.lat);
+      if (!f || !g) return null;
+      const r = sampleGridValue(f.rain, g, place.lon, place.lat) * 100;
+      const w = sampleGridValue(f.wind_gust, g, place.lon, place.lat) * 100;
+      const s = sampleGridValue(f.storm, g, place.lon, place.lat) * 100;
+      const fl = sampleGridValue(f.flash_flood, g, place.lon, place.lat) * 100;
+      return Math.round(Math.max(r, w, s, fl));
+    };
+    const bandPeak = (hoursList) => {
+      let best = 0;
+      let any = false;
+      for (const h of hoursList) {
+        const v = framePeakAt(h);
+        if (v != null) {
+          any = true;
+          if (v > best) best = v;
+        }
+      }
+      if (!any) return null;
+      return {
+        peak: best,
+        color: severityColor(best / 100),
+        label: best >= 75 ? "Alto" : best >= 55 ? "Precaución" : best >= 30 ? "Vigilar" : "Bajo",
+      };
+    };
+    const outlook = [
+      { id: "0_6", window: "0–6h", ...(bandPeak([0, 1, 2, 3, 4, 5, 6]) || { peak: 0, color: "#528a6b", label: "Bajo" }) },
+      { id: "6_12", window: "6–12h", ...(bandPeak([7, 8, 9, 10, 11, 12]) || { peak: 0, color: "#528a6b", label: "Bajo" }) },
+      { id: "12_24", window: "12–24h", ...(bandPeak([15, 18, 21, 24]) || { peak: 0, color: "#528a6b", label: "Bajo" }) },
+    ];
+    const srcText = String(mvpData?.meta?.source || "");
+    const consensus = srcText.includes("ECMWF") && srcText.includes("GEFS")
+      ? "Multi-modelo (GFS+GEFS+ECMWF)"
+      : srcText.includes("GEFS")
+        ? "Ensamble (GFS+GEFS)"
+        : "Grilla base";
     return {
       place: place.label,
       rain,
@@ -821,6 +859,8 @@
       raudal,
       hail,
       peak,
+      outlook,
+      consensus,
       drivers,
       sectors: sectorRows,
       action: actions.length
@@ -1014,13 +1054,23 @@
   async function loadSatFrames() {
     if (STATIC_MODE || !satIrAvailable) return;
     try {
-      const res = await fetch("/api/goes/frames.json", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (Array.isArray(data.frames)) {
-        satFrames = data.frames;
-        if (satFrameIdx < 0 || satFrameIdx >= satFrames.length) {
-          satFrameIdx = Math.max(0, satFrames.length - 1);
+      const [framesRes, motionRes] = await Promise.all([
+        fetch("/api/goes/frames.json", { cache: "no-store" }),
+        fetch("/api/goes/motion.json", { cache: "no-store" }).catch(() => null),
+      ]);
+      if (framesRes.ok) {
+        const data = await framesRes.json();
+        if (Array.isArray(data.frames)) {
+          satFrames = data.frames;
+          if (satFrameIdx < 0 || satFrameIdx >= satFrames.length) {
+            satFrameIdx = Math.max(0, satFrames.length - 1);
+          }
+        }
+      }
+      if (motionRes?.ok) {
+        const m = await motionRes.json();
+        if (m && (Number.isFinite(m.speed_kmh) || Number.isFinite(m.u_kmh))) {
+          goesMotion = m;
         }
       }
     } catch {
@@ -1070,7 +1120,10 @@
     } else {
       flyTo(-59.0, -21.0, 2.7);
       // Continental context: show GOES-19 IR + GLM when entering the macro view.
-      if (satAvailable && !satVisible) satVisible = true;
+      if (satAvailable && !satVisible) {
+        satVisible = true;
+        void loadSatFrames();
+      }
     }
   }
 
@@ -1536,6 +1589,7 @@
       window.removeEventListener("offline", handleOffline);
     }
     if (playTimer) clearInterval(playTimer);
+    stopSatPlay();
     if (reportsTimer) clearInterval(reportsTimer);
     if (stationsTimer) clearInterval(stationsTimer);
     if (nowcastTimer) clearInterval(nowcastTimer);
@@ -1683,8 +1737,16 @@
         </div>
       {/if}
       <p class="decision-action">{decisionSummary.action}</p>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 0 6px;">
+        {#each decisionSummary.outlook as win (win.id)}
+          <div style="padding:4px 6px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--border);border-top:2px solid {win.color};">
+            <span class="mono-num" style="display:block;font-size:9.5px;color:var(--muted);">{win.window}</span>
+            <strong style="font-size:10.5px;color:var(--text);">{win.label}</strong>
+          </div>
+        {/each}
+      </div>
       <p class="decision-foot">
-        Probabilidades e índices experimentales, no calibrados. No es un aviso oficial.
+        {decisionSummary.consensus} · Índices experimentales, no calibrados. No es aviso oficial.
         <a href="https://www.meteorologia.gov.py/avisos/" target="_blank" rel="noopener">Avisos oficiales DMH-DINAC ↗</a>
       </p>
       <div class="decision-actions">
@@ -1991,6 +2053,7 @@
   {satFrames}
   bind:satFrameIdx
   {satPlaying}
+  {goesMotion}
   onToggleSatPlay={toggleSatPlay}
   onStopSatPlay={stopSatPlay}
   {stationsVisible}

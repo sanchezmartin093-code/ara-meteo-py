@@ -226,7 +226,13 @@ fn bad_request(error: &str) -> (StatusCode, Json<serde_json::Value>) {
 
 fn sanitize_hazard(raw: &str) -> String {
     match raw.trim() {
-        "granizo" | "raudal" | "viento_fuerte" | "tormenta" | "sin_energia" | "arbol_caido" => {
+        "granizo"
+        | "raudal"
+        | "sin_raudal"
+        | "viento_fuerte"
+        | "tormenta"
+        | "sin_energia"
+        | "arbol_caido" => {
             raw.trim().to_string()
         }
         _ => "tormenta".to_string(),
