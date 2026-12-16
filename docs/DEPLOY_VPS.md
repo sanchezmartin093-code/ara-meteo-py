@@ -84,13 +84,19 @@ the image. `--verify` checks both the station contract and the artifact contract
 
 ### Scheduled artifact refresh
 
-`scripts/setup_vps_ingest_cron.sh` installs three idempotent cron jobs:
+`scripts/setup_vps_ingest_cron.sh` installs three idempotent host cron jobs
+(the duplicate `ingest_tick.sh` was removed; live surface ingest is owned by
+`clima-server`'s in-process 10-minute scheduler):
 
 | Schedule (UTC) | Script | Purpose |
 |---|---|---|
-| `*/10 * * * *` | `/opt/ara-alert/ingest_tick.sh` | `clima-ingest --once` |
-| `2,12,22,32,42,52 * * * *` | `/opt/ara-alert/nowcast_tick.sh` | Refreshes `nowcast_inputs`, `deterministic_nowcast`, `short_range_ensemble`, `sectoral_impacts`, `shadow_status` and `live_station_verification` into `/opt/ara-alert/datos/outputs` atomically |
+| `2,12,22,32,42,52 * * * *` | `/opt/ara-alert/nowcast_tick.sh` | Refreshes `nowcast_inputs`, `deterministic_nowcast`, `short_range_ensemble`, `sectoral_impacts`, `p2_readiness`, `shadow_status` and `live_station_verification` into `/opt/ara-alert/datos/outputs` atomically |
 | `10 * * * *` | `/opt/ara-alert/wrf_tick.sh` | Fetches the WRF-SMN f003 artifact once per matching GFS 00/12Z cycle |
+| `20 6 * * *` | `/opt/ara-alert/ecmwf_validation_tick.sh` | Rebuilds the tidy METAR archive table and refreshes single-cycle + pooled multi-cycle ECMWF station validation, then `p2_readiness.json` |
+
+The ECMWF validation wrapper is `/opt/ara-alert/scripts/refresh_ecmwf_validation.sh`
+(`scripts/refresh_ecmwf_validation.sh`); it uses the same `ara-r-geo` image and
+writes bounded logs to `/var/log/ara-ecmwf-validation.log`.
 
 The separate systemd timers `ara-live-goes` (10 min), `ara-live-goes-products`
 (10 min, aligned with the ABI cadence) and `ara-live-nwp` (05:45/11:45/17:45/23:45 UTC)
@@ -99,8 +105,9 @@ refresh the R-built GOES/NWP inputs from the `ara-r-geo` image.
 10-minute GOES-products override.
 
 The nowcast wrapper uses a lock, staged directory and keeps the previous
-artifacts if a step fails. Logs are bounded at `/var/log/ara-ingest.log`,
-`/var/log/ara-nowcast.log` and `/var/log/ara-wrf.log`.
+artifacts if a step fails. Logs are bounded at `/var/log/ara-nowcast.log`,
+`/var/log/ara-wrf.log`, `/var/log/ara-ecmwf-validation.log` and the legacy
+`/var/log/ara-ingest.log`.
 
 ### Production caveats
 

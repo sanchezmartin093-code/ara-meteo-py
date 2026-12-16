@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# setup_vps_ingest_cron.sh — install Python nowcast artifact refresh and
-# WRF-SMN refresh cron jobs on the production VPS. Live surface ingest is owned
-# by clima-server's in-process scheduler (single owner).
+# setup_vps_ingest_cron.sh — install Python nowcast artifact refresh,
+# WRF-SMN refresh and daily ECMWF validation cron jobs on the production VPS.
+# Live surface ingest is owned by clima-server's in-process scheduler.
 #
 # Usage:
 #   bash scripts/setup_vps_ingest_cron.sh
@@ -60,10 +60,18 @@ echo "[$(date -u '+%Y-%m-%dT%H:%M:%SZ')] finished WRF-SMN refresh" >> "$LOG"
 EOF
 chmod +x /opt/ara-alert/wrf_tick.sh
 
+cat <<'EOF' >/opt/ara-alert/ecmwf_validation_tick.sh
+#!/usr/bin/env bash
+set -euo pipefail
+exec /opt/ara-alert/scripts/refresh_ecmwf_validation.sh
+EOF
+chmod +x /opt/ara-alert/ecmwf_validation_tick.sh
+
 TMP_CRON="$(mktemp)"
-(crontab -l 2>/dev/null | grep -v '/opt/ara-alert/ingest_tick.sh' | grep -v '/opt/ara-alert/nowcast_tick.sh' | grep -v '/opt/ara-alert/wrf_tick.sh' || true) > "$TMP_CRON"
+(crontab -l 2>/dev/null | grep -v '/opt/ara-alert/ingest_tick.sh' | grep -v '/opt/ara-alert/nowcast_tick.sh' | grep -v '/opt/ara-alert/wrf_tick.sh' | grep -v '/opt/ara-alert/ecmwf_validation_tick.sh' || true) > "$TMP_CRON"
 echo "2,12,22,32,42,52 * * * * /opt/ara-alert/nowcast_tick.sh" >> "$TMP_CRON"
 echo "10 * * * * /opt/ara-alert/wrf_tick.sh" >> "$TMP_CRON"
+echo "20 6 * * * /opt/ara-alert/ecmwf_validation_tick.sh" >> "$TMP_CRON"
 crontab "$TMP_CRON"
 rm -f "$TMP_CRON"
 

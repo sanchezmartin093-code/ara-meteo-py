@@ -315,7 +315,12 @@ Rscript scripts/validate_ecmwf_stations.R --out /tmp/ecmwf_station_validation.js
 python3 -c "import json;d=json.load(open('/tmp/ecmwf_station_validation.json'));print(d['status'],d['n_matches'],d['cycle_utc'])"
 ```
 
-For an archived live cycle, generate the tidy METAR table with
+On the VPS this is automated daily by `ecmwf_validation_tick.sh` (06:20 host
+time) calling `scripts/refresh_ecmwf_validation.sh`; it rebuilds the tidy
+METAR table, refreshes both the single-cycle and `--all-cycles` reports, and
+refreshes `p2_readiness.json`. Logs stay in `/var/log/ara-ecmwf-validation.log`.
+
+For a manual archived live cycle, generate the tidy METAR table with
 `scripts/build_metar_tidy_from_archive.py` and run the validator with
 `--ecmwf datos/archive/nwp/ecmwf_open_latest.json --archive-dir
 datos/archive/nwp/ecmwf_open --metar datos/outputs/metar_tidy_archive.csv`.
