@@ -28,31 +28,47 @@
       },
     ],
   };
-  // Keep the dark basemap geography and major cities, but drop noisy
-  // administrative/street/POI labels so the hazard raster and own labels lead.
+  // Keep the dark basemap geography and progressively reveal neighborhoods,
+  // waterways and street names as the user zooms in, avoiding visual clutter.
   const HIDDEN_BASEMAP_LAYERS = new Set([
     "place_state",
     "place_other",
-    "place_suburb",
-    "place_village",
     "place_country_minor",
     "place_country_other",
-    "highway_name_other",
-    "highway_name_motorway",
     "road_oneway",
     "road_oneway_opposite",
-    "water_name",
     "poi",
   ]);
+
+  const PROGRESSIVE_LABEL_RULES = {
+    place_village: { minzoom: 9.5, opacity: ["interpolate", ["linear"], ["zoom"], 9.5, 0.45, 11.5, 0.85] },
+    highway_name_motorway: { minzoom: 10.5, opacity: ["interpolate", ["linear"], ["zoom"], 10.5, 0.5, 12.5, 0.88] },
+    place_suburb: { minzoom: 11.5, opacity: ["interpolate", ["linear"], ["zoom"], 11.5, 0.45, 13.5, 0.9] },
+    water_name: { minzoom: 11.5, opacity: ["interpolate", ["linear"], ["zoom"], 11.5, 0.45, 13.5, 0.8] },
+    highway_name_other: { minzoom: 13.5, opacity: ["interpolate", ["linear"], ["zoom"], 13.5, 0.25, 15.0, 0.88] },
+  };
 
   async function loadCleanMapStyle() {
     const res = await fetch(MAP_STYLE_URL, { cache: "force-cache" });
     if (!res.ok) return null;
     const style = await res.json();
     if (!style || !Array.isArray(style.layers)) return null;
-    style.layers = style.layers.filter(
-      (layer) => !HIDDEN_BASEMAP_LAYERS.has(layer.id)
-    );
+    style.layers = style.layers
+      .filter((layer) => !HIDDEN_BASEMAP_LAYERS.has(layer.id))
+      .map((layer) => {
+        const rule = PROGRESSIVE_LABEL_RULES[layer.id];
+        if (!rule) return layer;
+        return {
+          ...layer,
+          minzoom: Math.max(layer.minzoom ?? 0, rule.minzoom),
+          paint: {
+            ...(layer.paint || {}),
+            "text-opacity": rule.opacity,
+            "text-halo-color": "#0e1116",
+            "text-halo-width": 1.4,
+          },
+        };
+      });
     return style;
   }
 
@@ -84,6 +100,7 @@
     pickedPoint = null,
     view = null,
     onPick = () => {},
+    onHover = () => {},
   } = $props();
 
   let mapContainer;
@@ -1017,6 +1034,14 @@ map.addLayer(
     });
 
     if (!handlersBound) {
+      let lastHoverAt = 0;
+      map.on("mousemove", (ev) => {
+        const now = performance.now();
+        if (now - lastHoverAt < 65) return;
+        lastHoverAt = now;
+        onHover({ lon: ev.lngLat.lng, lat: ev.lngLat.lat });
+      });
+      map.on("mouseleave", () => onHover(null));
       map.on("click", (ev) => {
         const layers = ["stations-circle", "raudals-circle", "raudal-sen-circle", "raudal-facilities-circle", "citizen-reports-circle"].filter((id) => map.getLayer(id));
         const feats = map.queryRenderedFeatures(ev.point, { layers });

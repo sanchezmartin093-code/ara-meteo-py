@@ -78,6 +78,35 @@
   let showFullField = $state(false);
   let glmMeta = $state(null);
   let pickedPoint = $state(null); // { lon, lat, label, station }
+  let hoverProbe = $state(null); // { lon, lat }
+  const hoverReadout = $derived.by(() => {
+    if (!hoverProbe || !mvpData) return null;
+    const { lon, lat } = hoverProbe;
+    const { grid, frame } = getBestGridForPoint(mvpData, activeHour, lon, lat);
+    if (!frame || !grid) return null;
+    const rainPct = Math.round(sampleGridValue(frame.rain, grid, lon, lat) * 100);
+    const windPct = Math.round(sampleGridValue(frame.wind_gust, grid, lon, lat) * 100);
+    const stormPct = Math.round(sampleGridValue(frame.storm, grid, lon, lat) * 100);
+    const raudalPct = Math.round(sampleGridValue(frame.flash_flood, grid, lon, lat) * 100);
+    const hailPct = Array.isArray(frame.hail_proxy)
+      ? Math.round(sampleGridValue(frame.hail_proxy, grid, lon, lat) * 100)
+      : 0;
+    const peak = Math.max(rainPct, windPct, stormPct, raudalPct, hailPct);
+    const rainMmh = samplePhysicalValue(frame.rain_mmh, grid, lon, lat);
+    const gustKmh = samplePhysicalValue(frame.gust_kmh, grid, lon, lat);
+    const cape = samplePhysicalValue(frame.cape_jkg, grid, lon, lat);
+    let summary = `Amenaza ${peak}%`;
+    if (layer === "rain") summary = rainMode === "rate" ? `Lluvia ${rainMmh.toFixed(1)} mm/h` : `Lluvia ≥15mm/h: ${rainPct}%`;
+    else if (layer === "wind_gust") summary = windMode === "speed" ? `Ráfaga ${Math.round(gustKmh)} km/h` : `Viento ≥70km/h: ${windPct}%`;
+    else if (layer === "storm") summary = stormMode === "cape" ? `CAPE ${Math.round(cape)} J/kg` : `Tormenta ${stormPct}%`;
+    else if (layer === "hail_proxy") summary = `Granizo* ${hailPct}%`;
+    else if (layer === "flash_flood") summary = `Raudal ${raudalPct}%`;
+    return {
+      coords: `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`,
+      summary,
+      color: severityColor(peak / 100),
+    };
+  });
   let sheetOpen = $state(false);
   let bulletinOpen = $state(false);
   let alertsOpen = $state(false);
@@ -1430,7 +1459,38 @@
   function handleOnline() { offline = false; }
   function handleOffline() { offline = true; }
 
+  function handleGlobalKeydown(e) {
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === " ") {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      if (minuteMode && nowcastLeads.length) minuteIdx = Math.min(nowcastLeads.length - 1, minuteIdx + 1);
+      else if (forecastHours.length) {
+        followNow = false;
+        hourIdx = Math.min(forecastHours.length - 1, hourIdx + 1);
+      }
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      if (minuteMode && nowcastLeads.length) minuteIdx = Math.max(0, minuteIdx - 1);
+      else if (forecastHours.length) {
+        followNow = false;
+        hourIdx = Math.max(0, hourIdx - 1);
+      }
+    } else if (e.key === "1") layer = "threat";
+    else if (e.key === "2") layer = "rain";
+    else if (e.key === "3") layer = "storm";
+    else if (e.key === "4") layer = "wind_gust";
+    else if (e.key === "5") layer = "hail_proxy";
+    else if (e.key === "6") layer = "flash_flood";
+    else if (e.key === "s" || e.key === "S") toggleSatellite();
+  }
+
   onMount(async () => {
+    window.addEventListener("keydown", handleGlobalKeydown);
     places = migrateLegacyPlaces();
     activeSaved = activePlace();
     window.addEventListener("ara-places-changed", syncPlaces);
@@ -1588,6 +1648,7 @@
 
   onDestroy(() => {
     if (typeof window !== "undefined") {
+      window.removeEventListener("keydown", handleGlobalKeydown);
       window.removeEventListener("ara-places-changed", syncPlaces);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
@@ -1652,7 +1713,20 @@
   {raudalPointsVisible}
   view={mapView}
   onPick={handleMapPick}
+  onHover={(p) => (hoverProbe = p)}
 />
+
+{#if hoverReadout}
+  <div
+    class="mono-num"
+    aria-hidden="true"
+    style="position:fixed;left:12px;bottom:calc(126px + var(--safe-bottom));z-index:14;display:inline-flex;align-items:center;gap:7px;padding:4px 9px;border-radius:999px;background:var(--glass-strong);border:1px solid var(--border-strong);color:var(--text);font-size:10.5px;pointer-events:none;backdrop-filter:blur(10px);"
+  >
+    <span style="width:7px;height:7px;border-radius:50%;background:{hoverReadout.color};"></span>
+    <strong>{hoverReadout.summary}</strong>
+    <span style="color:var(--muted);">{hoverReadout.coords}</span>
+  </div>
+{/if}
 
 {#if !mvpData}
   <div class="boot-skeleton" role="status" aria-live="polite">
