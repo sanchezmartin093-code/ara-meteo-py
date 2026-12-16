@@ -42,7 +42,7 @@ make p2-readiness
 The report is written to `datos/outputs/p2_readiness.json` and never changes
 `shadow_mode`, thresholds or public warnings.
 
-## 3. Why the gates are closed now (2026-12-15)
+## 3. Why the gates are closed now (2026-12-16)
 
 - SAP is pre-freeze (`sap_frozen=false`) and the shadow span is only a few days
   with partial coverage, far below a convective season (let alone two seasons).
@@ -50,9 +50,11 @@ The report is written to `datos/outputs/p2_readiness.json` and never changes
   against a minimum of 30/30.
 - Probabilistic alert calibration has many matched negatives (~900) but zero
   positive W1 gust events in the live shadow window; both classes need ≥30.
-- Ensemble verification now uses leave-one-case-out spread selection instead of
-  choosing k on the test cases; it still has fewer than 30 independent cases and
-  a surface-proxy target (cold-cloud BT), so `status=descriptive`.
+- Ensemble verification now uses non-overlapping triples and leave-one-case-out
+  spread selection instead of choosing k on the test cases. The production
+  artifact has 52 non-overlapping cases over only 3 distinct UTC days (raw CRPS
+  4.923 → calibrated 4.612, Brier 0.0409); it needs ≥30 days and remains
+  `status=descriptive` because the target is a surface-proxy (cold-cloud BT).
 - Multimodel blend evidence is incomplete: no multi-season archive and no
   ECMWF-vs-station validation report with ≥30 matches.
 - NASA Earthdata credentials for IMERG Final are absent; radar (SINARAME/DMH)

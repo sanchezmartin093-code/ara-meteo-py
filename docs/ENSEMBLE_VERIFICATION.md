@@ -1,6 +1,6 @@
 # Ensemble verification — CRPS, Brier and rank histogram
 
-**Status:** small-sample verification, **descriptive only**. **Date:** 2026-12-15.
+**Status:** small-sample verification, **descriptive only**. **Date:** 2026-12-16.
 **Contract:** `ara-alert/ensemble-verification/v1`.
 **Code:** [`scripts/verify_short_range_ensemble.R`](../scripts/verify_short_range_ensemble.R).
 **Output:** `datos/outputs/ensemble_verification.json` (regenerated, gitignored).
@@ -24,9 +24,11 @@ that share two frames are pseudo-replicates, not independent cases) and, with
 `--calibrate`, performs leave-one-case-out selection over `--spread-candidates`
 (default 1,2,3,4). `status` becomes `calibrated` only with **≥30 non-overlapping
 cases over ≥30 distinct UTC days** and an out-of-sample CRPS/Brier improvement;
-otherwise it stays `descriptive`. Examples: local archive 16 cases (CRPS 5.081
-raw vs 4.967 calibrated); VPS archive has >50 non-overlapping triples but only
-a few days, so it remains descriptive and does not unlock the P2 gate.
+otherwise it stays `descriptive`. Production artifact (2026-12-16): **52
+non-overlapping triples over 3 distinct UTC days**, raw CRPS 4.923 → calibrated
+4.612, calibrated Brier 0.0409; `status=descriptive` because 3 days < 30, so
+the P2 gate remains closed. Local archive 16 cases gave raw CRPS 5.081 →
+4.967.
 
 | Case | Motion from | Forecast applied to | Truth | Lead |
 |---|---|---|---|---:|
@@ -73,7 +75,8 @@ only as historical diagnostics; it is **not** a pre-registered calibration and
 peeked at test outcomes. The current script replaces it with leave-one-case-out
 selection (`--calibrate`), and the 2026-12-15 16-case descriptive run gives raw
 CRPS 5.081 vs calibrated 4.967 (Brier 0.0337 vs 0.0324), still `descriptive`
-because 16 < 30 and the target is a satellite BT proxy, not surface impact truth.
+because 16 < 30 (the 2026-12-16 production run has 52 cases but only 3 UTC days)
+and the target is a satellite BT proxy, not surface impact truth.
 
 Historical 5-case k=3 table:
 
@@ -154,8 +157,9 @@ Rscript scripts/verify_short_range_ensemble.R --spread-inflation 1.0
 
 ## 6. Limitations and next steps
 
-1. Fewer than 30 independent archived cases, two leads (20/30/60 min), one
-   region. Descriptive only; the archive grows with each live C13 triple.
+1. 52 non-overlapping archived triples over only 3 UTC days (production
+   2026-12-16), 10 members, one region. Descriptive only; the archive needs
+   cases across ≥30 distinct days and an independent season.
 2. Cold-cloud threshold is a proxy, not a surface impact or warning truth.
 3. FSS/CRPS are approximate diagnostics, not the frozen SAP harness.
 4. The k=3 correction passed this small test split; validate it on independent
