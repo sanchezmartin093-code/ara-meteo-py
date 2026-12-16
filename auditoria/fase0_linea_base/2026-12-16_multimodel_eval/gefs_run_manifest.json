@@ -1,0 +1,107 @@
+{
+  "schema": "ara-alert/hindcast-gefs-run/v1",
+  "generated_utc": "2026-12-16T11:05:21Z",
+  "catalog": "./datos/hindcast/events_w1_2021_2026.csv",
+  "model": "GEFS 0.25 deg ensemble mean/std (geavg/gespr), Gaussian summary",
+  "probability_method": "gaussian_ens_mean_spread",
+  "field": "w1_probability",
+  "value_mode": "probability",
+  "event_threshold_kmh": 90.0,
+  "paired_valid_gap_min": 90.0,
+  "threshold": 0.5,
+  "bootstrap": 1000,
+  "skip_fetch": false,
+  "status": "ok",
+  "steps": [
+    {
+      "command": [
+        "python3",
+        "./scripts/fetch_gefs_hindcast.py",
+        "--catalog",
+        "./datos/hindcast/events_w1_2021_2026.csv",
+        "--out-dir",
+        "datos/hindcast/gefs_run/raw",
+        "--threshold-kmh",
+        "90.0",
+        "--workers",
+        "12"
+      ],
+      "returncode": 0
+    },
+    {
+      "command": [
+        "python3",
+        "./scripts/hindcast_catalog.py",
+        "--catalog",
+        "./datos/hindcast/events_w1_2021_2026.csv",
+        "--out-observations",
+        "datos/hindcast/gefs_run/observations.csv",
+        "--out-audit",
+        "datos/hindcast/gefs_run/catalog_audit.json"
+      ],
+      "returncode": 0
+    },
+    {
+      "command": [
+        "Rscript",
+        "./scripts/build_verification_dataset.R",
+        "--snapshots-dir",
+        "datos/hindcast/gefs_run/snapshots",
+        "--observations",
+        "datos/hindcast/gefs_run/observations.csv",
+        "--field",
+        "w1_probability",
+        "--value-mode",
+        "probability",
+        "--max-gap-min",
+        "90.0",
+        "--out",
+        "datos/hindcast/gefs_run/verification_dataset.csv",
+        "--audit-out",
+        "datos/hindcast/gefs_run/verification_dataset_audit.json"
+      ],
+      "returncode": 0
+    },
+    {
+      "command": [
+        "Rscript",
+        "./scripts/verify_forecasts.R",
+        "--input",
+        "datos/hindcast/gefs_run/verification_dataset.csv",
+        "--threshold",
+        "0.5",
+        "--boot",
+        "1000",
+        "--out",
+        "datos/hindcast/gefs_run/verification_report.json"
+      ],
+      "returncode": 0
+    }
+  ],
+  "outputs": {
+    "observations": {
+      "path": "datos/hindcast/gefs_run/observations.csv",
+      "sha256": "01b9970a73aae7c1f756474ab9e177a73b272203fc7738415eb65288e4f2cfd8",
+      "rows": 151
+    },
+    "dataset": {
+      "path": "datos/hindcast/gefs_run/verification_dataset.csv",
+      "sha256": "9f42ff42666acd3e32211f4a9587850ae24b84a09205e18fa9381e72f08edd00",
+      "rows": 151
+    },
+    "dataset_audit": {
+      "path": "datos/hindcast/gefs_run/verification_dataset_audit.json",
+      "sha256": "bcf3e369cd6c22d142097d60b55f93161521885e302dcaf7f03cb45433e2155d"
+    },
+    "report": {
+      "path": "datos/hindcast/gefs_run/verification_report.json",
+      "sha256": "c3149fcb7dc11f74b69400bc61ae9298d417a94be7932392a4df5bb13c66e97f"
+    }
+  },
+  "decode": {
+    "events_with_manifest": 151,
+    "snapshots_ok": 151,
+    "snapshots_error": 0,
+    "errors": {}
+  }
+}

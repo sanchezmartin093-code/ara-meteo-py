@@ -1,0 +1,2261 @@
+{
+  "script": "scripts/validate_ecmwf_stations.R",
+  "mode": "station_validation",
+  "status": "ok",
+  "generated_utc": "2026-12-16T11:08:42Z",
+  "disclaimer": "Point comparison only: ECMWF IFS fields are sampled at the nearest grid cell of a few METAR stations. This is not a verification score, does not change any threshold and must not be read as evidence of forecast skill.",
+  "inputs": {
+    "ecmwf": {
+      "path": "datos/archive/nwp/ecmwf_open_latest.json",
+      "exists": true
+    },
+    "archive_dir": {
+      "path": "datos/archive/nwp/ecmwf_open",
+      "exists": true
+    },
+    "metar": {
+      "path": "datos/outputs/metar_tidy_archive.csv",
+      "exists": true,
+      "rows": 665,
+      "nil_rows": 0,
+      "invalid_values": {
+        "temp_c": 0,
+        "qnh_hpa": 0,
+        "gust_kmh": 0,
+        "wind_kmh": 0,
+        "wind_dir_deg": 0
+      },
+      "stations_in_file": ["SARC", "SARE", "SARF", "SARI", "SARP", "SBCA", "SBFI", "SBPP", "SGAS", "SGCO", "SGEN", "SGES", "SGME", "SGPI", "SGPJ", "SGSP"],
+      "time_min_utc": "2026-12-12T07:00:00Z",
+      "time_max_utc": "2026-12-16T11:00:00Z"
+    }
+  },
+  "configuration": {
+    "leads_requested": [0, 3, 6],
+    "time_tolerance_minutes": 30,
+    "sampling": "nearest_cell_no_interpolation",
+    "grid_source": "ecmwf_artifact",
+    "station_catalog": "built_in"
+  },
+  "cycle_utc": "2026-12-15T18:00:00Z",
+  "leads_used": [0, 3, 6],
+  "grid": {
+    "W": -63.5,
+    "S": -28.5,
+    "E": -53.5,
+    "N": -19,
+    "nx": 165,
+    "ny": 165,
+    "dlon": 0.0606060606060606,
+    "dlat": 0.0575757575757576
+  },
+  "n_matches": 31,
+  "n_comparisons": 119,
+  "n_matches_by_lead": {
+    "0h": 5,
+    "3h": 16,
+    "6h": 10
+  },
+  "fields": {
+    "2t": {
+      "ecmwf_param": "2t",
+      "observed_column": "temp_c",
+      "ecmwf_unit": "degC",
+      "observed_unit": "degC",
+      "conversion": "none",
+      "status": "ok",
+      "reason": null,
+      "n_total": 31,
+      "by_lead": {
+        "0h": {
+          "status": "ok",
+          "reason": null,
+          "n": 5,
+          "bias": 0.64,
+          "mae": 0.64,
+          "rmse": 0.6986,
+          "correlation": 0.995,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "bias": 0.8,
+              "mae": 0.8,
+              "rmse": 0.8,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "bias": 0.3,
+              "mae": 0.3,
+              "rmse": 0.3,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "bias": 0.9,
+              "mae": 0.9,
+              "rmse": 0.9,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "bias": 0.3,
+              "mae": 0.3,
+              "rmse": 0.3,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "bias": 0.9,
+              "mae": 0.9,
+              "rmse": 0.9,
+              "correlation": null
+            }
+          ]
+        },
+        "3h": {
+          "status": "ok",
+          "reason": null,
+          "n": 16,
+          "bias": -0.1312,
+          "mae": 0.7438,
+          "rmse": 0.9503,
+          "correlation": 0.947,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "bias": 1.1,
+              "mae": 1.1,
+              "rmse": 1.1,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "bias": 0.5,
+              "mae": 0.5,
+              "rmse": 0.5,
+              "correlation": null
+            },
+            {
+              "icao": "SARF",
+              "n": 1,
+              "bias": 0.6,
+              "mae": 0.6,
+              "rmse": 0.6,
+              "correlation": null
+            },
+            {
+              "icao": "SARI",
+              "n": 1,
+              "bias": -0.1,
+              "mae": 0.1,
+              "rmse": 0.1,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "bias": 0.3,
+              "mae": 0.3,
+              "rmse": 0.3,
+              "correlation": null
+            },
+            {
+              "icao": "SBCA",
+              "n": 1,
+              "bias": 1.3,
+              "mae": 1.3,
+              "rmse": 1.3,
+              "correlation": null
+            },
+            {
+              "icao": "SBFI",
+              "n": 1,
+              "bias": -0.3,
+              "mae": 0.3,
+              "rmse": 0.3,
+              "correlation": null
+            },
+            {
+              "icao": "SBPP",
+              "n": 1,
+              "bias": 0.7,
+              "mae": 0.7,
+              "rmse": 0.7,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "bias": -0.3,
+              "mae": 0.3,
+              "rmse": 0.3,
+              "correlation": null
+            },
+            {
+              "icao": "SGCO",
+              "n": 1,
+              "bias": -2.2,
+              "mae": 2.2,
+              "rmse": 2.2,
+              "correlation": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 1,
+              "bias": -0.9,
+              "mae": 0.9,
+              "rmse": 0.9,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "bias": -0.5,
+              "mae": 0.5,
+              "rmse": 0.5,
+              "correlation": null
+            },
+            {
+              "icao": "SGME",
+              "n": 1,
+              "bias": -1.9,
+              "mae": 1.9,
+              "rmse": 1.9,
+              "correlation": null
+            },
+            {
+              "icao": "SGPI",
+              "n": 1,
+              "bias": 0.4,
+              "mae": 0.4,
+              "rmse": 0.4,
+              "correlation": null
+            },
+            {
+              "icao": "SGPJ",
+              "n": 1,
+              "bias": -0.1,
+              "mae": 0.1,
+              "rmse": 0.1,
+              "correlation": null
+            },
+            {
+              "icao": "SGSP",
+              "n": 1,
+              "bias": -0.7,
+              "mae": 0.7,
+              "rmse": 0.7,
+              "correlation": null
+            }
+          ]
+        },
+        "6h": {
+          "status": "ok",
+          "reason": null,
+          "n": 10,
+          "bias": 0.24,
+          "mae": 0.78,
+          "rmse": 0.9077,
+          "correlation": 0.923,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "bias": 0.9,
+              "mae": 0.9,
+              "rmse": 0.9,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "bias": 1.3,
+              "mae": 1.3,
+              "rmse": 1.3,
+              "correlation": null
+            },
+            {
+              "icao": "SARF",
+              "n": 1,
+              "bias": -1.8,
+              "mae": 1.8,
+              "rmse": 1.8,
+              "correlation": null
+            },
+            {
+              "icao": "SARI",
+              "n": 1,
+              "bias": 0.5,
+              "mae": 0.5,
+              "rmse": 0.5,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "bias": -0.9,
+              "mae": 0.9,
+              "rmse": 0.9,
+              "correlation": null
+            },
+            {
+              "icao": "SBCA",
+              "n": 1,
+              "bias": 0.6,
+              "mae": 0.6,
+              "rmse": 0.6,
+              "correlation": null
+            },
+            {
+              "icao": "SBFI",
+              "n": 1,
+              "bias": 0.8,
+              "mae": 0.8,
+              "rmse": 0.8,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "bias": 0.2,
+              "mae": 0.2,
+              "rmse": 0.2,
+              "correlation": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 1,
+              "bias": 0.2,
+              "mae": 0.2,
+              "rmse": 0.2,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "bias": 0.6,
+              "mae": 0.6,
+              "rmse": 0.6,
+              "correlation": null
+            }
+          ]
+        }
+      }
+    },
+    "msl": {
+      "ecmwf_param": "msl",
+      "observed_column": "qnh_hpa",
+      "ecmwf_unit": "hPa",
+      "observed_unit": "hPa",
+      "conversion": "none",
+      "status": "ok",
+      "reason": null,
+      "n_total": 31,
+      "by_lead": {
+        "0h": {
+          "status": "ok",
+          "reason": null,
+          "n": 5,
+          "bias": 0.16,
+          "mae": 0.56,
+          "rmse": 0.6293,
+          "correlation": 0.383,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "bias": 0.4,
+              "mae": 0.4,
+              "rmse": 0.4,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "bias": 0.3,
+              "mae": 0.3,
+              "rmse": 0.3,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "bias": -0.6,
+              "mae": 0.6,
+              "rmse": 0.6,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "bias": 1.1,
+              "mae": 1.1,
+              "rmse": 1.1,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "bias": -0.4,
+              "mae": 0.4,
+              "rmse": 0.4,
+              "correlation": null
+            }
+          ]
+        },
+        "3h": {
+          "status": "ok",
+          "reason": null,
+          "n": 16,
+          "bias": -0.55,
+          "mae": 0.85,
+          "rmse": 1.1308,
+          "correlation": 0.8,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "bias": 0.1,
+              "mae": 0.1,
+              "rmse": 0.1,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "bias": 0,
+              "mae": 0,
+              "rmse": 0,
+              "correlation": null
+            },
+            {
+              "icao": "SARF",
+              "n": 1,
+              "bias": -0.1,
+              "mae": 0.1,
+              "rmse": 0.1,
+              "correlation": null
+            },
+            {
+              "icao": "SARI",
+              "n": 1,
+              "bias": -0.7,
+              "mae": 0.7,
+              "rmse": 0.7,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "bias": -1.5,
+              "mae": 1.5,
+              "rmse": 1.5,
+              "correlation": null
+            },
+            {
+              "icao": "SBCA",
+              "n": 1,
+              "bias": -2.8,
+              "mae": 2.8,
+              "rmse": 2.8,
+              "correlation": null
+            },
+            {
+              "icao": "SBFI",
+              "n": 1,
+              "bias": -0.7,
+              "mae": 0.7,
+              "rmse": 0.7,
+              "correlation": null
+            },
+            {
+              "icao": "SBPP",
+              "n": 1,
+              "bias": -0.7,
+              "mae": 0.7,
+              "rmse": 0.7,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "bias": 0.7,
+              "mae": 0.7,
+              "rmse": 0.7,
+              "correlation": null
+            },
+            {
+              "icao": "SGCO",
+              "n": 1,
+              "bias": 0.1,
+              "mae": 0.1,
+              "rmse": 0.1,
+              "correlation": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 1,
+              "bias": 1.5,
+              "mae": 1.5,
+              "rmse": 1.5,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "bias": -0.7,
+              "mae": 0.7,
+              "rmse": 0.7,
+              "correlation": null
+            },
+            {
+              "icao": "SGME",
+              "n": 1,
+              "bias": -0.1,
+              "mae": 0.1,
+              "rmse": 0.1,
+              "correlation": null
+            },
+            {
+              "icao": "SGPI",
+              "n": 1,
+              "bias": -1.1,
+              "mae": 1.1,
+              "rmse": 1.1,
+              "correlation": null
+            },
+            {
+              "icao": "SGPJ",
+              "n": 1,
+              "bias": -1.9,
+              "mae": 1.9,
+              "rmse": 1.9,
+              "correlation": null
+            },
+            {
+              "icao": "SGSP",
+              "n": 1,
+              "bias": -0.9,
+              "mae": 0.9,
+              "rmse": 0.9,
+              "correlation": null
+            }
+          ]
+        },
+        "6h": {
+          "status": "ok",
+          "reason": null,
+          "n": 10,
+          "bias": -0.46,
+          "mae": 0.9,
+          "rmse": 1.1533,
+          "correlation": 0.864,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "bias": 0,
+              "mae": 0,
+              "rmse": 0,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "bias": 0.1,
+              "mae": 0.1,
+              "rmse": 0.1,
+              "correlation": null
+            },
+            {
+              "icao": "SARF",
+              "n": 1,
+              "bias": -0.3,
+              "mae": 0.3,
+              "rmse": 0.3,
+              "correlation": null
+            },
+            {
+              "icao": "SARI",
+              "n": 1,
+              "bias": -0.9,
+              "mae": 0.9,
+              "rmse": 0.9,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "bias": -1.5,
+              "mae": 1.5,
+              "rmse": 1.5,
+              "correlation": null
+            },
+            {
+              "icao": "SBCA",
+              "n": 1,
+              "bias": -2.5,
+              "mae": 2.5,
+              "rmse": 2.5,
+              "correlation": null
+            },
+            {
+              "icao": "SBFI",
+              "n": 1,
+              "bias": -0.8,
+              "mae": 0.8,
+              "rmse": 0.8,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "bias": 0.6,
+              "mae": 0.6,
+              "rmse": 0.6,
+              "correlation": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 1,
+              "bias": 1.5,
+              "mae": 1.5,
+              "rmse": 1.5,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "bias": -0.8,
+              "mae": 0.8,
+              "rmse": 0.8,
+              "correlation": null
+            }
+          ]
+        }
+      }
+    },
+    "10fg": {
+      "ecmwf_param": "10fg",
+      "observed_column": "gust_kt",
+      "ecmwf_unit": "m/s",
+      "observed_unit": "km/h",
+      "conversion": "m/s_to_km/h",
+      "status": "not_comparable",
+      "reason": "ecmwf_field_or_unit_not_usable",
+      "n_total": 0,
+      "by_lead": {
+        "0h": {
+          "status": "insufficient_data",
+          "reason": "no_finite_pairs",
+          "n": 0,
+          "bias": null,
+          "mae": null,
+          "rmse": null,
+          "correlation": null,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            }
+          ]
+        },
+        "3h": {
+          "status": "insufficient_data",
+          "reason": "no_finite_pairs",
+          "n": 0,
+          "bias": null,
+          "mae": null,
+          "rmse": null,
+          "correlation": null,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARF",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARI",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SBCA",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SBFI",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SBPP",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGCO",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGME",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGPI",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGPJ",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGSP",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            }
+          ]
+        },
+        "6h": {
+          "status": "insufficient_data",
+          "reason": "no_finite_pairs",
+          "n": 0,
+          "bias": null,
+          "mae": null,
+          "rmse": null,
+          "correlation": null,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARF",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARI",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SBCA",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SBFI",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 0,
+              "bias": null,
+              "mae": null,
+              "rmse": null,
+              "correlation": null
+            }
+          ]
+        }
+      }
+    },
+    "wind_speed": {
+      "ecmwf_param": "10u/10v",
+      "observed_column": "wind_kt",
+      "ecmwf_unit": "m/s",
+      "observed_unit": "km/h",
+      "conversion": "vector_magnitude_m/s_to_km/h",
+      "status": "ok",
+      "reason": null,
+      "n_total": 31,
+      "by_lead": {
+        "0h": {
+          "status": "ok",
+          "reason": null,
+          "n": 5,
+          "bias": -3.3571,
+          "mae": 3.6333,
+          "rmse": 4.286,
+          "correlation": 0.911,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "bias": -4.01,
+              "mae": 4.01,
+              "rmse": 4.01,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "bias": -3.9352,
+              "mae": 3.9352,
+              "rmse": 3.9352,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "bias": -7.4475,
+              "mae": 7.4475,
+              "rmse": 7.4475,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "bias": -2.0832,
+              "mae": 2.0832,
+              "rmse": 2.0832,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "bias": 0.6904,
+              "mae": 0.6904,
+              "rmse": 0.6904,
+              "correlation": null
+            }
+          ]
+        },
+        "3h": {
+          "status": "ok",
+          "reason": null,
+          "n": 16,
+          "bias": -2.4382,
+          "mae": 4.8971,
+          "rmse": 5.9448,
+          "correlation": 0.088,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "bias": -3.5,
+              "mae": 3.5,
+              "rmse": 3.5,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "bias": -4.5921,
+              "mae": 4.5921,
+              "rmse": 4.5921,
+              "correlation": null
+            },
+            {
+              "icao": "SARF",
+              "n": 1,
+              "bias": -0.199,
+              "mae": 0.199,
+              "rmse": 0.199,
+              "correlation": null
+            },
+            {
+              "icao": "SARI",
+              "n": 1,
+              "bias": 0.9597,
+              "mae": 0.9597,
+              "rmse": 0.9597,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "bias": -7.9006,
+              "mae": 7.9006,
+              "rmse": 7.9006,
+              "correlation": null
+            },
+            {
+              "icao": "SBCA",
+              "n": 1,
+              "bias": -5.7144,
+              "mae": 5.7144,
+              "rmse": 5.7144,
+              "correlation": null
+            },
+            {
+              "icao": "SBFI",
+              "n": 1,
+              "bias": -2.2914,
+              "mae": 2.2914,
+              "rmse": 2.2914,
+              "correlation": null
+            },
+            {
+              "icao": "SBPP",
+              "n": 1,
+              "bias": -10.24,
+              "mae": 10.24,
+              "rmse": 10.24,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "bias": -1.3564,
+              "mae": 1.3564,
+              "rmse": 1.3564,
+              "correlation": null
+            },
+            {
+              "icao": "SGCO",
+              "n": 1,
+              "bias": 10.6611,
+              "mae": 10.6611,
+              "rmse": 10.6611,
+              "correlation": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 1,
+              "bias": -9.2551,
+              "mae": 9.2551,
+              "rmse": 9.2551,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "bias": -6.0401,
+              "mae": 6.0401,
+              "rmse": 6.0401,
+              "correlation": null
+            },
+            {
+              "icao": "SGME",
+              "n": 1,
+              "bias": -3.2707,
+              "mae": 3.2707,
+              "rmse": 3.2707,
+              "correlation": null
+            },
+            {
+              "icao": "SGPI",
+              "n": 1,
+              "bias": -0.8386,
+              "mae": 0.8386,
+              "rmse": 0.8386,
+              "correlation": null
+            },
+            {
+              "icao": "SGPJ",
+              "n": 1,
+              "bias": -3.4837,
+              "mae": 3.4837,
+              "rmse": 3.4837,
+              "correlation": null
+            },
+            {
+              "icao": "SGSP",
+              "n": 1,
+              "bias": 8.0498,
+              "mae": 8.0498,
+              "rmse": 8.0498,
+              "correlation": null
+            }
+          ]
+        },
+        "6h": {
+          "status": "ok",
+          "reason": null,
+          "n": 10,
+          "bias": -1.3577,
+          "mae": 2.7087,
+          "rmse": 3.4132,
+          "correlation": 0.64,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "bias": -4.457,
+              "mae": 4.457,
+              "rmse": 4.457,
+              "correlation": null
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "bias": 0.9898,
+              "mae": 0.9898,
+              "rmse": 0.9898,
+              "correlation": null
+            },
+            {
+              "icao": "SARF",
+              "n": 1,
+              "bias": 0.152,
+              "mae": 0.152,
+              "rmse": 0.152,
+              "correlation": null
+            },
+            {
+              "icao": "SARI",
+              "n": 1,
+              "bias": 1.9065,
+              "mae": 1.9065,
+              "rmse": 1.9065,
+              "correlation": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "bias": -3.9352,
+              "mae": 3.9352,
+              "rmse": 3.9352,
+              "correlation": null
+            },
+            {
+              "icao": "SBCA",
+              "n": 1,
+              "bias": -7.46,
+              "mae": 7.46,
+              "rmse": 7.46,
+              "correlation": null
+            },
+            {
+              "icao": "SBFI",
+              "n": 1,
+              "bias": -1.0832,
+              "mae": 1.0832,
+              "rmse": 1.0832,
+              "correlation": null
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "bias": 3.7064,
+              "mae": 3.7064,
+              "rmse": 3.7064,
+              "correlation": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 1,
+              "bias": -1.9975,
+              "mae": 1.9975,
+              "rmse": 1.9975,
+              "correlation": null
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "bias": -1.3989,
+              "mae": 1.3989,
+              "rmse": 1.3989,
+              "correlation": null
+            }
+          ]
+        }
+      }
+    },
+    "wind_direction": {
+      "ecmwf_param": "10u/10v",
+      "observed_column": "wind_dir_deg",
+      "ecmwf_unit": "deg",
+      "observed_unit": "deg",
+      "conversion": "m/s_components_to_meteorological_direction",
+      "status": "ok",
+      "reason": null,
+      "n_total": 26,
+      "by_lead": {
+        "0h": {
+          "status": "ok",
+          "reason": null,
+          "n": 5,
+          "mean_abs_error_deg": 38.9,
+          "circular_bias_deg": -28.04,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "mean_abs_error_deg": 21.91,
+              "circular_bias_deg": -21.91
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "mean_abs_error_deg": 25.43,
+              "circular_bias_deg": 25.43
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "mean_abs_error_deg": 88.66,
+              "circular_bias_deg": -88.66
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "mean_abs_error_deg": 53.5,
+              "circular_bias_deg": -53.5
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "mean_abs_error_deg": 5.01,
+              "circular_bias_deg": -5.01
+            }
+          ]
+        },
+        "3h": {
+          "status": "ok",
+          "reason": null,
+          "n": 13,
+          "mean_abs_error_deg": 35.62,
+          "circular_bias_deg": 7.48,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "mean_abs_error_deg": 20,
+              "circular_bias_deg": -20
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "mean_abs_error_deg": 26.34,
+              "circular_bias_deg": 26.34
+            },
+            {
+              "icao": "SARF",
+              "n": 1,
+              "mean_abs_error_deg": 37.14,
+              "circular_bias_deg": 37.14
+            },
+            {
+              "icao": "SARI",
+              "n": 0,
+              "mean_abs_error_deg": null,
+              "circular_bias_deg": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "mean_abs_error_deg": 18.66,
+              "circular_bias_deg": -18.66
+            },
+            {
+              "icao": "SBCA",
+              "n": 1,
+              "mean_abs_error_deg": 16.04,
+              "circular_bias_deg": 16.04
+            },
+            {
+              "icao": "SBFI",
+              "n": 1,
+              "mean_abs_error_deg": 29.29,
+              "circular_bias_deg": 29.29
+            },
+            {
+              "icao": "SBPP",
+              "n": 1,
+              "mean_abs_error_deg": 160,
+              "circular_bias_deg": -160
+            },
+            {
+              "icao": "SGAS",
+              "n": 1,
+              "mean_abs_error_deg": 0.07,
+              "circular_bias_deg": -0.07
+            },
+            {
+              "icao": "SGCO",
+              "n": 0,
+              "mean_abs_error_deg": null,
+              "circular_bias_deg": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 1,
+              "mean_abs_error_deg": 19.05,
+              "circular_bias_deg": -19.05
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "mean_abs_error_deg": 66.57,
+              "circular_bias_deg": 66.57
+            },
+            {
+              "icao": "SGME",
+              "n": 1,
+              "mean_abs_error_deg": 28.67,
+              "circular_bias_deg": 28.67
+            },
+            {
+              "icao": "SGPI",
+              "n": 1,
+              "mean_abs_error_deg": 40.54,
+              "circular_bias_deg": -40.54
+            },
+            {
+              "icao": "SGPJ",
+              "n": 1,
+              "mean_abs_error_deg": 0.71,
+              "circular_bias_deg": 0.71
+            },
+            {
+              "icao": "SGSP",
+              "n": 0,
+              "mean_abs_error_deg": null,
+              "circular_bias_deg": null
+            }
+          ]
+        },
+        "6h": {
+          "status": "ok",
+          "reason": null,
+          "n": 8,
+          "mean_abs_error_deg": 26.74,
+          "circular_bias_deg": -6.55,
+          "by_station": [
+            {
+              "icao": "SARC",
+              "n": 1,
+              "mean_abs_error_deg": 7.01,
+              "circular_bias_deg": -7.01
+            },
+            {
+              "icao": "SARE",
+              "n": 1,
+              "mean_abs_error_deg": 25.6,
+              "circular_bias_deg": 25.6
+            },
+            {
+              "icao": "SARF",
+              "n": 1,
+              "mean_abs_error_deg": 0,
+              "circular_bias_deg": 0
+            },
+            {
+              "icao": "SARI",
+              "n": 0,
+              "mean_abs_error_deg": null,
+              "circular_bias_deg": null
+            },
+            {
+              "icao": "SARP",
+              "n": 1,
+              "mean_abs_error_deg": 4.57,
+              "circular_bias_deg": 4.57
+            },
+            {
+              "icao": "SBCA",
+              "n": 1,
+              "mean_abs_error_deg": 13.13,
+              "circular_bias_deg": 13.13
+            },
+            {
+              "icao": "SBFI",
+              "n": 1,
+              "mean_abs_error_deg": 64.05,
+              "circular_bias_deg": -64.05
+            },
+            {
+              "icao": "SGAS",
+              "n": 0,
+              "mean_abs_error_deg": null,
+              "circular_bias_deg": null
+            },
+            {
+              "icao": "SGEN",
+              "n": 1,
+              "mean_abs_error_deg": 70.91,
+              "circular_bias_deg": -70.91
+            },
+            {
+              "icao": "SGES",
+              "n": 1,
+              "mean_abs_error_deg": 28.66,
+              "circular_bias_deg": 28.66
+            }
+          ]
+        }
+      }
+    }
+  },
+  "matches": [
+    {
+      "lead_label": "0h",
+      "lead_hours": 0,
+      "icao": "SGAS",
+      "obs_time_utc": "2026-12-15T18:00:00Z",
+      "valid_time_utc": "2026-12-15T18:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 98,
+      "grid_iy": 108,
+      "obs_temp_c": 28,
+      "fc_temp_c": 28.3,
+      "obs_qnh_hpa": 1010,
+      "fc_msl_hpa": 1011.1,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 0,
+      "obs_wind_speed_kmh": 11.112,
+      "fc_wind_speed_kmh": 9.0287540668688,
+      "obs_wind_dir_deg": 210,
+      "fc_wind_dir_deg": 156.501434324048
+    },
+    {
+      "lead_label": "0h",
+      "lead_hours": 0,
+      "icao": "SGES",
+      "obs_time_utc": "2026-12-15T18:00:00Z",
+      "valid_time_utc": "2026-12-15T18:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 142,
+      "grid_iy": 112,
+      "obs_temp_c": 23,
+      "fc_temp_c": 23.9,
+      "obs_qnh_hpa": 1012,
+      "fc_msl_hpa": 1011.6,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 0,
+      "obs_wind_speed_kmh": 3.704,
+      "fc_wind_speed_kmh": 4.39436002166413,
+      "obs_wind_dir_deg": 220,
+      "fc_wind_dir_deg": 214.992020198559
+    },
+    {
+      "lead_label": "0h",
+      "lead_hours": 0,
+      "icao": "SARC",
+      "obs_time_utc": "2026-12-15T18:00:00Z",
+      "valid_time_utc": "2026-12-15T18:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 78,
+      "grid_iy": 146,
+      "obs_temp_c": 29,
+      "fc_temp_c": 29.8,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1011.4,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 0,
+      "obs_wind_speed_kmh": 14.816,
+      "fc_wind_speed_kmh": 10.8059983342586,
+      "obs_wind_dir_deg": 200,
+      "fc_wind_dir_deg": 178.090847567004
+    },
+    {
+      "lead_label": "0h",
+      "lead_hours": 0,
+      "icao": "SARE",
+      "obs_time_utc": "2026-12-15T18:00:00Z",
+      "valid_time_utc": "2026-12-15T18:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 73,
+      "grid_iy": 146,
+      "obs_temp_c": 30,
+      "fc_temp_c": 30.3,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1011.3,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 0,
+      "obs_wind_speed_kmh": 12.964,
+      "fc_wind_speed_kmh": 9.0287540668688,
+      "obs_wind_dir_deg": 150,
+      "fc_wind_dir_deg": 175.426078740099
+    },
+    {
+      "lead_label": "0h",
+      "lead_hours": 0,
+      "icao": "SARP",
+      "obs_time_utc": "2026-12-15T18:00:00Z",
+      "valid_time_utc": "2026-12-15T18:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 124,
+      "grid_iy": 145,
+      "obs_temp_c": 27,
+      "fc_temp_c": 27.9,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1010.4,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 0,
+      "obs_wind_speed_kmh": 16.668,
+      "fc_wind_speed_kmh": 9.2204989019033,
+      "obs_wind_dir_deg": 320,
+      "fc_wind_dir_deg": 231.34019174591
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SGAS",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 98,
+      "grid_iy": 108,
+      "obs_temp_c": 28,
+      "fc_temp_c": 27.7,
+      "obs_qnh_hpa": 1009,
+      "fc_msl_hpa": 1009.7,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 21.24,
+      "obs_wind_speed_kmh": 9.26,
+      "fc_wind_speed_kmh": 7.90361942403605,
+      "obs_wind_dir_deg": 150,
+      "fc_wind_dir_deg": 149.931417178138
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SGES",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 142,
+      "grid_iy": 112,
+      "obs_temp_c": 24,
+      "fc_temp_c": 23.5,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1010.3,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 12.24,
+      "obs_wind_speed_kmh": 9.26,
+      "fc_wind_speed_kmh": 3.2199378875997,
+      "obs_wind_dir_deg": 140,
+      "fc_wind_dir_deg": 206.565051177078
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SGCO",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 100,
+      "grid_iy": 77,
+      "obs_temp_c": 26,
+      "fc_temp_c": 23.8,
+      "obs_qnh_hpa": 1010,
+      "fc_msl_hpa": 1010.1,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 22.32,
+      "obs_wind_speed_kmh": 0,
+      "fc_wind_speed_kmh": 10.6611068843718,
+      "obs_wind_dir_deg": 0,
+      "fc_wind_dir_deg": 191.689369175439
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SGEN",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 125,
+      "grid_iy": 144,
+      "obs_temp_c": 28,
+      "fc_temp_c": 27.1,
+      "obs_qnh_hpa": 1008,
+      "fc_msl_hpa": 1009.5,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 18,
+      "obs_wind_speed_kmh": 16.668,
+      "fc_wind_speed_kmh": 7.41285370151064,
+      "obs_wind_dir_deg": 260,
+      "fc_wind_dir_deg": 240.945395900923
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SGME",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 47,
+      "grid_iy": 52,
+      "obs_temp_c": 27,
+      "fc_temp_c": 25.1,
+      "obs_qnh_hpa": 1010,
+      "fc_msl_hpa": 1009.9,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 22.32,
+      "obs_wind_speed_kmh": 12.964,
+      "fc_wind_speed_kmh": 9.69329665284211,
+      "obs_wind_dir_deg": 120,
+      "fc_wind_dir_deg": 148.671307132196
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SGPI",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 85,
+      "grid_iy": 136,
+      "obs_temp_c": 28,
+      "fc_temp_c": 28.4,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1009.9,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 19.8,
+      "obs_wind_speed_kmh": 7.408,
+      "fc_wind_speed_kmh": 6.56938353272208,
+      "obs_wind_dir_deg": 230,
+      "fc_wind_dir_deg": 189.462322208026
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SGPJ",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 126,
+      "grid_iy": 63,
+      "obs_temp_c": 21,
+      "fc_temp_c": 20.9,
+      "obs_qnh_hpa": 1012,
+      "fc_msl_hpa": 1010.1,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 18,
+      "obs_wind_speed_kmh": 11.112,
+      "fc_wind_speed_kmh": 7.62826323615015,
+      "obs_wind_dir_deg": 250,
+      "fc_wind_dir_deg": 250.709953780811
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SGSP",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 105,
+      "grid_iy": 88,
+      "obs_temp_c": 25,
+      "fc_temp_c": 24.3,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1010.1,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 18.72,
+      "obs_wind_speed_kmh": 0,
+      "fc_wind_speed_kmh": 8.04984471899924,
+      "obs_wind_dir_deg": 0,
+      "fc_wind_dir_deg": 169.695153531234
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SARC",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 78,
+      "grid_iy": 146,
+      "obs_temp_c": 27,
+      "fc_temp_c": 28.1,
+      "obs_qnh_hpa": 1010,
+      "fc_msl_hpa": 1010.1,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 17.64,
+      "obs_wind_speed_kmh": 9.26,
+      "fc_wind_speed_kmh": 5.76,
+      "obs_wind_dir_deg": 200,
+      "fc_wind_dir_deg": 180
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SARE",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 73,
+      "grid_iy": 146,
+      "obs_temp_c": 28,
+      "fc_temp_c": 28.5,
+      "obs_qnh_hpa": 1010,
+      "fc_msl_hpa": 1010,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 16.92,
+      "obs_wind_speed_kmh": 11.112,
+      "fc_wind_speed_kmh": 6.51987729945894,
+      "obs_wind_dir_deg": 160,
+      "fc_wind_dir_deg": 186.34019174591
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SARP",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 124,
+      "grid_iy": 145,
+      "obs_temp_c": 27,
+      "fc_temp_c": 27.3,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1009.5,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 17.28,
+      "obs_wind_speed_kmh": 14.816,
+      "fc_wind_speed_kmh": 6.91537417642748,
+      "obs_wind_dir_deg": 250,
+      "fc_wind_dir_deg": 231.34019174591
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SARF",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 86,
+      "grid_iy": 125,
+      "obs_temp_c": 28,
+      "fc_temp_c": 28.6,
+      "obs_qnh_hpa": 1010,
+      "fc_msl_hpa": 1009.9,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 19.8,
+      "obs_wind_speed_kmh": 7.408,
+      "fc_wind_speed_kmh": 7.20899438202028,
+      "obs_wind_dir_deg": 140,
+      "fc_wind_dir_deg": 177.137594773888
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SARI",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 148,
+      "grid_iy": 117,
+      "obs_temp_c": 24,
+      "fc_temp_c": 23.9,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1010.3,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 12.96,
+      "obs_wind_speed_kmh": 1.852,
+      "fc_wind_speed_kmh": 2.8116898833264,
+      "obs_wind_dir_deg": null,
+      "fc_wind_dir_deg": 219.805571092265
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SBPP",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 128,
+      "grid_iy": 61,
+      "obs_temp_c": 20,
+      "fc_temp_c": 20.7,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1010.3,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 19.44,
+      "obs_wind_speed_kmh": 18.52,
+      "fc_wind_speed_kmh": 8.28,
+      "obs_wind_dir_deg": 70,
+      "fc_wind_dir_deg": 270
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SBFI",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 147,
+      "grid_iy": 113,
+      "obs_temp_c": 24,
+      "fc_temp_c": 23.7,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1010.3,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 12.6,
+      "obs_wind_speed_kmh": 7.408,
+      "fc_wind_speed_kmh": 5.11656134527868,
+      "obs_wind_dir_deg": 190,
+      "fc_wind_dir_deg": 219.2894068625
+    },
+    {
+      "lead_label": "3h",
+      "lead_hours": 3,
+      "icao": "SBCA",
+      "obs_time_utc": "2026-12-15T21:00:00Z",
+      "valid_time_utc": "2026-12-15T21:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 164,
+      "grid_iy": 104,
+      "obs_temp_c": 19,
+      "fc_temp_c": 20.3,
+      "obs_qnh_hpa": 1014,
+      "fc_msl_hpa": 1011.2,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 11.52,
+      "obs_wind_speed_kmh": 9.26,
+      "fc_wind_speed_kmh": 3.5455888086466,
+      "obs_wind_dir_deg": 230,
+      "fc_wind_dir_deg": 246.037511025422
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SGAS",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 98,
+      "grid_iy": 108,
+      "obs_temp_c": 24,
+      "fc_temp_c": 24.2,
+      "obs_qnh_hpa": 1010,
+      "fc_msl_hpa": 1010.6,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 7.92,
+      "obs_wind_speed_kmh": 0,
+      "fc_wind_speed_kmh": 3.70642685075532,
+      "obs_wind_dir_deg": 0,
+      "fc_wind_dir_deg": 119.054604099077
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SGES",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 142,
+      "grid_iy": 112,
+      "obs_temp_c": 21,
+      "fc_temp_c": 21.6,
+      "obs_qnh_hpa": 1012,
+      "fc_msl_hpa": 1011.2,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 5.04,
+      "obs_wind_speed_kmh": 3.704,
+      "fc_wind_speed_kmh": 2.30512472547583,
+      "obs_wind_dir_deg": 280,
+      "fc_wind_dir_deg": 308.65980825409
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SGEN",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 125,
+      "grid_iy": 144,
+      "obs_temp_c": 24,
+      "fc_temp_c": 24.2,
+      "obs_qnh_hpa": 1009,
+      "fc_msl_hpa": 1010.5,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 14.76,
+      "obs_wind_speed_kmh": 11.112,
+      "fc_wind_speed_kmh": 9.11447200884396,
+      "obs_wind_dir_deg": 260,
+      "fc_wind_dir_deg": 189.090276920822
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SARC",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 78,
+      "grid_iy": 146,
+      "obs_temp_c": 23,
+      "fc_temp_c": 23.9,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1011,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 10.08,
+      "obs_wind_speed_kmh": 9.26,
+      "fc_wind_speed_kmh": 4.80299906308548,
+      "obs_wind_dir_deg": 200,
+      "fc_wind_dir_deg": 192.994616791917
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SARE",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 73,
+      "grid_iy": 146,
+      "obs_temp_c": 22,
+      "fc_temp_c": 23.3,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1011.1,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 9.72,
+      "obs_wind_speed_kmh": 3.704,
+      "fc_wind_speed_kmh": 4.69382573174591,
+      "obs_wind_dir_deg": 150,
+      "fc_wind_dir_deg": 175.601294645004
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SARP",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 124,
+      "grid_iy": 145,
+      "obs_temp_c": 25,
+      "fc_temp_c": 24.1,
+      "obs_qnh_hpa": 1012,
+      "fc_msl_hpa": 1010.5,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 15.12,
+      "obs_wind_speed_kmh": 12.964,
+      "fc_wind_speed_kmh": 9.0287540668688,
+      "obs_wind_dir_deg": 180,
+      "fc_wind_dir_deg": 184.573921259901
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SARF",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 86,
+      "grid_iy": 125,
+      "obs_temp_c": 26,
+      "fc_temp_c": 24.2,
+      "obs_qnh_hpa": 1011,
+      "fc_msl_hpa": 1010.7,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 15.12,
+      "obs_wind_speed_kmh": 7.408,
+      "fc_wind_speed_kmh": 7.56,
+      "obs_wind_dir_deg": 180,
+      "fc_wind_dir_deg": 180
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SARI",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 148,
+      "grid_iy": 117,
+      "obs_temp_c": 21,
+      "fc_temp_c": 21.5,
+      "obs_qnh_hpa": 1012,
+      "fc_msl_hpa": 1011.1,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 7.56,
+      "obs_wind_speed_kmh": 1.852,
+      "fc_wind_speed_kmh": 3.7585103432078,
+      "obs_wind_dir_deg": null,
+      "fc_wind_dir_deg": 286.699244233994
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SBFI",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 147,
+      "grid_iy": 113,
+      "obs_temp_c": 21,
+      "fc_temp_c": 21.8,
+      "obs_qnh_hpa": 1012,
+      "fc_msl_hpa": 1011.2,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 4.68,
+      "obs_wind_speed_kmh": 3.704,
+      "fc_wind_speed_kmh": 2.62083956014099,
+      "obs_wind_dir_deg": 350,
+      "fc_wind_dir_deg": 285.945395900923
+    },
+    {
+      "lead_label": "6h",
+      "lead_hours": 6,
+      "icao": "SBCA",
+      "obs_time_utc": "2026-12-16T00:00:00Z",
+      "valid_time_utc": "2026-12-16T00:00:00Z",
+      "delta_minutes": 0,
+      "grid_ix": 164,
+      "grid_iy": 104,
+      "obs_temp_c": 19,
+      "fc_temp_c": 19.6,
+      "obs_qnh_hpa": 1015,
+      "fc_msl_hpa": 1012.5,
+      "obs_gust_kmh": null,
+      "fc_gust_kmh": 7.2,
+      "obs_wind_speed_kmh": 9.26,
+      "fc_wind_speed_kmh": 1.8,
+      "obs_wind_dir_deg": 220,
+      "fc_wind_dir_deg": 233.130102354156
+    }
+  ],
+  "stations": [
+    {
+      "icao": "SARC",
+      "name": "Corrientes, Argentina",
+      "lat": -27.4455,
+      "lon": -58.7619,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 106,
+      "nil_reports": 0,
+      "matched_pairs": 3
+    },
+    {
+      "icao": "SARE",
+      "name": "Resistencia, Argentina",
+      "lat": -27.4499,
+      "lon": -59.0561,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 108,
+      "nil_reports": 0,
+      "matched_pairs": 3
+    },
+    {
+      "icao": "SARF",
+      "name": "Formosa, Argentina",
+      "lat": -26.2127,
+      "lon": -58.2281,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 16,
+      "nil_reports": 0,
+      "matched_pairs": 2
+    },
+    {
+      "icao": "SARI",
+      "name": "Puerto Iguazu, Argentina",
+      "lat": -25.7373,
+      "lon": -54.4734,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 24,
+      "nil_reports": 0,
+      "matched_pairs": 2
+    },
+    {
+      "icao": "SARP",
+      "name": "Posadas, Argentina",
+      "lat": -27.3858,
+      "lon": -55.9707,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 121,
+      "nil_reports": 0,
+      "matched_pairs": 3
+    },
+    {
+      "icao": "SBCA",
+      "name": "Cascavel, Brazil",
+      "lat": -25,
+      "lon": -53.5,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 6,
+      "nil_reports": 0,
+      "matched_pairs": 2
+    },
+    {
+      "icao": "SBFI",
+      "name": "Foz do Iguacu, Brazil",
+      "lat": -25.5167,
+      "lon": -54.5833,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 19,
+      "nil_reports": 0,
+      "matched_pairs": 2
+    },
+    {
+      "icao": "SBPP",
+      "name": "Ponta Pora, Brazil",
+      "lat": -22.55,
+      "lon": -55.7,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 3,
+      "nil_reports": 0,
+      "matched_pairs": 1
+    },
+    {
+      "icao": "SGAS",
+      "name": "Silvio Pettirossi, Luque, Paraguay",
+      "lat": -25.2398,
+      "lon": -57.5192,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 128,
+      "nil_reports": 0,
+      "matched_pairs": 3
+    },
+    {
+      "icao": "SGCO",
+      "name": "Concepcion, Paraguay",
+      "lat": -23.4418,
+      "lon": -57.4271,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 1,
+      "nil_reports": 0,
+      "matched_pairs": 1
+    },
+    {
+      "icao": "SGEN",
+      "name": "Encarnacion, Paraguay",
+      "lat": -27.3,
+      "lon": -55.9,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 13,
+      "nil_reports": 0,
+      "matched_pairs": 2
+    },
+    {
+      "icao": "SGES",
+      "name": "Guarani, Ciudad del Este, Paraguay",
+      "lat": -25.4546,
+      "lon": -54.8436,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 115,
+      "nil_reports": 0,
+      "matched_pairs": 3
+    },
+    {
+      "icao": "SGME",
+      "name": "Mariscal Estigarribia, Paraguay",
+      "lat": -22.0167,
+      "lon": -60.6,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 1,
+      "nil_reports": 0,
+      "matched_pairs": 1
+    },
+    {
+      "icao": "SGPI",
+      "name": "Pilar, Paraguay",
+      "lat": -26.8815,
+      "lon": -58.318,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 2,
+      "nil_reports": 0,
+      "matched_pairs": 1
+    },
+    {
+      "icao": "SGPJ",
+      "name": "Pedro Juan Caballero, Paraguay",
+      "lat": -22.6414,
+      "lon": -55.83,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 1,
+      "nil_reports": 0,
+      "matched_pairs": 1
+    },
+    {
+      "icao": "SGSP",
+      "name": "San Pedro, Paraguay",
+      "lat": -24.0833,
+      "lon": -57.0833,
+      "in_catalog": true,
+      "in_bbox": true,
+      "reports": 1,
+      "nil_reports": 0,
+      "matched_pairs": 1
+    }
+  ],
+  "notes": ["forecast cycle 2026-12-15T18:00:00Z; valid times 2026-12-15T18:00:00Z to 2026-12-16T00:00:00Z; matching window +/- 30 min", "tp is not compared: it is an accumulation over the lead window with an unverified unit, not a like-for-like station observation", "one report per station and lead is used (nearest in time; ties broken by the earlier timestamp); NIL reports are excluded", "bias is mean(forecast - observed) in the observation unit; positive means the model is higher"],
+  "limitations": ["METAR is a point observation of a 10-minute mean (and a 10-minute maximum gust); an ECMWF 0.25 deg cell is an area mean, and the nearest cell is sampled without interpolation, so representativeness error is part of every difference", "the built-in station catalog has 20 regional airports (12 Paraguay, 5 Argentina, 3 Brazil); border airports lie outside Paraguay and this is not a dense national spatial sample", "one archived cycle covers only 0-6 h over a single day; this is not a multi-season sample and cannot establish climatological skill or support the 30-events-per-stratum minimum of SAP section 9", "QNH is station pressure reduced to sea level with the standard atmosphere, while the ECMWF msl field is a model mean sea level pressure; a small systematic difference is expected", "ECMWF 10fg is a model gust diagnostic and the METAR gust is a 10-minute maximum; ECMWF 10u/10v are instantaneous 10 m components while the METAR wind is a 10-minute mean", "only leads 0/3/6 h from one cycle are used; there is no lead interpolation, no diurnal/seasonal stratification, no neighbourhood/FSS score, no bootstrap confidence interval and no significance test", "tp is deliberately not compared: ECMWF tp is an accumulation over the lead window, its unit is still unverified, and the METAR table carries no like-for-like rain accumulation or rain rate", "there is no radar, satellite, DMH EMA or dense pressure-network truth in this comparison, and grid cells/stations are not independent samples", "this report does not change any alert threshold, is not a skill score and is not connected to clima-server or the alert engine"],
+  "errors": []
+}

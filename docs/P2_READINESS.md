@@ -55,8 +55,11 @@ The report is written to `datos/outputs/p2_readiness.json` and never changes
   artifact has 52 non-overlapping cases over only 3 distinct UTC days (raw CRPS
   4.923 → calibrated 4.612, Brier 0.0409); it needs ≥30 days and remains
   `status=descriptive` because the target is a surface-proxy (cold-cloud BT).
-- Multimodel blend evidence is incomplete: no multi-season archive and no
-  ECMWF-vs-station validation report with ≥30 matches.
+- Multimodel blend now has ECMWF-vs-station validation evidence (`status=ok`,
+  31 matches in the 2026-12-15T18Z cycle) and all live NWP artifacts present,
+  but still lacks the verified multi-season archive (4 days < 180 / coverage
+  73% < 90%); GEFS summary and deterministic GFS W1 baselines are negative at
+  90 km/h.
 - NASA Earthdata credentials for IMERG Final are absent; radar (SINARAME/DMH)
   has no operational archive or usable beam for low-level rain.
 - No CUDA GPU on the current VPS; CPU/ONNX is available for inference of small

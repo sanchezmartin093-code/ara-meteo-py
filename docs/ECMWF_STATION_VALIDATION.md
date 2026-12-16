@@ -6,11 +6,13 @@ observational counterpart of the model-to-model `--bias` report in
 `docs/ECMWF_OPEN_DATA.md` section 6.4. It does **not** feed the alert engine,
 does **not** change any alert threshold and is not a skill score.
 
-Last run: **2026-12-12T03:30Z**. The default invocation returned
-`status: insufficient_data` with `n_matches: 0` because the frozen METAR case
-(2026-12-07 12 UTC to 2026-12-09 12 UTC) and the available ECMWF cycle
-(2026-12-11 18 UTC, leads 0/3/6 h) do not overlap in time. No row was invented
-to force a match. See section 6.
+Last run: **2026-12-16T11:08Z**. The archived live cycle 2026-12-15T18:00Z
+(leads 0/3/6 h) matched **31 station-lead pairs** against a tidy METAR table
+built from the live archive (665 reports, 20 regional airport stations in the
+catalog), returning `status: ok`. The earlier 2026-12-12 default run correctly
+returned `insufficient_data` (`n_matches: 0`) because the frozen case and the
+then-available cycle did not overlap. See section 6 for the descriptive results
+and limits.
 
 ## 1. Purpose
 
@@ -22,7 +24,7 @@ This script answers a narrower, auditable question:
 > When the ECMWF field is sampled at the nearest grid cell of a METAR station
 > at the forecast valid time, how far is it from the station report?
 
-The answer is descriptive. With five airports in one event it is not a
+The answer is descriptive. With regional airports in one archived cycle it is not a
 verification dataset and cannot support POD/FAR/CSI, FSS or calibration.
 
 ## 2. Contract
@@ -76,17 +78,12 @@ Values outside plausible ranges are discarded before matching: temperature
 The number discarded per column is recorded under
 `inputs.metar.invalid_values`; it is never hidden.
 
-The built-in station catalog covers the five ICAOs of the frozen case:
-
-| ICAO | Place | Latitude | Longitude |
-|---|---|---|---|
-| SGAS | Silvio Pettirossi, Luque, Paraguay | −25.2398 | −57.5192 |
-| SGES | Guaraní, Ciudad del Este, Paraguay | −25.4546 | −54.8436 |
-| SARC | Corrientes, Argentina | −27.4455 | −58.7619 |
-| SARE | Resistencia, Argentina | −27.4499 | −59.0561 |
-| SARP | Posadas, Argentina | −27.3858 | −55.9707 |
-
-Coordinates are airport reference points (about 0.01°, ~1 km, below the
+The built-in station catalog now covers **20 regional airports**: 12 in
+Paraguay (SGAS, SGES, SGCO, SGEN, SGGR, SGLV, SGME, SGPC, SGPI, SGPJ, SGSJ,
+SGSP), 5 in Argentina (SARC, SARE, SARP, SARF, SARI) and 3 in Brazil (SBPP,
+SBFI, SBCA). The original five-airport table (SGAS/SGES/SARC/SARE/SARP) is
+still the core of the frozen 2026-12-08 case. Coordinates are airport
+reference points (about 0.01°, ~1 km, below the
 0.25° model resolution). An ICAO absent from the catalog is reported as
 `in_catalog: false` and skipped; it is never geolocated by guesswork.
 
@@ -188,8 +185,8 @@ probability. In particular:
 
 - The station is a point and the model cell is an area mean; the difference
   includes representativeness error.
-- The five stations are spatially clustered and three of them are in
-  Argentina, so the sample is not national.
+- Airports are spatially clustered and many lie outside Paraguay, so the sample
+  is not a dense national spatial sample.
 - Observations at the same synoptic hour are correlated, and the same METAR
   report is reused across fields; no effective sample size or significance
   test is applied.
@@ -222,45 +219,36 @@ ecmwf station validation selftest: OK
 
 ## 6. Current results
 
-### 6.1 Default run (frozen case)
+### 6.1 Archived live cycle 2026-12-15T18:00Z
 
-The default run on 2026-12-12T03:30Z read the 2026-12-11 18 UTC IFS artifact
-(leads 0/3/6 h) and the frozen 2026-12-08 case table (270 rows, 24 NIL). It
-returned:
+The auditable run on 2026-12-16 used the live ECMWF Open Data cycle
+`2026-12-15T18:00:00Z` (leads 0/3/6 h) and a tidy METAR table built from the
+archived raw surface observations (665 deduplicated reports, 20-station
+catalog, 16 stations with matched reports in the window):
 
 ```text
-status: insufficient_data
-n_matches: 0
-n_comparisons: 0
-METAR window:       2026-12-07T12:00Z to 2026-12-09T12:00Z
-Forecast valid:     2026-12-11T18:00Z to 2026-12-12T00:00Z
+status: ok | n_matches: 31
+leads used: 0, 3, 6
+METAR rows: 665
 ```
 
-The windows are disjoint. This is an input-coverage result, not evidence for
-or against ECMWF. A real station validation requires either an ECMWF artifact
-from the case window or METAR observations covering the artifact cycle. Until
-then the default report is intentionally `insufficient_data`.
+| Field | Lead 0 h | Lead 3 h | Lead 6 h |
+|---|---:|---:|---:|
+| `2t` RMSE (°C) | 0.699 (n=5) | 0.950 (n=16) | 0.908 (n=10) |
+| `msl` RMSE (hPa) | 0.629 (n=5) | 1.131 (n=16) | 1.153 (n=10) |
+| `wind_speed` RMSE (km/h) | 4.286 (n=5) | 5.945 (n=16) | 3.413 (n=10) |
+| `wind_direction` MAE (°) | 38.9 (n=5) | 35.6 (n=13) | 26.7 (n=8) |
 
-The frozen table also has no temperature column, so `2t` is reported as
-`not_available_in_observations` even when matches exist. The raw METAR reports
-do contain temperature (`25/21`); the gap is in `parse_metar.R`'s tidy output,
-not in the model or the archive.
+`10fg` is `not_comparable` in this window because the matched METAR reports
+carried no gust values. The full per-station breakdown, matches and hashes are
+frozen in `auditoria/fase0_linea_base/2026-12-16_multimodel_eval/`.
 
-### 6.2 Supplemental live-window spot check (not auditable)
+### 6.2 Earlier default run (frozen case)
 
-A one-off run against the live METAR capture in `datos/archive/surface/`
-(2026-12-11 20 UTC to 2026-12-12 03 UTC, parsed to a temporary tidy table)
-produced `status: ok` with **10 matched station/lead pairs** (five stations at
-lead 3 h and five at lead 6 h; lead 0 had no report inside ±30 min). Pressure
-and temperature were close to the reports, wind speed had a small positive
-bias and wind direction a large angular spread, and no station reported a gust
-in that window so `10fg` had no finite pairs.
-
-This check is **not** part of the default path: the live capture is a raw text
-archive, it is gitignored, and it is not a second event or a multi-season
-sample. It only demonstrates that the matching and statistics work on real
-observations. The auditable artifact is the JSON written by the command, not
-this paragraph.
+The original default run on 2026-12-12T03:30Z read the 2026-12-11 18 UTC IFS
+artifact and the frozen 2026-12-08 case table; the windows were disjoint and it
+correctly returned `insufficient_data` with `n_matches: 0`. That remains a
+valid input-coverage demonstration, not negative evidence about ECMWF.
 
 ## 7. Limitations
 
@@ -274,12 +262,12 @@ this paragraph.
 3. **Gust and wind definitions.** `10fg` is a model gust diagnostic, not the
    same estimator as a 10-minute maximum gust; `10u`/`10v` are instantaneous
    components while the station wind is a 10-minute mean.
-4. **Few stations.** Five airports, two in Paraguay and three in Argentina.
-   The sample is not national and cannot support a spatial verification or a
-   regional conclusion.
-5. **Single case, not multi-season.** The frozen 2026-12-08 case covers about
-   48 h of one event. It is far below the 30-events-per-stratum minimum in
-   SAP section 9 and says nothing about seasonal or climatological skill.
+4. **Regional airports, not a dense network.** The catalog has 20 airports
+   (12 Paraguay, 5 Argentina, 3 Brazil); border points lie outside Paraguay and
+   the sample cannot support a dense national spatial verification.
+5. **Single cycle, not multi-season.** The 2026-12-16 run covers one archived
+   cycle and leads 0/3/6 h. It is far below the 30-events-per-stratum minimum
+   in SAP section 9 and says nothing about seasonal or climatological skill.
 6. **No radar, satellite or dense network.** There is no radar QPE, no GOES
    cloud-top truth, no GLM lightning and no DMH EMA or barometer network in
    this comparison.
@@ -305,12 +293,19 @@ Rscript scripts/validate_ecmwf_stations.R --out /tmp/ecmwf_station_validation.js
 python3 -c "import json;d=json.load(open('/tmp/ecmwf_station_validation.json'));print(d['status'],d['n_matches'],d['cycle_utc'])"
 ```
 
-For the default inputs the Python line prints
-`insufficient_data 0 2026-12-11T18:00:00Z`. A run over a METAR table that
-covers the forecast valid times prints `ok` with a positive `n_matches`.
+For an archived live cycle, generate the tidy METAR table with
+`scripts/build_metar_tidy_from_archive.py` and run the validator with
+`--ecmwf datos/archive/nwp/ecmwf_open_latest.json --archive-dir
+datos/archive/nwp/ecmwf_open --metar datos/outputs/metar_tidy_archive.csv`.
+A run over a METAR table that covers the forecast valid times prints `ok` with
+a positive `n_matches` (31 on 2026-12-16).
 
 ## 9. Change log
 
+- 2026-12-16: station catalog expanded to 20 regional airports; snapshot regex
+  accepts the current `ecmwf_open_ifs_0p25_*` snapshot names; archived live run
+  `2026-12-15T18Z` matched 31 station-lead pairs with `status=ok`
+  (`2t`, `msl`, wind speed/direction; `10fg` not comparable in this window).
 - 2026-12-12: script and document created. Point validation of `2t`, `msl`,
   `10fg` and wind (speed/direction) with nearest-cell sampling, ±30 min
   matching, per-station bias and an offline selftest. `tp` excluded. Default

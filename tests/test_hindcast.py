@@ -67,6 +67,16 @@ class TestHindcastFetch(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("selftest: OK", proc.stdout)
 
+    def test_gefs_fetch_selftest(self):
+        proc = run(["scripts/fetch_gefs_hindcast.py", "--selftest"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("selftest: OK", proc.stdout)
+
+    def test_metar_archive_tidy_selftest(self):
+        proc = run(["scripts/build_metar_tidy_from_archive.py", "--selftest"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("selftest: OK", proc.stdout)
+
     def test_impacts_selftest(self):
         proc = run(["scripts/hindcast_impacts.py", "--selftest"])
         self.assertEqual(proc.returncode, 0, proc.stderr)

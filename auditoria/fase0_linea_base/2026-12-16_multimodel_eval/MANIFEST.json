@@ -1,0 +1,134 @@
+{
+  "copies": {
+    "ecmwf_station_validation.json": {
+      "bytes": 59646,
+      "path": "auditoria/fase0_linea_base/2026-12-16_multimodel_eval/ecmwf_station_validation.json",
+      "sha256": "92eb6ac0ba3d82139f33116339ced66f86eff167ac83695e83f2378bd142eea5"
+    },
+    "gefs_run_manifest.json": {
+      "bytes": 2999,
+      "path": "auditoria/fase0_linea_base/2026-12-16_multimodel_eval/gefs_run_manifest.json",
+      "sha256": "bbd800f662f04f9e5ceabc3c2154f64931f1edee0deb02631aa46c9d224c22f5"
+    },
+    "gefs_verification_dataset.csv": {
+      "bytes": 16394,
+      "path": "auditoria/fase0_linea_base/2026-12-16_multimodel_eval/gefs_verification_dataset.csv",
+      "sha256": "9f42ff42666acd3e32211f4a9587850ae24b84a09205e18fa9381e72f08edd00"
+    },
+    "gefs_verification_dataset_audit.json": {
+      "bytes": 54490,
+      "path": "auditoria/fase0_linea_base/2026-12-16_multimodel_eval/gefs_verification_dataset_audit.json",
+      "sha256": "bcf3e369cd6c22d142097d60b55f93161521885e302dcaf7f03cb45433e2155d"
+    },
+    "gefs_verification_report.json": {
+      "bytes": 3822,
+      "path": "auditoria/fase0_linea_base/2026-12-16_multimodel_eval/gefs_verification_report.json",
+      "sha256": "c3149fcb7dc11f74b69400bc61ae9298d417a94be7932392a4df5bb13c66e97f"
+    }
+  },
+  "generated_utc": "2026-12-16T00:00:00Z",
+  "is_skill_claim": false,
+  "models": {
+    "ecmwf_open_station_validation": {
+      "caveat": "One archived cycle (0-6 h) over a 12-16 Dec 2026 window; descriptive point comparison only, not multi-season skill.",
+      "cycle_utc": "2026-12-15T18:00:00Z",
+      "fields": {
+        "10fg": {
+          "n_total": 0,
+          "status": "not_comparable"
+        },
+        "2t": {
+          "n_total": 31,
+          "status": "ok"
+        },
+        "msl": {
+          "n_total": 31,
+          "status": "ok"
+        },
+        "wind_direction": {
+          "n_total": 26,
+          "status": "ok"
+        },
+        "wind_speed": {
+          "n_total": 31,
+          "status": "ok"
+        }
+      },
+      "leads_used": [
+        0,
+        3,
+        6
+      ],
+      "n_matches": 31,
+      "observations_rows": 665,
+      "stations_in_catalog": 20,
+      "status": "ok"
+    },
+    "gefs_summary": {
+      "caveat": "Negative deterministic/coarse-resolution result; no probability >=0.5 in any event; not calibrated.",
+      "events": 140,
+      "method": "P(GUST >= 90 km/h) = normal upper tail from ensemble mean/spread; not member fraction",
+      "overall": {
+        "bias": 0,
+        "brier": 0.2053,
+        "brier_skill": -0.2583,
+        "ci": {
+          "bias": [
+            0,
+            0
+          ],
+          "brier": [
+            0.1438,
+            0.2685
+          ],
+          "brier_skill": [
+            -0.367,
+            -0.168
+          ],
+          "csi": [
+            0,
+            0
+          ],
+          "far": [
+            null,
+            null
+          ],
+          "pod": [
+            0,
+            0
+          ]
+        },
+        "correct_negatives": 120,
+        "csi": 0,
+        "descriptive_only": false,
+        "events": 140,
+        "false_alarms": 0,
+        "far": null,
+        "hits": 0,
+        "misses": 31,
+        "n": 151,
+        "pod": 0
+      },
+      "paired_valid_gap_min": 90.0,
+      "positive_observations": 31,
+      "product": "NOAA GEFS 0.25 deg ensemble mean/std (geavg/gespr), Gaussian summary",
+      "rows": 151
+    },
+    "satellite_c13_motion_ensemble": {
+      "artifact": "datos/outputs/ensemble_verification.json (production /api/nowcast/verification)",
+      "calibrated_brier": 0.0408943523839334,
+      "calibrated_crps": 4.61214394461146,
+      "caveat": "Non-overlapping archived C13 triples over 3 UTC days; target is cold-cloud BT proxy, not W1 surface truth.",
+      "n_cases": 52,
+      "n_independent_days": 3,
+      "raw_crps": 4.92331607873968,
+      "status": "descriptive"
+    }
+  },
+  "reproduce": {
+    "ecmwf": "scripts/validate_ecmwf_stations.R --ecmwf ... --archive-dir ... --metar ...",
+    "gefs": "make hindcast-gefs"
+  },
+  "schema": "ara-alert/multimodel-evaluation-freeze/v1",
+  "status": "descriptive_multimodel_evaluation"
+}

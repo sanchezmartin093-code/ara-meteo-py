@@ -628,6 +628,12 @@ sample_cell <- function(snap, h, lat, lon, value_mode = "probability_index",
     }
     return(list(ok = TRUE, prob = if (val >= event_threshold) 1 else 0))
   }
+  if (identical(value_mode, "probability")) {
+    if (val < 0 || val > 1) {
+      return(list(ok = FALSE, reason = "invalid_probability"))
+    }
+    return(list(ok = TRUE, prob = val))
+  }
   if (val < 0 || val > 100) {
     return(list(ok = FALSE, reason = "invalid_probability"))
   }
@@ -932,8 +938,8 @@ build_dataset <- function(snapshots_dir, observations_path, field,
   )
   obs$split <- split_info$split
   snapshots <- load_snapshots(snapshots_dir, field)
-  if (!value_mode %in% c("probability_index", "deterministic_exceedance")) {
-    stop("value_mode must be probability_index or deterministic_exceedance",
+  if (!value_mode %in% c("probability_index", "deterministic_exceedance", "probability")) {
+    stop("value_mode must be probability_index, deterministic_exceedance or probability",
          call. = FALSE)
   }
   built <- build_rows(obs, snapshots$ok, field, max_gap_min, event_round_min,
@@ -1097,6 +1103,8 @@ build_dataset <- function(snapshots_dir, observations_path, field,
       "Absence of archived snapshots or station observations yields an empty table, not a negative result.",
       if (identical(value_mode, "deterministic_exceedance")) {
         "forecast_prob is a deterministic 0/1 exceedance of the sampled field at event_threshold; it is not a calibrated probability."
+      } else if (identical(value_mode, "probability")) {
+        "forecast_prob is the sampled model probability field (0-1); it is not calibrated unless a calibration artifact says so."
       } else {
         "The probability is a quantised MVP field sampled at the station cell; it is not a calibrated product."
       },
@@ -1328,6 +1336,10 @@ selftest <- function() {
   ex_miss <- sample_cell(ex_snap, 0, -25, -55, "deterministic_exceedance", 51)
   stopifnot(isTRUE(ex_hit$ok), ex_hit$prob == 1)
   stopifnot(isTRUE(ex_miss$ok), ex_miss$prob == 0)
+  prob_snap <- ex_snap
+  prob_snap$frames[["0"]]$values <- rep(0.5, 9)
+  prob_ok <- sample_cell(prob_snap, 0, -25, -55, "probability", 90)
+  stopifnot(isTRUE(prob_ok$ok), abs(prob_ok$prob - 0.5) < 1e-9)
 
   cat("verification dataset selftest: OK\n")
 }
@@ -1350,14 +1362,16 @@ main <- function() {
   field <- arg_value("--field", "storm")
   value_mode <- arg_value("--value-mode", "probability_index")
   event_threshold <- suppressWarnings(as.numeric(arg_value("--event-threshold", "90")))
-  if (!value_mode %in% c("probability_index", "deterministic_exceedance")) {
-    stop("--value-mode must be probability_index or deterministic_exceedance",
+  if (!value_mode %in% c("probability_index", "deterministic_exceedance", "probability")) {
+    stop("--value-mode must be probability_index, deterministic_exceedance or probability",
          call. = FALSE)
   }
   if (!is.finite(event_threshold) || event_threshold <= 0) {
     stop("--event-threshold must be a positive number", call. = FALSE)
   }
-  if (!field %in% HAZARD_FIELDS && !identical(value_mode, "deterministic_exceedance")) {
+  if (!field %in% HAZARD_FIELDS &&
+      !identical(value_mode, "deterministic_exceedance") &&
+      !identical(value_mode, "probability")) {
     stop("--field must be one of: ", paste(HAZARD_FIELDS, collapse = ", "),
          call. = FALSE)
   }

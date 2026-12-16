@@ -64,7 +64,7 @@ DEFAULT_TOL_MIN <- 30
 DEFAULT_BBOX <- c(-63.5, -28.5, -53.5, -19.0)  # W, S, E, N (config.yml)
 TARGET_NX <- 165L
 TARGET_NY <- 165L
-SNAPSHOT_RE <- "^ecmwf_open_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$"
+SNAPSHOT_RE <- "^ecmwf_open(_.*)?_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$"
 
 # Built-in station catalog for the ICAOs present in the frozen 2026-12-08 METAR
 # case. Coordinates are airport reference points in decimal degrees (about
@@ -73,9 +73,24 @@ SNAPSHOT_RE <- "^ecmwf_open_[0-9]{8}T[0-9]{4}Z_[0-9]{3}h\\.json$"
 STATIONS <- list(
   SGAS = list(name = "Silvio Pettirossi, Luque, Paraguay", lat = -25.2398, lon = -57.5192),
   SGES = list(name = "Guarani, Ciudad del Este, Paraguay", lat = -25.4546, lon = -54.8436),
+  SGCO = list(name = "Concepcion, Paraguay", lat = -23.4418, lon = -57.4271),
+  SGEN = list(name = "Encarnacion, Paraguay", lat = -27.3000, lon = -55.9000),
+  SGGR = list(name = "Saltos del Guaira, Paraguay", lat = -24.0333, lon = -54.3500),
+  SGLV = list(name = "Puerto Casado, Paraguay", lat = -22.2833, lon = -57.9333),
+  SGME = list(name = "Mariscal Estigarribia, Paraguay", lat = -22.0167, lon = -60.6000),
+  SGPC = list(name = "Pozo Colorado, Paraguay", lat = -23.5000, lon = -58.7833),
+  SGPI = list(name = "Pilar, Paraguay", lat = -26.8815, lon = -58.3180),
+  SGPJ = list(name = "Pedro Juan Caballero, Paraguay", lat = -22.6414, lon = -55.8300),
+  SGSJ = list(name = "San Juan Bautista, Paraguay", lat = -26.6667, lon = -57.1333),
+  SGSP = list(name = "San Pedro, Paraguay", lat = -24.0833, lon = -57.0833),
   SARC = list(name = "Corrientes, Argentina", lat = -27.4455, lon = -58.7619),
   SARE = list(name = "Resistencia, Argentina", lat = -27.4499, lon = -59.0561),
-  SARP = list(name = "Posadas, Argentina", lat = -27.3858, lon = -55.9707)
+  SARP = list(name = "Posadas, Argentina", lat = -27.3858, lon = -55.9707),
+  SARF = list(name = "Formosa, Argentina", lat = -26.2127, lon = -58.2281),
+  SARI = list(name = "Puerto Iguazu, Argentina", lat = -25.7373, lon = -54.4734),
+  SBPP = list(name = "Ponta Pora, Brazil", lat = -22.5500, lon = -55.7000),
+  SBFI = list(name = "Foz do Iguacu, Brazil", lat = -25.5167, lon = -54.5833),
+  SBCA = list(name = "Cascavel, Brazil", lat = -25.0000, lon = -53.5000)
 )
 
 # --- Small helpers ---------------------------------------------------------
@@ -581,8 +596,8 @@ run_validation <- function(ecmwf_path = DEFAULT_ECMWF,
 
   limitations <- c(
     "METAR is a point observation of a 10-minute mean (and a 10-minute maximum gust); an ECMWF 0.25 deg cell is an area mean, and the nearest cell is sampled without interpolation, so representativeness error is part of every difference",
-    "the built-in station catalog has five airports (SGAS and SGES in Paraguay, SARC/SARE/SARP in Argentina); three of them lie outside Paraguay even when the point is inside the padded model bbox, so this is not a national spatial sample",
-    "the frozen 2026-12-08 case covers about 48 h of a single event; this is not a multi-season sample and cannot establish climatological skill or support the 30-events-per-stratum minimum of SAP section 9",
+    "the built-in station catalog has 20 regional airports (12 Paraguay, 5 Argentina, 3 Brazil); border airports lie outside Paraguay and this is not a dense national spatial sample",
+    "one archived cycle covers only 0-6 h over a single day; this is not a multi-season sample and cannot establish climatological skill or support the 30-events-per-stratum minimum of SAP section 9",
     "QNH is station pressure reduced to sea level with the standard atmosphere, while the ECMWF msl field is a model mean sea level pressure; a small systematic difference is expected",
     "ECMWF 10fg is a model gust diagnostic and the METAR gust is a 10-minute maximum; ECMWF 10u/10v are instantaneous 10 m components while the METAR wind is a 10-minute mean",
     "only leads 0/3/6 h from one cycle are used; there is no lead interpolation, no diurnal/seasonal stratification, no neighbourhood/FSS score, no bootstrap confidence interval and no significance test",

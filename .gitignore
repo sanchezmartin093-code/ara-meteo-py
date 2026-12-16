@@ -33,6 +33,7 @@ datos/archive/
 datos/hindcast/raw/
 datos/hindcast/snapshots/
 datos/hindcast/w1_run/
+datos/hindcast/gefs_run/
 datos/hindcast/generated_events.csv
 datos/hindcast/impacts_audit.json
 datos/hindcast/observations.csv
@@ -69,6 +70,8 @@ datos/outputs/calibration_report.json
 datos/outputs/calibration_raudal_mock.json
 datos/outputs/wrf_smn_probe.json
 datos/outputs/ema_units_report.json
+datos/outputs/ecmwf_station_validation.json
+datos/outputs/metar_tidy_archive.csv
 datos/outputs/shadow_status.json
 datos/outputs/governance_status.json
 datos/outputs/p2_readiness.json

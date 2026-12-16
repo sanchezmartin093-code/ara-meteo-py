@@ -140,7 +140,13 @@ make hindcast-test
 
 # Multi-season W1 (gust >= 90 km/h) verification with compact GFS GUST fields.
 make hindcast-w1
+
+# GEFS 0.25 deg ensemble mean/spread Gaussian-summary W1 hindcast (5 seasons).
+make hindcast-gefs
 ```
+
+The GEFS summary evaluation and the ECMWF/satellite companion results are in
+[`MULTIMODEL_EVALUATION.md`](MULTIMODEL_EVALUATION.md).
 
 `hindcast-w1` uses `--gfs-only --field-set gust` (one ~0.6 MB GUST field per
 event instead of the full hazard GRIB set) and the deterministic exceedance

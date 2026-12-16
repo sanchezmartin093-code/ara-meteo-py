@@ -1,0 +1,87 @@
+# Multi-model W1 evaluation — GEFS, ECMWF and satellite
+
+**Status:** descriptive evaluation, **not a skill claim**. **Date:** 2026-12-16.
+**Frozen artifacts:** `auditoria/fase0_linea_base/2026-12-16_multimodel_eval/`.
+**Related:** [`W1_HINDCAST_REPORT.md`](W1_HINDCAST_REPORT.md),
+[`ECMWF_STATION_VALIDATION.md`](ECMWF_STATION_VALIDATION.md),
+[`ENSEMBLE_VERIFICATION.md`](ENSEMBLE_VERIFICATION.md),
+[`P2_READINESS.md`](P2_READINESS.md).
+
+## 1. Why this exists
+
+The deterministic GFS 0.25° W1 hindcast had POD 0 at 90 km/h. This evaluation
+reuses the same W1 station catalogue, event split, verification harness and
+audit rules for the other available models, without changing `shadow_mode`,
+thresholds or the public alert contract.
+
+## 2. GEFS ensemble mean/spread summary (5 seasons)
+
+- **Product:** NOAA GEFS 0.25° `geavg` (ensemble mean) and `gespr` (ensemble
+  standard deviation) surface `GUST` fields, historical AWS archive.
+- **Method:** for each event the nearest 6-hourly cycle / 3-hourly lead is
+  sampled at the station grid cell and converted to a Gaussian tail probability
+  `P(GUST ≥ 90 km/h)`. This is a parameterisation of the official ensemble
+  mean/spread, **not** the 31-member fraction product. Pairing tolerance is
+  ±90 min because GEFS leads are 3-hourly.
+- **Data:** 151 observations used / 151, 151 rows, 140 event IDs, 31 W1
+  positives, 120 negatives, 151/151 with catalog cell, split 88 train / 32
+  validation / 31 test.
+- **Result:** POD 0.000, CSI 0.000, Brier 0.2053, BSS −0.2583. Maximum
+  probability in the dataset is 0.0109 (0.000 on the 31 positive events); the
+  Brier decomposition has resolution 0. Reliability is 0.0421 because the
+  coarse ensemble mean gust is far below 90 km/h at station scale.
+- **Interpretation:** a negative coarse-resolution baseline. It must not be
+  presented as the 31-member GEFS probability product; full member fractions
+  and/or bias correction are the next step if GEFS is used for W1.
+
+Command: `make hindcast-gefs`.
+
+## 3. ECMWF IFS Open Data station validation (one archived cycle)
+
+- **Data:** cycle 2026-12-15T18:00Z, leads 0/3/6 h, METAR tidy table built from
+  the live archive (665 deduplicated station reports), **20 regional airport
+  stations** in the catalog, **31 matched station-lead pairs**, status `ok`.
+- **Compared fields:** temperature (`2t`), mean sea level pressure (`msl`) and
+  10 m wind speed/direction. `10fg` was not comparable in this window because
+  the matched reports carried no gust values.
+- **RMSE by lead (0/3/6 h):**
+  - `2t`: **0.699 / 0.950 / 0.908 °C**; lead-3 correlation 0.947.
+  - `msl`: **0.629 / 1.131 / 1.153 hPa**; lead-3 correlation 0.800.
+  - `wind_speed`: **4.286 / 5.945 / 3.413 km/h**; direction MAE
+    **38.9 / 35.6 / 26.7°**.
+- **Limitation:** ECMWF Open Data is a rolling archive of recent cycles, so a
+  5-season historical W1 reforecast is not available from this source. This is
+  a descriptive one-cycle station diagnostic, **not** W1 POD/FAR/CSI or a
+  multi-season skill claim. The P2 `multimodel_blend` gate therefore still
+  remains blocked by archive span/coverage even though the ECMWF station
+  validation evidence is now present (`status=ok`, 31 matches ≥ 30).
+
+## 4. Satellite C13 motion-ensemble verification (production artifact)
+
+The satellite evaluation already runs on archived GOES-19 C13 triples using
+non-overlapping triples and leave-one-case-out spread selection:
+
+- **52 non-overlapping triples over 3 distinct UTC days** (production
+  2026-12-16).
+- Raw CRPS **4.923 → calibrated 4.612**; calibrated Brier **0.0409**.
+- **Status `descriptive`**: fewer than 30 independent days and the target is a
+  cold-cloud brightness-temperature proxy, not W1 station/impact truth. It does
+  not unlock `ensemble_calibration`.
+
+## 5. Joint conclusion
+
+None of the three models currently provides a calibrated W1 probability that
+would justify changing alert thresholds or unlocking P2:
+
+1. GFS deterministic and GEFS mean/spread both fail at 90 km/h due coarse
+   resolution; a raw threshold reduction produces unacceptable FAR.
+2. ECMWF Open Data gives a useful point diagnostic for temperature, pressure
+   and wind over recent cycles, but has no season-long historical W1 archive
+   from the open stream.
+3. Satellite C13 verification is descriptive over 3 days and targets a proxy,
+   not surface W1 truth.
+
+The next scientifically defensible steps are: fetch actual 31-member GEFS
+fields (or bias-corrected ensemble features) and evaluate member fractions on
+the same event-level splits; sustain a multi-season ECMWF archive; and couple
+satellite features to W1 station/impact labels before any calibration claim.
