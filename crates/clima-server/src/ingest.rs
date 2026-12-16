@@ -1540,21 +1540,36 @@ pub async fn check_border_radars(sources: &SharedSources) {
             .map(|d| d.as_secs())
             .unwrap_or(0),
     );
-    let url = "https://www.smn.gob.ar/";
-    let res = fetch_url_bytes(url).await;
+    let candidates = [
+        "https://www.smn.gob.ar/radar",
+        "https://www.smn.gob.ar/",
+        "https://www.simepar.br/prognozweb/simepar/radar",
+    ];
+    let mut best_ok: Option<usize> = None;
+    let mut last_err: Option<String> = None;
+    for url in candidates {
+        match fetch_url_bytes(url).await {
+            Ok(b) if !b.is_empty() => {
+                best_ok = Some(b.len());
+                break;
+            }
+            Ok(_) => last_err = Some(format!("empty response from {url}")),
+            Err(e) => last_err = Some(e),
+        }
+    }
     let mut s_guard = sources.write().await;
     if let Some(st) = s_guard.get_mut("sinarame_radar") {
         st.last_attempt_utc = Some(now_utc.clone());
-        match res {
-            Ok(b) => {
+        match best_ok {
+            Some(bytes) => {
                 st.status = "live".into();
                 st.last_ok_utc = Some(now_utc);
-                st.last_bytes = b.len();
+                st.last_bytes = bytes;
                 st.last_error = None;
             }
-            Err(e) => {
+            None => {
                 st.status = "degraded".into();
-                st.last_error = Some(e);
+                st.last_error = last_err;
             }
         }
     }

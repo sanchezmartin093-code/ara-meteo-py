@@ -292,9 +292,9 @@
       {#if verif}
         <div class="verif-grid">
           <div class="hm-cell"><span class="hm-k">Estaciones vivas</span><span class="hm-v" style="color:var(--accent)">{verif.live_stations_count}</span></div>
-          <div class="hm-cell"><span class="hm-k">Tormentas TSRA</span><span class="hm-v" style="color:#ef4444">{verif.live_storm_reports}</span></div>
-          <div class="hm-cell"><span class="hm-k">Snapshots archivo</span><span class="hm-v" style="color:#22c55e">{verif.archive_entries_recent}</span></div>
-          <div class="hm-cell"><span class="hm-k">Reportes ESWD</span><span class="hm-v" style="color:#eab308">{verif.citizen_reports_count}</span></div>
+          <div class="hm-cell"><span class="hm-k">Tormentas TSRA</span><span class="hm-v" style="color:#b83232">{verif.live_storm_reports}</span></div>
+          <div class="hm-cell"><span class="hm-k">Reportes ciudadanos</span><span class="hm-v" style="color:#d4a03c">{verif.citizen_reports_count}</span></div>
+          <div class="hm-cell"><span class="hm-k">Controles sin raudal</span><span class="hm-v" style="color:#528a6b">{verif.negative_controls_count ?? 0} / 30</span></div>
         </div>
         <div class="bm-specs">
           <div class="bm-spec-row">

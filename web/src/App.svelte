@@ -2393,6 +2393,13 @@
           </span>
           <span>{LAYER_META[layer].full}</span>
         </div>
+        <div class="mono-num" style="display:flex;flex-wrap:wrap;gap:6px 10px;font-size:10.5px;color:var(--muted);margin-bottom:6px;padding:4px 7px;border-radius:7px;background:rgba(255,255,255,0.03);border:1px solid var(--border);">
+          <span>CAPE: <strong style="color:var(--text);">{currentPick.cape != null ? `${Math.round(currentPick.cape)} J/kg` : "—"}</strong></span>
+          <span>SALLJ 850: <strong style="color:var(--text);">{currentPick.salljKmh != null ? `${Math.round(currentPick.salljKmh)} km/h` : "—"}</strong></span>
+          {#if peakPick}
+            <span>Pico 24h: <strong style="color:var(--text);">{Math.round(peakPick.threat * 100)}% (+{peakPick.h}h)</strong></span>
+          {/if}
+        </div>
         <div class="bm-tabs" style="margin-bottom:5px;" role="tablist" aria-label="Serie del meteograma">
           <button class="bm-tab" class:active={meteogramTab === "threat"} type="button" onclick={() => (meteogramTab = "threat")}>Amenaza</button>
           <button class="bm-tab" class:active={meteogramTab === "rain"} type="button" onclick={() => (meteogramTab = "rain")}>Lluvia</button>
