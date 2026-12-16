@@ -511,25 +511,23 @@ function invMercatorY(y) {
 const offscreen = typeof document !== "undefined" ? document.createElement("canvas") : null;
 const offCtx = offscreen ? offscreen.getContext("2d") : null;
 
-export function renderGridToDataUrl(values, grid, options = {}) {
-  if (!offscreen || !offCtx) return "";
+export function renderGridToCanvas(targetCanvas, values, grid, options = {}) {
+  const ctx = targetCanvas?.getContext?.("2d");
+  if (!targetCanvas || !ctx || !grid || !Array.isArray(values)) return false;
   const fullField = options.fullField === true;
   const { bbox, nx, ny } = grid;
   const [, s, , n] = bbox;
   const yNorth = mercatorY(n);
   const ySouth = mercatorY(s);
 
-  // 2x bilinear upsampling in both X and Mercator-projected Y for smooth Windy-style fields
+  // 2x bilinear upsampling in both X and Mercator-projected Y for smooth fields
   const scale = 2;
   const outW = nx * scale;
   const outH = ny * scale;
-  offscreen.width = outW;
-  offscreen.height = outH;
-  const img = offCtx.createImageData(outW, outH);
+  if (targetCanvas.width !== outW) targetCanvas.width = outW;
+  if (targetCanvas.height !== outH) targetCanvas.height = outH;
+  const img = ctx.createImageData(outW, outH);
   const d = img.data;
-  // Feather the outer 4% of the raster so the domain rectangle does not end
-  // in a hard green/orange wall against the basemap. The NWP bbox carries a
-  // buffer, so this only affects the least reliable border cells.
   const feather = Math.max(6, Math.round(Math.min(outW, outH) * 0.04));
 
   for (let iy = 0; iy < outH; iy++) {
@@ -560,8 +558,6 @@ export function renderGridToDataUrl(values, grid, options = {}) {
           : options.mode === "severity" && (!options.layer || options.layer === "threat")
             ? sampleSeverityRamp(val)
             : sampleRamp(val, options.layer);
-      // "Campo completo" reveals low-value cells with a faint tint instead of
-      // hiding everything below the color threshold. Zero cells stay clear.
       const alpha = fullField && val > 0 ? Math.max(a, 42) : a;
       const o = (iy * outW + ix) * 4;
       const edge = Math.min(
@@ -575,7 +571,12 @@ export function renderGridToDataUrl(values, grid, options = {}) {
       d[o + 3] = Math.round(alpha * Math.max(0, edge));
     }
   }
-  offCtx.putImageData(img, 0, 0);
+  ctx.putImageData(img, 0, 0);
+  return true;
+}
+
+export function renderGridToDataUrl(values, grid, options = {}) {
+  if (!renderGridToCanvas(offscreen, values, grid, options)) return "";
   return offscreen.toDataURL("image/png");
 }
 

@@ -6,7 +6,7 @@
     getRenderGridForDomain,
     hazardIndex,
     sampleGridValue,
-    renderGridToDataUrl,
+    renderGridToCanvas,
     extractContours,
     extractThreatContoursGeoJSON,
     severityArray,
@@ -77,6 +77,7 @@
     satFrameUrl = "",
     satGlmAvailable = false,
     glmMeta = null,
+    goesMotion = null,
     liveSnapshot = null,
     reports = [],
     reportsVisible = true,
@@ -107,6 +108,8 @@
   // effect on every property write, which hangs the renderer.
   let pilotData = null;
   let pilotLoading = false;
+  const focusRasterCanvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
+  const macroRasterCanvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
 
   function createPulseMarkerEl() {
     const el = document.createElement("div");
@@ -183,27 +186,26 @@
       return;
     }
     const mode = rasterMode();
-    const applyImage = (sourceId, grid, values, forceFull = false) => {
-      if (!map?.getSource(sourceId)) return;
+    const applyImage = (sourceId, targetCanvas, grid, values, forceFull = false) => {
+      const src = map?.getSource(sourceId);
+      if (!src || !targetCanvas) return;
       const [w, s, e, n] = grid.bbox;
-      const update = map.getSource(sourceId).updateImage({
-        url: renderGridToDataUrl(values, grid, {
-          fullField: showFullField || forceFull,
-          mode,
-          layer,
-        }),
-        coordinates: [[w, n], [e, n], [e, s], [w, s]],
+      renderGridToCanvas(targetCanvas, values, grid, {
+        fullField: showFullField || forceFull,
+        mode,
+        layer,
       });
-      update?.catch?.(() => {});
+      src.setCoordinates?.([[w, n], [e, n], [e, s], [w, s]]);
+      map.triggerRepaint();
     };
 
     // Single seamless South America raster so Paraguay has no brighter double-stacked box.
     const macro = gridValuesFor("macro_sa") || gridValuesFor("focus_py");
-    if (macro) applyImage("hazard-raster-macro", macro.grid, macro.values, true);
+    if (macro) applyImage("hazard-raster-macro", macroRasterCanvas, macro.grid, macro.values, true);
 
     const hasNowcast = Boolean(nowcast?.grid && Array.isArray(nowcast.values));
     if (hasNowcast) {
-      applyImage("hazard-raster", nowcast.grid, nowcast.values);
+      applyImage("hazard-raster", focusRasterCanvas, nowcast.grid, nowcast.values);
     }
     if (map?.getLayer("hazard-raster-layer")) {
       map.setLayoutProperty("hazard-raster-layer", "visibility", hasNowcast ? "visible" : "none");
@@ -457,9 +459,15 @@
     const styleLayers = map.getStyle().layers || [];
     const firstLabel = styleLayers.find((l) => l.type === "symbol")?.id;
 
+    renderGridToCanvas(focusRasterCanvas, initial.values, initial.grid, {
+      fullField: showFullField,
+      mode,
+      layer,
+    });
     map.addSource("hazard-raster", {
-      type: "image",
-      url: renderGridToDataUrl(initial.values, initial.grid, { fullField: showFullField, mode, layer }),
+      type: "canvas",
+      canvas: focusRasterCanvas,
+      animate: false,
       coordinates: [[w, n], [e, n], [e, s], [w, s]],
     });
     map.addLayer(
@@ -477,9 +485,15 @@
     const macro = gridValuesFor("macro_sa") || initial;
     if (macro) {
       const [mw, ms, me, mn] = macro.grid.bbox;
+      renderGridToCanvas(macroRasterCanvas, macro.values, macro.grid, {
+        fullField: true,
+        mode,
+        layer,
+      });
       map.addSource("hazard-raster-macro", {
-        type: "image",
-        url: renderGridToDataUrl(macro.values, macro.grid, { fullField: true, mode, layer }),
+        type: "canvas",
+        canvas: macroRasterCanvas,
+        animate: false,
         coordinates: [[mw, mn], [me, mn], [me, ms], [mw, ms]],
       });
       map.addLayer(
@@ -1298,8 +1312,103 @@ map.addLayer(
     void satGlmAvailable;
     void glmMeta;
     void satVisible;
-    if (mapReady && layersReady) addGoesLayers();
+    void goesMotion;
+    if (mapReady && layersReady) {
+      addGoesLayers();
+      refreshGoesMotionCone();
+    }
   });
+
+  function refreshGoesMotionCone() {
+    if (!map || !map.isStyleLoaded()) return;
+    const speed = Number(goesMotion?.speed_kmh);
+    const uKmh = Number(goesMotion?.u_kmh);
+    const vKmh = Number(goesMotion?.v_kmh);
+    const hasMotion =
+      satVisible &&
+      Number.isFinite(speed) &&
+      speed >= 5 &&
+      Number.isFinite(uKmh) &&
+      Number.isFinite(vKmh);
+
+    let features = [];
+    if (hasMotion) {
+      const originLon = Number(pickedPoint?.lon ?? -57.6);
+      const originLat = Number(pickedPoint?.lat ?? -25.28);
+      const cosLat = Math.cos((originLat * Math.PI) / 180);
+      const dLon = uKmh / (111.32 * cosLat);
+      const dLat = vKmh / 111.32;
+      const angle = Math.atan2(dLat, dLon);
+      const dist = Math.hypot(dLon, dLat);
+      const spread = (18 * Math.PI) / 180;
+      const tipLon = originLon + dLon;
+      const tipLat = originLat + dLat;
+      const leftLon = originLon + dist * Math.cos(angle + spread);
+      const leftLat = originLat + dist * Math.sin(angle + spread);
+      const rightLon = originLon + dist * Math.cos(angle - spread);
+      const rightLat = originLat + dist * Math.sin(angle - spread);
+      features = [
+        {
+          type: "Feature",
+          geometry: {
+            type: "Polygon",
+            coordinates: [[[originLon, originLat], [leftLon, leftLat], [tipLon, tipLat], [rightLon, rightLat], [originLon, originLat]]],
+          },
+          properties: { kind: "cone" },
+        },
+        {
+          type: "Feature",
+          geometry: {
+            type: "LineString",
+            coordinates: [[originLon, originLat], [tipLon, tipLat]],
+          },
+          properties: { kind: "axis" },
+        },
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [tipLon, tipLat] },
+          properties: { label: `ETA +60m · ${Math.round(speed)} km/h` },
+        },
+      ];
+    }
+    const fc = { type: "FeatureCollection", features };
+    if (!map.getSource("goes-motion-cone")) {
+      map.addSource("goes-motion-cone", { type: "geojson", data: fc });
+      map.addLayer({
+        id: "goes-motion-cone-fill",
+        type: "fill",
+        source: "goes-motion-cone",
+        filter: ["==", "$type", "Polygon"],
+        paint: { "fill-color": "#d97736", "fill-opacity": 0.16 },
+      });
+      map.addLayer({
+        id: "goes-motion-cone-line",
+        type: "line",
+        source: "goes-motion-cone",
+        filter: ["==", "$type", "LineString"],
+        paint: { "line-color": "#d97736", "line-width": 2, "line-dasharray": [3, 2] },
+      });
+      map.addLayer({
+        id: "goes-motion-eta-label",
+        type: "symbol",
+        source: "goes-motion-cone",
+        filter: ["==", "$type", "Point"],
+        layout: {
+          "text-field": ["get", "label"],
+          "text-size": 10.5,
+          "text-font": ["Noto Sans Bold"],
+          "text-offset": [0, -1.0],
+        },
+        paint: {
+          "text-color": "#fde68a",
+          "text-halo-color": "#0e1116",
+          "text-halo-width": 1.5,
+        },
+      });
+    } else {
+      map.getSource("goes-motion-cone").setData(fc);
+    }
+  }
 
   $effect(() => {
     if (!map || !layersReady) return;

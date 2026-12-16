@@ -1644,6 +1644,7 @@
   {satFrameUrl}
   {satGlmAvailable}
   {glmMeta}
+  {goesMotion}
   {liveSnapshot}
   reports={recentReports}
   {reportsVisible}
