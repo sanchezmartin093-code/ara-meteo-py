@@ -149,6 +149,14 @@ export const PY_RAUDAL_HOTSPOTS = [
   { id: "R4", name: "Av. Artigas / Costanera", lon: -57.612, lat: -25.271 },
   { id: "R5", name: "Lambaré / Cacique Lambaré", lon: -57.624, lat: -25.344 },
   { id: "R6", name: "San Lorenzo / Mcal. Estigarribia", lon: -57.515, lat: -25.341 },
+  { id: "R7", name: "Arroyo Ferreira / Bañado Sur", lon: -57.638, lat: -25.318 },
+  { id: "R8", name: "Zanja Morotî / Sajonia", lon: -57.654, lat: -25.287 },
+  { id: "R9", name: "Fernando de la Mora / Zona Sur", lon: -57.552, lat: -25.332 },
+  { id: "R10", name: "Luque / Av. Gral. Aquino", lon: -57.492, lat: -25.266 },
+  { id: "R11", name: "Ñemby / Acceso Sur", lon: -57.545, lat: -25.394 },
+  { id: "R12", name: "Mariano Roque Alonso / Ruta 3", lon: -57.532, lat: -25.212 },
+  { id: "R13", name: "Villa Elisa / Av. Von Poleski", lon: -57.595, lat: -25.367 },
+  { id: "R14", name: "Capiatá / Ruta PY02 Km 20", lon: -57.445, lat: -25.355 },
 ];
 
 export function formatAsuncionHour(baseUtcStr, offsetHours) {

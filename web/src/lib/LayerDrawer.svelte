@@ -134,6 +134,11 @@
     particlesEnabled = $bindable(true),
     satVisible = false,
     satAvailable = false,
+    satFrames = [],
+    satFrameIdx = $bindable(-1),
+    satPlaying = false,
+    onToggleSatPlay = () => {},
+    onStopSatPlay = () => {},
     stationsVisible = false,
     reportsVisible = $bindable(true),
     reportsCount = 0,
@@ -595,6 +600,43 @@
               <strong>Lectura fácil</strong>
               <p>Muestra nubes de tormenta reales captadas por satélite hace ~10 minutos y rayos detectados en vivo.</p>
             </div>
+            {#if satFrames.length > 1}
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:7px;padding:5px 7px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid var(--border);">
+                <button
+                  type="button"
+                  class="bm-tab"
+                  style="padding:3px 7px;font-size:10.5px;display:inline-flex;align-items:center;gap:4px;"
+                  onclick={onToggleSatPlay}
+                >
+                  <Icon name={satPlaying ? "pause" : "play"} size={11} />
+                  {satPlaying ? "Pausar" : "Bucle 3h"}
+                </button>
+                <input
+                  type="range"
+                  min="0"
+                  max={satFrames.length - 1}
+                  step="1"
+                  value={satFrameIdx >= 0 ? satFrameIdx : satFrames.length - 1}
+                  oninput={(e) => {
+                    onStopSatPlay();
+                    satFrameIdx = Number(e.currentTarget.value);
+                  }}
+                  aria-label="Cuadro temporal del satélite GOES-19"
+                  style="flex:1;min-width:0;"
+                />
+                <span class="mono-num" style="font-size:10px;color:var(--muted);white-space:nowrap;">
+                  {(() => {
+                    const f = satFrames[satFrameIdx >= 0 && satFrameIdx < satFrames.length ? satFrameIdx : satFrames.length - 1];
+                    if (!f?.timestamp_utc) return "";
+                    try {
+                      return new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(f.timestamp_utc));
+                    } catch {
+                      return "";
+                    }
+                  })()}
+                </span>
+              </div>
+            {/if}
             <div class="sat-bar" aria-hidden="true"></div>
             <div class="sat-ticks" aria-hidden="true">
               <span>−15 °C</span>

@@ -201,11 +201,14 @@ estimate_pwat <- function(psfc_hpa, t2, rh2, t850, rh850, t700, rh700, t500, rh5
 }
 
 extract_frame <- function(r, tmpl, soilw_vec = NULL) {
-  rr <- resample(r, tmpl, method = "bilinear")
-  prate <- pick_layer(rr, c("^PRATE"))
-  mucape <- pick_layer(rr, c("^CAPE_.*SPDL", "^CAPE"))
+  # Use cubic resampling on the high-resolution national grid (~6 km) to preserve
+  # convective peak gradients instead of smoothing them with bilinear averaging.
+  rs_method <- if (ncell(tmpl) > 20000) "cubic" else "bilinear"
+  rr <- resample(r, tmpl, method = rs_method)
+  prate <- pmax(0, pick_layer(rr, c("^PRATE")))
+  mucape <- pmax(0, pick_layer(rr, c("^CAPE_.*SPDL", "^CAPE")))
   cin <- abs(pick_layer(rr, c("^CIN_.*SPDL", "^CIN")))
-  gust_ms <- pick_layer(rr, c("^GUST"))
+  gust_ms <- pmax(0, pick_layer(rr, c("^GUST")))
   prmsl_pa <- pick_layer(rr, c("^PRMSL"))
   u10 <- pick_layer(rr, c("^UGRD_10"))
   v10 <- pick_layer(rr, c("^VGRD_10"))

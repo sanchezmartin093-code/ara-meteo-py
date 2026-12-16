@@ -65,6 +65,15 @@
   let satIrVersion = $state("");
   let satGlmAvailable = $state(false);
   let satAvailable = $derived(satIrAvailable || satGlmAvailable);
+  let satFrames = $state([]);
+  let satFrameIdx = $state(-1);
+  let satPlaying = $state(false);
+  let satPlayTimer = null;
+  let satFrameUrl = $derived.by(() => {
+    if (!satFrames.length) return "";
+    const idx = satFrameIdx >= 0 && satFrameIdx < satFrames.length ? satFrameIdx : satFrames.length - 1;
+    return satFrames[idx]?.url || "";
+  });
   let showFullField = $state(false);
   let glmMeta = $state(null);
   let pickedPoint = $state(null); // { lon, lat, label, station }
@@ -1002,12 +1011,56 @@
     stationsVisible = !stationsVisible;
   }
 
+  async function loadSatFrames() {
+    if (STATIC_MODE || !satIrAvailable) return;
+    try {
+      const res = await fetch("/api/goes/frames.json", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.frames)) {
+        satFrames = data.frames;
+        if (satFrameIdx < 0 || satFrameIdx >= satFrames.length) {
+          satFrameIdx = Math.max(0, satFrames.length - 1);
+        }
+      }
+    } catch {
+      /* optional satellite loop */
+    }
+  }
+
+  function stopSatPlay() {
+    if (satPlayTimer) {
+      clearInterval(satPlayTimer);
+      satPlayTimer = null;
+    }
+    satPlaying = false;
+  }
+
+  function toggleSatPlay() {
+    if (satPlaying) {
+      stopSatPlay();
+      return;
+    }
+    if (satFrames.length <= 1) return;
+    if (isPlaying) togglePlay();
+    satPlaying = true;
+    satPlayTimer = setInterval(() => {
+      if (!satFrames.length) return;
+      satFrameIdx = (satFrameIdx + 1) % satFrames.length;
+    }, 550);
+  }
+
   function toggleSatellite() {
     if (!satAvailable) {
       geoError = "Satélite no disponible: el servidor no expone IR ni GLM.";
       return;
     }
     satVisible = !satVisible;
+    if (satVisible) {
+      void loadSatFrames();
+    } else {
+      stopSatPlay();
+    }
   }
 
   function switchDomain(next) {
@@ -1530,6 +1583,7 @@
   bind:satVisible
   {satIrAvailable}
   {satIrVersion}
+  {satFrameUrl}
   {satGlmAvailable}
   {glmMeta}
   {liveSnapshot}
@@ -1934,6 +1988,11 @@
   bind:particlesEnabled
   {satVisible}
   {satAvailable}
+  {satFrames}
+  bind:satFrameIdx
+  {satPlaying}
+  onToggleSatPlay={toggleSatPlay}
+  onStopSatPlay={stopSatPlay}
   {stationsVisible}
   bind:reportsVisible
   reportsCount={recentReports.length}

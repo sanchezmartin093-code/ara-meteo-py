@@ -2180,6 +2180,8 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/api/reverse", get(geocode::reverse_geocode))
         .route("/api/search", get(geocode::search_place))
         .route("/api/goes/c13.png", get(goes_routes::get_goes_c13_png))
+        .route("/api/goes/frames.json", get(goes_routes::get_goes_frames_json))
+        .route("/api/goes/frames/:name", get(goes_routes::get_goes_frame_png))
         .route("/api/goes/glm.json", get(goes_routes::get_goes_glm_json))
         .route(
             "/api/goes/products.json",

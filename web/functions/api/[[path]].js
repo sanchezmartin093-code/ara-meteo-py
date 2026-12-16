@@ -25,6 +25,8 @@ const EDGE_CACHE_RULES = [
   { test: (p) => p === "/api/goes/products.json", ttl: 60, swr: 120 },
   { test: (p) => p === "/api/goes/glm.json", ttl: 30, swr: 60 },
   { test: (p) => p === "/api/goes/c13.png", ttl: 60, swr: 120 },
+  { test: (p) => p === "/api/goes/frames.json", ttl: 60, swr: 120 },
+  { test: (p) => p.startsWith("/api/goes/frames/"), ttl: 1800, swr: 3600 },
 ];
 
 const JSON_HEADERS = {
@@ -214,6 +216,7 @@ async function demo(request, url, env) {
   }
   if (path === "/api/goes/glm.json") return json({ flashes: [], n_flashes: 0 });
   if (path === "/api/goes/c13.png") return new Response("Not available in demo mode", { status: 404 });
+  if (path === "/api/goes/frames.json") return json({ frames: [], count: 0, cadence_min: 10 });
   if (path === "/api/goes/products.json") {
     return json({ status: "pending", note: "No quantitative GOES products yet." });
   }

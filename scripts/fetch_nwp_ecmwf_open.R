@@ -699,7 +699,8 @@ decode_field_grid <- function(path, bbox, nx, ny) {
                   error = "bbox crop produced no cells"))
     }
     tmpl <- terra::rast(nrows = ny, ncols = nx, ext = target, crs = "EPSG:4326")
-    rs <- terra::resample(subset, tmpl, method = "bilinear")
+    rs_method <- if (nx * ny > 20000L) "cubic" else "bilinear"
+    rs <- terra::resample(subset, tmpl, method = rs_method)
     m <- terra::values(rs, mat = TRUE)
     # terra stores north-up rows; guard against a south-up grid anyway.
     y_top <- terra::yFromRow(rs, 1)

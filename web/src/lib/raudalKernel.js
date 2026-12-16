@@ -237,7 +237,11 @@ export function applyPilotKernel(features, options = {}) {
       depth_m: hazard.depth_m,
       velocity_ms: hazard.velocity_ms,
       hv: hazard.hv,
-      dynamic_risk: hazardIndexFromHv(hazard.hv),
+      dynamic_risk: Math.min(
+        100,
+        hazardIndexFromHv(hazard.hv) +
+          reportCalibrationBoost(options.reports, lon, lat, options),
+      ),
       dynamic_source:
         effectiveRain > 0
           ? observed.rain_mm_h >= nowcastRain
@@ -247,4 +251,33 @@ export function applyPilotKernel(features, options = {}) {
     };
   }
   return features;
+}
+
+/**
+ * Empirical local boost (0..25 index points) from recent verified or
+ * geo-located citizen raudal reports within radiusKm and maxAgeMinutes.
+ */
+export function reportCalibrationBoost(reports, lon, lat, options = {}) {
+  if (!Array.isArray(reports) || !reports.length) return 0;
+  const maxAgeMinutes = Number(options.maxAgeMinutes) || 180;
+  const maxDistanceKm = Number(options.maxDistanceKm) || 1.5;
+  const nowMs = Number(options.nowMs) || Date.now();
+  const cosLat = Math.cos((lat * Math.PI) / 180);
+  let boost = 0;
+
+  for (const r of reports) {
+    const props = r?.properties || r;
+    if (props?.hazard !== "raudal") continue;
+    const rLon = Number(props.approx_lon ?? r?.geometry?.coordinates?.[0]);
+    const rLat = Number(props.approx_lat ?? r?.geometry?.coordinates?.[1]);
+    if (!Number.isFinite(rLon) || !Number.isFinite(rLat)) continue;
+    const ageMin = stationAgeMinutes(props, nowMs);
+    if (ageMin != null && ageMin > maxAgeMinutes) continue;
+    const dKm = Math.hypot((rLon - lon) * cosLat, rLat - lat) * 111.32;
+    if (dKm > maxDistanceKm) continue;
+    const decay = 1 - dKm / maxDistanceKm;
+    const severityWeight = props.impassable ? 25 : Number(props.water_depth_cm) >= 30 ? 20 : 12;
+    boost = Math.max(boost, Math.round(severityWeight * decay));
+  }
+  return boost;
 }

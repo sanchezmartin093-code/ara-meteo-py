@@ -74,6 +74,7 @@
     satVisible = $bindable(false),
     satIrAvailable = false,
     satIrVersion = "",
+    satFrameUrl = "",
     satGlmAvailable = false,
     glmMeta = null,
     liveSnapshot = null,
@@ -327,7 +328,8 @@
     const coordinates = [[-82.0, 13.0], [-34.0, 13.0], [-34.0, -56.0], [-82.0, -56.0]];
 
     if (satIrAvailable) {
-      const irUrl = `/api/goes/c13.png?v=${encodeURIComponent(satIrVersion)}`;
+      const irUrl = satFrameUrl || `/api/goes/c13.png?v=${encodeURIComponent(satIrVersion)}`;
+      const irKey = satFrameUrl || satIrVersion;
       if (!map.getSource("goes19-ir")) {
         map.addSource("goes19-ir", { type: "image", url: irUrl, coordinates });
         map.addLayer(
@@ -340,10 +342,10 @@
           },
           firstLabel
         );
-        appliedSatVersion = satIrVersion;
-      } else if (satIrVersion && satIrVersion !== appliedSatVersion) {
+        appliedSatVersion = irKey;
+      } else if (irKey && irKey !== appliedSatVersion) {
         map.getSource("goes19-ir").updateImage({ url: irUrl, coordinates });
-        appliedSatVersion = satIrVersion;
+        appliedSatVersion = irKey;
       }
     }
 
@@ -1289,6 +1291,7 @@ map.addLayer(
     void layersReady;
     void satIrAvailable;
     void satIrVersion;
+    void satFrameUrl;
     void satGlmAvailable;
     void glmMeta;
     void satVisible;

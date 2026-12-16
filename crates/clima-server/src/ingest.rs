@@ -1576,6 +1576,62 @@ pub async fn refresh_goes_live(store: &ArchiveStore) {
             .output()
             .await;
     }
+    archive_goes_frame(&goes_dir, &png_path);
+}
+
+fn archive_goes_frame(goes_dir: &std::path::Path, png_path: &std::path::Path) {
+    let Ok(bytes) = std::fs::read(png_path) else {
+        return;
+    };
+    if bytes.is_empty() {
+        return;
+    }
+    let frames_dir = goes_dir.join("frames");
+    if std::fs::create_dir_all(&frames_dir).is_err() {
+        return;
+    }
+    let mut existing: Vec<std::path::PathBuf> = std::fs::read_dir(&frames_dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok().map(|x| x.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| s.starts_with("c13_") && s.ends_with(".png"))
+                .unwrap_or(false)
+        })
+        .collect();
+    existing.sort();
+    // Skip duplicate if identical to the most recent archived frame.
+    if let Some(last) = existing.last() {
+        if let Ok(last_bytes) = std::fs::read(last) {
+            if last_bytes == bytes {
+                return;
+            }
+        }
+    }
+    let ts = std::fs::metadata(png_path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or_else(|| {
+            SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
+        });
+    let target = frames_dir.join(format!("c13_{ts}.png"));
+    if std::fs::write(&target, &bytes).is_ok() {
+        existing.push(target);
+        existing.sort();
+        // Keep last 18 frames (~3h at 10-min GOES-19 ABI cadence).
+        while existing.len() > 18 {
+            let oldest = existing.remove(0);
+            let _ = std::fs::remove_file(oldest);
+        }
+    }
 }
 
 pub async fn refresh_goes_products(

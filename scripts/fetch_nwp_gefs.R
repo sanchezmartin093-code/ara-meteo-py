@@ -108,7 +108,7 @@ for (m in members) {
     }
     r <- rast(tmp)
     rsa <- resample(r, tmpl_sa, method = "bilinear")
-    rpy <- resample(r, tmpl_py, method = "bilinear")
+    rpy <- resample(r, tmpl_py, method = "cubic")
 
     apcp_sa <- pick_layer(rsa, "^APCP"); apcp_py <- pick_layer(rpy, "^APCP")
     if (is.null(prev_sa)) {
