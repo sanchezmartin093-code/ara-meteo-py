@@ -39,8 +39,8 @@ list_s3_keys <- function(prefix) {
 }
 
 now_utc <- as.POSIXct(Sys.time(), tz = "UTC")
-# Collect up to 18 frames (~3 hours at 10-min cadence) in chronological order.
-cand_hours <- list(now_utc - 10800, now_utc - 7200, now_utc - 3600, now_utc)
+# Collect up to 72 frames (~12 hours at 10-min cadence) in chronological order.
+cand_hours <- lapply(seq(12, 0, by = -1), function(h) now_utc - h * 3600)
 
 all_c13 <- character(0)
 glm_keys <- character(0)
@@ -53,7 +53,7 @@ for (t in cand_hours) {
   c13 <- sort(keys[grepl("M6C13_G19", keys)])
   if (length(c13) > 0) all_c13 <- c(all_c13, c13)
 }
-all_c13 <- tail(sort(unique(all_c13)), 18)
+all_c13 <- tail(sort(unique(all_c13)), 72)
 abi_key <- if (length(all_c13) > 0) tail(all_c13, 1) else NULL
 
 for (t in rev(cand_hours)) {
@@ -150,8 +150,8 @@ file.copy(latest_frame, tmp_latest, overwrite = TRUE)
 file.rename(tmp_latest, out_png)
 
 existing_frames <- sort(list.files(frames_dir, pattern = "^c13_\\d+\\.png$", full.names = TRUE))
-if (length(existing_frames) > 18) {
-  unlink(head(existing_frames, length(existing_frames) - 18))
+if (length(existing_frames) > 144) {
+  unlink(head(existing_frames, length(existing_frames) - 144))
 }
 
 # Extract GLM lightning flashes over South America

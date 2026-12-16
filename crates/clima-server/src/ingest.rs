@@ -1639,8 +1639,8 @@ fn archive_goes_frame(goes_dir: &std::path::Path, png_path: &std::path::Path) {
     if std::fs::write(&target, &bytes).is_ok() {
         existing.push(target);
         existing.sort();
-        // Keep last 18 frames (~3h at 10-min GOES-19 ABI cadence).
-        while existing.len() > 18 {
+        // Keep last 144 frames (~24h at 10-min GOES-19 ABI cadence).
+        while existing.len() > 144 {
             let oldest = existing.remove(0);
             let _ = std::fs::remove_file(oldest);
         }

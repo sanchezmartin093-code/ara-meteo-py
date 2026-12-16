@@ -610,7 +610,7 @@
                       onclick={onToggleSatPlay}
                     >
                       <Icon name={satPlaying ? "pause" : "play"} size={11} />
-                      {satPlaying ? "Pausar" : "Bucle 3h"}
+                      {satPlaying ? "Pausar" : "Bucle"}
                     </button>
                     <button
                       type="button"

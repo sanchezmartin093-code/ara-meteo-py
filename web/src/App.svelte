@@ -1100,7 +1100,7 @@
     satPlayTimer = setInterval(() => {
       if (!satFrames.length) return;
       satFrameIdx = (satFrameIdx + 1) % satFrames.length;
-    }, 550);
+    }, 320);
   }
 
   function toggleSatellite() {
