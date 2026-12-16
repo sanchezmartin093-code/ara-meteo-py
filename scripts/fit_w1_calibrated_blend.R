@@ -116,19 +116,28 @@ main <- function() {
   }
   features_path <- arg_value("--features")
   out_dir <- arg_value("--out-dir")
+  feature_names_arg <- arg_value("--feature-names", NULL)
+  features <- if (is.null(feature_names_arg) || !nzchar(feature_names_arg)) {
+    FEATURES
+  } else {
+    trimws(strsplit(feature_names_arg, ",", fixed = TRUE)[[1]])
+  }
+  features <- features[nzchar(features)]
+  if (!length(features)) stop("--feature-names is empty", call. = FALSE)
   threshold <- as.numeric(arg_value("--threshold", "0.5"))
   boot <- as.integer(arg_value("--boot", "1000"))
   if (is.null(features_path) || is.null(out_dir)) {
     stop("--features and --out-dir are required", call. = FALSE)
   }
   df <- read.csv(features_path, stringsAsFactors = FALSE, check.names = FALSE)
-  needed <- c("event_id", "event_time_utc", "station_id", "observed", "split", FEATURES)
+  needed <- c("event_id", "event_time_utc", "station_id", "observed", "split", features)
   if (length(setdiff(needed, names(df)))) stop("feature table missing required columns", call. = FALSE)
   df$observed <- as.integer(df$observed)
-  for (col in FEATURES) df[[col]] <- as.numeric(df[[col]])
-  if (anyNA(df[, FEATURES])) {
+  for (col in features) df[[col]] <- as.numeric(df[[col]])
+  if (anyNA(df[, features, drop = FALSE]) ||
+      any(!is.finite(as.matrix(df[, features, drop = FALSE])))) {
     # Fail closed: never fabricate missing predictors in a calibrated model.
-    na_counts <- vapply(FEATURES, function(col) sum(!is.finite(df[[col]])), integer(1))
+    na_counts <- vapply(features, function(col) sum(!is.finite(df[[col]])), integer(1))
     stop("NA/non-finite features: ", paste(names(na_counts)[na_counts > 0], na_counts[na_counts > 0], collapse = ", "),
          call. = FALSE)
   }
@@ -140,12 +149,12 @@ main <- function() {
     stop("train/validation split lacks both classes", call. = FALSE)
   }
 
-  centre <- vapply(train[, FEATURES, drop = FALSE], mean, numeric(1))
-  scale <- vapply(train[, FEATURES, drop = FALSE], sd, numeric(1))
+  centre <- vapply(train[, features, drop = FALSE], mean, numeric(1))
+  scale <- vapply(train[, features, drop = FALSE], sd, numeric(1))
   scale[!is.finite(scale) | scale == 0] <- 1
-  X_train <- standardize(as.matrix(train[, FEATURES, drop = FALSE]), centre, scale)
-  X_val <- standardize(as.matrix(validation[, FEATURES, drop = FALSE]), centre, scale)
-  X_test <- standardize(as.matrix(test[, FEATURES, drop = FALSE]), centre, scale)
+  X_train <- standardize(as.matrix(train[, features, drop = FALSE]), centre, scale)
+  X_val <- standardize(as.matrix(validation[, features, drop = FALSE]), centre, scale)
+  X_test <- standardize(as.matrix(test[, features, drop = FALSE]), centre, scale)
 
   # Select lambda on validation only; test is untouched.
   val_rows <- list()
@@ -165,16 +174,16 @@ main <- function() {
 
   # Refit on train + validation with the validation-selected lambda.
   fit_df <- rbind(train, validation)
-  centre_final <- vapply(fit_df[, FEATURES, drop = FALSE], mean, numeric(1))
-  scale_final <- vapply(fit_df[, FEATURES, drop = FALSE], sd, numeric(1))
+  centre_final <- vapply(fit_df[, features, drop = FALSE], mean, numeric(1))
+  scale_final <- vapply(fit_df[, features, drop = FALSE], sd, numeric(1))
   scale_final[!is.finite(scale_final) | scale_final == 0] <- 1
-  X_fit <- standardize(as.matrix(fit_df[, FEATURES, drop = FALSE]), centre_final, scale_final)
+  X_fit <- standardize(as.matrix(fit_df[, features, drop = FALSE]), centre_final, scale_final)
   model <- fit_logistic(X_fit, fit_df$observed, selected_lambda)
-  X_test_final <- standardize(as.matrix(test[, FEATURES, drop = FALSE]), centre_final, scale_final)
+  X_test_final <- standardize(as.matrix(test[, features, drop = FALSE]), centre_final, scale_final)
   p_train_final <- predict_logistic(model, X_fit)
   p_val_final <- predict_logistic(
     model,
-    standardize(as.matrix(validation[, FEATURES, drop = FALSE]), centre_final, scale_final)
+    standardize(as.matrix(validation[, features, drop = FALSE]), centre_final, scale_final)
   )
   p_test <- predict_logistic(model, X_test_final)
   ref_train_prev <- mean(fit_df$observed)
@@ -189,11 +198,11 @@ main <- function() {
     operational_ready = FALSE,
     p2_gate_ready = FALSE,
     model = "L2-regularised logistic blend of GFS environmental features and GEFS summary",
-    features = FEATURES,
+    features = features,
     feature_scaling = list(centre = as.list(centre_final), scale = as.list(scale_final)),
     coefficients = list(
       intercept = unname(model$intercept),
-      beta_standardized = as.list(setNames(unname(model$coefficients), FEATURES)),
+      beta_standardized = as.list(setNames(unname(model$coefficients), features)),
       lambda = selected_lambda
     ),
     split_counts = list(
@@ -220,7 +229,7 @@ main <- function() {
   # Full predictions and test-only dataset for the shared verification harness.
   pred <- df
   pred$forecast_prob <- NA_real_
-  X_all <- standardize(as.matrix(df[, FEATURES, drop = FALSE]), centre_final, scale_final)
+  X_all <- standardize(as.matrix(df[, features, drop = FALSE]), centre_final, scale_final)
   pred$forecast_prob <- round(predict_logistic(model, X_all), 6)
   write.csv(pred, file.path(out_dir, "w1_blend_predictions.csv"), row.names = FALSE, quote = TRUE)
   test_out <- data.frame(

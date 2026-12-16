@@ -35,6 +35,9 @@ datos/hindcast/snapshots/
 datos/hindcast/w1_run/
 datos/hindcast/gefs_run/
 datos/hindcast/gefs_members_run/
+datos/hindcast/w1_blend_members_glm_issue/
+datos/hindcast/goes_glm_run/
+datos/hindcast/goes_glm_issue_run/
 datos/hindcast/gfs_env/
 datos/hindcast/w1_blend/
 datos/hindcast/generated_events.csv

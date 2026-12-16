@@ -62,8 +62,10 @@ The report is written to `datos/outputs/p2_readiness.json` and never changes
   GEFS mean/spread summary and actual 31-member GEFS fraction are all negative
   at 90 km/h, and the exploratory GFS+GEFS logistic blends (test n=31, 5
   positives; Brier 0.1259 / 0.1260, AUC 0.8077 / 0.8154, Brier-skill 95% CI
-  includes zero) are explicitly `exploratory_descriptive_not_p2_ready`, not
-  calibrated operational probabilities.
+  includes zero) and the cycle-issue GLM satellite variant (test Brier 0.1062,
+  2 hits / 3 misses / 0 false alarms, AUC 0.792, BSS CI includes zero) are
+  explicitly `exploratory_descriptive_not_p2_ready`, not calibrated operational
+  probabilities.
 - NASA Earthdata credentials for IMERG Final are absent; radar (SINARAME/DMH)
   has no operational archive or usable beam for low-level rain.
 - No CUDA GPU on the current VPS; CPU/ONNX is available for inference of small

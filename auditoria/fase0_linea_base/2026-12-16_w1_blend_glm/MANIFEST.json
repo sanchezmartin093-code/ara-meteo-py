@@ -1,0 +1,139 @@
+{
+  "caveats": [
+    "Exploratory only: SAP is not frozen and the sample has only ~31 W1 events over 5 seasons.",
+    "The test split is chronological and never used for feature scaling or lambda selection, but event counts are small.",
+    "Features are coarse 0.25 degree GFS/GEFS at point stations; representativeness error is not modelled.",
+    "No ECMWF multi-season history or satellite W1 labels exist in this historical split.",
+    "This report does not change shadow_mode, alert thresholds or any public feed.",
+    "Test split has only 31 rows / 5 positives; Brier-skill 95% CI includes zero.",
+    "Exploratory feature set/one model; not a pre-registered shadow-season result.",
+    "GLM issue-time window is +/-20 s (2 files) at nearest 6-hourly cycle."
+  ],
+  "copies": {
+    "calibration_report.json": {
+      "bytes": 5029,
+      "path": "auditoria/fase0_linea_base/2026-12-16_w1_blend_glm/calibration_report.json",
+      "sha256": "607324c818bcfc6ddbeb8502ad2bf83329dbbf28760d4467b7df408f6a68bae9"
+    },
+    "glm_issue_features.csv": {
+      "bytes": 9801,
+      "path": "auditoria/fase0_linea_base/2026-12-16_w1_blend_glm/glm_issue_features.csv",
+      "sha256": "ac9e84cb1a5448eb445aba014386dc4f8621ab791d1d6a54c0f8343b725237c4"
+    },
+    "verification_dataset_test.csv": {
+      "bytes": 2111,
+      "path": "auditoria/fase0_linea_base/2026-12-16_w1_blend_glm/verification_dataset_test.csv",
+      "sha256": "2f62f318f4a65b473c64989e1c925afa8a0a564a553fb399722d879843776e1f"
+    },
+    "verification_report_test.json": {
+      "bytes": 3319,
+      "path": "auditoria/fase0_linea_base/2026-12-16_w1_blend_glm/verification_report_test.json",
+      "sha256": "2961e1fdfa678d2a4fe355071f0111848e59f87f5efa072a937dc17ca8f173e5"
+    },
+    "w1_blend_predictions.csv": {
+      "bytes": 31278,
+      "path": "auditoria/fase0_linea_base/2026-12-16_w1_blend_glm/w1_blend_predictions.csv",
+      "sha256": "3649b0d36ec19f942117a6d0a412ff18bd92f5fe4b87ab056984c95f1cb7eb38"
+    },
+    "w1_features_members_glm_issue.csv": {
+      "bytes": 29920,
+      "path": "auditoria/fase0_linea_base/2026-12-16_w1_blend_glm/w1_features_members_glm_issue.csv",
+      "sha256": "07b252134544f13b2b672e67b27d2fe9f543d01584a45ae7035d6ff46435cd55"
+    }
+  },
+  "feature_source": "GOES-16/19 GLM-L2-LCFA flash count within 100 km in +/-20 s around the forecast cycle issue time (not event time)",
+  "features": [
+    "gfs_gust_kmh",
+    "gefs_mean_kmh",
+    "gfs_mucape_jkg",
+    "gfs_cin_jkg",
+    "gfs_shear_ms",
+    "gfs_sallj_flag",
+    "gfs_pwat_mm",
+    "gefs_spread_kmh",
+    "glm_flash_count_100km"
+  ],
+  "generated_utc": "2026-12-16T00:00:00Z",
+  "harness_test_overall": {
+    "bias": 0.4,
+    "brier": 0.1062,
+    "brier_skill": 0.2146,
+    "ci": {
+      "bias": [
+        0,
+        1
+      ],
+      "brier": [
+        0.06,
+        0.1687
+      ],
+      "brier_skill": [
+        -0.4901,
+        0.3944
+      ],
+      "csi": [
+        0,
+        1
+      ],
+      "far": [
+        0,
+        0
+      ],
+      "pod": [
+        0,
+        1
+      ]
+    },
+    "correct_negatives": 26,
+    "csi": 0.4,
+    "descriptive_only": false,
+    "events": 31,
+    "false_alarms": 0,
+    "far": 0,
+    "hits": 2,
+    "misses": 3,
+    "n": 31,
+    "pod": 0.4
+  },
+  "is_skill_claim": false,
+  "lambda_selected_on_validation": 50,
+  "leakage_note": "Concurrent event-time GLM was tested and excluded: using flashes at target time as a 0-6 h predictor is temporal leakage. Only cycle-issue-time GLM is reported here.",
+  "metrics": {
+    "fit_split": {
+      "auc": 0.7406,
+      "brier": 0.155025,
+      "brier_skill_vs_train_prevalence": 0.086598,
+      "log_loss": 0.479061,
+      "n": 120,
+      "positives": 26,
+      "prob_max": 0.479007,
+      "prob_min": 0.104594
+    },
+    "test": {
+      "auc": 0.7923,
+      "brier": 0.106247,
+      "brier_skill_vs_train_prevalence": 0.231997,
+      "log_loss": 0.373638,
+      "n": 31,
+      "positives": 5,
+      "prob_max": 0.535829,
+      "prob_min": 0.134644
+    },
+    "validation_after_refit": {
+      "auc": 0.7792,
+      "brier": 0.223499,
+      "brier_skill_vs_train_prevalence": 0.075441,
+      "log_loss": 0.632952,
+      "n": 32,
+      "positives": 11,
+      "prob_max": 0.346091,
+      "prob_min": 0.117179
+    }
+  },
+  "model": "L2 logistic GFS env + GEFS 31-member summary + cycle-issue GLM lightning",
+  "operational_ready": false,
+  "p2_gate_ready": false,
+  "reproduce": "make hindcast-w1-blend-glm",
+  "schema": "ara-alert/w1-satellite-glm-blend-freeze/v1",
+  "status": "exploratory_descriptive_not_p2_ready"
+}

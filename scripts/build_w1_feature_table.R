@@ -99,6 +99,7 @@ main <- function() {
   catalog_path <- arg_value("--catalog")
   gfs_raw_dir <- arg_value("--gfs-raw-dir")
   gefs_snapshots_dir <- arg_value("--gefs-snapshots-dir")
+  glm_features_path <- arg_value("--glm-features", NULL)
   out_path <- arg_value("--out")
   if (is.null(catalog_path) || is.null(gfs_raw_dir) || is.null(gefs_snapshots_dir) || is.null(out_path)) {
     stop("--catalog, --gfs-raw-dir, --gefs-snapshots-dir and --out are required", call. = FALSE)
@@ -177,6 +178,18 @@ main <- function() {
     )
   }
   out <- do.call(rbind, rows)
+  if (!is.null(glm_features_path) && nzchar(glm_features_path)) {
+    if (!file.exists(glm_features_path)) stop("GLM features file not found: ", glm_features_path, call. = FALSE)
+    gf <- read.csv(glm_features_path, stringsAsFactors = FALSE, check.names = FALSE)
+    keep <- intersect(c("event_id", "glm_status", "glm_n_files", "glm_flash_count_total",
+                        "glm_flash_count_25km", "glm_flash_count_100km",
+                        "glm_flash_energy_100km", "glm_any_100km"), names(gf))
+    gf <- gf[, keep, drop = FALSE]
+    gf <- gf[!duplicated(gf$event_id), , drop = FALSE]
+    idx <- match(out$event_id, gf$event_id)
+    for (col in setdiff(keep, "event_id")) out[[col]] <- gf[[col]][idx]
+    cat(sprintf("GLM features joined: %d/%d events\n", sum(!is.na(idx)), nrow(out)))
+  }
   dir.create(dirname(out_path), recursive = TRUE, showWarnings = FALSE)
   write.csv(out, out_path, row.names = FALSE, na = "", quote = TRUE)
   cat(sprintf("w1 feature table: %d rows, %d train / %d validation / %d test -> %s\n",

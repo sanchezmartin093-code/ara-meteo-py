@@ -161,6 +161,42 @@ member-feature rerun in
 `auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/`. Reproduce
 with `make hindcast-w1-blend` and `make hindcast-w1-blend-members`.
 
+### 5.1 Satellite GLM lightning feature (forecast-cycle issue time)
+
+To test the satellite coupling without temporal leakage, GLM-L2-LCFA files from
+GOES-16 (before 2025-04-04) and GOES-19 (afterwards) were fetched **around the
+forecast cycle issue time** (2 files covering ±20 s around the nearest 6-hourly
+cycle), not around the target event time. A concurrent event-time extraction
+was tested and explicitly rejected as leakage for a 0–6 h predictor.
+
+- **151/151 events** with `status: ok`, 79,032 flashes total in the downloaded
+  2-minute windows; `glm_flash_count_100km` is the number of flashes within
+  100 km of the station.
+- Positives: n=31, zero in 9, median 12, mean 20.6, max 111.
+- Negatives: n=120, zero in 67, median 0, mean 6.2, max 82.
+
+Adding this cycle-issue GLM count as a ninth feature to the same L2 logistic
+blend (`make hindcast-w1-blend-glm`, validation-selected lambda 50) gives an
+exploratory held-out test result:
+
+| Metric (test n=31, 5 positives) | Value |
+|---|---:|
+| Brier | 0.1062 |
+| BSS vs train prevalence | 0.2320 |
+| AUC | 0.7923 |
+| Log loss | 0.3736 |
+| Probability range | 0.135–0.536 |
+| Harness hits / misses / false alarms | 2 / 3 / 0 |
+| Harness POD / FAR / CSI | 0.40 / 0.00 / 0.40 |
+| Harness BSS (95% CI) | 0.2146 (−0.490 to 0.394) |
+
+The Brier score improves versus the base member blend (0.1260), but AUC is
+slightly lower (0.792 vs 0.815), only 5 test positives exist, the BSS CI
+includes zero, and the feature set/model variant is exploratory rather than
+pre-registered. It is frozen as `exploratory_descriptive_not_p2_ready` in
+`auditoria/fase0_linea_base/2026-12-16_w1_blend_glm/`; it does not unlock P2 or
+change alerts.
+
 ## 6. Joint conclusion
 
 None of the three models or the exploratory blend currently provides a
@@ -178,6 +214,11 @@ unlocking P2:
 4. The GFS+GEFS logistic blend shows exploratory ranking signal on 31 test
    rows/5 positives, but its uncertainty includes no skill and probabilities
    do not support an alert threshold.
+5. Adding a **forecast-cycle-time GLM lightning count** improves the
+   exploratory held-out Brier score (0.1062 vs 0.1260) with 2/5 hits and 0 false
+   alarms at 0.5, but AUC is slightly lower, only five positives exist and the
+   BSS 95% CI still includes zero. It is an exploratory satellite signal, not
+   a calibrated operational model.
 
 Actual 31-member GEFS is now evaluated on the same splits and is also negative
 at 90 km/h. Remaining scientific steps are: bias-corrected physical features

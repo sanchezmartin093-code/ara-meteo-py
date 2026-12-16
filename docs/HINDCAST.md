@@ -150,6 +150,9 @@ make hindcast-w1-blend
 # Actual 31-member GEFS 0.5 deg member-fraction hindcast (5 seasons).
 make hindcast-gefs-members
 make hindcast-w1-blend-members
+
+# Same blend plus cycle-issue GOES-16/19 GLM lightning feature.
+make hindcast-w1-blend-glm
 ```
 
 The GEFS summary evaluation and the ECMWF/satellite companion results are in
