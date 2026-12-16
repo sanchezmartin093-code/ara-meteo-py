@@ -380,8 +380,8 @@
       <div class="rep-list">
         <div class="al-prev-tag">
           Últimos reportes archivados ({reports.length}) ·
-          <a href="/api/reports?format=csv" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">CSV</a> ·
-          <a href="/api/reports?format=geojson" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">GeoJSON</a>
+          <a href="/api/reports?format=csv" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">CSV</a> ·
+          <a href="/api/reports?format=geojson" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">GeoJSON</a>
         </div>
         {#if reports.length === 0}
           <p class="bm-sub">Sin reportes recientes en esta sesión.</p>

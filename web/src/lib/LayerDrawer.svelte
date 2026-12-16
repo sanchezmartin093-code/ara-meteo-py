@@ -10,15 +10,67 @@
     if (layer === "rain") return base + row;
     if (layer === "storm") return base + 2 * row;
     if (layer === "wind_gust") return base + 3 * row;
+    if (layer === "hail_proxy") return base + 4 * row;
     if (layer === "flash_flood") return base + 5 * row;
     if (satVisible) return base + 7 * row + 10;
     return base;
   });
+  let threatLegendOpen = $state(!smallScreen);
   let stormLegendOpen = $state(!smallScreen);
   let windLegendOpen = $state(!smallScreen);
   let rainLegendOpen = $state(!smallScreen);
+  let hailLegendOpen = $state(!smallScreen);
   let raudalLegendOpen = $state(!smallScreen);
   let satLegendOpen = $state(!smallScreen);
+
+  const LAYER_TOOLTIPS = {
+    threat: {
+      title: "Amenaza combinada",
+      desc: "Resume en un vistazo dónde hay mayor riesgo de lluvia, tormenta, viento, granizo o raudal.",
+    },
+    rain: {
+      title: "Lluvia intensa",
+      desc: "Muestra dónde puede llover fuerte (mm/h) y la probabilidad de lluvias intensas.",
+    },
+    storm: {
+      title: "Convección / tormentas",
+      desc: "Indica si el ambiente favorece tormentas eléctricas organizadas (no mide cantidad de lluvia).",
+    },
+    wind_gust: {
+      title: "Viento y ráfagas",
+      desc: "Muestra la fuerza esperada de las ráfagas (km/h) y riesgo de vientos dañinos.",
+    },
+    hail_proxy: {
+      title: "Potencial de granizo",
+      desc: "Estima zonas con condiciones atmosféricas favorables para caída de granizo (sin radar Doppler).",
+    },
+    flash_flood: {
+      title: "Raudal urbano",
+      desc: "Señala calles, arroyos y puntos bajos con riesgo de escurrimiento peligroso.",
+    },
+    flow: {
+      title: "Flujo de viento",
+      desc: "Activa o oculta las líneas animadas que muestran la dirección del viento en superficie.",
+    },
+    sat: {
+      title: "Satélite GOES-19 + GLM",
+      desc: "Imagen infrarroja actual (~10 min) de tope de nubes frías y descargas eléctricas en tiempo real.",
+    },
+  };
+  let hoveredLayer = $state(null);
+  let tooltipTop = $state(58);
+  function showTooltip(key, event) {
+    if (narrow) return;
+    hoveredLayer = key;
+    const rect = event.currentTarget?.getBoundingClientRect();
+    const wrapRect = event.currentTarget?.closest(".left-layers-wrap")?.getBoundingClientRect();
+    if (rect && wrapRect) {
+      tooltipTop = Math.max(8, rect.top - wrapRect.top);
+    }
+  }
+  function hideTooltip() {
+    hoveredLayer = null;
+  }
 
   // On phones the rail becomes a thumb-reachable bottom sheet; desktop keeps
   // the vertical rail on the right edge. Mirrors the `max-width: 700px` query.
@@ -45,17 +97,20 @@
     layersOpen = false;
   }
 
-  // Selecting a layer activates it; tapping the already-active layer toggles its detail/legend panel.
+  // Selecting a layer activates it and opens its interpretation card; tapping the active layer toggles it.
   function selectLayer(next) {
-    if (layer === next && ["rain", "storm", "wind_gust", "flash_flood"].includes(next)) {
+    if (layer === next) {
       layersOpen = !layersOpen;
     } else {
       layer = next;
+      layersOpen = true;
     }
     if (!narrow) return;
+    if (next === "threat") threatLegendOpen = true;
     if (next === "rain") rainLegendOpen = true;
     if (next === "storm") stormLegendOpen = true;
     if (next === "wind_gust") windLegendOpen = true;
+    if (next === "hail_proxy") hailLegendOpen = true;
     if (next === "flash_flood") raudalLegendOpen = true;
   }
 
@@ -96,8 +151,11 @@
         class="rail-btn"
         class:active={layer === "threat"}
         onclick={() => selectLayer("threat")}
+        onmouseenter={(e) => showTooltip("threat", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("threat", e)}
+        onblur={hideTooltip}
         aria-label="Amenaza combinada: máximo de lluvia, convección, viento, granizo y raudal"
-        title="Amenaza — máximo de las cinco capas. Índice conservador, no probabilidad."
       >
         <span class="ico"><Icon name="threat" size={16} /></span><span class="lbl">Amen.</span>
       </button>
@@ -105,8 +163,11 @@
         class="rail-btn"
         class:active={layer === "rain"}
         onclick={() => selectLayer("rain")}
+        onmouseenter={(e) => showTooltip("rain", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("rain", e)}
+        onblur={hideTooltip}
         aria-label="Lluvia intensa: probabilidad GEFS de lluvia ≥15 mm/h, no convección"
-        title="Lluvia intensa — probabilidad GEFS de lluvia ≥15 mm/h (31 miembros). No es lluvia acumulada ni ≥1 mm/h."
       >
         <span class="ico"><Icon name="rain" size={16} /></span><span class="lbl">Lluvia</span>
       </button>
@@ -114,8 +175,11 @@
         class="rail-btn"
         class:active={layer === "storm"}
         onclick={() => selectLayer("storm")}
+        onmouseenter={(e) => showTooltip("storm", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("storm", e)}
+        onblur={hideTooltip}
         aria-label="Convección: probabilidad de tormenta organizada, no cantidad de lluvia"
-        title="Convección — probabilidad de tormenta organizada (CAPE, shear, GOES/GLM). No es cantidad de lluvia."
       >
         <span class="ico"><Icon name="storm" size={16} /></span><span class="lbl">Convec.</span>
       </button>
@@ -123,8 +187,11 @@
         class="rail-btn"
         class:active={layer === "wind_gust"}
         onclick={() => selectLayer("wind_gust")}
+        onmouseenter={(e) => showTooltip("wind_gust", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("wind_gust", e)}
+        onblur={hideTooltip}
         aria-label="Capa de ráfagas de viento"
-        title="Viento / ráfagas"
       >
         <span class="ico"><Icon name="wind" size={16} /></span><span class="lbl">Viento</span>
       </button>
@@ -132,8 +199,11 @@
         class="rail-btn"
         class:active={layer === "hail_proxy"}
         onclick={() => selectLayer("hail_proxy")}
+        onmouseenter={(e) => showTooltip("hail_proxy", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("hail_proxy", e)}
+        onblur={hideTooltip}
         aria-label="Capa de potencial de granizo"
-        title="Granizo (proxy sin radar)"
       >
         <span class="ico"><Icon name="hail" size={16} /></span><span class="lbl">Granizo</span>
       </button>
@@ -141,8 +211,11 @@
         class="rail-btn"
         class:active={layer === "flash_flood"}
         onclick={() => selectLayer("flash_flood")}
+        onmouseenter={(e) => showTooltip("flash_flood", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("flash_flood", e)}
+        onblur={hideTooltip}
         aria-label="Capa de riesgo de raudal"
-        title="Raudal urbano"
       >
         <span class="ico"><Icon name="flood" size={16} /></span><span class="lbl">Raudal</span>
       </button>
@@ -151,8 +224,11 @@
         class="rail-btn"
         class:active={particlesEnabled}
         onclick={() => (particlesEnabled = !particlesEnabled)}
+        onmouseenter={(e) => showTooltip("flow", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("flow", e)}
+        onblur={hideTooltip}
         aria-label="Mostrar u ocultar flujo de viento"
-        title="Flujo de viento"
       >
         <span class="ico"><Icon name="flow" size={16} /></span><span class="lbl">Flujo</span>
       </button>
@@ -160,13 +236,23 @@
         class="rail-btn"
         class:active={satVisible}
         onclick={onToggleSatellite}
+        onmouseenter={(e) => showTooltip("sat", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("sat", e)}
+        onblur={hideTooltip}
         disabled={!satAvailable}
         aria-label={satAvailable ? "Satélite GOES-19 IR y rayos GLM" : "Satélite no disponible"}
-        title={satAvailable ? "Satélite GOES-19 IR + rayos GLM" : "El servidor no expone IR ni GLM"}
       >
         <span class="ico"><Icon name="satellite" size={16} /></span><span class="lbl">Sat</span>
       </button>
   </nav>
+
+  {#if hoveredLayer && LAYER_TOOLTIPS[hoveredLayer] && !narrow}
+    <div class="rail-tooltip" role="tooltip" style={`top:${tooltipTop}px`}>
+      <strong>{LAYER_TOOLTIPS[hoveredLayer].title}</strong>
+      <p>{LAYER_TOOLTIPS[hoveredLayer].desc}</p>
+    </div>
+  {/if}
 
   {#if layersOpen}
     {#if narrow}
@@ -204,6 +290,34 @@
       {/if}
 
     <div class="legend-stack" style={`--legend-top:${legendTop}px`}>
+      {#if layer === "threat"}
+        <aside class="sat-legend" class:collapsed={!threatLegendOpen} aria-label="Leyenda de amenaza combinada">
+          <button
+            class="sat-legend-head"
+            type="button"
+            onclick={() => (threatLegendOpen = !threatLegendOpen)}
+            aria-expanded={threatLegendOpen}
+          >
+            <span class="sat-legend-title"><span class="legend-icon"><Icon name="threat" size={13} /></span><span class="legend-label"> Amenaza</span></span>
+            <span class="sat-legend-sub">índice combinado 0–100</span>
+            <span class="sat-chev" aria-hidden="true">{threatLegendOpen ? "▾" : "▸"}</span>
+          </button>
+          {#if threatLegendOpen}
+          <div class="sat-legend-body">
+            <div class="legend-easy">
+              <strong>Lectura fácil</strong>
+              <p>Muestra dónde hay mayor riesgo combinando lluvia, tormenta, viento, granizo y raudal. Si ves ocre o rojo, abrí esa capa específica para saber qué lo causa.</p>
+            </div>
+            <ul class="sat-rows">
+              {#each LAYER_META.threat.cuts as cut}
+                <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
+              {/each}
+            </ul>
+            <p class="sat-note">Máximo de las 5 capas. Valores &lt;30 se ocultan para dejar el mapa limpio.</p>
+          </div>
+          {/if}
+        </aside>
+      {/if}
       {#if layer === "rain"}
         <aside class="sat-legend" class:collapsed={!rainLegendOpen} aria-label="Leyenda de lluvia">
           <button
@@ -218,6 +332,10 @@
           </button>
           {#if rainLegendOpen}
           <div class="sat-legend-body">
+            <div class="legend-easy">
+              <strong>Lectura fácil</strong>
+              <p>Indica qué tan fuerte puede llover en tu zona (mm/h) o qué probabilidad hay de lluvia intensa (≥15 mm/h).</p>
+            </div>
             <div class="bm-tabs" style="margin-bottom:6px;">
               <button class="bm-tab" class:active={rainMode === "rate"} type="button" onclick={() => { rainMode = "rate"; }}>
                 Lluvia mm/h
@@ -259,6 +377,10 @@
           </button>
           {#if stormLegendOpen}
           <div class="sat-legend-body">
+            <div class="legend-easy">
+              <strong>Lectura fácil</strong>
+              <p>Muestra si hay energía atmosférica para tormentas eléctricas organizadas. No mide cuántos milímetros va a llover.</p>
+            </div>
             <div class="bm-tabs" style="margin-bottom:6px;">
               <button class="bm-tab" class:active={stormMode === "cape"} type="button" onclick={() => { stormMode = "cape"; }}>
                 CAPE J/kg
@@ -300,6 +422,10 @@
           </button>
           {#if windLegendOpen}
             <div class="sat-legend-body">
+              <div class="legend-easy">
+                <strong>Lectura fácil</strong>
+                <p>Muestra la velocidad esperada de ráfagas en superficie (km/h). A partir de 60 km/h puede mover ramas y chapas.</p>
+              </div>
               <div class="bm-tabs" style="margin-bottom:6px;">
                 <button
                   class="bm-tab"
@@ -337,6 +463,34 @@
           {/if}
         </aside>
       {/if}
+      {#if layer === "hail_proxy"}
+        <aside class="sat-legend" class:collapsed={!hailLegendOpen} aria-label="Leyenda de granizo">
+          <button
+            class="sat-legend-head"
+            type="button"
+            onclick={() => (hailLegendOpen = !hailLegendOpen)}
+            aria-expanded={hailLegendOpen}
+          >
+            <span class="sat-legend-title"><span class="legend-icon"><Icon name="hail" size={13} /></span><span class="legend-label"> Granizo*</span></span>
+            <span class="sat-legend-sub">potencial sin radar Doppler</span>
+            <span class="sat-chev" aria-hidden="true">{hailLegendOpen ? "▾" : "▸"}</span>
+          </button>
+          {#if hailLegendOpen}
+            <div class="sat-legend-body">
+              <div class="legend-easy">
+                <strong>Lectura fácil</strong>
+                <p>Estima dónde las nubes tienen condiciones para formar granizo. Es un indicador preventivo; no confirma caída en tierra.</p>
+              </div>
+              <ul class="sat-rows">
+                {#each LAYER_META.hail_proxy.cuts as cut}
+                  <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
+                {/each}
+              </ul>
+              <p class="sat-note">Proxy termodinámico (sin radar Doppler en Paraguay).</p>
+            </div>
+          {/if}
+        </aside>
+      {/if}
     {#if layer === "flash_flood"}
       <aside class="sat-legend raudal-legend" class:collapsed={!raudalLegendOpen} aria-label="Leyenda del piloto de raudal">
         <button
@@ -351,6 +505,10 @@
         </button>
         {#if raudalLegendOpen}
           <div class="sat-legend-body">
+            <div class="legend-easy">
+              <strong>Lectura fácil</strong>
+              <p>Señala calles y arroyos urbanos donde el agua puede acumularse con fuerza. En nivel alto o crítico, evitá cruzar.</p>
+            </div>
             <div class="bm-tabs" style="margin-bottom:6px;">
               <button
                 class="bm-tab"
@@ -433,6 +591,10 @@
         </button>
         {#if satLegendOpen}
           <div class="sat-legend-body">
+            <div class="legend-easy">
+              <strong>Lectura fácil</strong>
+              <p>Muestra nubes de tormenta reales captadas por satélite hace ~10 minutos y rayos detectados en vivo.</p>
+            </div>
             <div class="sat-bar" aria-hidden="true"></div>
             <div class="sat-ticks" aria-hidden="true">
               <span>−15 °C</span>

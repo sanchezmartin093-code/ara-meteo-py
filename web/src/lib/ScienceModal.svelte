@@ -276,7 +276,7 @@
           </div>
           <div class="bm-spec-row">
             <span>Sensores usables:</span>
-            <span class="bm-tag" style="border-color:#38bdf8">{qcEnabled}/{qcTotal}</span>
+            <span class="bm-tag" style="border-color:var(--accent)">{qcEnabled}/{qcTotal}</span>
           </div>
           {#if qcFlags.length}
             <div class="bm-spec-row">
@@ -291,7 +291,7 @@
 
       {#if verif}
         <div class="verif-grid">
-          <div class="hm-cell"><span class="hm-k">Estaciones vivas</span><span class="hm-v" style="color:#38bdf8">{verif.live_stations_count}</span></div>
+          <div class="hm-cell"><span class="hm-k">Estaciones vivas</span><span class="hm-v" style="color:var(--accent)">{verif.live_stations_count}</span></div>
           <div class="hm-cell"><span class="hm-k">Tormentas TSRA</span><span class="hm-v" style="color:#ef4444">{verif.live_storm_reports}</span></div>
           <div class="hm-cell"><span class="hm-k">Snapshots archivo</span><span class="hm-v" style="color:#22c55e">{verif.archive_entries_recent}</span></div>
           <div class="hm-cell"><span class="hm-k">Reportes ESWD</span><span class="hm-v" style="color:#eab308">{verif.citizen_reports_count}</span></div>
@@ -299,7 +299,7 @@
         <div class="bm-specs">
           <div class="bm-spec-row">
             <span>Meta POD / FAR:</span>
-            <span class="bm-tag" style="border-color:#38bdf8">POD ≥ 0.60 · FAR ≤ 0.40</span>
+            <span class="bm-tag" style="border-color:var(--accent)">POD ≥ 0.60 · FAR ≤ 0.40</span>
           </div>
           <div class="bm-spec-row">
             <span>Horizonte estratificado:</span>
@@ -335,7 +335,7 @@
             <div class="verif-grid" style="grid-template-columns:repeat(3,1fr)">
               <div class="hm-cell">
                 <span class="hm-k">Estado</span>
-                <span class="hm-v" style="color:#38bdf8;font-size:11px">{asos.status ?? "—"}</span>
+                <span class="hm-v" style="color:var(--accent);font-size:11px">{asos.status ?? "—"}</span>
               </div>
               <div class="hm-cell">
                 <span class="hm-k">Ciclo</span>
@@ -362,7 +362,7 @@
             <div class="bm-specs" style="margin-top:6px">
               <div class="bm-spec-row">
                 <span>Alcance:</span>
-                <span class="bm-tag" style="border-color:#38bdf8">Descriptivo · sin claim de skill</span>
+                <span class="bm-tag" style="border-color:var(--accent)">Descriptivo · sin claim de skill</span>
               </div>
               <div class="bm-spec-row">
                 <span>Modo de datos:</span>
@@ -429,7 +429,7 @@
               </div>
               <div class="hm-cell">
                 <span class="hm-k">CRPS medio</span>
-                <span class="hm-v" style="color:#38bdf8">{num(ens.summary?.mean_crps, 2)}</span>
+                <span class="hm-v" style="color:var(--accent)">{num(ens.summary?.mean_crps, 2)}</span>
               </div>
               <div class="hm-cell">
                 <span class="hm-k">Brier medio</span>
@@ -474,7 +474,7 @@
                 {#each rankBars as h, i}
                   <div
                     title={`bin ${i}: ${num(ens.summary?.rank_histogram?.frequency?.[i] ?? ens.rank_histogram?.frequency?.[i], 3)}`}
-                    style={`flex:1;height:${h.toFixed(1)}%;min-height:2px;background:#38bdf8;border-radius:2px 2px 0 0;opacity:0.85`}
+                    style={`flex:1;height:${h.toFixed(1)}%;min-height:2px;background:var(--accent);border-radius:2px 2px 0 0;opacity:0.85`}
                   ></div>
                 {/each}
               </div>
@@ -522,7 +522,7 @@
               </div>
               <div class="hm-cell">
                 <span class="hm-k">Cobertura</span>
-                <span class="hm-v" style="color:#38bdf8">{pct(shadow.coverage, 1)}</span>
+                <span class="hm-v" style="color:var(--accent)">{pct(shadow.coverage, 1)}</span>
               </div>
               <div class="hm-cell">
                 <span class="hm-k">No-live</span>

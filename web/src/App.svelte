@@ -728,24 +728,24 @@
     const actions = hazardActions(hazards);
     const level =
       peak >= 75
-        ? { label: "PELIGRO ALTO", short: "Peligro alto", color: "#ef4444" }
+        ? { label: "PELIGRO ALTO", short: "Peligro alto", color: "#b83232" }
         : peak >= 55
-          ? { label: "PRECAUCIÓN", short: "Precaución", color: "#f97316" }
+          ? { label: "PRECAUCIÓN", short: "Precaución", color: "#d96b27" }
           : peak >= 30
-            ? { label: "VIGILANCIA", short: "Vigilancia", color: "#eab308" }
+            ? { label: "VIGILANCIA", short: "Vigilancia", color: "#d4a03c" }
             : {
                 label: "SIN AMENAZA SIGNIFICATIVA",
                 short: "Sin amenaza",
-                color: "#22c55e",
+                color: "#528a6b",
               };
     const sectorBand = (value) =>
       value >= 75
-        ? { label: "Alto", color: "#ef4444" }
+        ? { label: "Alto", color: "#b83232" }
         : value >= 55
-          ? { label: "Moderado-alto", color: "#f97316" }
+          ? { label: "Moderado-alto", color: "#d96b27" }
           : value >= 30
-            ? { label: "Vigilar", color: "#eab308" }
-            : { label: "Bajo", color: "#22c55e" };
+            ? { label: "Vigilar", color: "#d4a03c" }
+            : { label: "Bajo", color: "#528a6b" };
     const sectorRows = [
       {
         id: "drainage",
@@ -1662,7 +1662,7 @@
         title={`Ver resumen ciudadano · ${decisionSummary.place}`}
       >
         <span class="decision-dot" style="background:{decisionSummary.level.color};" aria-hidden="true"></span>
-        <strong style="color:{decisionSummary.level.color};">{decisionSummary.level.short}</strong>
+        <strong style="color:var(--text);font-weight:600;">{decisionSummary.level.short}</strong>
         <span class="decision-chevron" aria-hidden="true">▸</span>
       </button>
     {/if}

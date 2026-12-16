@@ -135,7 +135,7 @@
         <div class="verif-grid" style="margin-top:0.5rem;">
           <div class="hm-cell">
             <span class="hm-k">Nube fría p50</span>
-            <span class="hm-v" style="color:#38bdf8">{fmt(p50, 1, " °C")}</span>
+            <span class="hm-v" style="color:var(--accent)">{fmt(p50, 1, " °C")}</span>
           </div>
           <div class="hm-cell">
             <span class="hm-k">Banda p10–p90</span>
@@ -161,7 +161,7 @@
           </div>
           <div class="bm-spec-row">
             <span>Sensores usables:</span>
-            <span class="bm-tag" style="border-color:#38bdf8">{sensorsOn}/{sensorsTotal}</span>
+            <span class="bm-tag" style="border-color:var(--accent)">{sensorsOn}/{sensorsTotal}</span>
           </div>
           {#if alignment != null}
             <div class="bm-spec-row">
@@ -176,7 +176,7 @@
             </div>
             <div class="bm-spec-row">
               <span>Spread medio del ensamble:</span>
-              <span class="bm-tag" style="border-color:#38bdf8">{fmt(lead.summary.mean_bt_spread_c, 1, " °C")}</span>
+              <span class="bm-tag" style="border-color:var(--accent)">{fmt(lead.summary.mean_bt_spread_c, 1, " °C")}</span>
             </div>
           {/if}
         </div>
