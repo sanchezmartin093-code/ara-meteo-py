@@ -1065,6 +1065,9 @@
           if (satFrameIdx < 0 || satFrameIdx >= satFrames.length) {
             satFrameIdx = Math.max(0, satFrames.length - 1);
           }
+          if (satFrames.length > 1 && !satPlaying && satVisible) {
+            toggleSatPlay();
+          }
         }
       }
       if (motionRes?.ok) {
@@ -2051,6 +2054,7 @@
   bind:particlesEnabled
   {satVisible}
   {satAvailable}
+  {satIrVersion}
   {satFrames}
   bind:satFrameIdx
   {satPlaying}

@@ -134,6 +134,7 @@
     particlesEnabled = $bindable(true),
     satVisible = false,
     satAvailable = false,
+    satIrVersion = "",
     satFrames = [],
     satFrameIdx = $bindable(-1),
     satPlaying = false,
@@ -578,44 +579,78 @@
                 </p>
               {/if}
             </div>
-              <div style="display:flex;align-items:center;gap:6px;margin-bottom:7px;padding:5px 7px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid var(--border);">
-                {#if satFrames.length > 1}
-                  <button
-                    type="button"
-                    class="bm-tab"
-                    style="padding:3px 7px;font-size:10.5px;display:inline-flex;align-items:center;gap:4px;"
-                    onclick={onToggleSatPlay}
-                  >
-                    <Icon name={satPlaying ? "pause" : "play"} size={11} />
-                    {satPlaying ? "Pausar" : "Bucle 3h"}
-                  </button>
-                  <input
-                    type="range"
-                    min="0"
-                    max={satFrames.length - 1}
-                    step="1"
-                    value={satFrameIdx >= 0 ? satFrameIdx : satFrames.length - 1}
-                    oninput={(e) => {
-                      onStopSatPlay();
-                      satFrameIdx = Number(e.currentTarget.value);
-                    }}
-                    aria-label="Cuadro temporal del satélite GOES-19"
-                    style="flex:1;min-width:0;"
-                  />
-                  <span class="mono-num" style="font-size:10px;color:var(--muted);white-space:nowrap;">
+              <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:7px;padding:6px 7px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid var(--border);">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span style="font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">
+                    Secuencia 10 min
+                  </span>
+                  <span class="mono-num" style="font-size:10px;color:var(--text);">
                     {(() => {
                       const f = satFrames[satFrameIdx >= 0 && satFrameIdx < satFrames.length ? satFrameIdx : satFrames.length - 1];
-                      if (!f?.timestamp_utc) return "";
+                      const rawTs = f?.timestamp_utc || satIrVersion;
+                      if (!rawTs) return "En vivo (~10m)";
                       try {
-                        return new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(f.timestamp_utc));
+                        const d = new Date(rawTs);
+                        if (Number.isNaN(d.getTime())) return "En vivo (~10m)";
+                        const py = new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+                        const utc = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+                        return `${py} PY · ${utc} UTC`;
                       } catch {
-                        return "";
+                        return "En vivo (~10m)";
                       }
                     })()}
                   </span>
+                </div>
+                {#if satFrames.length > 1}
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    <button
+                      type="button"
+                      class="bm-tab"
+                      style="padding:3px 6px;font-size:10.5px;display:inline-flex;align-items:center;gap:3px;"
+                      onclick={onToggleSatPlay}
+                    >
+                      <Icon name={satPlaying ? "pause" : "play"} size={11} />
+                      {satPlaying ? "Pausar" : "Bucle 3h"}
+                    </button>
+                    <button
+                      type="button"
+                      class="bm-tab"
+                      style="padding:2px 6px;font-size:11px;"
+                      aria-label="Cuadro anterior"
+                      onclick={() => {
+                        onStopSatPlay();
+                        const cur = satFrameIdx >= 0 ? satFrameIdx : satFrames.length - 1;
+                        satFrameIdx = (cur - 1 + satFrames.length) % satFrames.length;
+                      }}
+                    >‹</button>
+                    <input
+                      type="range"
+                      min="0"
+                      max={satFrames.length - 1}
+                      step="1"
+                      value={satFrameIdx >= 0 ? satFrameIdx : satFrames.length - 1}
+                      oninput={(e) => {
+                        onStopSatPlay();
+                        satFrameIdx = Number(e.currentTarget.value);
+                      }}
+                      aria-label="Cuadro temporal del satélite GOES-19"
+                      style="flex:1;min-width:0;"
+                    />
+                    <button
+                      type="button"
+                      class="bm-tab"
+                      style="padding:2px 6px;font-size:11px;"
+                      aria-label="Cuadro siguiente"
+                      onclick={() => {
+                        onStopSatPlay();
+                        const cur = satFrameIdx >= 0 ? satFrameIdx : satFrames.length - 1;
+                        satFrameIdx = (cur + 1) % satFrames.length;
+                      }}
+                    >›</button>
+                  </div>
                 {:else}
                   <span style="font-size:10px;color:var(--muted);line-height:1.3;">
-                    Cuadro GOES-19 actual (~10 min). La secuencia animada cada 10 min se habilita al acumular ≥2 cuadros en el servidor.
+                    Cuadro único en vivo. El servidor de origen aún no expone el historial de 3h (/api/goes/frames.json).
                   </span>
                 {/if}
               </div>

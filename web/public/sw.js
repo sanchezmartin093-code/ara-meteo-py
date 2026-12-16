@@ -1,4 +1,4 @@
-const CACHE_NAME = "ara-alert-v12";
+const CACHE_NAME = "ara-alert-v13";
 const CORE_ASSETS = [
   "/manifest.webmanifest",
   "/api/alerts.json",
