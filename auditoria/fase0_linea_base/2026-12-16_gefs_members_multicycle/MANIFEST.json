@@ -1,0 +1,228 @@
+{
+  "blend_members": {
+    "caveat": "Exploratory L2 logistic with member-derived GEFS mean/spread; test n=31/5 positives, Brier skill CI includes zero, no alerts at 0.5.",
+    "harness_test_overall": {
+      "bias": 0,
+      "brier": 0.126,
+      "brier_skill": 0.0687,
+      "ci": {
+        "bias": [
+          0,
+          0
+        ],
+        "brier": [
+          0.0685,
+          0.1934
+        ],
+        "brier_skill": [
+          -0.4371,
+          0.1495
+        ],
+        "csi": [
+          0,
+          0
+        ],
+        "far": [
+          null,
+          null
+        ],
+        "pod": [
+          0,
+          0
+        ]
+      },
+      "correct_negatives": 26,
+      "csi": 0,
+      "descriptive_only": false,
+      "events": 31,
+      "false_alarms": 0,
+      "far": null,
+      "hits": 0,
+      "misses": 5,
+      "n": 31,
+      "pod": 0
+    },
+    "lambda_selected_on_validation": 50,
+    "metrics": {
+      "fit_split": {
+        "auc": 0.7115,
+        "brier": 0.158518,
+        "brier_skill_vs_train_prevalence": 0.066013,
+        "log_loss": 0.488584,
+        "n": 120,
+        "positives": 26,
+        "prob_max": 0.345876,
+        "prob_min": 0.107134
+      },
+      "test": {
+        "auc": 0.8154,
+        "brier": 0.125986,
+        "brier_skill_vs_train_prevalence": 0.089315,
+        "log_loss": 0.415695,
+        "n": 31,
+        "positives": 5,
+        "prob_max": 0.309397,
+        "prob_min": 0.142956
+      },
+      "validation_after_refit": {
+        "auc": 0.7446,
+        "brier": 0.224653,
+        "brier_skill_vs_train_prevalence": 0.070669,
+        "log_loss": 0.637448,
+        "n": 32,
+        "positives": 11,
+        "prob_max": 0.345876,
+        "prob_min": 0.122313
+      }
+    },
+    "status": "exploratory_descriptive_not_p2_ready"
+  },
+  "copies": {
+    "blend_members_calibration_report.json": {
+      "bytes": 4827,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/blend_members_calibration_report.json",
+      "sha256": "8b44174b242661773c602bb1fb41e860d7c2e7b52c1a5a7c8e19760f7582e0a6"
+    },
+    "blend_members_predictions.csv": {
+      "bytes": 28038,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/blend_members_predictions.csv",
+      "sha256": "5efbbd0c8be063e0ae70fdacf78aa569052e45b6cb59a6c4d579ec7c31abacf6"
+    },
+    "blend_members_verification_dataset_test.csv": {
+      "bytes": 2117,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/blend_members_verification_dataset_test.csv",
+      "sha256": "e3a67ea67ce135040e00144d95d29d16c012418ec5cf26799caa71bf419b7bb9"
+    },
+    "blend_members_verification_report_test.json": {
+      "bytes": 2892,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/blend_members_verification_report_test.json",
+      "sha256": "14ba62268145c39479b1dff1ff3a9c0ff5b411d0ca318c27488534210ff5a8be"
+    },
+    "ecmwf_station_validation_multicycle.json": {
+      "bytes": 130288,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/ecmwf_station_validation_multicycle.json",
+      "sha256": "abbc965f6f542afc57e88f9e47fd991b80c7e1577e5089086b51546e6beac509"
+    },
+    "gefs_members_run_manifest.json": {
+      "bytes": 2736,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/gefs_members_run_manifest.json",
+      "sha256": "45690425ec7f38ea9256b1e697498ed97d92dedb8c6b143efe2974a6a5ca490c"
+    },
+    "gefs_members_verification_dataset.csv": {
+      "bytes": 16381,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/gefs_members_verification_dataset.csv",
+      "sha256": "1f948b0e98859fe6431a186c0f45d09a38bb3a26c5c9dbe0be26cd345a9c64b9"
+    },
+    "gefs_members_verification_dataset_audit.json": {
+      "bytes": 54522,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/gefs_members_verification_dataset_audit.json",
+      "sha256": "e6336461039e4832d1520d663b1eb04b39598f0e7492f8311c6ee642acbf09ac"
+    },
+    "gefs_members_verification_report.json": {
+      "bytes": 3803,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/gefs_members_verification_report.json",
+      "sha256": "845823d6da5469c1c08ba50419ca592827a1b0c09c73ec6887d037d45247fa10"
+    },
+    "w1_features_members.csv": {
+      "bytes": 26675,
+      "path": "auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/w1_features_members.csv",
+      "sha256": "b203a3b4787c549f23689c8adc29a710c4d247e6dbbd4f5fac6fa3e52602d8a0"
+    }
+  },
+  "ecmwf_multicycle": {
+    "caveat": "8 overlapping rolling cycles pooled; descriptive station-point diagnostic only, not multi-season skill.",
+    "cycles_used": [
+      "20261214T0600Z",
+      "20261214T1200Z",
+      "20261214T1800Z",
+      "20261215T0000Z",
+      "20261215T0600Z",
+      "20261215T1200Z",
+      "20261215T1800Z",
+      "20261216T0000Z"
+    ],
+    "fields": {
+      "10fg": {
+        "n_total": 5,
+        "status": "ok"
+      },
+      "2t": {
+        "n_total": 148,
+        "status": "ok"
+      },
+      "msl": {
+        "n_total": 148,
+        "status": "ok"
+      },
+      "wind_direction": {
+        "n_total": 124,
+        "status": "ok"
+      },
+      "wind_speed": {
+        "n_total": 148,
+        "status": "ok"
+      }
+    },
+    "n_comparisons": 573,
+    "n_cycles": 8,
+    "n_matches": 148,
+    "status": "ok"
+  },
+  "gefs_members": {
+    "caveat": "Actual 31-member GEFS 0.5 deg pgrb2b surface GUST; negative baseline at 90 km/h, not calibrated.",
+    "events": 140,
+    "members": 31,
+    "overall": {
+      "bias": 0,
+      "brier": 0.2053,
+      "brier_skill": -0.2583,
+      "ci": {
+        "bias": [
+          0,
+          0
+        ],
+        "brier": [
+          0.1438,
+          0.2685
+        ],
+        "brier_skill": [
+          -0.367,
+          -0.168
+        ],
+        "csi": [
+          0,
+          0
+        ],
+        "far": [
+          null,
+          null
+        ],
+        "pod": [
+          0,
+          0
+        ]
+      },
+      "correct_negatives": 120,
+      "csi": 0,
+      "descriptive_only": false,
+      "events": 140,
+      "false_alarms": 0,
+      "far": null,
+      "hits": 0,
+      "misses": 31,
+      "n": 151,
+      "pod": 0
+    },
+    "positive_observations": 31,
+    "rows": 151,
+    "station_cell_member_probability": "0.0 in all 151 station rows (coarse 0.5 deg member gust never reaches 90 km/h at matched station cells)"
+  },
+  "generated_utc": "2026-12-16T00:00:00Z",
+  "is_skill_claim": false,
+  "reproduce": {
+    "blend_members": "make hindcast-w1-blend-members",
+    "ecmwf_multicycle": "Rscript scripts/validate_ecmwf_stations.R --all-cycles --archive-dir ... --metar ... --out ...",
+    "gefs_members": "make hindcast-gefs-members"
+  },
+  "schema": "ara-alert/gefs-members-multicycle-freeze/v1"
+}

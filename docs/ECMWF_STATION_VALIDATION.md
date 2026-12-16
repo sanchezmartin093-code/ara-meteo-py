@@ -6,10 +6,11 @@ observational counterpart of the model-to-model `--bias` report in
 `docs/ECMWF_OPEN_DATA.md` section 6.4. It does **not** feed the alert engine,
 does **not** change any alert threshold and is not a skill score.
 
-Last run: **2026-12-16T11:08Z**. The archived live cycle 2026-12-15T18:00Z
-(leads 0/3/6 h) matched **31 station-lead pairs** against a tidy METAR table
-built from the live archive (665 reports, 20 regional airport stations in the
-catalog), returning `status: ok`. The earlier 2026-12-12 default run correctly
+Last run: **2026-12-16T12:13Z** for the 8-cycle archived pool (**148 matches**,
+573 finite comparisons, `status: ok`), and **2026-12-16T11:08Z** for the single
+cycle 2026-12-15T18:00Z (**31 matches**, same status). Both use a tidy METAR
+table built from the live archive (665 reports, 20 regional airport stations
+in the catalog). The earlier 2026-12-12 default run correctly
 returned `insufficient_data` (`n_matches: 0`) because the frozen case and the
 then-available cycle did not overlap. See section 6 for the descriptive results
 and limits.
@@ -243,7 +244,28 @@ METAR rows: 665
 carried no gust values. The full per-station breakdown, matches and hashes are
 frozen in `auditoria/fase0_linea_base/2026-12-16_multimodel_eval/`.
 
-### 6.2 Earlier default run (frozen case)
+### 6.2 Pooled archived cycles (8 cycles)
+
+`--all-cycles` pools every archived per-cycle snapshot that overlaps the METAR
+archive. On 2026-12-16 that was 8 cycles (2026-12-14T06Z to 2026-12-16T00Z),
+leads 0/3/6 h: **148 matched station-lead pairs**, 573 finite comparisons,
+`status: ok`. Per-cycle matches ranged from 14 to 20.
+
+| Field | Lead 0 h | Lead 3 h | Lead 6 h |
+|---|---:|---:|---:|
+| `2t` n / RMSE (C) / bias | 44 / 1.250 / +0.123 | 55 / 1.876 / +0.333 | 49 / 2.075 / +0.761 |
+| `msl` n / RMSE (hPa) / bias | 44 / 1.010 / +0.304 | 55 / 1.130 / −0.144 | 49 / 1.168 / −0.204 |
+| `wind_speed` n / RMSE (km/h) / bias | 44 / 9.990 / −3.662 | 55 / 7.151 / −2.425 | 49 / 10.277 / −3.905 |
+| `wind_direction` n / MAE (deg) | 38 / 41.43 | 45 / 45.17 | 41 / 48.93 |
+| `10fg` finite pairs | 2 | 2 | 1 |
+
+Cycles and leads are correlated, so pooled rows are not independent samples;
+this remains descriptive. `10fg` has only 5 finite gust pairs (sparse METAR
+gust reports), so its very large negative bias is noted but not interpreted as
+a score. Frozen in
+`auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/`.
+
+### 6.3 Earlier default run (frozen case)
 
 The original default run on 2026-12-12T03:30Z read the 2026-12-11 18 UTC IFS
 artifact and the frozen 2026-12-08 case table; the windows were disjoint and it

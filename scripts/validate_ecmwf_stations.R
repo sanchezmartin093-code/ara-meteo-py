@@ -989,6 +989,106 @@ run_validation <- function(ecmwf_path = DEFAULT_ECMWF,
   report
 }
 
+# --- Multi-cycle pooled validation -----------------------------------------
+
+run_multicycle <- function(archive_dir, metar_path = DEFAULT_METAR,
+                           leads = DEFAULT_LEADS, tol_min = DEFAULT_TOL_MIN) {
+  if (is.null(archive_dir) || !dir.exists(archive_dir)) {
+    return(list(script = "scripts/validate_ecmwf_stations.R", mode = "multicycle",
+                status = "missing_input", n_cycles = 0L, n_matches = 0L,
+                cycles = list(), fields = empty_fields(sprintf("%dh", leads), "missing_input"),
+                errors = "archive_dir does not exist"))
+  }
+  files <- sort(list.files(archive_dir, pattern = SNAPSHOT_RE, full.names = TRUE))
+  cycles <- unique(sub(".*_([0-9]{8}T[0-9]{4}Z)_[0-9]{3}h\\.json$", "\\1", basename(files)))
+  cycles <- sort(cycles[nzchar(cycles)])
+  if (!length(cycles)) {
+    return(list(script = "scripts/validate_ecmwf_stations.R", mode = "multicycle",
+                status = "insufficient_data", n_cycles = 0L, n_matches = 0L,
+                cycles = list(), fields = empty_fields(sprintf("%dh", leads), "insufficient_data"),
+                errors = "no archived ECMWF cycle snapshots found"))
+  }
+  per_cycle <- list()
+  match_parts <- list()
+  for (cyc in cycles) {
+    cyc_files <- files[grepl(paste0("_", cyc, "_"), basename(files), fixed = TRUE)]
+    lead0 <- cyc_files[grepl("_000h\\.json$", basename(cyc_files))]
+    artifact <- if (length(lead0)) lead0[[1]] else cyc_files[[1]]
+    rep <- tryCatch(
+      run_validation(artifact, archive_dir, metar_path, leads = leads, tol_min = tol_min),
+      error = function(e) NULL
+    )
+    if (is.null(rep)) {
+      per_cycle[[length(per_cycle) + 1L]] <- list(cycle_utc = cyc, status = "error",
+                                                   n_matches = 0L, error = "run_validation failed")
+      next
+    }
+    per_cycle[[length(per_cycle) + 1L]] <- list(
+      cycle_utc = rep$cycle_utc, status = rep$status, n_matches = rep$n_matches,
+      leads_used = rep$leads_used, n_comparisons = rep$n_comparisons
+    )
+    if (length(rep$matches)) {
+      md <- do.call(rbind, lapply(rep$matches, function(x) as.data.frame(x, stringsAsFactors = FALSE)))
+      if (!is.null(md) && nrow(md)) {
+        md$cycle_utc <- rep$cycle_utc
+        match_parts[[length(match_parts) + 1L]] <- md
+      }
+    }
+  }
+  matches <- if (length(match_parts)) do.call(rbind, match_parts) else NULL
+  lead_labels <- sprintf("%dh", sort(unique(as.integer(leads))))
+  fields <- list()
+  if (is.null(matches) || !nrow(matches)) {
+    fields <- empty_fields(lead_labels, "insufficient_data")
+  } else {
+    prefix_col <- function(col) if (col %in% names(matches)) col else NA_character_
+    fields <- list(
+      `2t` = build_scalar_field(matches, lead_labels, "fc_temp_c", "obs_temp_c",
+        ecmwf_param = "2t", observed_column = "temp_c", ecmwf_unit = "degC",
+        observed_unit = "degC", conversion = "none",
+        unavailable_reason = if (all(is.na(matches$obs_temp_c))) "no temperature observations" else NULL),
+      msl = build_scalar_field(matches, lead_labels, "fc_msl_hpa", "obs_qnh_hpa",
+        ecmwf_param = "msl", observed_column = "qnh_hpa", ecmwf_unit = "hPa",
+        observed_unit = "hPa", conversion = "none",
+        unavailable_reason = if (all(is.na(matches$obs_qnh_hpa))) "no qnh observations" else NULL),
+      `10fg` = build_scalar_field(matches, lead_labels, "fc_gust_kmh", "obs_gust_kmh",
+        ecmwf_param = "10fg", observed_column = "gust_kmh", ecmwf_unit = "m/s",
+        observed_unit = "km/h", conversion = "m/s_to_km/h",
+        unavailable_reason = if (all(is.na(matches$obs_gust_kmh))) "no gust observations" else NULL),
+      wind_speed = build_scalar_field(matches, lead_labels, "fc_wind_speed_kmh", "obs_wind_speed_kmh",
+        ecmwf_param = "10u/10v", observed_column = "wind_kmh", ecmwf_unit = "m/s",
+        observed_unit = "km/h", conversion = "vector_magnitude_m/s_to_km/h",
+        unavailable_reason = if (all(is.na(matches$obs_wind_speed_kmh))) "no wind observations" else NULL),
+      wind_direction = build_direction_field(matches, lead_labels, "fc_wind_dir_deg", "obs_wind_dir_deg",
+        observed_column = "wind_dir_deg",
+        unavailable_reason = if (all(is.na(matches$obs_wind_dir_deg))) "no direction observations" else NULL)
+    )
+  }
+  n_comparisons <- sum(vapply(fields, function(f) as.integer(f$n_total %||% 0L), integer(1)))
+  n_matches <- if (is.null(matches)) 0L else nrow(matches)
+  status <- if (n_matches == 0L) "insufficient_data" else if (n_comparisons == 0L) "not_comparable" else "ok"
+  list(
+    script = "scripts/validate_ecmwf_stations.R", mode = "multicycle",
+    status = status,
+    generated_utc = utc_stamp(),
+    n_cycles = length(cycles),
+    cycles_used = cycles,
+    n_matches = as.integer(n_matches),
+    n_comparisons = as.integer(n_comparisons),
+    cycles = per_cycle,
+    fields = fields,
+    matches = if (is.null(matches)) list() else matches_to_list(matches),
+    notes = c(
+      "pooled over archived per-cycle snapshots; each cycle/lead/station pair is one match",
+      "not independent across cycles or leads; descriptive diagnostic only"
+    ),
+    limitations = c(
+      "overlapping cycles and stations are correlated; no bootstrap CI or significance test",
+      "ECMWF Open Data is a rolling archive and cannot provide a multi-season historical W1 reforecast"
+    )
+  )
+}
+
 # --- CLI output ------------------------------------------------------------
 
 print_validation <- function(report, path) {
@@ -1102,6 +1202,8 @@ selftest <- function() {
   snap0$fields <- make_fields(25, 1008, 5, 5, 0)
   write_json(snap0, file.path(archive, "ecmwf_open_20261208T1200Z_000h.json"),
              auto_unbox = TRUE, digits = NA)
+  write_json(base_artifact, file.path(archive, "ecmwf_open_20261208T1200Z_003h.json"),
+             auto_unbox = TRUE, digits = NA)
 
   metar <- data.frame(
     icao = c("SGAS", "SGAS", "SGES", "SGES"),
@@ -1177,6 +1279,10 @@ selftest <- function() {
                             leads = c(0L, 3L), tol_min = 30)
   stopifnot(identical(missing$status, "missing_input"), missing$n_matches == 0L)
 
+  multi <- run_multicycle(archive, metar_path, leads = c(0L, 3L), tol_min = 30)
+  stopifnot(identical(multi$status, "ok"), multi$n_cycles == 1L, multi$n_matches == 2L,
+            multi$fields[["2t"]]$status == "ok")
+
   cat("ecmwf station validation selftest: OK\n")
 }
 
@@ -1188,8 +1294,9 @@ usage <- function() {
   cat(
     "Usage: Rscript scripts/validate_ecmwf_stations.R\n",
     "  [--ecmwf FILE] [--archive-dir DIR] [--metar FILE] [--out FILE|DIR]\n",
-    "  [--selftest]\n",
+    "  [--selftest] [--all-cycles]\n",
     "  --ecmwf FILE       ECMWF latest artifact (default ", DEFAULT_ECMWF, ")\n",
+    "  --all-cycles       pool all archived cycles in --archive-dir\n",
     "  --archive-dir DIR  per-cycle/lead snapshots for the other leads (default ",
     DEFAULT_ARCHIVE_DIR, ")\n",
     "  --metar FILE       tidy METAR CSV from scripts/parse_metar.R (default ",
@@ -1215,8 +1322,9 @@ main <- function() {
   archive_opt <- get_opt("--archive-dir")
   metar_opt <- get_opt("--metar")
   out_opt <- get_opt("--out")
+  all_cycles <- "--all-cycles" %in% args
 
-  allowed <- c("--selftest", "--ecmwf", "--archive-dir", "--metar", "--out",
+  allowed <- c("--selftest", "--all-cycles", "--ecmwf", "--archive-dir", "--metar", "--out",
                if (!is.null(ecmwf_opt)) ecmwf_opt,
                if (!is.null(archive_opt)) archive_opt,
                if (!is.null(metar_opt)) metar_opt,
@@ -1236,13 +1344,22 @@ main <- function() {
     return(invisible(NULL))
   }
 
-  report <- run_validation(
-    ecmwf_path = ecmwf_opt %||% DEFAULT_ECMWF,
-    archive_dir = archive_opt %||% DEFAULT_ARCHIVE_DIR,
-    metar_path = metar_opt %||% DEFAULT_METAR,
-    leads = DEFAULT_LEADS,
-    tol_min = DEFAULT_TOL_MIN
-  )
+  report <- if (all_cycles) {
+    run_multicycle(
+      archive_dir = archive_opt %||% DEFAULT_ARCHIVE_DIR,
+      metar_path = metar_opt %||% DEFAULT_METAR,
+      leads = DEFAULT_LEADS,
+      tol_min = DEFAULT_TOL_MIN
+    )
+  } else {
+    run_validation(
+      ecmwf_path = ecmwf_opt %||% DEFAULT_ECMWF,
+      archive_dir = archive_opt %||% DEFAULT_ARCHIVE_DIR,
+      metar_path = metar_opt %||% DEFAULT_METAR,
+      leads = DEFAULT_LEADS,
+      tol_min = DEFAULT_TOL_MIN
+    )
+  }
   target <- resolve_out(out_opt)
   path <- write_report(report, target)
   print_validation(report, path)

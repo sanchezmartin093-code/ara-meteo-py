@@ -1,0 +1,157 @@
+{
+  "schema": "ara-alert/w1-calibrated-blend/v1",
+  "generated_utc": "2026-12-16T12:17:07Z",
+  "status": "exploratory_descriptive_not_p2_ready",
+  "test_brier_skill_positive": true,
+  "is_skill_claim": false,
+  "operational_ready": false,
+  "p2_gate_ready": false,
+  "model": "L2-regularised logistic blend of GFS environmental features and GEFS summary",
+  "features": ["gfs_gust_kmh", "gefs_mean_kmh", "gfs_mucape_jkg", "gfs_cin_jkg", "gfs_shear_ms", "gfs_sallj_flag", "gfs_pwat_mm", "gefs_spread_kmh"],
+  "feature_scaling": {
+    "centre": {
+      "gfs_gust_kmh": 23.6885833333333,
+      "gefs_mean_kmh": 32.3783333333333,
+      "gfs_mucape_jkg": 491.63,
+      "gfs_cin_jkg": 37.9358333333333,
+      "gfs_shear_ms": 12.2621666666667,
+      "gfs_sallj_flag": 0.0333333333333333,
+      "gfs_pwat_mm": 41.9233333333333,
+      "gefs_spread_kmh": 5.55
+    },
+    "scale": {
+      "gfs_gust_kmh": 12.2536297689299,
+      "gefs_mean_kmh": 12.6546247123589,
+      "gfs_mucape_jkg": 433.624645141336,
+      "gfs_cin_jkg": 54.3546304194888,
+      "gfs_shear_ms": 7.122490616142,
+      "gfs_sallj_flag": 0.180258140451075,
+      "gfs_pwat_mm": 12.4917501067021,
+      "gefs_spread_kmh": 2.64180992197878
+    }
+  },
+  "coefficients": {
+    "intercept": -1.3115317295037,
+    "beta_standardized": {
+      "gfs_gust_kmh": 0.0450426133327064,
+      "gefs_mean_kmh": 0.0198406823419316,
+      "gfs_mucape_jkg": 0.0836638716974306,
+      "gfs_cin_jkg": 0.0504631942278364,
+      "gfs_shear_ms": -0.00339125668082757,
+      "gfs_sallj_flag": -0.067415937670077,
+      "gfs_pwat_mm": 0.18387815474741,
+      "gefs_spread_kmh": -0.116708490216833
+    },
+    "lambda": 50
+  },
+  "split_counts": {
+    "train_validation_fit": {
+      "n": 120,
+      "positives": 26
+    },
+    "test": {
+      "n": 31,
+      "positives": 5
+    }
+  },
+  "lambda_selection": {
+    "grid": [
+      {
+        "lambda": 0.01,
+        "validation_log_loss": 0.770216,
+        "validation_brier": 0.252276,
+        "validation_auc": 0.6407
+      },
+      {
+        "lambda": 0.1,
+        "validation_log_loss": 0.77002,
+        "validation_brier": 0.25236,
+        "validation_auc": 0.6407
+      },
+      {
+        "lambda": 0.5,
+        "validation_log_loss": 0.76851,
+        "validation_brier": 0.252573,
+        "validation_auc": 0.6364
+      },
+      {
+        "lambda": 1,
+        "validation_log_loss": 0.766755,
+        "validation_brier": 0.25281,
+        "validation_auc": 0.632
+      },
+      {
+        "lambda": 2,
+        "validation_log_loss": 0.763536,
+        "validation_brier": 0.253164,
+        "validation_auc": 0.6234
+      },
+      {
+        "lambda": 5,
+        "validation_log_loss": 0.755085,
+        "validation_brier": 0.253545,
+        "validation_auc": 0.6147
+      },
+      {
+        "lambda": 10,
+        "validation_log_loss": 0.745338,
+        "validation_brier": 0.253564,
+        "validation_auc": 0.6147
+      },
+      {
+        "lambda": 20,
+        "validation_log_loss": 0.735628,
+        "validation_brier": 0.253513,
+        "validation_auc": 0.6104
+      },
+      {
+        "lambda": 50,
+        "validation_log_loss": 0.728442,
+        "validation_brier": 0.25381,
+        "validation_auc": 0.6061
+      }
+    ],
+    "selected": 50,
+    "used_split": "validation"
+  },
+  "metrics": {
+    "fit_split": {
+      "n": 120,
+      "positives": 26,
+      "brier": 0.158518,
+      "brier_skill_vs_train_prevalence": 0.066013,
+      "log_loss": 0.488584,
+      "auc": 0.7115,
+      "prob_min": 0.107134,
+      "prob_max": 0.345876
+    },
+    "validation_after_refit": {
+      "n": 32,
+      "positives": 11,
+      "brier": 0.224653,
+      "brier_skill_vs_train_prevalence": 0.070669,
+      "log_loss": 0.637448,
+      "auc": 0.7446,
+      "prob_min": 0.122313,
+      "prob_max": 0.345876
+    },
+    "test": {
+      "n": 31,
+      "positives": 5,
+      "brier": 0.125986,
+      "brier_skill_vs_train_prevalence": 0.089315,
+      "log_loss": 0.415695,
+      "auc": 0.8154,
+      "prob_min": 0.142956,
+      "prob_max": 0.309397
+    }
+  },
+  "threshold": 0.5,
+  "bootstrap": 1000,
+  "caveats": ["Exploratory only: SAP is not frozen and the sample has only ~31 W1 events over 5 seasons.", "The test split is chronological and never used for feature scaling or lambda selection, but event counts are small.", "Features are coarse 0.25 degree GFS/GEFS at point stations; representativeness error is not modelled.", "No ECMWF multi-season history or satellite W1 labels exist in this historical split.", "This report does not change shadow_mode, alert thresholds or any public feed."],
+  "outputs": {
+    "predictions": "datos/hindcast/w1_blend_members/w1_blend_predictions.csv",
+    "test_dataset": "datos/hindcast/w1_blend_members/verification_dataset_test.csv",
+    "report": "datos/hindcast/w1_blend_members/calibration_report.json"
+  }
+}

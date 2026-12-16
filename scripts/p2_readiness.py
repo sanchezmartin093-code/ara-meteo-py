@@ -57,7 +57,9 @@ def evaluate(root: Path = ROOT, env: dict | None = None, gpu_available: bool | N
     raudal = read_json(outputs / "raudal_calibration.json")
     live = read_json(outputs / "live_station_verification.json")
     ensemble = read_json(outputs / "ensemble_verification.json")
-    ecmwf_validation = read_json(outputs / "ecmwf_station_validation.json")
+    ecmwf_validation = read_json(outputs / "ecmwf_station_validation_multicycle.json")
+    if not ecmwf_validation:
+        ecmwf_validation = read_json(outputs / "ecmwf_station_validation.json")
     governance = read_json(root / "docs" / "GOVERNANCE_READINESS.json")
     cost_loss = read_json(outputs / "cost_loss_decision.json")
     if not cost_loss:
@@ -228,6 +230,7 @@ def evaluate(root: Path = ROOT, env: dict | None = None, gpu_available: bool | N
             "nwp_archives_missing": missing_nwp,
             "ecmwf_station_validation_status": ecmwf_status,
             "ecmwf_station_matches": ecmwf_matches,
+            "ecmwf_station_cycles": ecmwf_validation.get("n_cycles"),
         },
         "note": "Multi-model blend requires compatible archived GFS/GEFS/ECMWF fields and independent station validation.",
     }

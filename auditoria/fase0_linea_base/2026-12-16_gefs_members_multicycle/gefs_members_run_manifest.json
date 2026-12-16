@@ -1,0 +1,92 @@
+{
+  "schema": "ara-alert/hindcast-gefs-members-run/v1",
+  "generated_utc": "2026-12-16T12:14:59Z",
+  "catalog": "datos/hindcast/events_w1_2021_2026.csv",
+  "model": "NOAA GEFS 0.5 deg pgrb2b surface GUST, 31 members",
+  "probability_method": "member_fraction_ge_90",
+  "field": "w1_probability",
+  "value_mode": "probability",
+  "event_threshold_kmh": 90.0,
+  "max_gap_min": 90.0,
+  "threshold": 0.5,
+  "bootstrap": 1000,
+  "skip_fetch": true,
+  "status": "ok",
+  "steps": [
+    {
+      "command": [
+        "python3",
+        "./scripts/hindcast_catalog.py",
+        "--catalog",
+        "datos/hindcast/events_w1_2021_2026.csv",
+        "--out-observations",
+        "datos/hindcast/gefs_members_run/observations.csv",
+        "--out-audit",
+        "datos/hindcast/gefs_members_run/catalog_audit.json"
+      ],
+      "returncode": 0
+    },
+    {
+      "command": [
+        "Rscript",
+        "./scripts/build_verification_dataset.R",
+        "--snapshots-dir",
+        "datos/hindcast/gefs_members_run/snapshots",
+        "--observations",
+        "datos/hindcast/gefs_members_run/observations.csv",
+        "--field",
+        "w1_probability",
+        "--value-mode",
+        "probability",
+        "--max-gap-min",
+        "90.0",
+        "--out",
+        "datos/hindcast/gefs_members_run/verification_dataset.csv",
+        "--audit-out",
+        "datos/hindcast/gefs_members_run/verification_dataset_audit.json"
+      ],
+      "returncode": 0
+    },
+    {
+      "command": [
+        "Rscript",
+        "./scripts/verify_forecasts.R",
+        "--input",
+        "datos/hindcast/gefs_members_run/verification_dataset.csv",
+        "--threshold",
+        "0.5",
+        "--boot",
+        "1000",
+        "--out",
+        "datos/hindcast/gefs_members_run/verification_report.json"
+      ],
+      "returncode": 0
+    }
+  ],
+  "outputs": {
+    "observations": {
+      "path": "datos/hindcast/gefs_members_run/observations.csv",
+      "sha256": "01b9970a73aae7c1f756474ab9e177a73b272203fc7738415eb65288e4f2cfd8",
+      "rows": 151
+    },
+    "dataset": {
+      "path": "datos/hindcast/gefs_members_run/verification_dataset.csv",
+      "sha256": "1f948b0e98859fe6431a186c0f45d09a38bb3a26c5c9dbe0be26cd345a9c64b9",
+      "rows": 151
+    },
+    "dataset_audit": {
+      "path": "datos/hindcast/gefs_members_run/verification_dataset_audit.json",
+      "sha256": "e6336461039e4832d1520d663b1eb04b39598f0e7492f8311c6ee642acbf09ac"
+    },
+    "report": {
+      "path": "datos/hindcast/gefs_members_run/verification_report.json",
+      "sha256": "845823d6da5469c1c08ba50419ca592827a1b0c09c73ec6887d037d45247fa10"
+    }
+  },
+  "decode": {
+    "events_with_manifest": 151,
+    "snapshots_ok": 151,
+    "snapshots_error": 0,
+    "errors": {}
+  }
+}

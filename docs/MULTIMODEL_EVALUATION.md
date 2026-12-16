@@ -36,7 +36,34 @@ thresholds or the public alert contract.
 
 Command: `make hindcast-gefs`.
 
-## 3. ECMWF IFS Open Data station validation (one archived cycle)
+## 2.1 GEFS 31-member fraction hindcast (5 seasons, actual members)
+
+Scripts: `fetch_gefs_members_hindcast.py`,
+`hindcast_snapshot_gefs_members.R`, `hindcast_gefs_members_run.py`
+(`make hindcast-gefs-members`). For the same 151 observations it downloaded
+the surface GUST field of all **31 GEFS members** (`gec00`, `gep01`..`gep30`,
+0.5° `pgrb2bp5`) for the nearest 3-hourly lead and computed the real member
+fraction `P(GUST >= 90 km/h)`; 151/151 events downloaded, 0 errors.
+
+| Item | Value |
+|---|---:|
+| Members | 31 |
+| Verification rows / observations used | 151 / 151 |
+| Events / positives | 140 / 31 |
+| Rows with catalog cell | 151 / 151 |
+| Split | 88 train / 32 validation / 31 test |
+| Station-cell probability max | 0.000 (all 151 rows) |
+| POD / CSI / FAR | 0.000 / 0.000 / undefined |
+| Brier / BSS | 0.2053 / −0.2583 |
+
+The member field has nonzero exceedance cells elsewhere in the domain, but
+**no member reaches 90 km/h at any matched station cell** in the 151 rows.
+Thus the actual 31-member product confirms the negative result of the summary
+product at station scale; it is not a calibrated probability and does not
+unlock P2. Frozen under
+`auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/`.
+
+## 3. ECMWF IFS Open Data station validation (archived cycles)
 
 - **Data:** cycle 2026-12-15T18:00Z, leads 0/3/6 h, METAR tidy table built from
   the live archive (665 deduplicated station reports), **20 regional airport
@@ -49,12 +76,33 @@ Command: `make hindcast-gefs`.
   - `msl`: **0.629 / 1.131 / 1.153 hPa**; lead-3 correlation 0.800.
   - `wind_speed`: **4.286 / 5.945 / 3.413 km/h**; direction MAE
     **38.9 / 35.6 / 26.7°**.
-- **Limitation:** ECMWF Open Data is a rolling archive of recent cycles, so a
-  5-season historical W1 reforecast is not available from this source. This is
-  a descriptive one-cycle station diagnostic, **not** W1 POD/FAR/CSI or a
-  multi-season skill claim. The P2 `multimodel_blend` gate therefore still
-  remains blocked by archive span/coverage even though the ECMWF station
-  validation evidence is now present (`status=ok`, 31 matches ≥ 30).
+- **One-cycle limitation:** the single cycle above is a descriptive
+  station-point diagnostic, not W1 POD/FAR/CSI.
+
+### 3.1 Pooled archived cycles (8 cycles)
+
+`validate_ecmwf_stations.R --all-cycles` pools all available archived ECMWF
+Open Data cycles that overlap the live METAR archive. On 2026-12-16 this was
+**8 cycles** (2026-12-14T06Z through 2026-12-16T00Z), leads 0/3/6 h:
+**148 matched station-lead pairs** and **573 finite field comparisons**,
+`status: ok` (cycles are overlapping and not independent).
+
+| Field | Lead 0 h | Lead 3 h | Lead 6 h |
+|---|---:|---:|---:|
+| `2t` n / RMSE (C) / bias | 44 / 1.250 / +0.123 | 55 / 1.876 / +0.333 | 49 / 2.075 / +0.761 |
+| `msl` n / RMSE (hPa) / bias | 44 / 1.010 / +0.304 | 55 / 1.130 / −0.144 | 49 / 1.168 / −0.204 |
+| `wind_speed` n / RMSE (km/h) / bias | 44 / 9.990 / −3.662 | 55 / 7.151 / −2.425 | 49 / 10.277 / −3.905 |
+| `wind_direction` n / MAE (deg) | 38 / 41.43 | 45 / 45.17 | 41 / 48.93 |
+| `10fg` finite pairs | 2 | 2 | 1 |
+
+`10fg` has only 5 finite gust pairs across the archive (METAR gust reports are
+sparse); the large negative bias is suggestive of the same coarse-resolution
+gust under-estimate seen in GFS/GEFS, but the n is far too small to interpret
+as a score. ECMWF Open Data remains a rolling archive (~4 days) and cannot
+provide a multi-season historical W1 reforecast. The P2 `multimodel_blend`
+gate still remains blocked by archive span/coverage (4.13 days < 180,
+73.1 % < 90 %), although its station-validation evidence is now 8 cycles /
+148 matches (`status=ok`).
 
 ## 4. Satellite C13 motion-ensemble verification (production artifact)
 
@@ -95,14 +143,23 @@ with validation-selected `lambda=50`.
 | Shared harness BSS vs test prevalence | 0.0696 (95% CI −0.440 to 0.150) |
 | 0.5-threshold alerts | 0 (POD 0, FAR undefined) |
 
+Rerunning the same blend with the **actual 31-member GEFS mean/spread
+features** (`w1_features_members.csv`) gives nearly identical held-out results:
+Brier **0.1260**, BSS vs train prevalence **0.0893**, AUC **0.8154**, log loss
+0.4157, probabilities 0.143–0.309, 0 alerts at 0.5; shared-harness BSS 0.0687
+with 95 % CI −0.437 to 0.150. The member fraction itself is 0 at all matched
+station cells, so it adds a column but no station-level signal in this sample.
+
 This is an **exploratory candidate, not a skill claim or P2 unlock**. The
 ranking signal is suggestive (AUC ~0.81), but only five test positives exist,
 the Brier-skill confidence interval includes zero, probabilities are
 underconfident and no event reaches 0.5. Reliability on the test split is
 weak (three probability bins with 11/19/1 rows), so it cannot define operational
-thresholds. Status remains `exploratory_descriptive_not_p2_ready`; the artifact
-is frozen in `auditoria/fase0_linea_base/2026-12-16_w1_blend/` and reproduces
-with `make hindcast-w1-blend`.
+thresholds. Status remains `exploratory_descriptive_not_p2_ready`; the summary
+artifacts are in `auditoria/fase0_linea_base/2026-12-16_w1_blend/` and the
+member-feature rerun in
+`auditoria/fase0_linea_base/2026-12-16_gefs_members_multicycle/`. Reproduce
+with `make hindcast-w1-blend` and `make hindcast-w1-blend-members`.
 
 ## 6. Joint conclusion
 
@@ -110,8 +167,9 @@ None of the three models or the exploratory blend currently provides a
 calibrated W1 probability that would justify changing alert thresholds or
 unlocking P2:
 
-1. GFS deterministic and GEFS mean/spread both fail at 90 km/h due coarse
-   resolution; a raw threshold reduction produces unacceptable FAR.
+1. GFS deterministic, GEFS mean/spread summary and the actual 31-member GEFS
+   fraction all fail at 90 km/h at matched station cells due coarse resolution;
+   a raw threshold reduction produces unacceptable FAR.
 2. ECMWF Open Data gives a useful point diagnostic for temperature, pressure
    and wind over recent cycles, but has no season-long historical W1 archive
    from the open stream.
@@ -121,8 +179,9 @@ unlocking P2:
    rows/5 positives, but its uncertainty includes no skill and probabilities
    do not support an alert threshold.
 
-The next scientifically defensible steps are: fetch actual 31-member GEFS
-member fractions (instead of mean/spread summary) and evaluate on the same
-splits; add bias-corrected physical features; sustain a multi-season ECMWF
-archive; couple satellite features to W1 station/impact labels; and expand the
-sample before freezing the SAP or considering any operational threshold.
+Actual 31-member GEFS is now evaluated on the same splits and is also negative
+at 90 km/h. Remaining scientific steps are: bias-corrected physical features
+or higher-resolution convection-allowing models; sustain a multi-season ECMWF
+archive (the open rolling stream cannot provide one); couple satellite
+features to W1 station/impact labels; and expand the sample before freezing
+the SAP or considering any operational threshold.

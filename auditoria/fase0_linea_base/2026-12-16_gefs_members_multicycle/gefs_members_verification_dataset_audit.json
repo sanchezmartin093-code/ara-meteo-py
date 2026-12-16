@@ -1,0 +1,1492 @@
+{
+  "schema": "ara-alert/verification-dataset/v1",
+  "generated_utc": "2026-12-16T12:15:48Z",
+  "status": "ok",
+  "sufficiency": "ok",
+  "is_verification_result": false,
+  "mock": false,
+  "note": "This file describes the construction of the verification input only. It is not a skill assessment. Run scripts/verify_forecasts.R on the CSV to obtain metrics; fewer than 30 events are descriptive only (SAP §9).",
+  "inputs": {
+    "snapshots_dir": "datos/hindcast/gefs_members_run/snapshots",
+    "snapshots": {
+      "n_files": 151,
+      "n_loaded": 151,
+      "n_failed": 0,
+      "combined_sha256": "bc57c9ed33658c1cfcb0a87622702c97ddf042c0023e91e323928f2189433b2f",
+      "files": [
+        {
+          "file": "mvp_asos-neg-SARC-20220102T1200Z.json",
+          "sha256": "11c8f9024904b18534cd8e8b790d43cccf250bff2cf1a579494eca716776b2e8",
+          "bytes": 419666,
+          "status": "ok",
+          "issue_utc": "2022-01-02T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARC-20221019T1817Z.json",
+          "sha256": "1ff7fee8285830b70901beede37a02ed59671ccdd5ca0e3acc456e665a208053",
+          "bytes": 419429,
+          "status": "ok",
+          "issue_utc": "2022-10-19T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARC-20221217T1800Z.json",
+          "sha256": "8d88648c034d8bf9dfb8234f8f9452451320d9b8cfd3eb06044b49babb78a712",
+          "bytes": 420958,
+          "status": "ok",
+          "issue_utc": "2022-12-17T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARC-20240127T1800Z.json",
+          "sha256": "995ddaf94f6295b738365e15e73fb10f0e8045757c6db4de1ceb436ff3c6285e",
+          "bytes": 419849,
+          "status": "ok",
+          "issue_utc": "2024-01-27T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARC-20241009T1246Z.json",
+          "sha256": "0959550e4f34b3dfc7c272fe080a297f7a6145cc7996699330a350d4b7b76ada",
+          "bytes": 421942,
+          "status": "ok",
+          "issue_utc": "2024-10-09T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARC-20251209T1200Z.json",
+          "sha256": "ef9952573fbf4c7ced41eb8194ccce4d8670ec6089d54b02744fa0a2e8ca8ae6",
+          "bytes": 421497,
+          "status": "ok",
+          "issue_utc": "2025-12-09T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARE-20221009T1800Z.json",
+          "sha256": "981a090fad3303388a3a5ef5b1b777cc06c7d2dfe0bdeed772dd0f45d81ef9ef",
+          "bytes": 420121,
+          "status": "ok",
+          "issue_utc": "2022-10-09T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARE-20230126T1800Z.json",
+          "sha256": "6a233a4bd13c43ef3c623bce630ec452a9a15ad3e16378aca32f977333e9d11e",
+          "bytes": 422387,
+          "status": "ok",
+          "issue_utc": "2023-01-26T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARE-20231016T1800Z.json",
+          "sha256": "809c96f282e78ccd93ee3d8d330f0d232f2c0f093ca03c7cc69eec1c05723848",
+          "bytes": 419580,
+          "status": "ok",
+          "issue_utc": "2023-10-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARE-20240110T1200Z.json",
+          "sha256": "ef8ce3787f17f341a61396139cda3b2bdd6af13114e1d0ea0bef3ad8ce0cb952",
+          "bytes": 423023,
+          "status": "ok",
+          "issue_utc": "2024-01-10T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARE-20240315T1800Z.json",
+          "sha256": "4a7241d797dbdea4952839399d99189ce1f2cc2ecc6520860830c534bdbf4fe5",
+          "bytes": 420590,
+          "status": "ok",
+          "issue_utc": "2024-03-15T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARE-20250129T1830Z.json",
+          "sha256": "7f72eabf7116c7fe1f943e18f98941e0dbc6cf797710e2e304be2ed9768adf7d",
+          "bytes": 421646,
+          "status": "ok",
+          "issue_utc": "2025-01-29T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARE-20250228T1800Z.json",
+          "sha256": "b3a3ac39166fd440402c00ebdffa7b99047e2e104eee0650e56cfbac9094a3db",
+          "bytes": 420541,
+          "status": "ok",
+          "issue_utc": "2025-02-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARE-20251022T1200Z.json",
+          "sha256": "29a538cd2d79f01990b938a317f3889bed16e94274bd88a34e944b879afaa082",
+          "bytes": 420160,
+          "status": "ok",
+          "issue_utc": "2025-10-22T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARE-20260225T1800Z.json",
+          "sha256": "c1c21d3e24aaf2630c18446e72042fa95a0321dd69c784f3d413f3a349f148cd",
+          "bytes": 420337,
+          "status": "ok",
+          "issue_utc": "2026-02-25T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARF-20211222T1200Z.json",
+          "sha256": "cb232f3be0caa5648fd689b4eb8da99d2ced621312aca3622e846021842b2ee8",
+          "bytes": 424688,
+          "status": "ok",
+          "issue_utc": "2021-12-22T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARF-20220212T1800Z.json",
+          "sha256": "58a58845316ad24cdf3ac795ae70db9888c455314da8bb14239cd48e608fd7ba",
+          "bytes": 420741,
+          "status": "ok",
+          "issue_utc": "2022-02-12T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARF-20220305T1800Z.json",
+          "sha256": "13c918bf7da5642b3f4a124ecf25835b305f02e5d2f15cb97a45c9dbbd999540",
+          "bytes": 419736,
+          "status": "ok",
+          "issue_utc": "2022-03-05T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARF-20241031T1800Z.json",
+          "sha256": "7ac27d2eac860a757cf866f5be92fc78296a723e488c086233da577df8f9964e",
+          "bytes": 422729,
+          "status": "ok",
+          "issue_utc": "2024-10-31T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARF-20250216T1800Z.json",
+          "sha256": "5062f047d8ca6f219737da476e18421f79fc6711eccd5bbef2af69c0b692e866",
+          "bytes": 418692,
+          "status": "ok",
+          "issue_utc": "2025-02-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20221005T1820Z.json",
+          "sha256": "a4502e75040236fe248c4e5c203558d4df426077b92fe1d571728e150106bdb8",
+          "bytes": 419808,
+          "status": "ok",
+          "issue_utc": "2022-10-05T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20230103T1835Z.json",
+          "sha256": "826a367815a49c22d24db13da5d959132360c6b06234359fe5b50204afd178ea",
+          "bytes": 426077,
+          "status": "ok",
+          "issue_utc": "2023-01-03T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20230223T1814Z.json",
+          "sha256": "2694e411f9d92c020bbf7772be2e61001084bacf08f8dfa27d6d96b1d3154fc2",
+          "bytes": 420410,
+          "status": "ok",
+          "issue_utc": "2023-02-23T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20231017T1800Z.json",
+          "sha256": "78c176bb4d637f05ad51354805b85db2dce878e43ad10705c22a99f86c3a81c1",
+          "bytes": 418386,
+          "status": "ok",
+          "issue_utc": "2023-10-17T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20231207T1207Z.json",
+          "sha256": "3e6fae1710665e82899b927b1933a4ed437b63cf0b505db67800c60806ec298f",
+          "bytes": 422095,
+          "status": "ok",
+          "issue_utc": "2023-12-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20240109T1800Z.json",
+          "sha256": "ab58c42a16495c08605e68ad13f40ed90d5b39f6b6e0ce0e4bbc46ebe5dc65cd",
+          "bytes": 425097,
+          "status": "ok",
+          "issue_utc": "2024-01-09T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20240213T1800Z.json",
+          "sha256": "b51bf18265e64c6c87c0c2c1024af1cddc308724e60fd8938b3d7eeba46c3e81",
+          "bytes": 421981,
+          "status": "ok",
+          "issue_utc": "2024-02-13T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20240307T1813Z.json",
+          "sha256": "a7617dd35e453c4697aeee1507b747e579f5f939a188681c06adf8585c49f016",
+          "bytes": 419686,
+          "status": "ok",
+          "issue_utc": "2024-03-07T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20250102T1841Z.json",
+          "sha256": "114b8b628ccd4d6d96a1e84c99102e324bb388e2cf9cbfb89004f77a336c230c",
+          "bytes": 419890,
+          "status": "ok",
+          "issue_utc": "2025-01-02T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20250322T1200Z.json",
+          "sha256": "fbe151774b8b4e725fa26c7ae5dbec65815e6253fb33f221966b4a4afc2be63e",
+          "bytes": 420416,
+          "status": "ok",
+          "issue_utc": "2025-03-22T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20251107T1800Z.json",
+          "sha256": "34388df2e00b68b90af82d6c384d609fd3f61256d34394240006a85f983cf16d",
+          "bytes": 419906,
+          "status": "ok",
+          "issue_utc": "2025-11-07T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20251215T1843Z.json",
+          "sha256": "2ca4904271e0d31be99e1ce32fe7692a4dd25270374b42433c754a0d719b2e1a",
+          "bytes": 423576,
+          "status": "ok",
+          "issue_utc": "2025-12-15T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20260101T1809Z.json",
+          "sha256": "d2c6391165715dd27795dab28a73f07a98e81587ba1835273264ad41a38f82cb",
+          "bytes": 421679,
+          "status": "ok",
+          "issue_utc": "2026-01-01T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARI-20260316T1857Z.json",
+          "sha256": "5636e480818e82654e10b50971b470d9ccf0d2b84040fab6f3beec443e927d1f",
+          "bytes": 419911,
+          "status": "ok",
+          "issue_utc": "2026-03-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARP-20250327T1842Z.json",
+          "sha256": "c6dc5fbefdd8d46018c62a41993b4e3f96973c3f390761773a6dc906a090cbd4",
+          "bytes": 420855,
+          "status": "ok",
+          "issue_utc": "2025-03-27T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SARP-20260323T1830Z.json",
+          "sha256": "0fd19d2c7e1c3b8cac33c965b0b427c76e9612cbcd3b43140f0bf42d974ef356",
+          "bytes": 420490,
+          "status": "ok",
+          "issue_utc": "2026-03-23T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20221005T1200Z.json",
+          "sha256": "9c6dffff5de0216da6ff967ade5b5267da8be05038c4859577a1a025b0fa884e",
+          "bytes": 417368,
+          "status": "ok",
+          "issue_utc": "2022-10-05T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20221110T1800Z.json",
+          "sha256": "cebe1908f03feeabedb7d75f22d6b49947302e98547a4d4a9977887377cf8077",
+          "bytes": 420703,
+          "status": "ok",
+          "issue_utc": "2022-11-10T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20221212T1800Z.json",
+          "sha256": "79a265a75b58d25d5d46f28c5015e2610abd1901a7c757b9b49ea5d394bd70ca",
+          "bytes": 420661,
+          "status": "ok",
+          "issue_utc": "2022-12-12T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20230110T1200Z.json",
+          "sha256": "19dfc1d473e4036a0572afe270541c71df712e179f61eb80d873dc073698b50f",
+          "bytes": 420388,
+          "status": "ok",
+          "issue_utc": "2023-01-10T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20230209T1200Z.json",
+          "sha256": "2b4c06a08395e63ec201a19761916cd391d81da00dbf6badcdd265ea85193ece",
+          "bytes": 419342,
+          "status": "ok",
+          "issue_utc": "2023-02-09T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20230303T1800Z.json",
+          "sha256": "01437bb01b135aa4d8c1e933a27edaa2bc41fafbf70a9a183286d9f4ab361d41",
+          "bytes": 420251,
+          "status": "ok",
+          "issue_utc": "2023-03-03T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20231003T1200Z.json",
+          "sha256": "404dba9d82ac31ef42efc1a0c035312aa1caa13e15ec414beb68e7e6c0ed92f3",
+          "bytes": 419653,
+          "status": "ok",
+          "issue_utc": "2023-10-03T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20231104T1200Z.json",
+          "sha256": "e136863e8dddcebcb3428894f30534f680a35e626856c602cdf9e935be80f87c",
+          "bytes": 427554,
+          "status": "ok",
+          "issue_utc": "2023-11-04T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20231205T1200Z.json",
+          "sha256": "806e24416cc8080cff07e5cbb66fabfed40206df398cbe3f31b11d5468fc5471",
+          "bytes": 424899,
+          "status": "ok",
+          "issue_utc": "2023-12-05T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20240102T1200Z.json",
+          "sha256": "f86d63ae5853067a1491ba7dfbcfa41d29e36889b22e61e73a9c1e86d7045ec5",
+          "bytes": 420784,
+          "status": "ok",
+          "issue_utc": "2024-01-02T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20240202T1200Z.json",
+          "sha256": "4bb417f476a6600527d43fff850024749944998613cff0489483bf189dc6f5a0",
+          "bytes": 420435,
+          "status": "ok",
+          "issue_utc": "2024-02-02T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20240304T1200Z.json",
+          "sha256": "66be9cc94b9ba2b1b87fae8831727da9eece81d4610849fef20900d4dc853437",
+          "bytes": 420125,
+          "status": "ok",
+          "issue_utc": "2024-03-04T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20241001T1800Z.json",
+          "sha256": "a10eefd0f9b29f144180d61dcae4eca82c31ee4d2104d42c8dfc8c7a02bfebf2",
+          "bytes": 419035,
+          "status": "ok",
+          "issue_utc": "2024-10-01T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20241102T1200Z.json",
+          "sha256": "46e2dd9932ec44aacbe15d7d037e6d88df877840bbf01b7c41acae05e589166b",
+          "bytes": 420481,
+          "status": "ok",
+          "issue_utc": "2024-11-02T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20241213T1200Z.json",
+          "sha256": "fcd6790cd7561e5fef1d41e0c9b58c050af8df7adca44b5ff1fa9c8b50a411a0",
+          "bytes": 419222,
+          "status": "ok",
+          "issue_utc": "2024-12-13T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20250110T1800Z.json",
+          "sha256": "183b7c128ea1021e5a0e8b816148f87ba1d91dbe0ccf3acc4b0b99abb5c6cae5",
+          "bytes": 421768,
+          "status": "ok",
+          "issue_utc": "2025-01-10T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20250201T1800Z.json",
+          "sha256": "83bf343d7c6a09431799d422a8aab47bdc1cee619601045957c402cb5d3642ca",
+          "bytes": 424258,
+          "status": "ok",
+          "issue_utc": "2025-02-01T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20250304T1200Z.json",
+          "sha256": "870fa10dc88e75621ae4d8c6754a5b940fed61b53eef5acda2d485403b911333",
+          "bytes": 420091,
+          "status": "ok",
+          "issue_utc": "2025-03-04T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20251002T1800Z.json",
+          "sha256": "39f37a5cd4ba5e25ab05ef8f0e29199a4dbb493fc1bb2cdb48a8f5ed9d268394",
+          "bytes": 419232,
+          "status": "ok",
+          "issue_utc": "2025-10-02T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20251108T1200Z.json",
+          "sha256": "8556e4068f2ad0d94e5c417705f193b2854b85d76958a21f236653a8b92666fe",
+          "bytes": 420305,
+          "status": "ok",
+          "issue_utc": "2025-11-08T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20251208T1200Z.json",
+          "sha256": "240037b178db07d7390f73fb4a439e6f95bbf1b43f0b04566de2cbc6a01225aa",
+          "bytes": 419998,
+          "status": "ok",
+          "issue_utc": "2025-12-08T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20260104T1800Z.json",
+          "sha256": "25cb7b71a13684fb8253c5e3509535b8050cf88e2f07bf7206fb881c475b5f09",
+          "bytes": 423032,
+          "status": "ok",
+          "issue_utc": "2026-01-04T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20260201T1800Z.json",
+          "sha256": "7f0a4cca19f73ba6ef71109aa7c7fa774e173baf4bdf585324d8f98cfe1a3021",
+          "bytes": 421737,
+          "status": "ok",
+          "issue_utc": "2026-02-01T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBCA-20260302T1200Z.json",
+          "sha256": "333c810c11126c73d801ecc4772e74771650f538d7d8374bb7303870acbe2845",
+          "bytes": 421056,
+          "status": "ok",
+          "issue_utc": "2026-03-02T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20211001T1240Z.json",
+          "sha256": "befecfc3f4093a45b6c99ff7cab3242fb949a9cab60d505bd192230290d1b43e",
+          "bytes": 420235,
+          "status": "ok",
+          "issue_utc": "2021-10-01T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20211115T1800Z.json",
+          "sha256": "9242fcb0a14b3d340d060522efb5a9bb5618d1439be2a67a118fc9010a9650a8",
+          "bytes": 420434,
+          "status": "ok",
+          "issue_utc": "2021-11-15T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20220103T1200Z.json",
+          "sha256": "dfb1413c385a6c1868d94deb925458d55785404caecb98ed341a1dad2301110e",
+          "bytes": 423248,
+          "status": "ok",
+          "issue_utc": "2022-01-03T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20220207T1238Z.json",
+          "sha256": "41e425957a996a1a2bd06a5ce3ea72e106dd3ccd4323ca5a5d033557788b09d9",
+          "bytes": 421434,
+          "status": "ok",
+          "issue_utc": "2022-02-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20220304T1847Z.json",
+          "sha256": "b4b29d4e9981ef5c4365946daf735367ba7fce30d174f14f5b4bb99f2e8b55ce",
+          "bytes": 419536,
+          "status": "ok",
+          "issue_utc": "2022-03-04T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20221021T1800Z.json",
+          "sha256": "05796cb358155ff093d2946c89fa6e8b7d474c82a5dfe2e0c1e4ecff1a71cf77",
+          "bytes": 420652,
+          "status": "ok",
+          "issue_utc": "2022-10-21T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20221202T1800Z.json",
+          "sha256": "f7207cb00c20eb1bd1a7f822c344da363fb0a086bd1c2e0fde3007d54766c220",
+          "bytes": 420089,
+          "status": "ok",
+          "issue_utc": "2022-12-02T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20230103T1840Z.json",
+          "sha256": "a60d8c0839e98a61edeb9eb4432ea02b2e2564f5551b7e449e9710d6ca7c5cf8",
+          "bytes": 426077,
+          "status": "ok",
+          "issue_utc": "2023-01-03T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20230218T1800Z.json",
+          "sha256": "7aa06bb8ad3454ffae90e03a5f8a128f4d3eb5551e90d04c6c63880f31e6c230",
+          "bytes": 424242,
+          "status": "ok",
+          "issue_utc": "2023-02-18T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20231028T1800Z.json",
+          "sha256": "c7802980af0943fa3b4987910cc19f5050583c411d2faaff0f2365e07d7f9411",
+          "bytes": 420037,
+          "status": "ok",
+          "issue_utc": "2023-10-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20231113T1244Z.json",
+          "sha256": "c9754c4ba25570b980b1fb5f7e9d1cff5ba92ae0a680e2e5f168d505726551b7",
+          "bytes": 420608,
+          "status": "ok",
+          "issue_utc": "2023-11-13T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20231229T1235Z.json",
+          "sha256": "fae581b2af8695cbfb2df35aa5082de99407612365933270db455da4ce2656f0",
+          "bytes": 420320,
+          "status": "ok",
+          "issue_utc": "2023-12-29T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20240108T1847Z.json",
+          "sha256": "102a216b376d47505dfa83ccd6ab94454c7e164b4cd5d91074cf22fceb6c5680",
+          "bytes": 421600,
+          "status": "ok",
+          "issue_utc": "2024-01-08T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20240212T1800Z.json",
+          "sha256": "a7de053b50ddb66d0825b424ddd19b41744a7efa3f774ff8dc215a87cfd922e4",
+          "bytes": 419829,
+          "status": "ok",
+          "issue_utc": "2024-02-12T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20240307T1811Z.json",
+          "sha256": "9e4f964d921a27ec96da37eff77f669a179391088f5f2cd6e22d170048154b80",
+          "bytes": 419686,
+          "status": "ok",
+          "issue_utc": "2024-03-07T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20241104T1812Z.json",
+          "sha256": "39c27493dab2650769c7a7e98f46d906e83896b5227dcd796a5fedcd00834658",
+          "bytes": 419870,
+          "status": "ok",
+          "issue_utc": "2024-11-04T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20241207T1219Z.json",
+          "sha256": "1ab367dd4c01079ec1f5a0ce730d9c77dd57bdfcb973d1598dc0fed6ed9e90ef",
+          "bytes": 424644,
+          "status": "ok",
+          "issue_utc": "2024-12-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20250104T1805Z.json",
+          "sha256": "b3cddd1af37967a8ab9fdb4d357bc8f623f5cd5440071148ebcba1c6d27cadb3",
+          "bytes": 422535,
+          "status": "ok",
+          "issue_utc": "2025-01-04T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20250201T1807Z.json",
+          "sha256": "b71e5c08e79d9e83adefca2b74d13c6ca606d6de805cdc79744e1c969fdec30e",
+          "bytes": 424259,
+          "status": "ok",
+          "issue_utc": "2025-02-01T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20250309T1830Z.json",
+          "sha256": "c3fe6fcb0debc7060d430ae1352d851bb49b2bd0c8fc3ba767c824e9ff28eb62",
+          "bytes": 421433,
+          "status": "ok",
+          "issue_utc": "2025-03-09T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20251011T1241Z.json",
+          "sha256": "9a7be73e3b051ec4f1d6093a95e260b631d88bc289459a08d4f9732d20c4368e",
+          "bytes": 420674,
+          "status": "ok",
+          "issue_utc": "2025-10-11T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20251210T1212Z.json",
+          "sha256": "74d3cfb4bca34a0b6da57905565ad7a70567319e37ad4a61bc1d59b845b3be7a",
+          "bytes": 422479,
+          "status": "ok",
+          "issue_utc": "2025-12-10T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20260207T1800Z.json",
+          "sha256": "ff01c1edf9fd9286045d02afbfba2bce5bb41de92f11165e97efb2903f1769d1",
+          "bytes": 424302,
+          "status": "ok",
+          "issue_utc": "2026-02-07T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SBFI-20260321T1814Z.json",
+          "sha256": "57e1d4f52e690da49ffd65a62a3a013d8eb9e1ca2c69f1cb25b67b077923c25a",
+          "bytes": 419785,
+          "status": "ok",
+          "issue_utc": "2026-03-21T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20211024T1800Z.json",
+          "sha256": "94d611bc5bded9facc09a4f952a77d12c76e11fe87d9c9c7a636fbd2b9c83880",
+          "bytes": 418333,
+          "status": "ok",
+          "issue_utc": "2021-10-24T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20211125T1800Z.json",
+          "sha256": "b4086fd07e41827749bfef550150a040903844ac1d2235aa7e0655461d8e17dc",
+          "bytes": 420279,
+          "status": "ok",
+          "issue_utc": "2021-11-25T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20220129T1800Z.json",
+          "sha256": "235d1cea211f2bd75f0081f6af62dea47fa6b4354833ac4e66cfda48d0ac8fc6",
+          "bytes": 422354,
+          "status": "ok",
+          "issue_utc": "2022-01-29T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20220206T1800Z.json",
+          "sha256": "ec951ef6f96c5e01969e3611eb288fbace261562e64d162765e7461e8fed5d81",
+          "bytes": 419709,
+          "status": "ok",
+          "issue_utc": "2022-02-06T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20220324T1230Z.json",
+          "sha256": "54e5739d00c46ec49d592d0c8ec283c1f9b56b32e84eb599642de834640bf17b",
+          "bytes": 420345,
+          "status": "ok",
+          "issue_utc": "2022-03-24T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20221005T1800Z.json",
+          "sha256": "5d661657823af7e6ed43457beea8f0baa8fc29cbce729c3d6eeb52a2342cf605",
+          "bytes": 419806,
+          "status": "ok",
+          "issue_utc": "2022-10-05T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20221101T1800Z.json",
+          "sha256": "cffc936b145e936550a9ccb762d8531e84b37873b9f65484524ef2d2af912e7e",
+          "bytes": 419539,
+          "status": "ok",
+          "issue_utc": "2022-11-01T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20230331T1200Z.json",
+          "sha256": "136aa347d626f4c9680e001967917149b37fe40cbd6e8435537d3cb17fd33221",
+          "bytes": 418794,
+          "status": "ok",
+          "issue_utc": "2023-03-31T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20231004T1200Z.json",
+          "sha256": "3b33bc65acfcf9d7cf0bf6b9a44862d276f39f21c3a9c297cf84dfe4190ba54f",
+          "bytes": 419270,
+          "status": "ok",
+          "issue_utc": "2023-10-04T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20231111T1230Z.json",
+          "sha256": "b52ffa99c8a4d9149e28702c6705a375d4c0b8e2d9356ade5f07a7bd7339bdb9",
+          "bytes": 424690,
+          "status": "ok",
+          "issue_utc": "2023-11-11T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20241002T1200Z.json",
+          "sha256": "ccdae5a50b74c9d761bc833224c838f74f9e7610b8f243262710586bf816d8d8",
+          "bytes": 420265,
+          "status": "ok",
+          "issue_utc": "2024-10-02T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20241225T1800Z.json",
+          "sha256": "3ce45325a03460f066b91ea96b4a45d6cf68a6717926cf0c9a9825824668c7ef",
+          "bytes": 421652,
+          "status": "ok",
+          "issue_utc": "2024-12-25T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20250120T1800Z.json",
+          "sha256": "e67f01120b06872aa323708c5d0bedf0650829f66b83edde86a39ed0e20ea14a",
+          "bytes": 421432,
+          "status": "ok",
+          "issue_utc": "2025-01-20T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20250331T1835Z.json",
+          "sha256": "846ca2a8d81f30680ddc7da68c3c9a4ebb4e16f79344e723d046fc3bc71766d2",
+          "bytes": 419363,
+          "status": "ok",
+          "issue_utc": "2025-03-31T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20251028T1800Z.json",
+          "sha256": "a4b013bfe5a0a2dbf99470c21c26905a5327e90a44116ddeacc581a153ebe628",
+          "bytes": 419710,
+          "status": "ok",
+          "issue_utc": "2025-10-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20251107T1230Z.json",
+          "sha256": "29c6164a6d45ad41ca21d29f0ac021721c8cd48fa5fba938d9fd79d64d6ddd91",
+          "bytes": 420457,
+          "status": "ok",
+          "issue_utc": "2025-11-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGAS-20251210T1800Z.json",
+          "sha256": "ba30ea757cfeb243bbf1f95e0133c54e98e53f5a5c7cf0590a306ce95147c3b3",
+          "bytes": 421073,
+          "status": "ok",
+          "issue_utc": "2025-12-10T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGCO-20221031T1800Z.json",
+          "sha256": "b386121fc7789760586f7bf2c6f21cf33a6a48b0d126c46dc0b4053aa31cf29f",
+          "bytes": 420227,
+          "status": "ok",
+          "issue_utc": "2022-10-31T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGCO-20221102T1200Z.json",
+          "sha256": "22797dd9dd39f7028a39a8db0b098db3509584d4cee1d08f9d25bcfeb1a20bfb",
+          "bytes": 419339,
+          "status": "ok",
+          "issue_utc": "2022-11-02T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGCO-20241006T1800Z.json",
+          "sha256": "0b4b6d04d31f02741dd745bd81dcd06fe9d29b0ef31d9e011d294ba7a1af5476",
+          "bytes": 418924,
+          "status": "ok",
+          "issue_utc": "2024-10-06T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGEN-20221026T1800Z.json",
+          "sha256": "c22c25634037adff9f405da16c7414fc517b1401a8a18aa3a0d067542e9ada80",
+          "bytes": 418856,
+          "status": "ok",
+          "issue_utc": "2022-10-26T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGEN-20241024T1200Z.json",
+          "sha256": "c4ea89b238fa29d50ad92b061f77a94f57769c718c6a99ec8d73bf8ec5e491ed",
+          "bytes": 422798,
+          "status": "ok",
+          "issue_utc": "2024-10-24T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGEN-20241125T1230Z.json",
+          "sha256": "884bcef386ba7f73e1aab76affb09ea489997cf4d3d1307fdebfda71649c72a8",
+          "bytes": 420989,
+          "status": "ok",
+          "issue_utc": "2024-11-25T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20211015T1200Z.json",
+          "sha256": "fb5b14ef0988c9bb2f5ecb58695c5b12b98e7f0ecc0aba31f58f837f86bde7f8",
+          "bytes": 420808,
+          "status": "ok",
+          "issue_utc": "2021-10-15T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20211128T1800Z.json",
+          "sha256": "5f6045bc4e8e2a0ed45643d4c83cf66f8885a30a7c0d419b2df05f8017a0785c",
+          "bytes": 418505,
+          "status": "ok",
+          "issue_utc": "2021-11-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20220225T1820Z.json",
+          "sha256": "988c7b882427612edeb9fc1953dcf2a84e23c51f38afaa789a2a2da8cb62b25c",
+          "bytes": 419710,
+          "status": "ok",
+          "issue_utc": "2022-02-25T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20221128T1800Z.json",
+          "sha256": "84fd12ec4343525b209ea51332bd2e8a821ce2f623cd3c3666977579912b6222",
+          "bytes": 420624,
+          "status": "ok",
+          "issue_utc": "2022-11-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20230213T1800Z.json",
+          "sha256": "d2691af56fd0837f17f971950b8cbc9c2a188e5cf19e5f205418c9f671f13110",
+          "bytes": 422359,
+          "status": "ok",
+          "issue_utc": "2023-02-13T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20240225T1840Z.json",
+          "sha256": "1f5ba2917a4af692f02d58223f38b3f1294f00b8bbf9c393247a828bd4bd553b",
+          "bytes": 420564,
+          "status": "ok",
+          "issue_utc": "2024-02-25T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20241015T1838Z.json",
+          "sha256": "e89ba508c31e0a819278dffbfa9ec8050ad3875845fb1c3665f9d9581b4c80c3",
+          "bytes": 420146,
+          "status": "ok",
+          "issue_utc": "2024-10-15T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20251005T1200Z.json",
+          "sha256": "fcb690abfe4e47af56660cb311635a626741f2beeb548bd0fcab829efdd2b7e1",
+          "bytes": 420317,
+          "status": "ok",
+          "issue_utc": "2025-10-05T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20251107T1200Z.json",
+          "sha256": "8719a976bce15348b9c2898f70486be9d96cf867ca2f162816beb34dd0edc88d",
+          "bytes": 420455,
+          "status": "ok",
+          "issue_utc": "2025-11-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20251207T1840Z.json",
+          "sha256": "694d2448d15460813eb2c8e178395a128d20b03e18826d646d2307ff27a9211c",
+          "bytes": 420080,
+          "status": "ok",
+          "issue_utc": "2025-12-07T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20260129T1815Z.json",
+          "sha256": "f5c671aa73f9ed8c99ab3489ccf6671ee08ec338a26c2784666237b23a924ccd",
+          "bytes": 421496,
+          "status": "ok",
+          "issue_utc": "2026-01-29T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGES-20260316T1830Z.json",
+          "sha256": "270d5db753f86b66e76eb7832066a77cdd3623e3b836b5a947d96805dc989320",
+          "bytes": 419911,
+          "status": "ok",
+          "issue_utc": "2026-03-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-neg-SGPI-20260316T1800Z.json",
+          "sha256": "5b0f9f84c0a2c41420674527698720cb88309f8f9c219f003df321ad94f6ae60",
+          "bytes": 419909,
+          "status": "ok",
+          "issue_utc": "2026-03-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SARC-20211009T0800Z.json",
+          "sha256": "0eb5d5f94952d0c26741a4a6d72a000559e1cb414921a197bb0ddf565f1bd7cf",
+          "bytes": 420139,
+          "status": "ok",
+          "issue_utc": "2021-10-09T06:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARC-20230214T2144Z.json",
+          "sha256": "4ef2a0da51954da9c2b4f83d60172e9e5e66cc8b1706da72c9ae8098296676f3",
+          "bytes": 420563,
+          "status": "ok",
+          "issue_utc": "2023-02-14T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARC-20231118T0700Z.json",
+          "sha256": "ea06aa604ef63cec2729d892ecef3b7a08edabdafaf47707ab6be7774bd16427",
+          "bytes": 418668,
+          "status": "ok",
+          "issue_utc": "2023-11-18T06:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SARC-20240303T0815Z.json",
+          "sha256": "2246786ed1ca97066e50338f417a6c59ef8503f5416a749e763374e0de196135",
+          "bytes": 419515,
+          "status": "ok",
+          "issue_utc": "2024-03-03T06:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARC-20251128T1410Z.json",
+          "sha256": "16fbdbb00ded8d4f3fdb95f97cfe692694bcb2d856d91a56e16db0537438de20",
+          "bytes": 420287,
+          "status": "ok",
+          "issue_utc": "2025-11-28T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARE-20231229T0701Z.json",
+          "sha256": "092ac74284312b99fdfefa4b2766af16afeef6c3d9eb2a9a161401fbfd7fff9c",
+          "bytes": 412683,
+          "status": "ok",
+          "issue_utc": "2023-12-29T06:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SARE-20241202T0018Z.json",
+          "sha256": "2a2930a47bbda925b21def50b1f703f2454db3df0b6bfb8237172aaaa1e93275",
+          "bytes": 420218,
+          "status": "ok",
+          "issue_utc": "2024-12-02T00:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SARE-20251221T0810Z.json",
+          "sha256": "10d69d100f35145240c9c768acb60fd5b91710ca98850479f1c74b0862dbec1d",
+          "bytes": 420720,
+          "status": "ok",
+          "issue_utc": "2025-12-21T06:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARP-20220224T2040Z.json",
+          "sha256": "6f1db1157f1ba39460e6c2fc2381a8d5e5d95d9bbb3af45d1cb04707d36ec79e",
+          "bytes": 421329,
+          "status": "ok",
+          "issue_utc": "2022-02-24T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARP-20230330T0647Z.json",
+          "sha256": "47eb1533dea4bf3703771256003b9b38f52fcbaaa988f7be6becf744b566efe8",
+          "bytes": 419046,
+          "status": "ok",
+          "issue_utc": "2023-03-30T06:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SARP-20231116T0850Z.json",
+          "sha256": "9da08752b029805ec73d408c43afba70ef4989f0586fd0365ab762c16dc410d6",
+          "bytes": 420771,
+          "status": "ok",
+          "issue_utc": "2023-11-16T06:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARP-20231229T0940Z.json",
+          "sha256": "10b80e522d379873c4497c01ec2974637d853efd96bb5d8c1fe62e5298fe0aa2",
+          "bytes": 414447,
+          "status": "ok",
+          "issue_utc": "2023-12-29T06:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SARP-20260219T1935Z.json",
+          "sha256": "cdf56b9cb2d34379f54985daa835236d05b55e7fba23090f118f912aa37136a3",
+          "bytes": 419686,
+          "status": "ok",
+          "issue_utc": "2026-02-19T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SBCA-20240321T1400Z.json",
+          "sha256": "1459164b0b17b9f42a3eed998ef85650b0721e15f570cedfb366c2003ac9ff09",
+          "bytes": 417870,
+          "status": "ok",
+          "issue_utc": "2024-03-21T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SBCA-20241024T1700Z.json",
+          "sha256": "859948d575e7c9d81b3703114d5b22eef949c058867d1e2b4c48d39fdc47a255",
+          "bytes": 423608,
+          "status": "ok",
+          "issue_utc": "2024-10-24T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 6
+        },
+        {
+          "file": "mvp_asos-SBFI-20211128T1805Z.json",
+          "sha256": "e807cad03045a8580ddfab6b0a6760810e4783025a9ee8caec3703f9ed9a9682",
+          "bytes": 418506,
+          "status": "ok",
+          "issue_utc": "2021-11-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SBFI-20231004T0646Z.json",
+          "sha256": "5fd1dafbbc1b41b68a54652b7a0633c7c22504c26d2a83b1071f4910ed815e33",
+          "bytes": 419029,
+          "status": "ok",
+          "issue_utc": "2023-10-04T06:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SBFI-20241128T1913Z.json",
+          "sha256": "3e6fa329323b1a1f052ed272cc8185fa137e655e54268df64c6f410f533e7adb",
+          "bytes": 419386,
+          "status": "ok",
+          "issue_utc": "2024-11-28T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SBFI-20250129T1845Z.json",
+          "sha256": "548d7b5fae0aebf739ccae8eb6c58c46522b939d1649ca60b3dfc3a3369a33ff",
+          "bytes": 421646,
+          "status": "ok",
+          "issue_utc": "2025-01-29T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SBFI-20250207T2050Z.json",
+          "sha256": "a5f4252d74543301479b3c66489c4f661e5620306b86d58c361bcd0a8fd91a5d",
+          "bytes": 421258,
+          "status": "ok",
+          "issue_utc": "2025-02-07T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SBFI-20250207T2100Z.json",
+          "sha256": "09341aaa2dbebf37d2451bc1277d1b992bb0afb40cc70e228a427a0b1d924f93",
+          "bytes": 421257,
+          "status": "ok",
+          "issue_utc": "2025-02-07T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SBFI-20250223T1744Z.json",
+          "sha256": "7b0f6ecb38edca4f2f9f645bb984a087975757a8eda18fc4f11bd7322cd4d409",
+          "bytes": 422867,
+          "status": "ok",
+          "issue_utc": "2025-02-23T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 6
+        },
+        {
+          "file": "mvp_asos-SBFI-20250301T0337Z.json",
+          "sha256": "07cbb9a9a97ca5e0351a2189c176c967927256d7a108536ed65b75179c815a1b",
+          "bytes": 418557,
+          "status": "ok",
+          "issue_utc": "2025-03-01T00:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SBFI-20250305T2009Z.json",
+          "sha256": "e6c199782e7eb8dd1beb9394c7fed313933f578b4c7fe8392216726ecb91640d",
+          "bytes": 422278,
+          "status": "ok",
+          "issue_utc": "2025-03-05T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SBFI-20250309T1810Z.json",
+          "sha256": "101607c32620beb5f237e68952408fce88e6542c531d7a225c33d9f96f40d464",
+          "bytes": 421433,
+          "status": "ok",
+          "issue_utc": "2025-03-09T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SGAS-20220203T2102Z.json",
+          "sha256": "2f3f4afa21794d9475b4216d9ccfc5c5f0b2bed8e817a19df6e33a2e9b84dc1c",
+          "bytes": 419487,
+          "status": "ok",
+          "issue_utc": "2022-02-03T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        },
+        {
+          "file": "mvp_asos-SGAS-20240227T1645Z.json",
+          "sha256": "7388e34a42bf4b5feaea77f03aba01534b9a5e91eb09acef794a5cdc5a1a84bb",
+          "bytes": 421083,
+          "status": "ok",
+          "issue_utc": "2024-02-27T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 6
+        },
+        {
+          "file": "mvp_asos-SGAS-20250331T1840Z.json",
+          "sha256": "58b9707d4a7b9b19dacb6dcb32417412363e105721ff9d870b8b7da8d5e6a169",
+          "bytes": 419363,
+          "status": "ok",
+          "issue_utc": "2025-03-31T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SGAS-20251116T1841Z.json",
+          "sha256": "845cb39f8dc9395a08f39e9e9edd0d56978de10f6704c8649489fab57e9a90bb",
+          "bytes": 419401,
+          "status": "ok",
+          "issue_utc": "2025-11-16T18:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SGEN-20241107T1330Z.json",
+          "sha256": "5b9b859aac7479336e991952b5d2179871f049284f925fde87bfece19949af93",
+          "bytes": 421359,
+          "status": "ok",
+          "issue_utc": "2024-11-07T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 0
+        },
+        {
+          "file": "mvp_asos-SGES-20251116T1622Z.json",
+          "sha256": "ec9a0cd71bb1c0630c3edfaef9dbae1fbea87938b3c35d3c9ad4e609322a7989",
+          "bytes": 421303,
+          "status": "ok",
+          "issue_utc": "2025-11-16T12:00:00Z",
+          "grid_source": "py_frames",
+          "frames": 3
+        }
+      ]
+    },
+    "observations": {
+      "path": "datos/hindcast/gefs_members_run/observations.csv",
+      "sha256": "01b9970a73aae7c1f756474ab9e177a73b272203fc7738415eb65288e4f2cfd8",
+      "bytes": 14667,
+      "n_rows": 151,
+      "columns": ["station_id", "observed_at_utc", "lat", "lon", "observed", "regime", "quality_flag", "impact_level", "verification_cell_id"]
+    },
+    "catalog": {
+      "path": "datos/static/verification_catalog/verification_cells.csv",
+      "sha256": "816baace3b72cf51c20f5c9d2a09543b0b710b3bccec795753ee9cc13e65f7e2",
+      "n_rows": 90,
+      "status": "loaded"
+    }
+  },
+  "parameters": {
+    "field": "w1_probability",
+    "value_mode": "probability",
+    "event_threshold": 90,
+    "max_gap_min": 90,
+    "event_round_min": 60,
+    "default_regime": "unknown",
+    "lead_windows": ["0-30min", "30-120min", "2-6h", "6-18h"],
+    "pairing": "frame_valid_time_within_gap; snapshot issued at or before observation",
+    "grid_sampling": "nearest cell, no interpolation, py_frames preferred when valid",
+    "catalog_join": "station target first, then nearest containing 10 km box; no invented cell",
+    "split": "chronological event-time blocks: 60% train, 20% validation, 20% test; tied timestamps share a split"
+  },
+  "counts": {
+    "n_observations": 151,
+    "n_observations_with_rows": 151,
+    "n_skipped_observations": 0,
+    "n_rows": 151,
+    "n_events": 140,
+    "n_positive_rows": 31,
+    "n_negative_rows": 120,
+    "n_events_with_observed_event": 31,
+    "future_candidates_dropped": 0,
+    "rows_with_verification_cell_id": 151,
+    "rows_without_verification_cell_id": 0,
+    "observations_with_verification_cell_id": 151,
+    "observations_without_verification_cell_id": 0,
+    "rows_by_lead_window": {
+      "0-30min": 132,
+      "30-120min": 0,
+      "2-6h": 16,
+      "6-18h": 3
+    },
+    "rows_by_regime": {
+      "convective_wind": 151
+    },
+    "rows_by_impact_level": {
+      "1": 31,
+      "low": 120
+    },
+    "rows_by_split": {
+      "test": 31,
+      "train": 88,
+      "validation": 32
+    },
+    "skips_by_reason": [],
+    "window_failures_by_reason": []
+  },
+  "splits": {
+    "rule": "chronological event-time blocks: 60% train, 20% validation, 20% test; tied timestamps share a split",
+    "unique_event_times": 140,
+    "train_fraction": 0.6,
+    "validation_fraction": 0.2,
+    "status": "ok",
+    "by_split": {
+      "train": {
+        "rows": 88,
+        "events": 84,
+        "first_utc": "2021-10-01T12:00:00Z",
+        "last_utc": "2024-10-31T18:00:00Z"
+      },
+      "validation": {
+        "rows": 32,
+        "events": 28,
+        "first_utc": "2024-11-02T12:00:00Z",
+        "last_utc": "2025-10-02T18:00:00Z"
+      },
+      "test": {
+        "rows": 31,
+        "events": 28,
+        "first_utc": "2025-10-05T12:00:00Z",
+        "last_utc": "2026-03-23T18:00:00Z"
+      }
+    },
+    "leakage": {
+      "event_in_multiple_splits": false,
+      "timestamp_in_multiple_splits": false,
+      "train_strictly_before_validation": true,
+      "validation_strictly_before_test": true
+    }
+  },
+  "skips": [],
+  "outputs": {
+    "csv": {
+      "path": "datos/hindcast/gefs_members_run/verification_dataset.csv",
+      "sha256": "1f948b0e98859fe6431a186c0f45d09a38bb3a26c5c9dbe0be26cd345a9c64b9",
+      "bytes": 16381,
+      "n_rows": 151
+    },
+    "audit": {
+      "path": "datos/hindcast/gefs_members_run/verification_dataset_audit.json"
+    }
+  },
+  "provenance": {
+    "script": "build_verification_dataset.R",
+    "script_sha256": "8b3ea5e87f4daa9f7f7f77928cbc9fcdf99d6d60d8d3dbd8472d321401bb3e95",
+    "r_version": "R version 4.6.2 (2026-10-29)",
+    "platform": "aarch64-apple-darwin27.0.0"
+  },
+  "limitations": ["Absence of archived snapshots or station observations yields an empty table, not a negative result.", "forecast_prob is the sampled model probability field (0-1); it is not calibrated unless a calibration artifact says so.", "Snapshots are matched by frame valid time, not by an independent forecast issue log; the tolerance is declared.", "A station observation is used as binary truth only when observed is exactly 0 or 1.", "The chronological split is a reproducibility aid, not a substitute for the frozen SAP or a prospective shadow season.", "A missing catalog cell leaves verification_cell_id empty; it is never filled with a guessed identifier.", "This dataset is an input to verification, not a verification result."]
+}

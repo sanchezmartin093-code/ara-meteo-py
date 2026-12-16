@@ -146,6 +146,10 @@ make hindcast-gefs
 
 # GFS environmental fields + exploratory calibrated GFS/GEFS blend.
 make hindcast-w1-blend
+
+# Actual 31-member GEFS 0.5 deg member-fraction hindcast (5 seasons).
+make hindcast-gefs-members
+make hindcast-w1-blend-members
 ```
 
 The GEFS summary evaluation and the ECMWF/satellite companion results are in

@@ -34,6 +34,7 @@ datos/hindcast/raw/
 datos/hindcast/snapshots/
 datos/hindcast/w1_run/
 datos/hindcast/gefs_run/
+datos/hindcast/gefs_members_run/
 datos/hindcast/gfs_env/
 datos/hindcast/w1_blend/
 datos/hindcast/generated_events.csv
@@ -77,3 +78,4 @@ datos/outputs/metar_tidy_archive.csv
 datos/outputs/shadow_status.json
 datos/outputs/governance_status.json
 datos/outputs/p2_readiness.json
+datos/hindcast/w1_blend_members/
