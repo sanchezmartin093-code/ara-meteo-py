@@ -557,8 +557,8 @@ html, body {
 .rail-btn .lbl { font-size: 9px; font-weight: 700; color: var(--muted); margin-top: 2px; text-transform: uppercase; }
 
 .rail-btn.active {
-  background: #0e7490;
-  border-color: #67e8f9;
+  background: rgba(91, 155, 213, 0.2);
+  border-color: var(--accent);
 }
 .rail-btn.active .lbl { color: #fff; }
 
@@ -2248,24 +2248,14 @@ input[type="range"] {
    legend underneath. Above 700px the rail/legend layout is unchanged.
    ========================================================================== */
 @media (max-width: 700px) {
-  /* The sheet lives inside the fixed rail wrapper, which is itself a stacking
-     context; raise it while open so it clears the timeline dock (z-index 16). */
-  .left-layers-wrap.layers-open { z-index: 60; }
-
-  /* Keep the toggle button usable above the backdrop. */
-  .left-layers-wrap.layers-open .circle-icon-btn { z-index: 56; }
-
+  /* Keep legend floating beside the rail without blurring or blocking the map. */
   .layers-sheet-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 54;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: rgba(2, 6, 23, 0.55);
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
-    cursor: default;
+    display: none !important;
+  }
+  .sat-legend {
+    width: min(232px, calc(100vw - 84px));
+    max-height: min(56vh, 360px);
+    top: 48px;
   }
 
   .layers-panel.mobile-sheet {

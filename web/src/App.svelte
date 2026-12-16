@@ -1107,6 +1107,7 @@
     }
     satVisible = !satVisible;
     if (satVisible) {
+      layersOpen = true;
       void loadSatFrames();
     } else {
       stopSatPlay();
