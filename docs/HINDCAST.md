@@ -143,6 +143,9 @@ make hindcast-w1
 
 # GEFS 0.25 deg ensemble mean/spread Gaussian-summary W1 hindcast (5 seasons).
 make hindcast-gefs
+
+# GFS environmental fields + exploratory calibrated GFS/GEFS blend.
+make hindcast-w1-blend
 ```
 
 The GEFS summary evaluation and the ECMWF/satellite companion results are in

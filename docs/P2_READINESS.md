@@ -59,7 +59,10 @@ The report is written to `datos/outputs/p2_readiness.json` and never changes
   31 matches in the 2026-12-15T18Z cycle) and all live NWP artifacts present,
   but still lacks the verified multi-season archive (4 days < 180 / coverage
   73% < 90%); GEFS summary and deterministic GFS W1 baselines are negative at
-  90 km/h.
+  90 km/h, and the exploratory GFS+GEFS logistic blend (test n=31, 5 positives;
+  Brier 0.1259, AUC 0.8077, Brier-skill 95% CI includes zero) is explicitly
+  `exploratory_descriptive_not_p2_ready`, not a calibrated operational
+  probability.
 - NASA Earthdata credentials for IMERG Final are absent; radar (SINARAME/DMH)
   has no operational archive or usable beam for low-level rain.
 - No CUDA GPU on the current VPS; CPU/ONNX is available for inference of small

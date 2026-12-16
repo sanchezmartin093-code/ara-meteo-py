@@ -77,6 +77,17 @@ class TestHindcastFetch(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("selftest: OK", proc.stdout)
 
+    def test_gfs_env_fetch_selftest(self):
+        proc = run(["scripts/fetch_gfs_env_hindcast.py", "--selftest"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("selftest: OK", proc.stdout)
+
+    def test_w1_feature_and_blend_selftests(self):
+        for script in ("scripts/build_w1_feature_table.R", "scripts/fit_w1_calibrated_blend.R"):
+            proc = subprocess.run(["Rscript", script, "--selftest"], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("selftest: OK", proc.stdout)
+
     def test_impacts_selftest(self):
         proc = run(["scripts/hindcast_impacts.py", "--selftest"])
         self.assertEqual(proc.returncode, 0, proc.stderr)

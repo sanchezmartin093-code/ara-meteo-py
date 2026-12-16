@@ -68,10 +68,47 @@ non-overlapping triples and leave-one-case-out spread selection:
   cold-cloud brightness-temperature proxy, not W1 station/impact truth. It does
   not unlock `ensemble_calibration`.
 
-## 5. Joint conclusion
+## 5. Exploratory calibrated multi-model blend (GFS env + GEFS summary)
 
-None of the three models currently provides a calibrated W1 probability that
-would justify changing alert thresholds or unlocking P2:
+After showing that raw deterministic GFS and GEFS summary fail at the 90 km/h
+threshold, we scripted an exploratory **L2-regularised logistic blend** in
+`scripts/fit_w1_calibrated_blend.R` using 151 station events and eight
+physically motivated features:
+
+- GFS 0.25°: `gfs_gust_kmh`, `gfs_mucape_jkg`, `gfs_cin_jkg`, `gfs_shear_ms`,
+  `gfs_sallj_flag`, `gfs_pwat_mm`;
+- GEFS 0.25° summary: `gefs_mean_kmh`, `gefs_spread_kmh`.
+
+Features come from the frozen W1 feature table (`make hindcast-w1-blend`);
+scaling is fitted on train only; `lambda` is selected on validation only; the
+test split is untouched. Splits: **88 train / 32 validation / 31 test**
+(positives: 15 / 11 / 5). The final model refits on train+validation (120 rows)
+with validation-selected `lambda=50`.
+
+| Metric (test split, n=31, 5 positives) | Value |
+|---|---:|
+| Brier | 0.1259 |
+| BSS vs train prevalence | 0.0902 |
+| AUC | 0.8077 |
+| Log loss | 0.4153 |
+| Probability range | 0.141–0.311 |
+| Shared harness BSS vs test prevalence | 0.0696 (95% CI −0.440 to 0.150) |
+| 0.5-threshold alerts | 0 (POD 0, FAR undefined) |
+
+This is an **exploratory candidate, not a skill claim or P2 unlock**. The
+ranking signal is suggestive (AUC ~0.81), but only five test positives exist,
+the Brier-skill confidence interval includes zero, probabilities are
+underconfident and no event reaches 0.5. Reliability on the test split is
+weak (three probability bins with 11/19/1 rows), so it cannot define operational
+thresholds. Status remains `exploratory_descriptive_not_p2_ready`; the artifact
+is frozen in `auditoria/fase0_linea_base/2026-12-16_w1_blend/` and reproduces
+with `make hindcast-w1-blend`.
+
+## 6. Joint conclusion
+
+None of the three models or the exploratory blend currently provides a
+calibrated W1 probability that would justify changing alert thresholds or
+unlocking P2:
 
 1. GFS deterministic and GEFS mean/spread both fail at 90 km/h due coarse
    resolution; a raw threshold reduction produces unacceptable FAR.
@@ -80,8 +117,12 @@ would justify changing alert thresholds or unlocking P2:
    from the open stream.
 3. Satellite C13 verification is descriptive over 3 days and targets a proxy,
    not surface W1 truth.
+4. The GFS+GEFS logistic blend shows exploratory ranking signal on 31 test
+   rows/5 positives, but its uncertainty includes no skill and probabilities
+   do not support an alert threshold.
 
 The next scientifically defensible steps are: fetch actual 31-member GEFS
-fields (or bias-corrected ensemble features) and evaluate member fractions on
-the same event-level splits; sustain a multi-season ECMWF archive; and couple
-satellite features to W1 station/impact labels before any calibration claim.
+member fractions (instead of mean/spread summary) and evaluate on the same
+splits; add bias-corrected physical features; sustain a multi-season ECMWF
+archive; couple satellite features to W1 station/impact labels; and expand the
+sample before freezing the SAP or considering any operational threshold.

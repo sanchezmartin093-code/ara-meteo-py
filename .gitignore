@@ -34,6 +34,8 @@ datos/hindcast/raw/
 datos/hindcast/snapshots/
 datos/hindcast/w1_run/
 datos/hindcast/gefs_run/
+datos/hindcast/gfs_env/
+datos/hindcast/w1_blend/
 datos/hindcast/generated_events.csv
 datos/hindcast/impacts_audit.json
 datos/hindcast/observations.csv
