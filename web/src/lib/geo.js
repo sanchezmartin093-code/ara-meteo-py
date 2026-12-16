@@ -3,104 +3,104 @@ export const LAYER_META = {
     short: "Amenaza",
     full: "Amenaza combinada — máximo de las 5 capas (0–100)",
     cuts: [
-      { color: "#22c55e", label: "<30 Bajo", meaning: "Ninguna capa supera el umbral bajo. Sin color = por debajo del umbral." },
-      { color: "#eab308", label: "30–54 Moderado", meaning: "Al menos una capa alcanza nivel moderado." },
-      { color: "#f97316", label: "55–74 Alto", meaning: "Al menos una capa alcanza nivel alto; revisá cuál." },
-      { color: "#ef4444", label: "≥75 Muy alto", meaning: "Al menos una capa alcanza nivel muy alto. Es el máximo de lluvia, convección, viento, granizo y raudal; no es una probabilidad." },
+      { color: "#64748b", label: "<30 Bajo", meaning: "Ninguna capa supera el umbral bajo. Sin color = por debajo del umbral." },
+      { color: "#d4a03c", label: "30–54 Moderado", meaning: "Al menos una capa alcanza nivel moderado." },
+      { color: "#d96b27", label: "55–74 Alto", meaning: "Al menos una capa alcanza nivel alto; revisá cuál." },
+      { color: "#b83232", label: "≥75 Muy alto", meaning: "Al menos una capa alcanza nivel muy alto. Es el máximo de lluvia, convección, viento, granizo y raudal; no es una probabilidad." },
     ],
   },
   rain: {
     short: "Lluvia intensa",
     full: "Lluvia intensa — prob. GEFS ≥15 mm/h (0–100)",
     cuts: [
-      { color: "#22c55e", label: "<30% Baja", meaning: "Probabilidad baja de lluvia ≥15 mm/h. No es lluvia acumulada ni P(≥1 mm/h)." },
-      { color: "#eab308", label: "30–54% Moderada", meaning: "Probabilidad moderada de lluvia ≥15 mm/h; revisá la capa de intensidad GFS (mm/h)." },
-      { color: "#f97316", label: "55–74% Alta", meaning: "Probabilidad alta de lluvia ≥15 mm/h; encharcamientos posibles." },
-      { color: "#ef4444", label: "≥75% Muy alta", meaning: "Probabilidad muy alta de lluvia ≥15 mm/h. La alerta de lluvia torrencial usa P(≥30 mm/h) y requiere dos disparadores." },
+      { color: "#5c8ab8", label: "<30% Baja", meaning: "Probabilidad baja de lluvia ≥15 mm/h. No es lluvia acumulada ni P(≥1 mm/h)." },
+      { color: "#3b6ea5", label: "30–54% Moderada", meaning: "Probabilidad moderada de lluvia ≥15 mm/h; revisá la capa de intensidad GFS (mm/h)." },
+      { color: "#254b82", label: "55–74% Alta", meaning: "Probabilidad alta de lluvia ≥15 mm/h; encharcamientos posibles." },
+      { color: "#3b2066", label: "≥75% Muy alta", meaning: "Probabilidad muy alta de lluvia ≥15 mm/h. La alerta de lluvia torrencial usa P(≥30 mm/h) y requiere dos disparadores." },
     ],
   },
   rain_rate: {
     short: "Lluvia",
     full: "Lluvia — intensidad GFS (mm/h)",
     cuts: [
-      { color: "#22c55e", label: "0–2 mm/h", meaning: "Lluvia leve." },
-      { color: "#eab308", label: "2–10 mm/h", meaning: "Lluvia moderada." },
-      { color: "#f97316", label: "10–25 mm/h", meaning: "Lluvia intensa." },
-      { color: "#ef4444", label: "25–50 mm/h", meaning: "Lluvia muy intensa." },
-      { color: "#b91c1c", label: "≥50 mm/h", meaning: "Lluvia extrema." },
+      { color: "#6c8ea8", label: "0–2 mm/h", meaning: "Lluvia leve." },
+      { color: "#4c78a8", label: "2–10 mm/h", meaning: "Lluvia moderada." },
+      { color: "#2d598a", label: "10–25 mm/h", meaning: "Lluvia intensa." },
+      { color: "#1d3b6e", label: "25–50 mm/h", meaning: "Lluvia muy intensa." },
+      { color: "#3b2066", label: "≥50 mm/h", meaning: "Lluvia extrema." },
     ],
   },
   storm: {
     short: "Convección",
     full: "Convección — probabilidad de tormenta organizada (GFS+GOES)",
     cuts: [
-      { color: "#22c55e", label: "<30% Baja", meaning: "Probabilidad baja de convección organizada." },
-      { color: "#eab308", label: "30–54% Media", meaning: "Probabilidad media de tormentas aisladas." },
-      { color: "#f97316", label: "55–74% Alta", meaning: "Probabilidad alta de tormenta activa; evitar espacios abiertos." },
-      { color: "#ef4444", label: "≥75% Muy alta", meaning: "Probabilidad muy alta de núcleo convectivo severo." },
+      { color: "#8c8568", label: "<30% Baja", meaning: "Probabilidad baja de convección organizada." },
+      { color: "#c99a42", label: "30–54% Media", meaning: "Probabilidad media de tormentas aisladas." },
+      { color: "#d46b27", label: "55–74% Alta", meaning: "Probabilidad alta de tormenta activa; evitar espacios abiertos." },
+      { color: "#9e2a2b", label: "≥75% Muy alta", meaning: "Probabilidad muy alta de núcleo convectivo severo." },
     ],
   },
   wind_gust: {
     short: "Viento",
     full: "Ráfagas ≥70 km/h — probabilidad",
     cuts: [
-      { color: "#22c55e", label: "<30% Baja", meaning: "Probabilidad baja de ráfagas ≥70 km/h. No es la velocidad esperada." },
-      { color: "#eab308", label: "30–54% Media", meaning: "Probabilidad media de ráfagas ≥70 km/h." },
-      { color: "#f97316", label: "55–74% Alta", meaning: "Probabilidad alta de ráfagas ≥70 km/h; asegurar objetos." },
-      { color: "#ef4444", label: "≥75% Muy alta", meaning: "Probabilidad muy alta de ráfagas ≥70 km/h; riesgo de árboles y techos." },
+      { color: "#5b849e", label: "<30% Baja", meaning: "Probabilidad baja de ráfagas ≥70 km/h. No es la velocidad esperada." },
+      { color: "#716b9c", label: "30–54% Media", meaning: "Probabilidad media de ráfagas ≥70 km/h." },
+      { color: "#8b538c", label: "55–74% Alta", meaning: "Probabilidad alta de ráfagas ≥70 km/h; asegurar objetos." },
+      { color: "#a13b6e", label: "≥75% Muy alta", meaning: "Probabilidad muy alta de ráfagas ≥70 km/h; riesgo de árboles y techos." },
     ],
   },
   wind_speed: {
     short: "Viento",
     full: "Viento — ráfaga GFS (km/h)",
     cuts: [
-      { color: "#22c55e", label: "0–20 km/h", meaning: "Ráfaga débil; sin impacto esperado." },
-      { color: "#eab308", label: "20–40 km/h", meaning: "Ráfaga moderada; mueve objetos sueltos y ramas pequeñas." },
-      { color: "#f97316", label: "40–60 km/h", meaning: "Ráfaga fuerte; ramas en movimiento y dificultad para caminar." },
-      { color: "#ef4444", label: "60–80 km/h", meaning: "Ráfaga dañina; ramas, árboles jóvenes y cortes puntuales." },
-      { color: "#b91c1c", label: "≥80 km/h", meaning: "Ráfaga muy dañina; árboles, techos y red eléctrica." },
+      { color: "#5b849e", label: "0–20 km/h", meaning: "Ráfaga débil; sin impacto esperado." },
+      { color: "#716b9c", label: "20–40 km/h", meaning: "Ráfaga moderada; mueve objetos sueltos y ramas pequeñas." },
+      { color: "#8b538c", label: "40–60 km/h", meaning: "Ráfaga fuerte; ramas en movimiento y dificultad para caminar." },
+      { color: "#a13b6e", label: "60–80 km/h", meaning: "Ráfaga dañina; ramas, árboles jóvenes y cortes puntuales." },
+      { color: "#7d204b", label: "≥80 km/h", meaning: "Ráfaga muy dañina; árboles, techos y red eléctrica." },
     ],
   },
   storm_cape: {
     short: "Convección",
     full: "Convección — CAPE GFS (J/kg)",
     cuts: [
-      { color: "#22c55e", label: "<500 J/kg", meaning: "Ambiente estable." },
-      { color: "#eab308", label: "500–1500 J/kg", meaning: "Ambiente marginal." },
-      { color: "#f97316", label: "1500–3000 J/kg", meaning: "Ambiente favorable." },
-      { color: "#ef4444", label: "3000–4500 J/kg", meaning: "Ambiente muy favorable." },
-      { color: "#b91c1c", label: "≥4500 J/kg", meaning: "Ambiente extremo." },
+      { color: "#8c8568", label: "<500 J/kg", meaning: "Ambiente estable." },
+      { color: "#c99a42", label: "500–1500 J/kg", meaning: "Ambiente marginal." },
+      { color: "#d46b27", label: "1500–3000 J/kg", meaning: "Ambiente favorable." },
+      { color: "#b3392c", label: "3000–4500 J/kg", meaning: "Ambiente muy favorable." },
+      { color: "#7c1d26", label: "≥4500 J/kg", meaning: "Ambiente extremo." },
     ],
   },
   hail_proxy: {
     short: "Granizo*",
     full: "Granizo — potencial (proxy sin radar)",
     cuts: [
-      { color: "#22c55e", label: "<30% Bajo", meaning: "Ambiente desfavorable para granizo." },
-      { color: "#eab308", label: "30–54% Posible", meaning: "Granizo menudo aislado posible en núcleos fuertes." },
-      { color: "#f97316", label: "55–74% Alto", meaning: "Condiciones favorables para granizo; resguardar vehículos." },
-      { color: "#ef4444", label: "≥75% Muy alto", meaning: "Alto potencial de granizo dañino (proxy sin radar Doppler)." },
+      { color: "#64829c", label: "<30% Bajo", meaning: "Ambiente desfavorable para granizo." },
+      { color: "#7b74a8", label: "30–54% Posible", meaning: "Granizo menudo aislado posible en núcleos fuertes." },
+      { color: "#995aa3", label: "55–74% Alto", meaning: "Condiciones favorables para granizo; resguardar vehículos." },
+      { color: "#b83268", label: "≥75% Muy alto", meaning: "Alto potencial de granizo dañino (proxy sin radar Doppler)." },
     ],
   },
   flash_flood: {
     short: "Raudal",
     full: "Raudal urbano — índice de riesgo (proxy)",
     cuts: [
-      { color: "#22c55e", label: "<30% Bajo", meaning: "Drenaje urbano normal sin escurrimiento peligroso." },
-      { color: "#eab308", label: "30–54% Precaución", meaning: "Acumulación en puntos bajos y bocacalles." },
-      { color: "#f97316", label: "55–74% Alto", meaning: "Raudal activo en avenidas y arroyos urbanos; evitar cruces." },
-      { color: "#ef4444", label: "≥75% Crítico", meaning: "Raudal peligroso capaz de arrastrar vehículos. No cruzar." },
+      { color: "#3d7a80", label: "<30% Bajo", meaning: "Drenaje urbano normal sin escurrimiento peligroso." },
+      { color: "#2f8f83", label: "30–54% Precaución", meaning: "Acumulación en puntos bajos y bocacalles." },
+      { color: "#d48f2a", label: "55–74% Alto", meaning: "Raudal activo en avenidas y arroyos urbanos; evitar cruces." },
+      { color: "#b83b28", label: "≥75% Crítico", meaning: "Raudal peligroso capaz de arrastrar vehículos. No cruzar." },
     ],
   },
   raudal_depth: {
     short: "Raudal",
     full: "Raudal — profundidad de calle (m, piloto Mburicaó)",
     cuts: [
-      { color: "#22c55e", label: "0–0.1 m", meaning: "Calle sin agua o charco." },
-      { color: "#eab308", label: "0.1–0.3 m", meaning: "Agua en la calle." },
-      { color: "#f97316", label: "0.3–0.5 m", meaning: "Cruce peligroso." },
-      { color: "#ef4444", label: "0.5–1.0 m", meaning: "Profundidad alta; no cruzar." },
-      { color: "#b91c1c", label: "≥1.0 m", meaning: "Profundidad extrema; peligro." },
+      { color: "#3d7a80", label: "0–0.1 m", meaning: "Calle sin agua o charco." },
+      { color: "#2f8f83", label: "0.1–0.3 m", meaning: "Agua en la calle." },
+      { color: "#d48f2a", label: "0.3–0.5 m", meaning: "Cruce peligroso." },
+      { color: "#b83b28", label: "0.5–1.0 m", meaning: "Profundidad alta; no cruzar." },
+      { color: "#8a1c1c", label: "≥1.0 m", meaning: "Profundidad extrema; peligro." },
     ],
   },
 };
@@ -128,17 +128,17 @@ export function hazardIndex(frame, grid) {
   return out;
 }
 
-// Categorical ramp aligned with LAYER_META cuts:
-// <30 transparent, 30–54 yellow, 55–74 orange, ≥75 red.
+// Sober scientific ramp aligned with WMO / Crameri warning tones:
+// <30 transparent, 30–54 ochre, 55–74 terracotta, ≥75 carmine.
 const RAMP = [
-  [0,   34, 197,  94,   0],
-  [29,  34, 197,  94,   0],
-  [30, 234, 179,   8, 190],
-  [54, 234, 179,   8, 200],
-  [55, 249, 115,  22, 215],
-  [74, 249, 115,  22, 225],
-  [75, 239,  68,  68, 235],
-  [100,185,  28,  28, 245],
+  [0,   100, 116, 139,   0],
+  [29,  100, 116, 139,   0],
+  [30,  212, 160,  60, 185],
+  [54,  212, 160,  60, 195],
+  [55,  217, 107,  39, 210],
+  [74,  217, 107,  39, 220],
+  [75,  184,  50,  50, 230],
+  [100, 142,  28,  36, 240],
 ];
 
 // Keep these coordinates in sync with clima-core::urban_basin_weight.
@@ -299,10 +299,10 @@ export function formatUtcCycle(iso) {
 }
 
 export function severityColor(prob) {
-  if (prob >= 0.75) return "#ef4444";
-  if (prob >= 0.55) return "#f97316";
-  if (prob >= 0.30) return "#eab308";
-  return "#22c55e";
+  if (prob >= 0.75) return "#b83232";
+  if (prob >= 0.55) return "#d96b27";
+  if (prob >= 0.30) return "#d4a03c";
+  return "#528a6b";
 }
 
 export function classifyWatchWarning(pick, activeHour) {
@@ -320,23 +320,23 @@ export function classifyWatchWarning(pick, activeHour) {
   if (maxVal >= 0.65 && activeHour <= 1) {
     return {
       mode: "warning",
-      badge: "⚠️ AVISO INMEDIATO (0–60 min)",
-      color: "#ef4444",
+      badge: "AVISO INMEDIATO (0–60 min)",
+      color: "#b83232",
       action,
     };
   }
   if (maxVal >= 0.50) {
     return {
       mode: "watch",
-      badge: `👁 VIGILANCIA (+${activeHour}h)`,
-      color: "#f97316",
+      badge: `VIGILANCIA (+${activeHour}h)`,
+      color: "#d96b27",
       action,
     };
   }
   return {
     mode: "normal",
-    badge: "🟢 MONITOREO NORMAL",
-    color: "#22c55e",
+    badge: "MONITOREO NORMAL",
+    color: "#528a6b",
     action,
   };
 }
@@ -358,17 +358,15 @@ function sampleRamp(val0to100) {
   return [192, 38, 211, 245];
 }
 
-// Sequential, colour-blind-safe ramp for physical gust speed (km/h).
-// Same severity semantics as the probability layers: green low, yellow
-// moderate, orange high, red very high, dark red extreme.
+// Sequential, colour-blind-safe Acton-inspired ramp for physical gust speed (km/h).
 const SPEED_RAMP = [
-  [0,   34, 197,  94,   0],
-  [1,   34, 197,  94, 110],
-  [20, 234, 179,   8, 190],
-  [40, 249, 115,  22, 215],
-  [60, 239,  68,  68, 235],
-  [80, 185,  28,  28, 245],
-  [120,127,  29,  29, 250],
+  [0,   91, 132, 158,   0],
+  [1,   91, 132, 158, 105],
+  [20, 113, 107, 156, 175],
+  [40, 139,  83, 140, 200],
+  [60, 161,  59, 110, 225],
+  [80, 125,  32,  75, 238],
+  [120, 92,  20,  56, 245],
 ];
 
 function sampleSpeedRamp(kmh) {
@@ -390,12 +388,12 @@ function sampleSpeedRamp(kmh) {
 
 const SEVERITY_LEVELS = [10, 40, 65, 85, 100];
 const SEVERITY_RAMP = [
-  [0,   34, 197,  94,   0],
-  [1,   34, 197,  94, 120],
-  [30, 234, 179,   8, 190],
-  [55, 249, 115,  22, 215],
-  [75, 239,  68,  68, 235],
-  [100,185,  28,  28, 245],
+  [0,   100, 116, 139,   0],
+  [1,   100, 116, 139, 105],
+  [30,  212, 160,  60, 185],
+  [55,  217, 107,  39, 210],
+  [75,  184,  50,  50, 230],
+  [100, 142,  28,  36, 240],
 ];
 export const RAIN_THRESHOLDS = [2, 10, 25, 50];
 export const CAPE_THRESHOLDS = [500, 1500, 3000, 4500];

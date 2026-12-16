@@ -1,5 +1,6 @@
 <script>
   import { LAYER_META } from "./geo.js";
+  import Icon from "./Icon.svelte";
 
   const smallScreen = typeof window !== "undefined" && window.innerWidth < 700;
   // Rail geometry: 58px is the first row; each button is 40px + 5px gap.
@@ -98,7 +99,7 @@
         aria-label="Amenaza combinada: máximo de lluvia, convección, viento, granizo y raudal"
         title="Amenaza — máximo de las cinco capas. Índice conservador, no probabilidad."
       >
-        <span class="ico">⚠️</span><span class="lbl">Amen.</span>
+        <span class="ico"><Icon name="threat" size={16} /></span><span class="lbl">Amen.</span>
       </button>
       <button
         class="rail-btn"
@@ -107,7 +108,7 @@
         aria-label="Lluvia intensa: probabilidad GEFS de lluvia ≥15 mm/h, no convección"
         title="Lluvia intensa — probabilidad GEFS de lluvia ≥15 mm/h (31 miembros). No es lluvia acumulada ni ≥1 mm/h."
       >
-        <span class="ico">🌧</span><span class="lbl">Lluvia</span>
+        <span class="ico"><Icon name="rain" size={16} /></span><span class="lbl">Lluvia</span>
       </button>
       <button
         class="rail-btn"
@@ -116,7 +117,7 @@
         aria-label="Convección: probabilidad de tormenta organizada, no cantidad de lluvia"
         title="Convección — probabilidad de tormenta organizada (CAPE, shear, GOES/GLM). No es cantidad de lluvia."
       >
-        <span class="ico">⛈</span><span class="lbl">Convec.</span>
+        <span class="ico"><Icon name="storm" size={16} /></span><span class="lbl">Convec.</span>
       </button>
       <button
         class="rail-btn"
@@ -125,7 +126,7 @@
         aria-label="Capa de ráfagas de viento"
         title="Viento / ráfagas"
       >
-        <span class="ico">💨</span><span class="lbl">Viento</span>
+        <span class="ico"><Icon name="wind" size={16} /></span><span class="lbl">Viento</span>
       </button>
       <button
         class="rail-btn"
@@ -134,7 +135,7 @@
         aria-label="Capa de potencial de granizo"
         title="Granizo (proxy sin radar)"
       >
-        <span class="ico">🧊</span><span class="lbl">Granizo</span>
+        <span class="ico"><Icon name="hail" size={16} /></span><span class="lbl">Granizo</span>
       </button>
       <button
         class="rail-btn"
@@ -143,7 +144,7 @@
         aria-label="Capa de riesgo de raudal"
         title="Raudal urbano"
       >
-        <span class="ico">🌊</span><span class="lbl">Raudal</span>
+        <span class="ico"><Icon name="flood" size={16} /></span><span class="lbl">Raudal</span>
       </button>
       <div class="rail-sep"></div>
       <button
@@ -153,7 +154,7 @@
         aria-label="Mostrar u ocultar flujo de viento"
         title="Flujo de viento"
       >
-        <span class="ico">🌀</span><span class="lbl">Flujo</span>
+        <span class="ico"><Icon name="flow" size={16} /></span><span class="lbl">Flujo</span>
       </button>
       <button
         class="rail-btn"
@@ -163,7 +164,7 @@
         aria-label={satAvailable ? "Satélite GOES-19 IR y rayos GLM" : "Satélite no disponible"}
         title={satAvailable ? "Satélite GOES-19 IR + rayos GLM" : "El servidor no expone IR ni GLM"}
       >
-        <span class="ico">🛰</span><span class="lbl">Sat</span>
+        <span class="ico"><Icon name="satellite" size={16} /></span><span class="lbl">Sat</span>
       </button>
   </nav>
 
@@ -211,7 +212,7 @@
             onclick={() => (rainLegendOpen = !rainLegendOpen)}
             aria-expanded={rainLegendOpen}
           >
-            <span class="sat-legend-title"><span class="legend-icon">💧</span><span class="legend-label"> Lluvia</span></span>
+            <span class="sat-legend-title"><span class="legend-icon"><Icon name="rain" size={13} /></span><span class="legend-label"> Lluvia</span></span>
             <span class="sat-legend-sub">intensidad mm/h · probabilidad después</span>
             <span class="sat-chev" aria-hidden="true">{rainLegendOpen ? "▾" : "▸"}</span>
           </button>
@@ -252,7 +253,7 @@
             onclick={() => (stormLegendOpen = !stormLegendOpen)}
             aria-expanded={stormLegendOpen}
           >
-            <span class="sat-legend-title"><span class="legend-icon">⛈</span><span class="legend-label"> Convección</span></span>
+            <span class="sat-legend-title"><span class="legend-icon"><Icon name="storm" size={13} /></span><span class="legend-label"> Convección</span></span>
             <span class="sat-legend-sub">ambiente CAPE · probabilidad después</span>
             <span class="sat-chev" aria-hidden="true">{stormLegendOpen ? "▾" : "▸"}</span>
           </button>
@@ -293,7 +294,7 @@
             onclick={() => (windLegendOpen = !windLegendOpen)}
             aria-expanded={windLegendOpen}
           >
-            <span class="sat-legend-title"><span class="legend-icon">💨</span><span class="legend-label"> Viento</span></span>
+            <span class="sat-legend-title"><span class="legend-icon"><Icon name="wind" size={13} /></span><span class="legend-label"> Viento</span></span>
             <span class="sat-legend-sub">velocidad km/h · probabilidad después</span>
             <span class="sat-chev" aria-hidden="true">{windLegendOpen ? "▾" : "▸"}</span>
           </button>
@@ -344,7 +345,7 @@
           onclick={() => (raudalLegendOpen = !raudalLegendOpen)}
           aria-expanded={raudalLegendOpen}
         >
-          <span class="sat-legend-title"><span class="legend-icon">🌊</span><span class="legend-label"> Raudal</span></span>
+          <span class="sat-legend-title"><span class="legend-icon"><Icon name="flood" size={13} /></span><span class="legend-label"> Raudal</span></span>
           <span class="sat-legend-sub">piloto Mburicaó · diagnóstico</span>
           <span class="sat-chev" aria-hidden="true">{raudalLegendOpen ? "▾" : "▸"}</span>
         </button>
@@ -426,7 +427,7 @@
           onclick={() => (satLegendOpen = !satLegendOpen)}
           aria-expanded={satLegendOpen}
         >
-          <span class="sat-legend-title"><span class="legend-icon">🛰</span><span class="legend-label"> GOES-19</span></span>
+          <span class="sat-legend-title"><span class="legend-icon"><Icon name="satellite" size={13} /></span><span class="legend-label"> GOES-19</span></span>
           <span class="sat-legend-sub">cima de nubes</span>
           <span class="sat-chev" aria-hidden="true">{satLegendOpen ? "▾" : "▸"}</span>
         </button>

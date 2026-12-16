@@ -523,25 +523,25 @@
         id: "py-border-glow",
         type: "line",
         source: "py-border",
-        paint: {
-          "line-color": "#bfdbfe",
-          "line-width": 7,
-          "line-opacity": 0.14,
-          "line-blur": 5,
-        },
-      },
-      firstLabel
-    );
-    map.addLayer(
-      {
-        id: "py-border-line",
-        type: "line",
-        source: "py-border",
-        paint: {
-          "line-color": "#e2e8f0",
-          "line-width": 2.1,
-          "line-opacity": 0.9,
-        },
+    paint: {
+      "line-color": "#94a3b8",
+      "line-width": 5,
+      "line-opacity": 0.07,
+      "line-blur": 4,
+    },
+  },
+  firstLabel
+);
+map.addLayer(
+  {
+    id: "py-border-line",
+    type: "line",
+    source: "py-border",
+    paint: {
+      "line-color": "#cbd5e1",
+      "line-width": 1.5,
+      "line-opacity": 0.72,
+    },
       },
       firstLabel
     );

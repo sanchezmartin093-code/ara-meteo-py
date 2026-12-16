@@ -7,6 +7,7 @@
     formatAsuncionTime,
     isForecastExpired,
   } from "./geo.js";
+  import Icon from "./Icon.svelte";
 
   let {
     mvpData = null,
@@ -46,6 +47,31 @@
     return typeof window !== "undefined" && (window.innerWidth < 1100 || window.innerHeight < 900);
   }
   let collapsed = $state(initialCollapsed());
+  let wheelAccum = 0;
+  function handleTimelineWheel(event) {
+    const total = minuteMode ? nowcastLeads.length : forecastHours.length;
+    if (total <= 1) return;
+    const rawDelta =
+      Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (!rawDelta) return;
+    event.preventDefault();
+    event.stopPropagation();
+    wheelAccum += rawDelta;
+    const threshold = 24;
+    if (Math.abs(wheelAccum) < threshold) return;
+    const step = wheelAccum > 0 ? 1 : -1;
+    wheelAccum = 0;
+    if (minuteMode) {
+      const next = Math.max(0, Math.min(total - 1, minuteIdx + step));
+      if (next !== minuteIdx) minuteIdx = next;
+    } else {
+      const next = Math.max(0, Math.min(total - 1, hourIdx + step));
+      if (next !== hourIdx) {
+        onManualHour();
+        hourIdx = next;
+      }
+    }
+  }
   function toggleCollapsed() {
     collapsed = !collapsed;
     try {
@@ -238,14 +264,14 @@
 </script>
 
 <footer class="timeline-dock" class:collapsed class:sheet-open={sheetOpen}>
-  <div class="dock-row">
+  <div class="dock-row" onwheel={handleTimelineWheel}>
     <button
       class="play-fab"
       onclick={onTogglePlay}
       aria-label={minuteMode ? "Reproducir nowcast 0–60 min" : "Reproducir animación por horas"}
       title={minuteMode ? "Reproducir nowcast 0–60 min" : "Reproducir horas"}
     >
-      {isPlaying ? "⏸" : "▶"}
+      <Icon name={isPlaying ? "pause" : "play"} size={14} />
     </button>
     {#if collapsed}
       <div class="timeline-compact">
@@ -353,7 +379,7 @@
             <span
               title={`${formatAsuncionCalendarDay(baseUtc, h, nowTick || Date.now())} · ${formatAsuncionTime(baseUtc, h)} PY`}
               style={idx === dayChangeIdx
-                ? "color:#38bdf8;font-weight:700;"
+                ? "color:var(--accent);font-weight:700;"
                 : !showTickLabel(idx)
                   ? "opacity:0.35;"
                   : undefined}
@@ -385,8 +411,8 @@
     title="Tocar para ver qué significa cada color"
   >
     <span style="display:flex;align-items:center;gap:8px;width:100%;">
-      <span style="flex:1;height:5px;border-radius:999px;background:linear-gradient(90deg,#22c55e 0%,#eab308 35%,#f97316 68%,#ef4444 100%);"></span>
-      <span style="padding:1px 7px;border-radius:999px;border:1px solid rgba(148,163,184,0.35);background:rgba(30,41,59,0.85);color:#e2e8f0;font-size:10px;font-weight:600;white-space:nowrap;">? Escala</span>
+      <span style={`flex:1;height:4px;border-radius:999px;background:linear-gradient(90deg,${activeLegendCuts.map((c) => c.color).join(", ")});`}></span>
+      <span style="padding:1px 7px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface-elevated);color:var(--text);font-size:10px;font-weight:600;white-space:nowrap;">Escala</span>
     </span>
     <span style="display:flex;justify-content:space-between;width:calc(100% - 62px);font-size:10px;color:#94a3b8;font-variant-numeric:tabular-nums;">
       {#each activeScaleTicks as tick}
@@ -408,7 +434,7 @@
       <div style="width:min(440px,100%);margin-bottom:84px;padding:14px 16px;border-radius:14px;background:#0f172a;border:1px solid rgba(56,189,248,0.35);box-shadow:0 20px 50px rgba(0,0,0,0.6);display:grid;gap:10px;font-size:12.5px;color:#cbd5e1;">
         <div class="legend-help-head" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
           <div>
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#38bdf8;font-weight:700;">¿Cómo leer esta escala?</div>
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--accent);font-weight:700;">¿Cómo leer esta escala?</div>
             <strong style="color:#f8fafc;font-size:14px;">{activeLegendTitle}</strong>
           </div>
           <button

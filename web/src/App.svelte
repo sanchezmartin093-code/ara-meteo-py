@@ -18,6 +18,7 @@
     samplePhysicalValueOptional,
   } from "./lib/geo.js";
   import DataStateNote from "./lib/DataStateNote.svelte";
+  import Icon from "./lib/Icon.svelte";
   import TimelineBar from "./lib/TimelineBar.svelte";
   import LocationSearch from "./lib/LocationSearch.svelte";
   import LayerDrawer from "./lib/LayerDrawer.svelte";
@@ -86,39 +87,7 @@
   let rainMode = $state("rate");
   let stormMode = $state("cape");
   let raudalMode = $state("risk");
-  function initialViewMode() {
-    try {
-      const saved = localStorage.getItem("ara_view_mode");
-      if (saved === "municipal" || saved === "expert" || saved === "citizen") return saved;
-    } catch {
-      /* private mode */
-    }
-    return "citizen";
-  }
-  let viewMode = $state(initialViewMode());
-  const viewModes = [
-    { id: "citizen", icon: "🧭", label: "Ciudadano", next: "municipal" },
-    { id: "municipal", icon: "🏛", label: "Municipal", next: "expert" },
-    { id: "expert", icon: "🔬", label: "Técnico", next: "citizen" },
-  ];
-  const currentViewMode = $derived(
-    viewModes.find((m) => m.id === viewMode) || viewModes[0]
-  );
-  function setViewMode(mode) {
-    if (!viewModes.some((m) => m.id === mode)) return;
-    viewMode = mode;
-    // Municipal mode adds sector cards to the summary; open it automatically
-    // so the user sees the change instead of an unchanged compact pill.
-    if (mode === "municipal") expandDecision();
-    try {
-      localStorage.setItem("ara_view_mode", mode);
-    } catch {
-      /* private mode */
-    }
-  }
-  function cycleViewMode() {
-    setViewMode(currentViewMode.next);
-  }
+  // Unified technical view with citizen-first summary card.
   let offline = $state(typeof navigator !== "undefined" ? !navigator.onLine : false);
   function initialDecisionOpen() {
     try {
@@ -531,12 +500,11 @@
     }
   });
 
-  // Citizen mode hides the technical layer rail; expert mode restores it.
+  // Unified view keeps technical layers accessible alongside the citizen summary.
   $effect(() => {
     if (typeof document !== "undefined") {
-      document.body.classList.toggle("citizen-mode", viewMode === "citizen");
-      document.body.classList.toggle("municipal-mode", viewMode === "municipal");
-      document.body.classList.toggle("expert-mode", viewMode === "expert");
+      document.body.classList.remove("citizen-mode", "municipal-mode");
+      document.body.classList.add("expert-mode");
     }
   });
 
@@ -1353,7 +1321,6 @@
   function handleOffline() { offline = true; }
 
   onMount(async () => {
-    if (viewMode === "municipal") decisionOpen = true;
     places = migrateLegacyPlaces();
     activeSaved = activePlace();
     window.addEventListener("ara-places-changed", syncPlaces);
@@ -1627,24 +1594,8 @@
         <small style="color:{hudThreat.color};white-space:nowrap;">{hudThreat.label}</small>
       </button>
     {/if}
-    <button
-      type="button"
-      class="bm-tab mode-toggle"
-      onclick={cycleViewMode}
-      aria-label={`Cambiar vista (actual: ${currentViewMode.label})`}
-      title={`Vista ${currentViewMode.label}. Tocar para cambiar a vista ${
-        viewModes.find((m) => m.id === currentViewMode.next)?.label || "Ciudadano"
-      }.`}
-    >
-      {currentViewMode.icon} {currentViewMode.label}
-    </button>
   </div>
 </header>
-
-<div class="ara-status-chip" role="status" aria-live="polite">
-  <span>Experimental · NO OFICIAL DMH</span>
-  <small>{offline ? "Sin conexión · último dato cargado" : dataStatus.small}</small>
-</div>
 
 <div class="sr-only" aria-live="polite">
   {#if decisionSummary}
@@ -1678,22 +1629,6 @@
         </div>
       {/if}
       <p class="decision-action">{decisionSummary.action}</p>
-      {#if viewMode === "municipal"}
-        <div class="decision-sectors" role="list" aria-label="Fichas sectoriales operativas">
-          {#each decisionSummary.sectors as sector (sector.id)}
-            <div class="decision-sector" role="listitem" style="border-left-color:{sector.band.color};">
-              <div class="decision-sector-head">
-                <span>{sector.icon} {sector.label}</span>
-                <strong style="color:{sector.band.color};">{sector.band.label}</strong>
-              </div>
-              <small>{sector.recommendation}</small>
-            </div>
-          {/each}
-        </div>
-        <p class="decision-foot">
-          Fichas operativas por sector derivadas de los índices del punto; no calibradas ni vinculantes.
-        </p>
-      {/if}
       <p class="decision-foot">
         Probabilidades e índices experimentales, no calibrados. No es un aviso oficial.
         <a href="https://www.meteorologia.gov.py/avisos/" target="_blank" rel="noopener">Avisos oficiales DMH-DINAC ↗</a>
@@ -1704,15 +1639,15 @@
           class="bm-tab decision-primary"
           onclick={() => { alertsOpen = true; void ensureFullData(); }}
         >
-          🔔 Avisarme para este lugar
+          <Icon name="bell" size={13} /> Avisarme para este lugar
         </button>
         <button type="button" class="bm-tab" onclick={copyShareLink}>
-          🔗 Compartir
+          <Icon name="share" size={13} /> Compartir
         </button>
         <button
           type="button"
           class="bm-tab"
-          onclick={() => { setViewMode("expert"); layersOpen = true; }}
+          onclick={() => { layersOpen = true; }}
         >
           Capas y detalle técnico
         </button>
@@ -1759,7 +1694,7 @@
         onclick={() => (tutorialOpen = !tutorialOpen)}
         aria-expanded={tutorialOpen}
       >
-        <span>🎓 Tutorial rápido</span>
+        <span>Tutorial rápido</span>
         <span>{tutorialOpen ? "▾" : "▸"}</span>
       </button>
       {#if tutorialOpen}
@@ -1888,48 +1823,32 @@
 
     <div class="drawer-section">
       <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">
-        Vista
-      </div>
-      <div class="view-mode-switch" role="group" aria-label="Elegir tipo de vista">
-        {#each viewModes as m}
-          <button
-            type="button"
-            class="bm-tab"
-            class:active={viewMode === m.id}
-            aria-pressed={viewMode === m.id}
-            onclick={() => setViewMode(m.id)}
-          >
-            {m.icon} {m.label}
-          </button>
-        {/each}
-      </div>
-      <div style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;margin-top:6px;">
         Alertas y reportes
       </div>
       {#if !decisionOpen}
         <button class="drawer-nav-btn" type="button" onclick={() => { expandDecision(); drawerOpen = false; }}>
-          <span>🧭 Mostrar resumen ciudadano</span>
+          <span style="display:inline-flex;align-items:center;gap:8px;"><Icon name="alert" size={14} /> Mostrar resumen ciudadano</span>
           <span>›</span>
         </button>
       {/if}
       <button class="drawer-nav-btn" type="button" onclick={() => { void refreshMapData(true); drawerOpen = false; }}>
-        <span>🔄 Actualizar mapa</span>
+        <span style="display:inline-flex;align-items:center;gap:8px;"><Icon name="refresh" size={14} /> Actualizar mapa</span>
         <span>›</span>
       </button>
       <button class="drawer-nav-btn" type="button" onclick={() => { nowcastOpen = true; drawerOpen = false; ensureNowcast(false); }}>
-        <span>⏱ Ahora (0–60 min)</span>
+        <span style="display:inline-flex;align-items:center;gap:8px;"><Icon name="storm" size={14} /> Ahora (0–60 min)</span>
         <span>›</span>
       </button>
       <button class="drawer-nav-btn" type="button" onclick={() => { alertsOpen = true; drawerOpen = false; void ensureFullData(); }}>
-        <span>🔔 Configurar alertas</span>
+        <span style="display:inline-flex;align-items:center;gap:8px;"><Icon name="bell" size={14} /> Configurar alertas</span>
         <span>›</span>
       </button>
       <button class="drawer-nav-btn" type="button" onclick={() => { bulletinOpen = true; drawerOpen = false; void ensureFullData(); }}>
-        <span>📋 Boletín por Departamento</span>
+        <span style="display:inline-flex;align-items:center;gap:8px;"><Icon name="bulletin" size={14} /> Boletín por Departamento</span>
         <span>›</span>
       </button>
       <button class="drawer-nav-btn" type="button" onclick={() => { reportOpen = true; drawerOpen = false; }}>
-        <span>📸 Reportar granizo, raudal o daño</span>
+        <span style="display:inline-flex;align-items:center;gap:8px;"><Icon name="reports" size={14} /> Reportar granizo, raudal o daño</span>
         <span>›</span>
       </button>
     </div>
@@ -1949,9 +1868,12 @@
             ? 'rgba(239,68,68,0.16)'
             : 'rgba(30,41,59,0.7)'};color:#f8fafc;font-size:13px;font-weight:600;cursor:pointer;"
       >
-        <span>{shareStatus === "copied" ? "✅ Copiado" : shareStatus === "error" ? "⚠️ No se pudo copiar" : "🔗 Copiar enlace"}</span>
-        <span aria-hidden="true" style="font-size:12px;opacity:0.85;">
-          {shareStatus === "copied" ? "listo" : shareStatus === "error" ? "manual" : "📋"}
+        <span style="display:inline-flex;align-items:center;gap:7px;">
+          <Icon name={shareStatus === "copied" ? "check" : shareStatus === "error" ? "alert" : "share"} size={14} />
+          {shareStatus === "copied" ? "Copiado" : shareStatus === "error" ? "No se pudo copiar" : "Copiar enlace"}
+        </span>
+        <span aria-hidden="true" style="font-size:11px;opacity:0.75;">
+          {shareStatus === "copied" ? "listo" : shareStatus === "error" ? "manual" : "URL"}
         </span>
       </button>
       <div aria-live="polite" style="font-size:11px;color:#94a3b8;line-height:1.35;">
@@ -1965,7 +1887,7 @@
 
     <div class="drawer-acc">
       <button class="drawer-acc-head" type="button" onclick={() => (infoMenuOpen = !infoMenuOpen)}>
-        <span>ℹ️ Información del sitio</span>
+        <span>Información del sitio</span>
         <span>{infoMenuOpen ? "▾" : "▸"}</span>
       </button>
       {#if infoMenuOpen}
@@ -2042,7 +1964,7 @@
   aria-label="Reportar granizo, raudal, viento o daño — reporte ciudadano"
   title="Reportar granizo, raudal, viento o daño"
 >
-  📸 <span>Reportar</span>
+  <Icon name="reports" size={14} /> <span>Reportar</span>
 </button>
 
 <button
@@ -2305,7 +2227,7 @@
             {#if svgPoints.every((p) => p.yQnh != null)}
               <polyline
                 fill="none"
-                stroke="#38bdf8"
+                stroke="#5b9bd5"
                 stroke-width="1.3"
                 stroke-dasharray="3 2"
                 points={svgPoints.map((p) => `${p.x.toFixed(1)},${p.yQnh.toFixed(1)}`).join(" ")}
