@@ -1563,13 +1563,26 @@ pub async fn check_border_radars(sources: &SharedSources) {
 pub async fn refresh_goes_live(store: &ArchiveStore) {
     let goes_dir = store.root.join("goes");
     let png_path = goes_dir.join("goes19_c13_sa_latest.png");
-    let needs_fetch = match std::fs::metadata(&png_path).and_then(|m| m.modified()) {
-        Ok(mod_t) => SystemTime::now()
-            .duration_since(mod_t)
-            .map(|d| d.as_secs() > 600)
-            .unwrap_or(true),
-        Err(_) => true,
-    };
+    let frames_count = std::fs::read_dir(goes_dir.join("frames"))
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_name()
+                .to_str()
+                .map(|s| s.starts_with("c13_") && s.ends_with(".png"))
+                .unwrap_or(false)
+        })
+        .count();
+    let needs_fetch = frames_count < 6
+        || match std::fs::metadata(&png_path).and_then(|m| m.modified()) {
+            Ok(mod_t) => SystemTime::now()
+                .duration_since(mod_t)
+                .map(|d| d.as_secs() > 600)
+                .unwrap_or(true),
+            Err(_) => true,
+        };
     if needs_fetch && script_available("scripts/fetch_goes_live.R") {
         let _ = Command::new("Rscript")
             .args(["scripts/fetch_goes_live.R", &goes_dir.to_string_lossy()])
