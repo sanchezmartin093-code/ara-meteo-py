@@ -93,6 +93,7 @@
     satFrameUrl = "",
     satGlmAvailable = false,
     satIsLatest = true,
+    satOpacity = 1.0,
     glmMeta = null,
     goesMotion = null,
     liveSnapshot = null,
@@ -405,9 +406,23 @@
     for (const id of ["goes19-ir-layer", "goes19-glm-layer"]) {
       if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
     }
+    if (map.getLayer("goes19-ir-layer")) {
+      const clampedOpacity = Math.max(0.4, Math.min(1, Number(satOpacity) || 1));
+      map.setPaintProperty("goes19-ir-layer", "raster-opacity", clampedOpacity);
+    }
     if (map.getLayer("goes19-glm-layer")) {
       map.setPaintProperty("goes19-glm-layer", "circle-opacity", satIsLatest ? 0.9 : 0.22);
       map.setPaintProperty("goes19-glm-layer", "circle-stroke-opacity", satIsLatest ? 1.0 : 0.25);
+    }
+    if (map.getLayer("py-departments-line")) {
+      map.setPaintProperty("py-departments-line", "line-opacity", satVisible ? 0.56 : 0.26);
+      map.setPaintProperty("py-departments-line", "line-width", satVisible ? 0.9 : 0.6);
+      map.setPaintProperty("py-departments-line", "line-color", satVisible ? "#e2e8f0" : "#94a3b8");
+    }
+    if (map.getLayer("py-border-line")) {
+      map.setPaintProperty("py-border-line", "line-opacity", satVisible ? 0.95 : 0.72);
+      map.setPaintProperty("py-border-line", "line-width", satVisible ? 2.0 : 1.5);
+      map.setPaintProperty("py-border-line", "line-color", satVisible ? "#f8fafc" : "#cbd5e1");
     }
     map.triggerRepaint();
   }
@@ -1341,6 +1356,7 @@ map.addLayer(
     void satFrameUrl;
     void satGlmAvailable;
     void satIsLatest;
+    void satOpacity;
     void glmMeta;
     void satVisible;
     void goesMotion;

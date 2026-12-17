@@ -141,6 +141,7 @@
     satFrameIdx = $bindable(-1),
     satPlaying = false,
     satSpeedMs = 450,
+    satOpacity = $bindable(1.0),
     goesMotion = null,
     onToggleSatPlay = () => {},
     onStopSatPlay = () => {},
@@ -564,7 +565,7 @@
       </aside>
     {/if}
     {#if satVisible}
-      <aside class="sat-legend" class:collapsed={!satLegendOpen} aria-label="Leyenda del satélite GOES-19">
+      <aside class="sat-legend sat-rail-aligned" class:collapsed={!satLegendOpen} aria-label="Leyenda del satélite GOES-19">
         <button
           class="sat-legend-head"
           type="button"
@@ -658,7 +659,7 @@
                         <button
                           type="button"
                           class="bm-tab"
-                          style="padding:1px 5px;font-size:9.5px;{satSpeedMs === opt.ms ? 'background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.55);color:#f8fafc;' : ''}"
+                          style="padding:1px 5px;font-size:9.5px;{satSpeedMs === opt.ms ? 'background:rgba(91,155,213,0.22);border-color:rgba(91,155,213,0.55);color:var(--text);' : ''}"
                           onclick={() => onSetSatSpeed(opt.ms)}
                         >{opt.label}</button>
                       {/each}
@@ -667,15 +668,31 @@
                       <button
                         type="button"
                         class="bm-tab"
-                        style="padding:1px 6px;font-size:9.5px;color:#34d399;border-color:rgba(52,211,153,0.4);"
+                        style="padding:1px 6px;font-size:9.5px;color:var(--accent);border-color:rgba(91,155,213,0.45);"
                         onclick={onJumpSatLatest}
                       >
                         Ir al vivo
                       </button>
                     {/if}
                   </div>
+                  <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+                    <span style="font-size:9.5px;color:var(--muted);white-space:nowrap;">Opacidad</span>
+                    <input
+                      type="range"
+                      min="0.4"
+                      max="1"
+                      step="0.05"
+                      value={satOpacity}
+                      oninput={(e) => (satOpacity = Number(e.currentTarget.value))}
+                      aria-label="Opacidad de la capa satelital"
+                      style="flex:1;min-width:0;"
+                    />
+                    <span class="mono-num" style="font-size:9.5px;color:var(--muted);min-width:28px;text-align:right;">
+                      {Math.round(satOpacity * 100)}%
+                    </span>
+                  </div>
                   {#if !satMeta.isLatest && satGlmAvailable}
-                    <span style="font-size:9.5px;color:#fbbf24;line-height:1.25;">
+                    <span style="font-size:9.5px;color:var(--sev-mod);line-height:1.25;">
                       Rayos GLM atenuados: solo muestran los últimos 2 min en vivo.
                     </span>
                   {/if}

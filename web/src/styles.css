@@ -269,6 +269,11 @@ html, body {
   .left-layers-wrap:focus-within .legend-stack {
     opacity: 1;
   }
+  .left-layers-wrap .legend-stack .sat-legend.sat-rail-aligned.collapsed {
+    position: absolute;
+    right: 0;
+    top: calc(383px - var(--legend-top, 58px));
+  }
 }
 
 .sat-legend {

@@ -70,6 +70,7 @@
   let satFrameIdx = $state(-1);
   let satPlaying = $state(false);
   let satSpeedMs = $state(450);
+  let satOpacity = $state(1.0);
   let satPlayTimer = null;
   let goesMotion = $state(null);
   let satMeta = $derived(formatSatFrameMeta(satFrames, satFrameIdx, satIrVersion));
@@ -1495,18 +1496,29 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === " ") {
       e.preventDefault();
-      togglePlay();
+      if (satVisible && satFrames.length > 1) toggleSatPlay();
+      else togglePlay();
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      if (minuteMode && nowcastLeads.length) minuteIdx = Math.min(nowcastLeads.length - 1, minuteIdx + 1);
-      else if (forecastHours.length) {
+      if (satVisible && satFrames.length > 1) {
+        stopSatPlay();
+        const cur = satFrameIdx >= 0 ? satFrameIdx : satFrames.length - 1;
+        satFrameIdx = (cur + 1) % satFrames.length;
+      } else if (minuteMode && nowcastLeads.length) {
+        minuteIdx = Math.min(nowcastLeads.length - 1, minuteIdx + 1);
+      } else if (forecastHours.length) {
         followNow = false;
         hourIdx = Math.min(forecastHours.length - 1, hourIdx + 1);
       }
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      if (minuteMode && nowcastLeads.length) minuteIdx = Math.max(0, minuteIdx - 1);
-      else if (forecastHours.length) {
+      if (satVisible && satFrames.length > 1) {
+        stopSatPlay();
+        const cur = satFrameIdx >= 0 ? satFrameIdx : satFrames.length - 1;
+        satFrameIdx = (cur - 1 + satFrames.length) % satFrames.length;
+      } else if (minuteMode && nowcastLeads.length) {
+        minuteIdx = Math.max(0, minuteIdx - 1);
+      } else if (forecastHours.length) {
         followNow = false;
         hourIdx = Math.max(0, hourIdx - 1);
       }
@@ -1735,6 +1747,7 @@
   {satFrameUrl}
   {satGlmAvailable}
   {satIsLatest}
+  {satOpacity}
   {glmMeta}
   {goesMotion}
   {liveSnapshot}
@@ -1752,15 +1765,19 @@
     class="sat-time-hud"
     role="status"
     aria-live="polite"
-    style="position:fixed;top:calc(12px + var(--safe-top, 0px));left:50%;transform:translateX(-50%);z-index:16;display:flex;flex-direction:column;gap:4px;min-width:210px;max-width:min(350px, calc(100vw - 120px));padding:6px 12px 7px;border-radius:14px;background:var(--glass-strong);border:1px solid var(--border-strong);color:var(--text);backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(2,6,23,0.42);pointer-events:auto;"
+    style="position:fixed;top:calc(12px + var(--safe-top, 0px));left:50%;transform:translateX(-50%);z-index:16;display:flex;flex-direction:column;gap:4px;min-width:214px;max-width:min(350px, calc(100vw - 120px));padding:7px 12px 8px;border-radius:12px;background:var(--glass-strong);border:1px solid var(--border-strong);color:var(--text);font-family:var(--font-sans);backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:auto;"
   >
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
       <div style="display:flex;align-items:center;gap:7px;min-width:0;">
         <span
-          style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:{satMeta.isLatest ? '#34d399' : '#38bdf8'};box-shadow:0 0 8px {satMeta.isLatest ? 'rgba(52,211,153,0.75)' : 'rgba(56,189,248,0.65)'};"
+          style="width:7px;height:7px;border-radius:50%;flex-shrink:0;background:{satMeta.isLatest ? 'var(--accent)' : 'var(--sev-mod)'};box-shadow:0 0 0 3px {satMeta.isLatest ? 'rgba(91,155,213,0.22)' : 'rgba(212,160,60,0.22)'};"
         ></span>
-        <span class="mono-num" style="font-size:13.5px;font-weight:700;letter-spacing:-0.01em;white-space:nowrap;">
-          {satMeta.valid ? `${satMeta.dayLabel} ${satMeta.pyTime} PY` : "GOES-19 en vivo"}
+        <span style="font-size:13px;font-weight:700;letter-spacing:-0.01em;white-space:nowrap;">
+          {#if satMeta.valid}
+            {satMeta.dayLabel} <span class="mono-num">{satMeta.pyTime}</span> PY
+          {:else}
+            GOES-19 en vivo
+          {/if}
         </span>
         {#if satMeta.valid}
           <span class="mono-num" style="font-size:10.5px;color:var(--muted);white-space:nowrap;">
@@ -1773,9 +1790,10 @@
           <button
             type="button"
             class="bm-tab"
-            style="padding:2px 7px;font-size:10.5px;display:inline-flex;align-items:center;gap:3px;"
+            style="padding:2px 7px;font-size:10.5px;display:inline-flex;align-items:center;gap:3px;background:var(--surface-elevated);border-color:var(--border-strong);color:var(--text);"
             onclick={toggleSatPlay}
             aria-label={satPlaying ? "Pausar satélite" : "Reproducir satélite"}
+            title="Espacio: Play/Pausa · ←/→: Cuadro"
           >
             <Icon name={satPlaying ? "pause" : "play"} size={10} />
             {satPlaying ? "Pausa" : "Play"}
@@ -1784,7 +1802,7 @@
             <button
               type="button"
               class="bm-tab"
-              style="padding:2px 7px;font-size:10.5px;color:#34d399;border-color:rgba(52,211,153,0.4);"
+              style="padding:2px 7px;font-size:10.5px;color:var(--accent);background:rgba(91,155,213,0.14);border-color:rgba(91,155,213,0.42);"
               onclick={jumpSatLatest}
               title="Ir a la imagen más reciente"
             >
@@ -1799,15 +1817,15 @@
         {satMeta.relativeLabel}
       </span>
       {#if satFrames.length > 1}
-        <span class="mono-num" style="flex-shrink:0;">
+        <span class="mono-num" style="flex-shrink:0;color:var(--muted);">
           {satMeta.indexLabel} · {satMeta.spanLabel}
         </span>
       {/if}
     </div>
     {#if satFrames.length > 1}
-      <div style="width:100%;height:3px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;">
+      <div style="width:100%;height:3px;border-radius:999px;background:rgba(255,255,255,0.1);overflow:hidden;">
         <div
-          style="height:100%;width:{satMeta.progressPct}%;background:{satMeta.isLatest ? '#34d399' : '#38bdf8'};transition:width 140ms linear;"
+          style="height:100%;width:{satMeta.progressPct}%;background:{satMeta.isLatest ? 'var(--accent)' : 'var(--sev-mod)'};transition:width 140ms linear;"
         ></div>
       </div>
     {/if}
@@ -2233,6 +2251,7 @@
   bind:satFrameIdx
   {satPlaying}
   {satSpeedMs}
+  bind:satOpacity
   {goesMotion}
   onToggleSatPlay={toggleSatPlay}
   onStopSatPlay={stopSatPlay}
