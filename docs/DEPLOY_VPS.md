@@ -61,8 +61,48 @@ waits the full grace period and then SIGKILLs the server mid-cycle.
 | Nowcast artifacts bind (ro) | `/opt/ara-alert/datos/outputs` → `/app/artifacts` |
 | Archive root | `/var/lib/ara-alert/archive` |
 | Subscribers | `/var/lib/ara-alert/subscribers.json` |
+| Assistant history (30 days, 0600) | `/var/lib/ara-alert/assistant_sessions.json` |
 | Rain archive | `/var/lib/ara-alert/archive/surface/rain_history.json` |
 | Restart policy | `unless-stopped` |
+
+## 4.1 AI assistant configuration (host-only secret)
+
+The public chat widget (`/api/assistant/chat`) runs in `clima-server` and calls
+OpenCode Go server-side. The API key never ships in the image or the browser.
+Store the host-only env file before deploying:
+
+```bash
+/opt/ara-alert/assistant.env   # chmod 0600, root:root
+```
+
+Supported keys (values are override-injected by `scripts/redeploy_vps.sh`;
+only key names are printed):
+
+```bash
+OPENCODE_API_KEY=oc_...                       # never commit; empty = FAQ fallback
+ARA_ASSISTANT_MODEL=deepseek-v4.1-flash
+ARA_ASSISTANT_API_URL=https://opencode.ai/inference/go/openai/v1/chat/completions
+ARA_ASSISTANT_MAX_TOKENS=320
+ARA_ASSISTANT_TIMEOUT_SEC=30
+ARA_ASSISTANT_DISABLE_THINKING=1
+ARA_ASSISTANT_CONTEXT_MESSAGES=8
+ARA_ASSISTANT_SESSIONS_PATH=/var/lib/ara-alert/assistant_sessions.json
+ARA_ASSISTANT_RETENTION_DAYS=30
+ARA_ASSISTANT_PER_IP=8
+ARA_ASSISTANT_WINDOW_SEC=60
+ARA_ASSISTANT_PER_IP_DAILY=60
+ARA_ASSISTANT_DAILY_MAX=300
+```
+
+If the key is missing, the OpenCode Go monthly allowance is exhausted, or the
+provider errors/times out, `/api/assistant/chat` answers from the deterministic
+FAQ fallback (200 with `source = "faq_fallback"`) and records the exchange in the
+30-day session file. Per-IP minute/day and global daily limits are in memory
+behind the Pages Function client-IP header. Verify with:
+
+```bash
+curl -s https://www.ara-alert.com/api/assistant/status | jq
+```
 
 ## 5. Verifying a deploy
 
