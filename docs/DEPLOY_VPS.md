@@ -82,6 +82,7 @@ only key names are printed):
 OPENCODE_API_KEY=oc_...                       # never commit; empty = FAQ fallback
 ARA_ASSISTANT_MODEL=deepseek-v4.1-flash
 ARA_ASSISTANT_API_URL=https://opencode.ai/inference/go/openai/v1/chat/completions
+ARA_ASSISTANT_FALLBACK_API_URL=https://opencode.ai/inference/openai/v1/chat/completions
 ARA_ASSISTANT_MAX_TOKENS=320
 ARA_ASSISTANT_TIMEOUT_SEC=30
 ARA_ASSISTANT_DISABLE_THINKING=1
@@ -94,10 +95,13 @@ ARA_ASSISTANT_PER_IP_DAILY=60
 ARA_ASSISTANT_DAILY_MAX=300
 ```
 
-If the key is missing, the OpenCode Go monthly allowance is exhausted, or the
-provider errors/times out, `/api/assistant/chat` answers from the deterministic
-FAQ fallback (200 with `source = "faq_fallback"`) and records the exchange in the
-30-day session file. Per-IP minute/day and global daily limits are in memory
+The primary route is OpenCode Go (included allowance, $0 extra). If Go returns a
+quota/limit/auth/error response and `ARA_ASSISTANT_FALLBACK_API_URL` is set, the
+same key is retried once against OpenCode Models (pay-as-you-go balance, currently
+~US$0.15/1M input and US$0.60/1M output for `deepseek-v4.1-flash`) with the daily
+cap protecting spend. If the key is missing or both routes fail/timed out,
+`/api/assistant/chat` answers from the deterministic FAQ fallback (200 with
+`source = "faq_fallback"`) and records the exchange in the 30-day session file. Per-IP minute/day and global daily limits are in memory
 behind the Pages Function client-IP header. Verify with:
 
 ```bash

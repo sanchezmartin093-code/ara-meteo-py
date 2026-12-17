@@ -209,6 +209,7 @@ fn layer_label(layer: &str, locale: &str) -> &'static str {
 pub(crate) struct AssistantConfig {
     api_key: String,
     api_url: String,
+    fallback_api_url: Option<String>,
     model: String,
     max_tokens: u32,
     timeout_secs: u64,
@@ -524,6 +525,10 @@ impl AssistantService {
             .to_string();
         let model = env_str("ARA_ASSISTANT_MODEL", DEFAULT_MODEL);
         let api_url = env_str("ARA_ASSISTANT_API_URL", DEFAULT_API_URL);
+        let fallback_api_url = std::env::var("ARA_ASSISTANT_FALLBACK_API_URL")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty() && *v != api_url);
         let max_tokens = std::env::var("ARA_ASSISTANT_MAX_TOKENS")
             .ok()
             .and_then(|v| v.parse::<u32>().ok())
@@ -553,6 +558,7 @@ impl AssistantService {
             config: Arc::new(AssistantConfig {
                 api_key,
                 api_url,
+                fallback_api_url,
                 model,
                 max_tokens,
                 timeout_secs,
@@ -571,6 +577,7 @@ impl AssistantService {
             config: Arc::new(AssistantConfig {
                 api_key: String::new(),
                 api_url: DEFAULT_API_URL.to_string(),
+                fallback_api_url: None,
                 model: DEFAULT_MODEL.to_string(),
                 max_tokens: 320,
                 timeout_secs: 5,
@@ -1171,39 +1178,26 @@ fn contains_any(haystack: &str, needles: &[&str]) -> bool {
     needles.iter().any(|n| haystack.contains(n))
 }
 
-async fn call_provider(
-    state: &AppState,
-    session_id: &str,
-    system_prompt: &str,
-    history: &[StoredMessage],
-    user_message: &str,
-) -> Result<(String, Option<Value>), &'static str> {
-    let cfg = &state.assistant.config;
-    if cfg.api_key.is_empty() {
-        return Err("not_configured");
-    }
-    let mut messages = Vec::with_capacity(history.len() + 2);
-    messages.push(json!({ "role": "system", "content": system_prompt }));
-    let skip = history.len().saturating_sub(cfg.context_messages);
-    for msg in history.iter().skip(skip) {
-        if msg.role == "user" || msg.role == "assistant" {
-            messages.push(json!({ "role": msg.role, "content": msg.content }));
+fn provider_urls(cfg: &AssistantConfig) -> Vec<&str> {
+    let mut urls = vec![cfg.api_url.as_str()];
+    if let Some(fallback) = cfg.fallback_api_url.as_deref() {
+        if fallback != cfg.api_url {
+            urls.push(fallback);
         }
     }
-    messages.push(json!({ "role": "user", "content": user_message }));
-    let mut body = json!({
-        "model": cfg.model,
-        "messages": messages,
-        "max_tokens": cfg.max_tokens,
-        "temperature": 0.2,
-        "stream": false,
-    });
-    if cfg.disable_thinking {
-        body["thinking"] = json!({ "type": "disabled" });
-    }
+    urls
+}
+
+async fn call_provider_at(
+    state: &AppState,
+    url: &str,
+    session_id: &str,
+    body: &Value,
+) -> Result<(String, Option<Value>), &'static str> {
+    let cfg = &state.assistant.config;
     let response = state
         .http
-        .post(&cfg.api_url)
+        .post(url)
         .header(header::AUTHORIZATION, format!("Bearer {}", cfg.api_key))
         .header(header::CONTENT_TYPE, "application/json")
         .header(
@@ -1212,7 +1206,7 @@ async fn call_provider(
         )
         .header("x-opencode-session", format!("ara-alert-{session_id}"))
         .timeout(Duration::from_secs(cfg.timeout_secs))
-        .json(&body)
+        .json(body)
         .send()
         .await
         .map_err(|err| {
@@ -1249,6 +1243,54 @@ async fn call_provider(
     Ok((text, extract_usage(&payload)))
 }
 
+async fn call_provider(
+    state: &AppState,
+    session_id: &str,
+    system_prompt: &str,
+    history: &[StoredMessage],
+    user_message: &str,
+) -> Result<(String, Option<Value>), &'static str> {
+    let cfg = &state.assistant.config;
+    if cfg.api_key.is_empty() {
+        return Err("not_configured");
+    }
+    let mut messages = Vec::with_capacity(history.len() + 2);
+    messages.push(json!({ "role": "system", "content": system_prompt }));
+    let skip = history.len().saturating_sub(cfg.context_messages);
+    for msg in history.iter().skip(skip) {
+        if msg.role == "user" || msg.role == "assistant" {
+            messages.push(json!({ "role": msg.role, "content": msg.content }));
+        }
+    }
+    messages.push(json!({ "role": "user", "content": user_message }));
+    let mut body = json!({
+        "model": cfg.model,
+        "messages": messages,
+        "max_tokens": cfg.max_tokens,
+        "temperature": 0.2,
+        "stream": false,
+    });
+    if cfg.disable_thinking {
+        body["thinking"] = json!({ "type": "disabled" });
+    }
+    let mut last_err = "provider_error";
+    let urls = provider_urls(cfg);
+    for (index, url) in urls.iter().enumerate() {
+        match call_provider_at(state, url, session_id, &body).await {
+            Ok(result) => return Ok(result),
+            Err(reason) => {
+                last_err = reason;
+                if index + 1 < urls.len() {
+                    eprintln!(
+                        "assistant: primary provider unavailable ({reason}); trying configured fallback endpoint"
+                    );
+                }
+            }
+        }
+    }
+    Err(last_err)
+}
+
 fn assistant_client_ip(headers: &HeaderMap) -> String {
     if let Some(value) = headers
         .get("x-ara-client-ip")
@@ -1269,6 +1311,7 @@ pub(crate) async fn status(State(state): State<AppState>) -> Response {
             "ok": true,
             "configured": !cfg.api_key.is_empty(),
             "provider": "opencode_go",
+            "fallback_configured": cfg.fallback_api_url.is_some(),
             "model": cfg.model,
             "max_tokens": cfg.max_tokens,
             "retention_days": cfg.retention_days,
@@ -1485,6 +1528,30 @@ mod tests {
         assert!(sanitize_session_id("abc").is_none());
         assert!(sanitize_session_id("session_12345678").is_some());
         assert!(sanitize_session_id("../etc/passwd").is_none());
+    }
+
+    #[test]
+    fn provider_urls_dedupes_fallback() {
+        let base = AssistantConfig {
+            api_key: "k".into(),
+            api_url: "https://primary/chat".into(),
+            fallback_api_url: Some("https://primary/chat".into()),
+            model: "m".into(),
+            max_tokens: 100,
+            timeout_secs: 10,
+            disable_thinking: true,
+            retention_days: 30,
+            context_messages: 8,
+        };
+        assert_eq!(provider_urls(&base), vec!["https://primary/chat"]);
+        let with_fallback = AssistantConfig {
+            fallback_api_url: Some("https://balance/chat".into()),
+            ..base
+        };
+        assert_eq!(
+            provider_urls(&with_fallback),
+            vec!["https://primary/chat", "https://balance/chat"]
+        );
     }
 
     #[test]
