@@ -358,6 +358,16 @@ export async function onRequest(context) {
     const headers = new Headers(request.headers);
     headers.delete("host");
     headers.delete("content-length");
+    // Preserve the original client address across the Pages Function ->
+    // Cloudflare Tunnel subrequest so per-IP limits see real clients instead
+    // of the edge worker address.
+    const clientIp =
+      request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip");
+    if (clientIp) {
+      headers.set("x-forwarded-for", clientIp);
+      headers.set("x-real-ip", clientIp);
+      headers.set("x-ara-client-ip", clientIp);
+    }
     const cacheRule =
       request.method === "GET" ? EDGE_CACHE_RULES.find((rule) => rule.test(url.pathname)) : null;
     const edgeCache =

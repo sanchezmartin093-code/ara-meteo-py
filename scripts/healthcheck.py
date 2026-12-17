@@ -246,6 +246,22 @@ def main() -> int:
         )
         check(f"nowcast_{label}", ok, f"HTTP {status}")
 
+    # Public assistant contract: status only (no LLM call, no history mutation).
+    status, headers, body = fetch(base + "/api/assistant/status", args.timeout)
+    try:
+        assistant = json.loads(body)
+    except json.JSONDecodeError:
+        assistant = {}
+    check(
+        "assistant_status",
+        status == 200
+        and isinstance(assistant, dict)
+        and assistant.get("ok") is True
+        and assistant.get("shadow_mode") is True
+        and assistant.get("provider") == "opencode_go",
+        f"HTTP {status} configured={assistant.get('configured') if isinstance(assistant, dict) else None}",
+    )
+
     status, headers, body = fetch(base + "/api/alerts.json", args.timeout)
     try:
         alerts = json.loads(body)

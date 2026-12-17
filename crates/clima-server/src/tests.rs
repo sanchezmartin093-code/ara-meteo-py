@@ -61,6 +61,10 @@ fn test_state_with_guard(guard: ReportGuard) -> AppState {
         last_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         last_email_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         digest_gate: Arc::new(tokio::sync::RwLock::new(notifier::DigestGate::default())),
+        assistant: crate::assistant::AssistantService::for_tests(
+            &root,
+            crate::assistant::AssistantGuard::with_limits(1000, 60, 1000, 1000),
+        ),
     }
 }
 
@@ -1305,4 +1309,115 @@ async fn test_compact_frame_binary_encoding_roundtrip_layout() {
     let u16_off = 10 + 16 * 7;
     let rain_q = u16::from_le_bytes([bytes[u16_off], bytes[u16_off + 1]]);
     assert_eq!(rain_q, 125);
+}
+
+#[tokio::test]
+async fn assistant_chat_falls_back_to_faq_and_persists_history() {
+    let app = test_app(test_state());
+    let session = "session_test_assistant_1";
+    let (status, body) = post_json(
+        &app,
+        "/api/assistant/chat",
+        serde_json::json!({
+            "session_id": session,
+            "message": "¿Va a llover?",
+            "locale": "es",
+            "context": {
+                "lon": -57.6,
+                "lat": -25.3,
+                "hour": 10,
+                "layer": "threat",
+                "place_label": "Asunción"
+            }
+        }),
+        "9.9.9.9",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "fallback chat must stay usable: {body}");
+    assert_eq!(body["ok"], true);
+    assert_eq!(body["source"], "faq_fallback");
+    assert_eq!(body["fallback"], true);
+    assert_eq!(body["fallback_reason"], "not_configured");
+    assert_eq!(body["shadow_mode"], true);
+    let reply = body["reply"].as_str().unwrap_or("");
+    assert!(reply.contains("Asunción"), "reply: {reply}");
+    assert!(reply.contains("NO es un aviso oficial"), "reply: {reply}");
+    assert_eq!(body["context_used"]["place_label"], "Asunción");
+
+    let (status, hist) = get_json(
+        &app,
+        &format!("/api/assistant/history?session_id={session}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let messages = hist["messages"].as_array().expect("messages array");
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["role"], "user");
+    assert_eq!(messages[1]["role"], "assistant");
+    assert_eq!(messages[1]["source"], "faq_fallback");
+
+    let (status, reset) = post_json(
+        &app,
+        "/api/assistant/reset",
+        serde_json::json!({ "session_id": session }),
+        "9.9.9.9",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reset["cleared"], true);
+    let (_, hist) = get_json(
+        &app,
+        &format!("/api/assistant/history?session_id={session}"),
+        None,
+    )
+    .await;
+    assert_eq!(hist["messages"].as_array().map(Vec::len), Some(0));
+
+    let (status, st) = get_json(&app, "/api/assistant/status", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(st["configured"], false);
+    assert_eq!(st["provider"], "opencode_go");
+    assert_eq!(st["retention_days"], 30);
+}
+
+#[tokio::test]
+async fn assistant_chat_rejects_invalid_input_and_rate_limits() {
+    let mut state = test_state();
+    state.assistant.guard =
+        crate::assistant::AssistantGuard::with_limits(1, 60, 10, 10);
+    let app = test_app(state);
+    let body = serde_json::json!({
+        "session_id": "session_rate_limit_1",
+        "message": "¿Qué significa convección?",
+        "locale": "es"
+    });
+    let (status, first) =
+        post_json(&app, "/api/assistant/chat", body.clone(), "8.8.8.8", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first["source"], "faq_fallback");
+    assert!(first["reply"]
+        .as_str()
+        .unwrap_or("")
+        .contains("convección"));
+    let (status, second) = post_json(&app, "/api/assistant/chat", body, "8.8.8.8", None).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(second["error"], "rate_limited");
+    assert_eq!(second["scope"], "minute");
+
+    let (status, bad) = post_json(
+        &app,
+        "/api/assistant/chat",
+        serde_json::json!({
+            "session_id": "../bad",
+            "message": "hola"
+        }),
+        "7.7.7.7",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(bad["error"], "invalid_session");
 }

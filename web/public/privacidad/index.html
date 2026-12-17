@@ -75,15 +75,30 @@
     <nav class="breadcrumb" aria-label="Migas de pan"><a href="/">Inicio</a> / Privacidad y descargos</nav>
 
     <h1>Privacidad y descargos</h1>
-    <p class="lead">Última actualización: 11 de diciembre de 2026.</p>
+    <p class="lead">Última actualización: 17 de diciembre de 2026.</p>
 
     <h2>Qué datos trata el sitio</h2>
     <ul>
       <li><strong>Sin cuentas:</strong> no hay registro, inicio de sesión ni perfiles de usuario.</li>
       <li><strong>Geolocalización:</strong> solo se activa si tocás «Ubicar» y aceptás el permiso del navegador. La coordenada se usa para centrar el mapa y estimar el riesgo en tu punto; no se almacena en el repositorio ni se usa para publicidad.</li>
       <li><strong>Búsqueda:</strong> si buscás una ciudad o barrio, el texto puede enviarse al servicio de geocodificación para resolver el lugar. No se conserva un historial personal.</li>
-      <li><strong>Almacenamiento local:</strong> el navegador puede guardar preferencias (por ejemplo, el departamento fijado) y archivos en caché para funcionar sin conexión.</li>
+      <li><strong>Almacenamiento local:</strong> el navegador puede guardar preferencias (por ejemplo, el departamento fijado), un identificador anónimo del asistente y archivos en caché para funcionar sin conexión.</li>
       <li><strong>Analítica:</strong> se usa analítica agregada sin cookies de seguimiento. No se venden datos ni se crean perfiles publicitarios.</li>
+    </ul>
+
+    <h2 id="asistente">Asistente con inteligencia artificial</h2>
+    <p>
+      El asistente flotante del mapa es experimental y no oficial. Para responder, combina la FAQ pública con un
+      resumen numérico del punto y la hora seleccionados que calcula el servidor de Ára Alert; el modelo de lenguaje
+      solo interpreta y explica esos datos. La clave del proveedor queda en el servidor y nunca se envía al navegador.
+    </p>
+    <ul>
+      <li><strong>Identificador de sesión:</strong> el navegador genera un UUID anónimo (sin nombre, correo ni cuenta) y lo guarda en <code>localStorage</code> para recuperar la conversación.</li>
+      <li><strong>Historial:</strong> tus preguntas y las respuestas se guardan en un archivo privado del servidor (permisos 0600, fuera de Git) durante <strong>30 días</strong>. Podés borrar la conversación con el botón «Borrar» del asistente.</li>
+      <li><strong>Ubicación:</strong> las coordenadas del punto activo se usan en el momento para calcular el resumen meteorológico y no se guardan en el historial; el texto de tu pregunta sí puede mencionar un lugar.</li>
+      <li><strong>Proveedor:</strong> las consultas se envían al servicio de inferencia de OpenCode (OpenCode Go / OpenCode Models) con el modelo configurado por Ára Alert. No envíes datos personales, contraseñas ni información sensible en el chat.</li>
+      <li><strong>Límites:</strong> hay un límite de consultas por IP y un tope diario para evitar abusos; la IP se usa solo en memoria para el límite y no se persiste. Si el proveedor no está disponible, el asistente responde con la FAQ local.</li>
+      <li><strong>Errores:</strong> las respuestas de IA pueden ser inexactas o inventar detalles; verificá la información en <a href="/faq/">FAQ</a>, <a href="/metodologia/">Metodología</a> y en los avisos oficiales de la DMH-DINAC.</li>
     </ul>
 
     <div class="notice">
@@ -99,6 +114,7 @@
       <li><strong>OpenFreeMap / OpenStreetMap:</strong> proveen el mapa base; reciben la solicitud de teselas con tu dirección IP, como cualquier CDN.</li>
       <li><strong>NOAA y otras fuentes:</strong> los datos meteorológicos se descargan del lado del servidor, no desde tu navegador.</li>
       <li><strong>Cloudflare:</strong> CDN y protección del sitio; puede procesar registros técnicos de la solicitud.</li>
+      <li><strong>OpenCode (proveedor de IA del asistente):</strong> recibe el mensaje y el resumen del punto/hora para generar la respuesta; se rige por los términos y la política de retención de OpenCode y del modelo configurado.</li>
     </ul>
 
     <h2 id="descargos">Términos de uso y descargos de responsabilidad</h2>

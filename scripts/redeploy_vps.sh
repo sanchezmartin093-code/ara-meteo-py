@@ -178,6 +178,29 @@ if os.path.isdir(host_artifacts) and not any(
     # Checked before ARA_WEB_DIR so refreshed host artifacts win over any
     # static bundle copy (e.g. raudal_calibration.json).
     env.append("ARA_ARTIFACTS_DIR=/app/artifacts")
+# Optional host-only assistant configuration (chmod 0600). Keys here override
+# the old container's env so rotating OPENCODE_API_KEY or the model works on
+# redeploy; values are never printed, only key names.
+assistant_env_path = "/opt/ara-alert/assistant.env"
+if os.path.isfile(assistant_env_path):
+    assistant_pairs = {}
+    with open(assistant_env_path, "r", encoding="utf-8") as handle:
+        for raw_line in handle:
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            if key:
+                assistant_pairs[key] = value.strip().strip('"').strip("'")
+    for key, value in assistant_pairs.items():
+        env = [pair for pair in env if not pair.startswith(key + "=")]
+        env.append(f"{key}={value}")
+    mode = oct(os.stat(assistant_env_path).st_mode & 0o777)
+    print("assistant env:", ", ".join(sorted(assistant_pairs)), f"(mode {mode})")
+    if mode != "0o600":
+        print("warning: /opt/ara-alert/assistant.env should be chmod 0600")
+
 network = info["HostConfig"]["NetworkMode"]
 restart = info["HostConfig"]["RestartPolicy"]["Name"] or "unless-stopped"
 

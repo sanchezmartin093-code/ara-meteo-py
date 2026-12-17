@@ -24,6 +24,7 @@
   import LocationSearch from "./lib/LocationSearch.svelte";
   import LayerDrawer from "./lib/LayerDrawer.svelte";
   import MapCanvas from "./lib/MapCanvas.svelte";
+  import AssistantWidget from "./lib/AssistantWidget.svelte";
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
   import {
     activePlace,
@@ -2867,3 +2868,12 @@
   onTogglePlay={togglePlay}
   onOpenNowcast={() => (nowcastOpen = true)}
 />
+
+{#if !STATIC_MODE}
+  <AssistantWidget
+    {pickedPoint}
+    {activeSavedDept}
+    {activeHour}
+    {layer}
+  />
+{/if}

@@ -4,6 +4,7 @@
 
 mod alerts;
 mod archive;
+mod assistant;
 mod email;
 mod feeds;
 mod geocode;
@@ -407,6 +408,7 @@ struct AppState {
     last_daily: Arc<tokio::sync::RwLock<BTreeMap<i64, String>>>,
     last_email_daily: Arc<tokio::sync::RwLock<BTreeMap<String, String>>>,
     digest_gate: Arc<tokio::sync::RwLock<notifier::DigestGate>>,
+    assistant: assistant::AssistantService,
 }
 
 async fn health(state: axum::extract::State<AppState>) -> Json<HealthStatus> {
@@ -2199,6 +2201,10 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
             "/api/nwp/ecmwf.json",
             get(goes_routes::get_ecmwf_numeric_json),
         )
+        .route("/api/assistant/chat", post(assistant::chat))
+        .route("/api/assistant/history", get(assistant::history))
+        .route("/api/assistant/reset", post(assistant::reset))
+        .route("/api/assistant/status", get(assistant::status))
         .with_state(state)
         .fallback_service(ServeDir::new(&static_dir))
         .layer(CompressionLayer::new())
@@ -2337,6 +2343,7 @@ async fn main() {
         last_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         last_email_daily: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
         digest_gate: Arc::new(tokio::sync::RwLock::new(notifier::DigestGate::default())),
+        assistant: assistant::AssistantService::from_env(),
     };
 
     // Restore recent community PWS observations from the archive after a

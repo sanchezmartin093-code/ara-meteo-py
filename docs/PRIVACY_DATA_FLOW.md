@@ -15,7 +15,8 @@ never names or emails in Git.
 | Citizen report: dept, locality, hazard, severity, water depth, impassable, note | `datos/archive/reports/` + public API after moderation | Potentially, if the note contains a name/plate/address | Field verification | 24 months, then aggregate/delete |
 | Approx. coordinates | report JSON/CSV | Yes, but rounded to ~1.1 km | Spatial verification | 24 months |
 | Exact GPS | **never stored** | — | — | — |
-| Client IP | in-memory `ReportGuard` only | Yes, transient | Rate limit/abuse | Seconds, not persisted |
+| Client IP | in-memory `ReportGuard` / `AssistantGuard` only | Yes, transient | Rate limit/abuse | Seconds, not persisted |
+| Assistant chat messages + anonymous session UUID | `assistant_sessions.json` (`ARA_ASSISTANT_SESSIONS_PATH`, 0600, outside Git) | Yes, free-text may contain personal data if the user types it | Conversation continuity (30-day retention) | 30 days from last activity; user can clear via `/api/assistant/reset` |
 | Station observations | `datos/archive/surface/` | No (public infrastructure) | Verification | 24 months |
 | Forecast snapshots | `datos/archive/snapshots/` | No | Shadow season | One season + 12 months |
 | Raw GOES/GFS/ECMWF | `datos/archive/` | No | Reproducibility | Per source licence |
@@ -25,6 +26,8 @@ never names or emails in Git.
 ```text
 User → Telegram/Web Push → chat_id/endpoint stored privately
 User → /api/reports → moderation → public feed (no exact GPS, no identity)
+User → assistant widget → /api/assistant/chat → server computes point/hour summary
+     → OpenCode inference (provider) → reply + session history (30 days)
 Server → archive (forecasts, stations, reports) → verification report (aggregated)
 ```
 
@@ -54,6 +57,8 @@ Server → archive (forecasts, stations, reports) → verification report (aggre
 | Push endpoint leak | Private store, rotated on unsubscribe |
 | IP logging | In-memory only, no persistence |
 | Archive grows indefinitely | `scripts/archive_retention.py` and a 24-month report policy |
+| Assistant free-text contains personal data | Public privacy notice, optional clear button, 30-day automatic pruning, no IP stored with messages |
+| Prompt injection attempts via chat | Server-side hard rules, no tools, no authority claims, fallback FAQ and shadow disclaimer |
 
 ## 5. Data-subject requests
 

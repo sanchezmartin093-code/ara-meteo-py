@@ -440,6 +440,8 @@ Elegí una capa en la barra lateral (lluvia, tormenta, viento, granizo o raudal)
 No. Ára Alert es una herramienta de apoyo a la decisión y una segunda opinión técnica. No sustituye los avisos oficiales, los protocolos de protección civil ni las instrucciones de las autoridades.
 ¿El proyecto es de código abierto?
 Sí. El código está bajo licencia AGPL-3.0-or-later y el expediente del caso bajo CC BY 4.0, mientras que los datos originales conservan sus licencias de origen. El repositorio público documenta el modelo, el protocolo de verificación y las decisiones abiertas.
+¿Cómo funciona el asistente con IA?
+El asistente flotante es experimental y no oficial. Usa la [FAQ pública](https://www.ara-alert.com/faq/) y un resumen numérico del punto y la hora seleccionados para explicar conceptos o interpretar datos del mapa; no calcula pronósticos propios ni emite avisos. Las conversaciones se guardan 30 días en un archivo privado del servidor y se pueden borrar desde el asistente. Más detalles en [Privacidad](https://www.ara-alert.com/privacidad/#asistente).
 [Qué hacer según el nivel](https://www.ara-alert.com/impacto/)[Leer la metodología](https://www.ara-alert.com/metodologia/)[Abrir el mapa](https://www.ara-alert.com/)
 
 ## Datos y licencias
@@ -631,13 +633,23 @@ pruebas están en [docs/ACCESSIBILITY.md](https://github.com/sanchezmartin093-co
 URL: https://www.ara-alert.com/privacidad/
 
 ### Privacidad y descargos
-Última actualización: 11 de diciembre de 2026.
+Última actualización: 17 de diciembre de 2026.
 #### Qué datos trata el sitio
 - Sin cuentas: no hay registro, inicio de sesión ni perfiles de usuario.
 - Geolocalización: solo se activa si tocás «Ubicar» y aceptás el permiso del navegador. La coordenada se usa para centrar el mapa y estimar el riesgo en tu punto; no se almacena en el repositorio ni se usa para publicidad.
 - Búsqueda: si buscás una ciudad o barrio, el texto puede enviarse al servicio de geocodificación para resolver el lugar. No se conserva un historial personal.
-- Almacenamiento local: el navegador puede guardar preferencias (por ejemplo, el departamento fijado) y archivos en caché para funcionar sin conexión.
+- Almacenamiento local: el navegador puede guardar preferencias (por ejemplo, el departamento fijado), un identificador anónimo del asistente y archivos en caché para funcionar sin conexión.
 - Analítica: se usa analítica agregada sin cookies de seguimiento. No se venden datos ni se crean perfiles publicitarios.
+#### Asistente con inteligencia artificial
+El asistente flotante del mapa es experimental y no oficial. Para responder, combina la FAQ pública con un
+resumen numérico del punto y la hora seleccionados que calcula el servidor de Ára Alert; el modelo de lenguaje
+solo interpreta y explica esos datos. La clave del proveedor queda en el servidor y nunca se envía al navegador.
+- Identificador de sesión: el navegador genera un UUID anónimo (sin nombre, correo ni cuenta) y lo guarda en localStorage para recuperar la conversación.
+- Historial: tus preguntas y las respuestas se guardan en un archivo privado del servidor (permisos 0600, fuera de Git) durante 30 días. Podés borrar la conversación con el botón «Borrar» del asistente.
+- Ubicación: las coordenadas del punto activo se usan en el momento para calcular el resumen meteorológico y no se guardan en el historial; el texto de tu pregunta sí puede mencionar un lugar.
+- Proveedor: las consultas se envían al servicio de inferencia de OpenCode (OpenCode Go / OpenCode Models) con el modelo configurado por Ára Alert. No envíes datos personales, contraseñas ni información sensible en el chat.
+- Límites: hay un límite de consultas por IP y un tope diario para evitar abusos; la IP se usa solo en memoria para el límite y no se persiste. Si el proveedor no está disponible, el asistente responde con la FAQ local.
+- Errores: las respuestas de IA pueden ser inexactas o inventar detalles; verificá la información en [FAQ](https://www.ara-alert.com/faq/), [Metodología](https://www.ara-alert.com/metodologia/) y en los avisos oficiales de la DMH-DINAC.
 Datos personales. Ára Alert no pide nombre ni teléfono. El resumen opcional por correo
 requiere doble confirmación, se guarda solo en el registro privado del servidor junto a tu departamento
 y preferencias (Ley 7593/2025), y podés darte de baja con un enlace en cada correo.
@@ -647,6 +659,7 @@ público. Los teléfonos de suscriptores no se versionan en Git.
 - OpenFreeMap / OpenStreetMap: proveen el mapa base; reciben la solicitud de teselas con tu dirección IP, como cualquier CDN.
 - NOAA y otras fuentes: los datos meteorológicos se descargan del lado del servidor, no desde tu navegador.
 - Cloudflare: CDN y protección del sitio; puede procesar registros técnicos de la solicitud.
+- OpenCode (proveedor de IA del asistente): recibe el mensaje y el resumen del punto/hora para generar la respuesta; se rige por los términos y la política de retención de OpenCode y del modelo configurado.
 #### Términos de uso y descargos de responsabilidad
 NO OFICIAL DMH-DINAC · USO EXCLUSIVAMENTE INFORMATIVO. Ára Alert es un proyecto
 experimental de investigación y apoyo informativo a la decisión. No es un servicio oficial de alerta,
