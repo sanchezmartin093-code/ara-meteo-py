@@ -641,6 +641,9 @@
   $effect(() => {
     if (!mvpData || STATIC_MODE || hasAllFrames(mvpData)) return;
     const h = activeHour;
+    // Passing over an already-loaded hour during a drag must not leave a
+    // pending neighbor prefetch behind for a lead the user already swept past.
+    if (prefetchAnchor !== null && prefetchAnchor !== h) cancelPrefetch();
     if (activeFrameLoadTimer) {
       clearTimeout(activeFrameLoadTimer);
       activeFrameLoadTimer = null;
