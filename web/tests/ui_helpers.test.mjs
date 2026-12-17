@@ -11,6 +11,10 @@ import {
   nearbyReports,
   nearestStation,
   decodeFrameBinary,
+  hazardIndex,
+  renderGridToCanvas,
+  extractContours,
+  severityArray,
   LAYER_META,
 } from "../src/lib/geo.js";
 
@@ -190,4 +194,56 @@ test("decodeFrameBinary reads compact ARAF frame layout and rejects bad magic", 
   bad[0] = 0;
   assert.equal(decodeFrameBinary(bad, { nx, ny }), null);
   assert.match(LAYER_META.rain.full, /≥15 mm\/h/);
+});
+
+test("compact frames decode to typed arrays and render through the fast path", () => {
+  const nx = 3;
+  const ny = 2;
+  const cells = nx * ny;
+  const buf = new ArrayBuffer(10 + cells * 18);
+  const bytes = new Uint8Array(buf);
+  const view = new DataView(buf);
+  bytes.set([0x41, 0x52, 0x41, 0x46]);
+  bytes[4] = 1;
+  view.setUint16(5, nx, true);
+  view.setUint16(7, ny, true);
+  let off = 10;
+  // rain values 40, storm values 80, other hazards zero
+  bytes.set([40, 40, 40, 40, 40, 40], off); off += cells;
+  bytes.set([80, 0, 80, 0, 80, 0], off); off += cells;
+  for (let k = 0; k < 5; k += 1) { bytes.fill(0, off, off + cells); off += cells; }
+  for (let k = 0; k < 5; k += 1) {
+    for (let i = 0; i < cells; i += 1) {
+      view.setUint16(off + i * 2, 10 * [100, 10, 10, 10, 1][k], true);
+    }
+    off += cells * 2;
+  }
+  const grid = { bbox: [-60, -25, -55, -20], nx, ny };
+  const frame = decodeFrameBinary(buf, grid);
+  assert.ok(frame.rain instanceof Uint8Array);
+  assert.ok(frame.rain_mmh instanceof Float32Array);
+  const hazard = hazardIndex(frame, grid);
+  assert.deepEqual(Array.from(hazard), [80, 40, 80, 40, 80, 40]);
+  const sev = severityArray(frame.rain_mmh, [2, 10, 25, 50]);
+  assert.deepEqual(Array.from(sev), [65, 65, 65, 65, 65, 65]);
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext() {
+      return {
+        createImageData(w, h) {
+          return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
+        },
+        putImageData() {},
+      };
+    },
+  };
+  assert.equal(
+    renderGridToCanvas(canvas, hazard, grid, { fullField: true, mode: "hazard", layer: "threat" }),
+    true
+  );
+  assert.equal(canvas.width, nx * 2);
+  assert.equal(canvas.height, ny * 2);
+  const contours = extractContours(hazard, grid, [{ thr: 60 }]);
+  assert.ok(contours.lines.features.length > 0);
 });

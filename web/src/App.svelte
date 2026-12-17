@@ -8,6 +8,7 @@
     effectiveForecastBaseUtc,
     getBestGridForPoint,
     getRenderGridForDomain,
+    isNumericArray,
     formatAsuncionDateTime,
     formatUtcCycle,
     nearbyReports,
@@ -93,7 +94,7 @@
     const windPct = Math.round(sampleGridValue(frame.wind_gust, grid, lon, lat) * 100);
     const stormPct = Math.round(sampleGridValue(frame.storm, grid, lon, lat) * 100);
     const raudalPct = Math.round(sampleGridValue(frame.flash_flood, grid, lon, lat) * 100);
-    const hailPct = Array.isArray(frame.hail_proxy)
+    const hailPct = isNumericArray(frame.hail_proxy)
       ? Math.round(sampleGridValue(frame.hail_proxy, grid, lon, lat) * 100)
       : 0;
     const peak = Math.max(rainPct, windPct, stormPct, raudalPct, hailPct);
@@ -199,6 +200,13 @@
   const frameRequests = new Map();
   let legacyFullPromise = null;
   let fullDataLoading = false;
+  let legacyFallbackAttempted = false;
+  let legacyFallbackPromise = null;
+  let frameStamp = 0;
+  let activeFrameLoadTimer = null;
+  let prefetchTimer = null;
+  let urlSyncTimer = null;
+  let loadGeneration = 0;
 
   function collapseDecision() {
     decisionOpen = false;
@@ -344,8 +352,14 @@
   // written; the camera and the picked point stay local.
   $effect(() => {
     // While auto-follow owns the clock, omit `h` so a reload keeps following.
-    // A scrubbed/manual hour is explicit and is shared as `h`.
-    writeViewState({ layer, mode: activeMode, domain, h: followNow ? null : activeHour });
+    // A scrubbed/manual hour is explicit and is shared as `h`. Debounce the
+    // history.replaceState call so dragging the slider stays at 60 fps.
+    const state = { layer, mode: activeMode, domain, h: followNow ? null : activeHour };
+    if (urlSyncTimer) clearTimeout(urlSyncTimer);
+    urlSyncTimer = setTimeout(() => {
+      urlSyncTimer = null;
+      writeViewState(state);
+    }, 140);
   });
 
   async function loadNowcast() {
@@ -450,6 +464,7 @@
 
   function installCompactFrame(domainKey, hour, frame) {
     if (!mvpData) return;
+    if (!frame._stamp) frame._stamp = ++frameStamp;
     const prop = domainKey === "macro_sa" ? "frames" : "py_frames";
     mvpData = {
       ...mvpData,
@@ -457,7 +472,26 @@
     };
   }
 
-  async function ensureCompactFrame(domainKey, hour, force = false) {
+  function loadLegacyFallbackOnce() {
+    if (legacyFallbackAttempted) return legacyFallbackPromise || Promise.resolve(null);
+    legacyFallbackAttempted = true;
+    legacyFallbackPromise = (async () => {
+      try {
+        const legacy = await fetchLegacySnapshot();
+        fullData = legacy;
+        mvpData = legacy;
+        hourIdx = closestLeadIndex(legacy);
+        return legacy;
+      } catch {
+        return null;
+      } finally {
+        legacyFallbackPromise = null;
+      }
+    })();
+    return legacyFallbackPromise;
+  }
+
+  async function ensureCompactFrame(domainKey, hour, force = false, lowPriority = false) {
     if (!mvpData || STATIC_MODE) return;
     const prop = domainKey === "macro_sa" ? "frames" : "py_frames";
     if (!force && mvpData[prop]?.[String(hour)]) return;
@@ -465,33 +499,103 @@
     if (!force && frameRequests.has(key)) return frameRequests.get(key);
     const meta = mvpData.meta;
     const grid = domainKey === "macro_sa" ? meta.grid : meta.py_grid;
+    const generation = loadGeneration;
     const p = (async () => {
       try {
-        const res = await fetch(`/api/mvp_hourly/frame/${hour}?domain=${domainKey}`, {
-          cache: "default",
-        });
+        const init = { cache: "default" };
+        // `priority` is supported by Chromium and ignored by older engines.
+        if (lowPriority) init.priority = "low";
+        const res = await fetch(`/api/mvp_hourly/frame/${hour}?domain=${domainKey}`, init);
         if (!res.ok) throw new Error(`frame ${res.status}`);
         const buf = await res.arrayBuffer();
+        if (generation !== loadGeneration) return;
         const frame = decodeFrameBinary(buf, grid);
         if (!frame) throw new Error("decode");
         installCompactFrame(domainKey, hour, frame);
       } catch {
+        if (generation !== loadGeneration) return;
         // Compact endpoints unavailable (older API or static demo proxy): fall
         // back once to the legacy full snapshot so the map remains usable.
-        try {
-          const legacy = await fetchLegacySnapshot();
-          fullData = legacy;
-          mvpData = legacy;
-          hourIdx = closestLeadIndex(legacy);
-        } catch {
-          /* keep current state */
-        }
+        await loadLegacyFallbackOnce();
       } finally {
-        frameRequests.delete(key);
+        if (frameRequests.get(key) === p) frameRequests.delete(key);
       }
     })();
     frameRequests.set(key, p);
     return p;
+  }
+
+  function connectionAllowsPrefetch() {
+    if (typeof navigator === "undefined") return true;
+    const conn = navigator.connection;
+    if (conn?.saveData) return false;
+    if (conn?.effectiveType && /(^|-)2g$|3g$/.test(String(conn.effectiveType))) return false;
+    return true;
+  }
+
+  function scheduleIdle(callback, delay = 350) {
+    if (typeof window === "undefined") return null;
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(callback, { timeout: delay + 900 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(callback, delay);
+    return () => clearTimeout(id);
+  }
+
+  const cancelIdleRef = { current: null };
+  let prefetchAnchor = null;
+  function cancelPrefetch() {
+    if (prefetchTimer) {
+      clearTimeout(prefetchTimer);
+      prefetchTimer = null;
+    }
+    if (cancelIdleRef.current) {
+      cancelIdleRef.current();
+      cancelIdleRef.current = null;
+    }
+    prefetchAnchor = null;
+  }
+
+  function scheduleNeighborPrefetch(hour) {
+    if (prefetchAnchor === hour && (prefetchTimer || cancelIdleRef.current)) return;
+    cancelPrefetch();
+    prefetchAnchor = hour;
+    if (STATIC_MODE || !mvpData || !connectionAllowsPrefetch()) return;
+    const hours = forecastHours;
+    const idx = hours.indexOf(hour);
+    if (idx < 0) return;
+    const neighbors = [];
+    if (idx + 1 < hours.length) neighbors.push(hours[idx + 1]);
+    if (idx - 1 >= 0) neighbors.push(hours[idx - 1]);
+    if (!neighbors.length) return;
+    cancelIdleRef.current = scheduleIdle(() => {
+      cancelIdleRef.current = null;
+      let cancelled = false;
+      const generation = loadGeneration;
+      const run = async () => {
+        for (const h of neighbors) {
+          if (cancelled || generation !== loadGeneration || STATIC_MODE || !mvpData) return;
+          if (activeHour === h) continue;
+          const tasks = [];
+          if (!mvpData.py_frames?.[String(h)]) tasks.push(ensureCompactFrame("focus_py", h, false, true));
+          if (!mvpData.frames?.[String(h)]) tasks.push(ensureCompactFrame("macro_sa", h, false, true));
+          if (tasks.length) await Promise.allSettled(tasks);
+        }
+      };
+      void run();
+      cancelIdleRef.current = () => { cancelled = true; };
+    }, 400);
+  }
+
+  async function loadHourFrames(hour, { force = false } = {}) {
+    if (STATIC_MODE || !mvpData) return;
+    if (hasAllFrames(mvpData)) return;
+    await Promise.allSettled([
+      ensureCompactFrame("focus_py", hour, force),
+      ensureCompactFrame("macro_sa", hour, force),
+    ]);
+    if (activeHour === hour) scheduleNeighborPrefetch(hour);
   }
 
   async function loadPointSeries(lon, lat) {
@@ -516,12 +620,31 @@
   // Load both grids for the active hour: the macro South America raster is
   // always the basemap field (even when the selected domain is Paraguay), so
   // the whole continent is coloured and Paraguay is not an isolated square.
+  // Coalesce rapid slider input so scrubbing requests only the hour where the
+  // user settles instead of every intermediate lead.
   $effect(() => {
-    if (!mvpData || STATIC_MODE) return;
+    if (!mvpData || STATIC_MODE || hasAllFrames(mvpData)) return;
     const h = activeHour;
-    if (hasAllFrames(mvpData)) return;
-    if (!mvpData.py_frames?.[String(h)]) void ensureCompactFrame("focus_py", h);
-    if (!mvpData.frames?.[String(h)]) void ensureCompactFrame("macro_sa", h);
+    if (activeFrameLoadTimer) {
+      clearTimeout(activeFrameLoadTimer);
+      activeFrameLoadTimer = null;
+    }
+    const missing =
+      !mvpData.py_frames?.[String(h)] || !mvpData.frames?.[String(h)];
+    if (!missing) {
+      scheduleNeighborPrefetch(h);
+      return;
+    }
+    activeFrameLoadTimer = setTimeout(() => {
+      activeFrameLoadTimer = null;
+      void loadHourFrames(h);
+    }, 45);
+    return () => {
+      if (activeFrameLoadTimer) {
+        clearTimeout(activeFrameLoadTimer);
+        activeFrameLoadTimer = null;
+      }
+    };
   });
 
   // Point meteogram is computed server-side (tiny JSON) instead of downloading
@@ -573,15 +696,16 @@
               const oldSig = metaSignature(mvpData);
               const newSig = metaSignature(metaPayload);
               if (force || !mvpData || oldSig !== newSig) {
+                loadGeneration += 1;
+                cancelPrefetch();
                 frameRequests.clear();
+                legacyFallbackAttempted = false;
+                legacyFallbackPromise = null;
                 pointSeriesKey = "";
                 fullData = null;
                 mvpData = compactSkeleton(metaPayload);
                 if (followNow && !isPlaying && !minuteMode) hourIdx = closestLeadIndex(mvpData);
-                await Promise.allSettled([
-                  ensureCompactFrame("focus_py", activeHour, true),
-                  ensureCompactFrame("macro_sa", activeHour, true),
-                ]);
+                await loadHourFrames(activeHour, { force: true });
                 reloaded = true;
               } else {
                 mvpData = {
@@ -763,7 +887,7 @@
     const wind = Math.round(sampleGridValue(frame.wind_gust, grid, place.lon, place.lat) * 100);
     const storm = Math.round(sampleGridValue(frame.storm, grid, place.lon, place.lat) * 100);
     const raudal = Math.round(sampleGridValue(frame.flash_flood, grid, place.lon, place.lat) * 100);
-    const hail = Array.isArray(frame.hail_proxy)
+    const hail = isNumericArray(frame.hail_proxy)
       ? Math.round(sampleGridValue(frame.hail_proxy, grid, place.lon, place.lat) * 100)
       : 0;
     const peak = Math.max(rain, wind, storm, raudal, hail);
@@ -1605,10 +1729,7 @@
     applySharedView(sharedView, loaded);
     if (!STATIC_MODE && !hasAllFrames(mvpData)) {
       const h = forecastHours[hourIdx] ?? activeHour;
-      await Promise.allSettled([
-        ensureCompactFrame("focus_py", h),
-        ensureCompactFrame("macro_sa", h),
-      ]);
+      await loadHourFrames(h);
     }
 
     if (!STATIC_MODE) {
@@ -1633,17 +1754,18 @@
           if (!metaPayload?.meta) return;
           dataFetchedAt = Date.now();
           if (metaSignature(metaPayload) !== metaSignature(mvpData)) {
+            loadGeneration += 1;
+            cancelPrefetch();
             frameRequests.clear();
+            legacyFallbackAttempted = false;
+            legacyFallbackPromise = null;
             pointSeriesKey = "";
             fullData = null;
             mvpData = compactSkeleton(metaPayload);
             if (followNow && !isPlaying && !minuteMode) {
               hourIdx = closestLeadIndex(mvpData);
             }
-            await Promise.allSettled([
-              ensureCompactFrame("focus_py", activeHour),
-              ensureCompactFrame("macro_sa", activeHour),
-            ]);
+            await loadHourFrames(activeHour);
           } else {
             // Same NWP cycle: refresh the small metadata (stations/ETA/lead
             // summaries) without re-downloading grid frames.
@@ -1704,6 +1826,9 @@
     if (followTimer) clearInterval(followTimer);
     if (shareTimer) clearTimeout(shareTimer);
     if (slowBootTimer) clearTimeout(slowBootTimer);
+    if (activeFrameLoadTimer) clearTimeout(activeFrameLoadTimer);
+    if (urlSyncTimer) clearTimeout(urlSyncTimer);
+    cancelPrefetch();
   });
 </script>
 

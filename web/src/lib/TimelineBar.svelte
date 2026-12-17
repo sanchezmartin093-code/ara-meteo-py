@@ -261,6 +261,25 @@
     const hh = formatAsuncionTime(baseUtc, h).slice(0, 2);
     return idx === dayChangeIdx ? `Mañ·${hh}h` : `${hh}h`;
   };
+  // Tick labels/tooltips only change with the NWP cycle, not with the slider
+  // hour. Compute them once instead of re-formatting 20+ Intl dates per input.
+  const tickItems = $derived.by(() => {
+    if (!baseUtc || !forecastHours.length) return [];
+    const now = nowTick || Date.now();
+    return forecastHours.map((h, idx) => ({
+      h,
+      idx,
+      label: tickLabelText(h, idx),
+      title: `${formatAsuncionCalendarDay(baseUtc, h, now)} · ${formatAsuncionTime(baseUtc, h)} PY`,
+      isDay: idx === dayChangeIdx,
+      hidden: !showTickLabel(idx),
+    }));
+  });
+  const selectedHourCore = $derived.by(() => {
+    if (minuteMode && activeMinute) return pyDateTime(activeMinute.valid_utc);
+    if (!baseUtc) return "—";
+    return `${formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · ${formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)}`;
+  });
 </script>
 
 <footer class="timeline-dock" class:collapsed class:sheet-open={sheetOpen}>
@@ -276,9 +295,7 @@
     {#if collapsed}
       <div class="timeline-compact">
         <strong>
-          {minuteMode && activeMinute
-            ? `${pyDateTime(activeMinute.valid_utc)} PY`
-            : `${formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · ${formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)}`}
+          {minuteMode && activeMinute ? `${selectedHourCore} PY` : selectedHourCore}
         </strong>
         <span>{friendlyLayerName}</span>
       </div>
@@ -292,11 +309,7 @@
             title="Tocar para volver a la hora actual"
             style="background:transparent;border:0;padding:0;color:#f8fafc;font-size:13.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;"
           >
-            {#if minuteMode && activeMinute}
-              <span>{pyDateTime(activeMinute.valid_utc)}</span>
-            {:else}
-              <span>{formatAsuncionCalendarDay(baseUtc, forecastHours[hourIdx] ?? 0, nowTick || Date.now())} · {formatAsuncionTime(baseUtc, forecastHours[hourIdx] ?? 0)}</span>
-            {/if}
+            <span>{selectedHourCore}</span>
             <span style="font-weight:500;color:#94a3b8;font-size:12px;">· {friendlyLayerName}{!minuteMode ? " · próxima hora" : ""}</span>
           </button>
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
@@ -375,16 +388,16 @@
             <span>+{item.lead_min}m</span>
           {/each}
         {:else}
-          {#each forecastHours as h, idx}
+          {#each tickItems as item}
             <span
-              title={`${formatAsuncionCalendarDay(baseUtc, h, nowTick || Date.now())} · ${formatAsuncionTime(baseUtc, h)} PY`}
-              style={idx === dayChangeIdx
+              title={item.title}
+              style={item.isDay
                 ? "color:var(--accent);font-weight:700;"
-                : !showTickLabel(idx)
+                : item.hidden
                   ? "opacity:0.35;"
                   : undefined}
             >
-              {tickLabelText(h, idx)}
+              {item.label}
             </span>
           {/each}
         {/if}

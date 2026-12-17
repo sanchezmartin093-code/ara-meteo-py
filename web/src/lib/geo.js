@@ -105,6 +105,11 @@ export const LAYER_META = {
   },
 };
 
+/** Accept both JSON arrays (legacy payload) and typed arrays (compact binary). */
+export function isNumericArray(value) {
+  return Array.isArray(value) || (ArrayBuffer.isView(value) && !(value instanceof DataView));
+}
+
 /**
  * Conservative composite: the maximum of the five hazard fields (0–100),
  * over the full active grid (South America in the macro view, Paraguay in the
@@ -114,12 +119,15 @@ export const LAYER_META = {
 export function hazardIndex(frame, grid) {
   if (!frame || !grid) return [];
   const { nx, ny } = grid;
-  const fields = [frame.rain, frame.storm, frame.wind_gust, frame.hail_proxy, frame.flash_flood];
-  const out = new Array(nx * ny).fill(0);
-  for (let i = 0; i < nx * ny; i++) {
+  const cells = nx * ny;
+  const fields = [frame.rain, frame.storm, frame.wind_gust, frame.hail_proxy, frame.flash_flood]
+    .filter(isNumericArray);
+  const out = new Uint8Array(cells);
+  for (let i = 0; i < cells; i++) {
     let v = 0;
-    for (const f of fields) {
-      if (Array.isArray(f) && Number.isFinite(f[i]) && f[i] > v) v = f[i];
+    for (let k = 0; k < fields.length; k++) {
+      const x = fields[k][i];
+      if (x > v) v = x;
     }
     // Screening view: hide sub-threshold values so a broad low-level
     // probability does not wash the whole map.
@@ -159,12 +167,25 @@ export const PY_RAUDAL_HOTSPOTS = [
   { id: "R14", name: "Capiatá / Ruta PY02 Km 20", lon: -57.445, lat: -25.355 },
 ];
 
+// `Intl.DateTimeFormat` construction is expensive, and the timeline calls these
+// helpers once per tick. Reuse one formatter per option set in the browser.
+const DTF_CACHE = new Map();
+function getDtf(locale, options) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let fmt = DTF_CACHE.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    DTF_CACHE.set(key, fmt);
+  }
+  return fmt;
+}
+
 export function formatAsuncionHour(baseUtcStr, offsetHours) {
   const base = baseUtcStr ? new Date(baseUtcStr) : new Date();
   if (Number.isNaN(base.getTime())) return `+${offsetHours}h`;
   const target = new Date(base.getTime() + offsetHours * 3600 * 1000);
   try {
-    return new Intl.DateTimeFormat("es-PY", {
+    return getDtf("es-PY", {
       timeZone: "America/Asuncion",
       hour: "2-digit",
       minute: "2-digit",
@@ -181,7 +202,7 @@ export function formatAsuncionTime(baseUtcStr, offsetHours) {
   if (Number.isNaN(base.getTime())) return `+${offsetHours}h`;
   const target = new Date(base.getTime() + offsetHours * 3600 * 1000);
   try {
-    return new Intl.DateTimeFormat("es-PY", {
+    return getDtf("es-PY", {
       timeZone: "America/Asuncion",
       hour: "2-digit",
       minute: "2-digit",
@@ -198,7 +219,7 @@ export function formatAsuncionDate(baseUtcStr, offsetHours) {
   if (Number.isNaN(base.getTime())) return "";
   const target = new Date(base.getTime() + offsetHours * 3600 * 1000);
   try {
-    return new Intl.DateTimeFormat("es-PY", {
+    return getDtf("es-PY", {
       timeZone: "America/Asuncion",
       day: "2-digit",
       month: "short",
@@ -212,7 +233,7 @@ export function formatAsuncionDate(baseUtcStr, offsetHours) {
 export function asuncionDateKey(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
   try {
-    const parts = new Intl.DateTimeFormat("en-CA", {
+    const parts = getDtf("en-CA", {
       timeZone: "America/Asuncion",
       year: "numeric",
       month: "2-digit",
@@ -275,7 +296,7 @@ export function formatAsuncionDateTime(baseUtcStr, offsetHours) {
   if (Number.isNaN(base.getTime())) return `+${offsetHours}h`;
   const target = new Date(base.getTime() + offsetHours * 3600 * 1000);
   try {
-    return new Intl.DateTimeFormat("es-PY", {
+    return getDtf("es-PY", {
       timeZone: "America/Asuncion",
       day: "2-digit",
       month: "short",
@@ -294,7 +315,7 @@ export function formatUtcCycle(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   try {
-    return `${new Intl.DateTimeFormat("es-PY", {
+    return `${getDtf("es-PY", {
       timeZone: "UTC",
       day: "2-digit",
       month: "short",
@@ -473,13 +494,16 @@ export const CAPE_THRESHOLDS = [500, 1500, 3000, 4500];
 
 /** Map a physical field to the shared 0-100 severity index. */
 export function severityArray(values, thresholds) {
-  if (!Array.isArray(values)) return [];
-  return values.map((value) => {
-    if (!Number.isFinite(value)) return 0;
+  if (!isNumericArray(values)) return [];
+  const out = new Uint8Array(values.length);
+  for (let i = 0; i < values.length; i++) {
+    const value = values[i];
+    if (!Number.isFinite(value)) continue;
     let bin = 0;
     while (bin < thresholds.length && value >= thresholds[bin]) bin += 1;
-    return SEVERITY_LEVELS[bin] ?? 0;
-  });
+    out[i] = SEVERITY_LEVELS[bin] ?? 0;
+  }
+  return out;
 }
 
 function sampleSeverityRamp(index) {
@@ -509,16 +533,88 @@ function invMercatorY(y) {
 }
 
 const offscreen = typeof document !== "undefined" ? document.createElement("canvas") : null;
-const offCtx = offscreen ? offscreen.getContext("2d") : null;
 
-export function renderGridToCanvas(targetCanvas, values, grid, options = {}) {
-  const ctx = targetCanvas?.getContext?.("2d");
-  if (!targetCanvas || !ctx || !grid || !Array.isArray(values)) return false;
-  const fullField = options.fullField === true;
+// Precomputed RGBA lookup tables (one per render mode/layer). Rendering a grid
+// used to allocate an array and walk the ramp for every output pixel; sampling
+// a 256-entry table is allocation-free and several times faster on scrub.
+const RAMP_LUTS = new Map();
+function getRampLut(mode, layer) {
+  const key = `${mode || "hazard"}|${layer || "threat"}`;
+  let entry = RAMP_LUTS.get(key);
+  if (entry) return entry;
+  const maxVal = mode === "speed" ? 120 : 100;
+  const lut = new Uint8Array(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const value = (i / 255) * maxVal;
+    const [r, g, b, a] =
+      mode === "speed"
+        ? sampleSpeedRamp(value)
+        : mode === "severity" && (!layer || layer === "threat")
+          ? sampleSeverityRamp(value)
+          : sampleRamp(value, layer);
+    const o = i * 4;
+    lut[o] = r;
+    lut[o + 1] = g;
+    lut[o + 2] = b;
+    lut[o + 3] = a;
+  }
+  entry = { lut, maxVal, scale: 255 / maxVal };
+  RAMP_LUTS.set(key, entry);
+  return entry;
+}
+
+// Bilinear sampling coordinates and edge feathering only depend on the grid
+// and output canvas size. Cache them so scrubbing does not recompute Mercator
+// projections and divisions for every pixel of every frame.
+const GRID_MAPPINGS = new Map();
+function getGridMapping(grid, outW, outH) {
+  const key = `${grid.nx}x${grid.ny}:${grid.bbox.join(",")}:${outW}x${outH}`;
+  let mapping = GRID_MAPPINGS.get(key);
+  if (mapping) return mapping;
   const { bbox, nx, ny } = grid;
   const [, s, , n] = bbox;
   const yNorth = mercatorY(n);
   const ySouth = mercatorY(s);
+  const feather = Math.max(6, Math.round(Math.min(outW, outH) * 0.04));
+  const x0 = new Uint16Array(outW);
+  const x1 = new Uint16Array(outW);
+  const tx = new Float32Array(outW);
+  const edgeX = new Float32Array(outW);
+  for (let ix = 0; ix < outW; ix++) {
+    const fx = (ix / (outW - 1)) * (nx - 1);
+    const xa = Math.max(0, Math.min(nx - 1, Math.floor(fx)));
+    x0[ix] = xa;
+    x1[ix] = Math.min(nx - 1, xa + 1);
+    tx[ix] = fx - xa;
+    edgeX[ix] = Math.min(1, ix / feather, (outW - 1 - ix) / feather);
+  }
+  const y0 = new Uint16Array(outH);
+  const y1 = new Uint16Array(outH);
+  const ty = new Float32Array(outH);
+  const edgeY = new Float32Array(outH);
+  for (let iy = 0; iy < outH; iy++) {
+    const my = yNorth - (iy / (outH - 1)) * (yNorth - ySouth);
+    const lat = invMercatorY(my);
+    const fy = ((n - lat) / (n - s)) * (ny - 1);
+    const ya = Math.max(0, Math.min(ny - 1, Math.floor(fy)));
+    y0[iy] = ya;
+    y1[iy] = Math.min(ny - 1, ya + 1);
+    ty[iy] = fy - ya;
+    edgeY[iy] = Math.min(1, iy / feather, (outH - 1 - iy) / feather);
+  }
+  mapping = { x0, x1, tx, edgeX, y0, y1, ty, edgeY };
+  if (GRID_MAPPINGS.size > 12) GRID_MAPPINGS.clear();
+  GRID_MAPPINGS.set(key, mapping);
+  return mapping;
+}
+
+const IMAGE_DATA_CACHE = new WeakMap();
+
+export function renderGridToCanvas(targetCanvas, values, grid, options = {}) {
+  const ctx = targetCanvas?.getContext?.("2d");
+  if (!targetCanvas || !ctx || !grid || !isNumericArray(values)) return false;
+  const fullField = options.fullField === true;
+  const { nx, ny } = grid;
 
   // 2x bilinear upsampling in both X and Mercator-projected Y for smooth fields
   const scale = 2;
@@ -526,49 +622,50 @@ export function renderGridToCanvas(targetCanvas, values, grid, options = {}) {
   const outH = ny * scale;
   if (targetCanvas.width !== outW) targetCanvas.width = outW;
   if (targetCanvas.height !== outH) targetCanvas.height = outH;
-  const img = ctx.createImageData(outW, outH);
+
+  let cached = IMAGE_DATA_CACHE.get(targetCanvas);
+  if (!cached || cached.width !== outW || cached.height !== outH) {
+    cached = { imageData: ctx.createImageData(outW, outH), width: outW, height: outH };
+    IMAGE_DATA_CACHE.set(targetCanvas, cached);
+  }
+  const img = cached.imageData;
   const d = img.data;
-  const feather = Math.max(6, Math.round(Math.min(outW, outH) * 0.04));
+  const mapping = getGridMapping(grid, outW, outH);
+  const { x0, x1, tx, edgeX, y0, y1, ty, edgeY } = mapping;
+  const { lut, maxVal, scale: lutScale } = getRampLut(options.mode, options.layer);
 
   for (let iy = 0; iy < outH; iy++) {
-    const my = yNorth - (iy / (outH - 1)) * (yNorth - ySouth);
-    const lat = invMercatorY(my);
-    const fy = ((n - lat) / (n - s)) * (ny - 1);
-    const y0 = Math.max(0, Math.min(ny - 1, Math.floor(fy)));
-    const y1 = Math.min(ny - 1, y0 + 1);
-    const ty = fy - y0;
-
+    const row0 = y0[iy] * nx;
+    const row1 = y1[iy] * nx;
+    const wy = ty[iy];
+    const wy0 = 1 - wy;
+    const ey = edgeY[iy];
+    const outRow = iy * outW;
     for (let ix = 0; ix < outW; ix++) {
-      const fx = (ix / (outW - 1)) * (nx - 1);
-      const x0 = Math.max(0, Math.min(nx - 1, Math.floor(fx)));
-      const x1 = Math.min(nx - 1, x0 + 1);
-      const tx = fx - x0;
-
-      const v00 = values[y0 * nx + x0];
-      const v10 = values[y0 * nx + x1];
-      const v01 = values[y1 * nx + x0];
-      const v11 = values[y1 * nx + x1];
-      const top = v00 * (1 - tx) + v10 * tx;
-      const bot = v01 * (1 - tx) + v11 * tx;
-      const val = top * (1 - ty) + bot * ty;
-
-      const [r, g, b, a] =
-        options.mode === "speed"
-          ? sampleSpeedRamp(val)
-          : options.mode === "severity" && (!options.layer || options.layer === "threat")
-            ? sampleSeverityRamp(val)
-            : sampleRamp(val, options.layer);
-      const alpha = fullField && val > 0 ? Math.max(a, 42) : a;
-      const o = (iy * outW + ix) * 4;
-      const edge = Math.min(
-        1,
-        Math.min(ix, outW - 1 - ix) / feather,
-        Math.min(iy, outH - 1 - iy) / feather
-      );
-      d[o] = r;
-      d[o + 1] = g;
-      d[o + 2] = b;
-      d[o + 3] = Math.round(alpha * Math.max(0, edge));
+      const xa = x0[ix];
+      const xb = x1[ix];
+      const wx = tx[ix];
+      const v00 = values[row0 + xa] ?? 0;
+      const v10 = values[row0 + xb] ?? 0;
+      const v01 = values[row1 + xa] ?? 0;
+      const v11 = values[row1 + xb] ?? 0;
+      const top = v00 * (1 - wx) + v10 * wx;
+      const bot = v01 * (1 - wx) + v11 * wx;
+      const val = top * wy0 + bot * wy;
+      let idx = 0;
+      if (val > 0) {
+        idx = val >= maxVal ? 255 : Math.round(val * lutScale);
+      }
+      const lo = idx << 2;
+      let alpha = lut[lo + 3];
+      if (fullField && val > 0 && alpha < 42) alpha = 42;
+      const ex = edgeX[ix];
+      const edge = ex < ey ? ex : ey;
+      const o = (outRow + ix) << 2;
+      d[o] = lut[lo];
+      d[o + 1] = lut[lo + 1];
+      d[o + 2] = lut[lo + 2];
+      d[o + 3] = Math.round(alpha * edge);
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -639,16 +736,16 @@ export function decodeFrameBinary(buffer, grid) {
   const frame = { polygons: [] };
   let offset = 10;
   for (const name of hazardNames) {
-    // Plain arrays: the rest of the renderer uses `Array.isArray` checks and
-    // JSON-compatible frames. A frame is small in memory and fetched per lead.
-    frame[name] = Array.from(bytes.subarray(offset, offset + cells));
+    // Typed arrays avoid hundreds of thousands of boxed JS values per frame
+    // and bypass Svelte's deep state proxy, keeping decode and scrub smooth.
+    frame[name] = bytes.slice(offset, offset + cells);
     offset += cells;
   }
   const u16Names = ["rain_mmh", "gust_kmh", "sallj_kmh", "qnh_hpa", "cape_jkg"];
   const scales = [100, 10, 10, 10, 1];
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let k = 0; k < u16Names.length; k += 1) {
-    const arr = new Array(cells);
+    const arr = new Float32Array(cells);
     const scale = scales[k];
     for (let i = 0; i < cells; i += 1) {
       arr[i] = view.getUint16(offset + i * 2, true) / scale;
@@ -656,7 +753,7 @@ export function decodeFrameBinary(buffer, grid) {
     frame[u16Names[k]] = arr;
     offset += cells * 2;
   }
-  frame.sallj_flag = Array.from(bytes.subarray(offset, offset + cells));
+  frame.sallj_flag = bytes.slice(offset, offset + cells);
   return frame;
 }
 
@@ -726,7 +823,7 @@ export function samplePhysicalValueOptional(values, grid, lon, lat) {
  */
 export function extractContours(values, grid, levels) {
   const { bbox, nx, ny } = grid || {};
-  if (!Array.isArray(values) || !nx || !ny || values.length !== nx * ny) {
+  if (!isNumericArray(values) || !nx || !ny || values.length !== nx * ny) {
     return {
       lines: { type: "FeatureCollection", features: [] },
       labels: { type: "FeatureCollection", features: [] },
@@ -735,10 +832,17 @@ export function extractContours(values, grid, levels) {
   const [w, s, e, n] = bbox;
   const dlon = (e - w) / (nx - 1);
   const dlat = (n - s) / (ny - 1);
-  const vals = new Array(values.length);
+  let vals = values;
   for (let i = 0; i < values.length; i++) {
-    const v = values[i];
-    vals[i] = Number.isFinite(v) ? v : 0;
+    if (!Number.isFinite(values[i])) {
+      const clean = new Float32Array(values.length);
+      for (let j = 0; j < values.length; j++) {
+        const v = values[j];
+        clean[j] = Number.isFinite(v) ? v : 0;
+      }
+      vals = clean;
+      break;
+    }
   }
   const table = {
     1: [[3, 2]], 2: [[2, 1]], 3: [[3, 1]], 4: [[0, 1]],

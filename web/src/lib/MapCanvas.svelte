@@ -6,6 +6,7 @@
     getRenderGridForDomain,
     hazardIndex,
     sampleGridValue,
+    isNumericArray,
     renderGridToCanvas,
     extractContours,
     extractThreatContoursGeoJSON,
@@ -116,6 +117,14 @@
   let handlersBound = false;
   let pendingView = null;
   let appliedViewTick = 0;
+  let frameUpdateRaf = 0;
+  let lastMacroRenderKey = "";
+  let lastNowcastRenderRef = null;
+  let lastNowcastOptionsKey = "";
+  let lastContourKey = "";
+  let appliedRasterVisibility = "";
+  let renderedMacroOnce = false;
+  let windCleared = false;
 
   let mapReady = $state(false);
   let layersReady = $state(false);
@@ -196,6 +205,28 @@
     map.getSource("picked-ring")?.setData(makeCircleRing(point.lon, point.lat));
   }
 
+  const EMPTY_CONTOURS = {
+    lines: { type: "FeatureCollection", features: [] },
+    labels: { type: "FeatureCollection", features: [] },
+  };
+
+  function scheduleUpdateMapFrame() {
+    if (typeof requestAnimationFrame !== "function") {
+      updateMapFrame();
+      return;
+    }
+    if (frameUpdateRaf) return;
+    frameUpdateRaf = requestAnimationFrame(() => {
+      frameUpdateRaf = 0;
+      updateMapFrame();
+    });
+  }
+
+  function frameRenderKey(frame, domainKey, extra = "") {
+    const stamp = frame?._stamp ?? `${data?.meta?.generated_utc || ""}:${activeHour}:${domainKey}`;
+    return `${stamp}|${layer}|${windMode}|${rainMode}|${stormMode}|${raudalMode}|${showFullField ? 1 : 0}|${extra}`;
+  }
+
   function updateMapFrame() {
     if (!map || !layersReady || !map.getSource("hazard-raster")) return;
     // The image source already renders the current frame on creation; skip the
@@ -205,9 +236,10 @@
       return;
     }
     const mode = rasterMode();
-    const applyImage = (sourceId, targetCanvas, grid, values, forceFull = false) => {
+    const applyImage = (sourceId, targetCanvas, grid, values, key, forceFull = false) => {
       const src = map?.getSource(sourceId);
       if (!src || !targetCanvas) return;
+      if (sourceId === "hazard-raster-macro" && key === lastMacroRenderKey) return;
       const [w, s, e, n] = grid.bbox;
       renderGridToCanvas(targetCanvas, values, grid, {
         fullField: showFullField || forceFull,
@@ -215,29 +247,77 @@
         layer,
       });
       src.setCoordinates?.([[w, n], [e, n], [e, s], [w, s]]);
+      if (sourceId === "hazard-raster-macro") {
+        lastMacroRenderKey = key;
+        renderedMacroOnce = true;
+      }
       map.triggerRepaint();
     };
 
     // Single seamless South America raster so Paraguay has no brighter double-stacked box.
-    const macro = gridValuesFor("macro_sa") || gridValuesFor("focus_py");
-    if (macro) applyImage("hazard-raster-macro", macroRasterCanvas, macro.grid, macro.values, true);
+    let macro = gridValuesFor("macro_sa");
+    if (!macro && !renderedMacroOnce) macro = gridValuesFor("focus_py");
+    if (macro) {
+      applyImage(
+        "hazard-raster-macro",
+        macroRasterCanvas,
+        macro.grid,
+        macro.values,
+        frameRenderKey(macro.frame, "macro_sa", "macro"),
+        true
+      );
+    }
 
-    const hasNowcast = Boolean(nowcast?.grid && Array.isArray(nowcast.values));
+    const hasNowcast = Boolean(nowcast?.grid && isNumericArray(nowcast.values));
     if (hasNowcast) {
-      applyImage("hazard-raster", focusRasterCanvas, nowcast.grid, nowcast.values);
+      const nowcastOptionsKey = `${layer}|${mode}|${showFullField ? 1 : 0}`;
+      if (nowcast !== lastNowcastRenderRef || nowcastOptionsKey !== lastNowcastOptionsKey) {
+        const [w, s, e, n] = nowcast.grid.bbox;
+        const src = map?.getSource("hazard-raster");
+        if (src) {
+          renderGridToCanvas(focusRasterCanvas, nowcast.values, nowcast.grid, {
+            fullField: showFullField,
+            mode,
+            layer,
+          });
+          src.setCoordinates?.([[w, n], [e, n], [e, s], [w, s]]);
+          lastNowcastRenderRef = nowcast;
+          lastNowcastOptionsKey = nowcastOptionsKey;
+          map.triggerRepaint();
+        }
+      }
     }
-    if (map?.getLayer("hazard-raster-layer")) {
-      map.setLayoutProperty("hazard-raster-layer", "visibility", hasNowcast ? "visible" : "none");
-    }
-    if (map?.getLayer("hazard-raster-macro-layer")) {
-      map.setLayoutProperty("hazard-raster-macro-layer", "visibility", hasNowcast ? "none" : "visible");
+    const rasterVisibility = hasNowcast ? "focus" : "macro";
+    if (rasterVisibility !== appliedRasterVisibility) {
+      appliedRasterVisibility = rasterVisibility;
+      if (map?.getLayer("hazard-raster-layer")) {
+        map.setLayoutProperty("hazard-raster-layer", "visibility", hasNowcast ? "visible" : "none");
+      }
+      if (map?.getLayer("hazard-raster-macro-layer")) {
+        map.setLayoutProperty("hazard-raster-macro-layer", "visibility", hasNowcast ? "none" : "visible");
+      }
     }
 
     const active = currentGridValues();
-    const contour = contourSpec(active.frame, active.grid);
+    if (hasNowcast) {
+      if (lastContourKey !== "nowcast-empty") {
+        lastContourKey = "nowcast-empty";
+        map.getSource("alert-polygons")?.setData(EMPTY_CONTOURS.lines);
+        map.getSource("alert-contour-label-points")?.setData(EMPTY_CONTOURS.labels);
+      }
+      return;
+    }
+    // While a scrubbed hour is still downloading, keep the previous contours
+    // rather than flashing the map empty on every intermediate slider value.
+    if (!active.frame) return;
+    const frameStamp = active.frame._stamp ?? `${data?.meta?.generated_utc || ""}:${activeHour}`;
+    const contourKey = `${frameStamp}|${domain}|${layer}|${windMode}|${rainMode}|${stormMode}|${raudalMode}`;
+    if (contourKey === lastContourKey) return;
+    lastContourKey = contourKey;
+    const contour = contourSpec(active.frame, active.grid, active.values);
     const drawn = contour
       ? extractContours(contour.values, active.grid, contour.levels)
-      : { lines: { type: "FeatureCollection", features: [] }, labels: { type: "FeatureCollection", features: [] } };
+      : EMPTY_CONTOURS;
     map.getSource("alert-polygons")?.setData(drawn.lines);
     map.getSource("alert-contour-label-points")?.setData(drawn.labels);
   }
@@ -247,18 +327,21 @@
    * redundant, colour-blind-safe encoding of the raster: the line labels carry
    * the units, so the map does not depend on hue alone.
    */
-  function contourSpec(frame, grid) {
+  function contourSpec(frame, grid, presetValues = null) {
     if (!frame) return null;
     if (layer === "threat") {
+      const values = presetValues && presetValues.length === grid.nx * grid.ny
+        ? presetValues
+        : hazardIndex(frame, grid);
       return {
-        values: hazardIndex(frame, grid),
+        values,
         levels: [
           { thr: 60, label: "60", color: "#facc15", width: 2.2 },
           { thr: 75, label: "75", color: "#f97316", width: 2.6 },
         ],
       };
     }
-    if (layer === "rain" && rainMode === "rate" && Array.isArray(frame.rain_mmh)) {
+    if (layer === "rain" && rainMode === "rate" && isNumericArray(frame.rain_mmh)) {
       return {
         values: frame.rain_mmh,
         levels: [
@@ -268,7 +351,7 @@
         ],
       };
     }
-    if (layer === "storm" && stormMode === "cape" && Array.isArray(frame.cape_jkg)) {
+    if (layer === "storm" && stormMode === "cape" && isNumericArray(frame.cape_jkg)) {
       return {
         values: frame.cape_jkg,
         levels: [
@@ -278,7 +361,7 @@
         ],
       };
     }
-    if (layer === "wind_gust" && windMode === "speed" && Array.isArray(frame.gust_kmh)) {
+    if (layer === "wind_gust" && windMode === "speed" && isNumericArray(frame.gust_kmh)) {
       return {
         values: frame.gust_kmh,
         levels: [
@@ -324,7 +407,7 @@
    * precedence over the hourly MVP grid when the user selects minute mode.
    */
   function currentGridValues() {
-    if (nowcast?.grid && Array.isArray(nowcast.values)) {
+    if (nowcast?.grid && isNumericArray(nowcast.values)) {
       return { grid: nowcast.grid, values: nowcast.values };
     }
     const { grid, frame } = getRenderGridForDomain(data, activeHour, domain);
@@ -349,7 +432,9 @@
     const firstLabel = (map.getStyle().layers || []).find((l) => l.type === "symbol")?.id;
     const coordinates = [[-82.0, 13.0], [-34.0, 13.0], [-34.0, -56.0], [-82.0, -56.0]];
 
-    if (satIrAvailable) {
+    // Load the C13 PNG lazily: when the satellite overlay is off, adding an
+    // image source would still download ~200 kB and delay the first map paint.
+    if (satIrAvailable && satVisible) {
       const irUrl = satFrameUrl || `/api/goes/c13.png?v=${encodeURIComponent(satIrVersion)}`;
       const irKey = satFrameUrl || satIrVersion;
       if (!map.getSource("goes19-ir")) {
@@ -431,7 +516,7 @@
     // The street kernel always sees the short-range nowcast field, even in
     // hourly mode; the minute timeline only changes which raster is drawn.
     const field = raudalNowcast || nowcast;
-    if (!field?.grid || !Array.isArray(field.values)) return 0;
+    if (!field?.grid || !isNumericArray(field.values)) return 0;
     return sampleGridValue(field.values, field.grid, lon, lat);
   }
 
@@ -491,16 +576,19 @@
     map.resize();
     const initial = gridValuesFor("focus_py") || gridValuesFor("macro_sa");
     if (!initial) return;
+    lastMacroRenderKey = "";
+    lastNowcastRenderRef = null;
+    lastNowcastOptionsKey = "";
+    lastContourKey = "";
+    appliedRasterVisibility = "";
+    renderedMacroOnce = false;
     const mode = rasterMode();
     const [w, s, e, n] = initial.grid.bbox;
     const styleLayers = map.getStyle().layers || [];
     const firstLabel = styleLayers.find((l) => l.type === "symbol")?.id;
 
-    renderGridToCanvas(focusRasterCanvas, initial.values, initial.grid, {
-      fullField: showFullField,
-      mode,
-      layer,
-    });
+    // The focus canvas is hidden until the 0-60 min nowcast is active, so defer
+    // its first full-grid rasterization; create the source with a blank canvas.
     map.addSource("hazard-raster", {
       type: "canvas",
       canvas: focusRasterCanvas,
@@ -527,6 +615,9 @@
         mode,
         layer,
       });
+      lastMacroRenderKey = frameRenderKey(macro.frame, "macro_sa", "macro");
+      renderedMacroOnce = true;
+      appliedRasterVisibility = "macro";
       map.addSource("hazard-raster-macro", {
         type: "canvas",
         canvas: macroRasterCanvas,
@@ -601,10 +692,17 @@ map.addLayer(
       firstLabel
     );
 
-    const initialContour = contourSpec(initial.frame, initial.grid);
+    const initialActive = currentGridValues();
+    const contourSource = initialActive.frame ? initialActive : initial;
+    const contourValues = initialActive.frame ? initialActive.values : null;
+    const initialContour = contourSpec(contourSource.frame, contourSource.grid, contourValues);
     const initialDrawn = initialContour
-      ? extractContours(initialContour.values, initial.grid, initialContour.levels)
-      : { lines: { type: "FeatureCollection", features: [] }, labels: { type: "FeatureCollection", features: [] } };
+      ? extractContours(initialContour.values, contourSource.grid, initialContour.levels)
+      : EMPTY_CONTOURS;
+    if (contourSource.frame) {
+      const stamp = contourSource.frame._stamp ?? `${data?.meta?.generated_utc || ""}:${activeHour}`;
+      lastContourKey = `${stamp}|${domain}|${layer}|${windMode}|${rainMode}|${stormMode}|${raudalMode}`;
+    }
     map.addSource("alert-polygons", {
       type: "geojson",
       data: initialDrawn.lines,
@@ -1177,9 +1275,13 @@ map.addLayer(
     resize();
 
     const animate = () => {
-      if (!particlesEnabled) {
-        ctx.clearRect(0, 0, windCanvas.width, windCanvas.height);
+      if (!particlesEnabled || document.hidden) {
+        if (!windCleared) {
+          ctx.clearRect(0, 0, windCanvas.width, windCanvas.height);
+          windCleared = true;
+        }
       } else {
+        windCleared = false;
         ctx.globalCompositeOperation = "destination-in";
         ctx.fillStyle = "rgba(0, 0, 0, 0.86)";
         ctx.fillRect(0, 0, windCanvas.width, windCanvas.height);
@@ -1284,6 +1386,7 @@ map.addLayer(
   onDestroy(() => {
     if (styleTimer) clearTimeout(styleTimer);
     if (animFrameId) cancelAnimationFrame(animFrameId);
+    if (frameUpdateRaf) cancelAnimationFrame(frameUpdateRaf);
     map?.remove();
     map = null;
   });
@@ -1293,15 +1396,12 @@ map.addLayer(
   $effect(() => {
     void data;
     void nowcast;
-    void reports;
-    void reportsVisible;
     void mapReady;
     if (mapReady && (data || nowcast)) addWeatherLayers();
-    refreshCitizenReports();
   });
 
-  // Re-render the hazard image whenever the hour, layer, domain or field mode
-  // changes, and move the raudal markers with the raudal layer.
+  // Frame/raster updates are coalesced to one animation frame. Dragging the
+  // timeline fires many input events; only the latest state is rasterized.
   $effect(() => {
     void activeHour;
     void layer;
@@ -1312,13 +1412,24 @@ map.addLayer(
     void domain;
     void data;
     void nowcast;
-    void raudalNowcast;
+    void showFullField;
+    void layersReady;
+    scheduleUpdateMapFrame();
+  });
+
+  // Layer visibility, pilot kernel and citizen reports are independent of the
+  // selected hour; keeping them out of the scrub path avoids running the
+  // street kernel and rebuilding GeoJSON on every slider step.
+  $effect(() => {
+    void layer;
+    void raudalMode;
     void liveSnapshot;
     void reports;
-    void showFullField;
+    void reportsVisible;
     void raudalPointsVisible;
     void layersReady;
-    updateMapFrame();
+    void nowcast;
+    void raudalNowcast;
     const raudalVisible = layer === "flash_flood" ? "visible" : "none";
     for (const id of ["raudals-circle"]) {
       if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", raudalVisible);
@@ -1338,7 +1449,7 @@ map.addLayer(
     for (const id of ["raudal-sen-circle", "raudal-facilities-circle"]) {
       if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", pointsVisible);
     }
-    refreshPilotDynamic();
+    if (layer === "flash_flood") refreshPilotDynamic();
     refreshCitizenReports();
     // Station ETA vectors belong to the hourly hazard view; hide them so the
     // minute probability field is not confused with an ETA forecast.
