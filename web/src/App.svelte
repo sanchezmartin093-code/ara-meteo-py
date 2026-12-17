@@ -535,12 +535,28 @@
 
   function scheduleIdle(callback, delay = 350) {
     if (typeof window === "undefined") return null;
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(callback, { timeout: delay + 900 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = setTimeout(callback, delay);
-    return () => clearTimeout(id);
+    let cancelled = false;
+    let timerId = null;
+    let idleId = null;
+    timerId = setTimeout(() => {
+      timerId = null;
+      if (cancelled) return;
+      if (typeof window.requestIdleCallback === "function") {
+        idleId = window.requestIdleCallback(() => {
+          idleId = null;
+          if (!cancelled) callback();
+        }, { timeout: 900 });
+      } else {
+        callback();
+      }
+    }, delay);
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+      if (idleId != null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+    };
   }
 
   const cancelIdleRef = { current: null };
