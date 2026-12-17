@@ -92,6 +92,7 @@
     satIrVersion = "",
     satFrameUrl = "",
     satGlmAvailable = false,
+    satIsLatest = true,
     glmMeta = null,
     goesMotion = null,
     liveSnapshot = null,
@@ -403,6 +404,10 @@
     const vis = satVisible ? "visible" : "none";
     for (const id of ["goes19-ir-layer", "goes19-glm-layer"]) {
       if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+    }
+    if (map.getLayer("goes19-glm-layer")) {
+      map.setPaintProperty("goes19-glm-layer", "circle-opacity", satIsLatest ? 0.9 : 0.22);
+      map.setPaintProperty("goes19-glm-layer", "circle-stroke-opacity", satIsLatest ? 1.0 : 0.25);
     }
     map.triggerRepaint();
   }
@@ -1335,6 +1340,7 @@ map.addLayer(
     void satIrVersion;
     void satFrameUrl;
     void satGlmAvailable;
+    void satIsLatest;
     void glmMeta;
     void satVisible;
     void goesMotion;

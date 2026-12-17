@@ -1,6 +1,7 @@
 <script>
   import { LAYER_META } from "./geo.js";
   import Icon from "./Icon.svelte";
+  import { formatSatFrameMeta } from "./satTime.js";
 
   const smallScreen = typeof window !== "undefined" && window.innerWidth < 700;
   // Rail geometry: 58px is the first row; each button is 40px + 5px gap.
@@ -134,13 +135,17 @@
     particlesEnabled = $bindable(true),
     satVisible = false,
     satAvailable = false,
+    satGlmAvailable = false,
     satIrVersion = "",
     satFrames = [],
     satFrameIdx = $bindable(-1),
     satPlaying = false,
+    satSpeedMs = 450,
     goesMotion = null,
     onToggleSatPlay = () => {},
     onStopSatPlay = () => {},
+    onSetSatSpeed = () => {},
+    onJumpSatLatest = () => {},
     stationsVisible = false,
     reportsVisible = $bindable(true),
     reportsCount = 0,
@@ -150,6 +155,8 @@
     onToggleStations = () => {},
     onToggleReports = () => {},
   } = $props();
+
+  const satMeta = $derived(formatSatFrameMeta(satFrames, satFrameIdx, satIrVersion));
 </script>
 
 <div class="left-layers-wrap" class:layers-open={layersOpen}>
@@ -572,7 +579,11 @@
           <div class="sat-legend-body">
             <div class="legend-easy">
               <strong>Lectura fácil</strong>
-              <p>Muestra nubes de tormenta reales captadas por satélite hace ~10 minutos y rayos detectados en vivo.</p>
+              {#if satMeta.isLatest}
+                <p>Muestra nubes de tormenta reales captadas por satélite ({satMeta.relativeLabel.toLowerCase()}) y rayos detectados en vivo.</p>
+              {:else}
+                <p>Cuadro histórico del <strong>{satMeta.dayLabel} {satMeta.pyTime} PY</strong> ({satMeta.relativeLabel.toLowerCase()}).</p>
+              {/if}
               {#if goesMotion && Number.isFinite(Number(goesMotion.speed_kmh))}
                 <p style="margin-top:4px;color:var(--accent);font-weight:600;">
                   Desplazamiento: {Math.round(Number(goesMotion.speed_kmh))} km/h {goesMotion.compass || ""}
@@ -582,23 +593,10 @@
               <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:7px;padding:6px 7px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid var(--border);">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                   <span style="font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">
-                    Secuencia 10 min
+                    {satFrames.length > 1 ? `Historial (${satMeta.spanLabel} · c/10m)` : "En vivo (~10m)"}
                   </span>
-                  <span class="mono-num" style="font-size:10px;color:var(--text);">
-                    {(() => {
-                      const f = satFrames[satFrameIdx >= 0 && satFrameIdx < satFrames.length ? satFrameIdx : satFrames.length - 1];
-                      const rawTs = f?.timestamp_utc || satIrVersion;
-                      if (!rawTs) return "En vivo (~10m)";
-                      try {
-                        const d = new Date(rawTs);
-                        if (Number.isNaN(d.getTime())) return "En vivo (~10m)";
-                        const py = new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-                        const utc = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-                        return `${py} PY · ${utc} UTC`;
-                      } catch {
-                        return "En vivo (~10m)";
-                      }
-                    })()}
+                  <span class="mono-num" style="font-size:10.5px;font-weight:600;color:var(--text);">
+                    {satMeta.valid ? `${satMeta.dayLabel} ${satMeta.pyTime} PY · ${satMeta.utcTime} UTC` : "En vivo (~10m)"}
                   </span>
                 </div>
                 {#if satFrames.length > 1}
@@ -648,6 +646,39 @@
                       }}
                     >›</button>
                   </div>
+                  <div class="mono-num" style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:9.5px;color:var(--muted);">
+                    <span>{satMeta.startLabel}</span>
+                    <span>{satMeta.indexLabel}</span>
+                    <span>{satMeta.endLabel}</span>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:1px;">
+                    <div style="display:flex;align-items:center;gap:3px;">
+                      <span style="font-size:9.5px;color:var(--muted);">Vel:</span>
+                      {#each [{ label: "0.5×", ms: 650 }, { label: "1×", ms: 450 }, { label: "2×", ms: 220 }] as opt}
+                        <button
+                          type="button"
+                          class="bm-tab"
+                          style="padding:1px 5px;font-size:9.5px;{satSpeedMs === opt.ms ? 'background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.55);color:#f8fafc;' : ''}"
+                          onclick={() => onSetSatSpeed(opt.ms)}
+                        >{opt.label}</button>
+                      {/each}
+                    </div>
+                    {#if !satMeta.isLatest}
+                      <button
+                        type="button"
+                        class="bm-tab"
+                        style="padding:1px 6px;font-size:9.5px;color:#34d399;border-color:rgba(52,211,153,0.4);"
+                        onclick={onJumpSatLatest}
+                      >
+                        Ir al vivo
+                      </button>
+                    {/if}
+                  </div>
+                  {#if !satMeta.isLatest && satGlmAvailable}
+                    <span style="font-size:9.5px;color:#fbbf24;line-height:1.25;">
+                      Rayos GLM atenuados: solo muestran los últimos 2 min en vivo.
+                    </span>
+                  {/if}
                 {:else}
                   <span style="font-size:10px;color:var(--muted);line-height:1.3;">
                     Cuadro único en vivo. El servidor de origen aún no expone el historial de 3h (/api/goes/frames.json).

@@ -32,6 +32,7 @@
     savePlace,
   } from "./lib/savedPlaces.js";
   import { STATIC_MODE } from "./lib/mode.js";
+  import { formatSatFrameMeta } from "./lib/satTime.js";
   import { readViewState, writeViewState } from "./lib/urlState.js";
 
   let playTimer = null;
@@ -68,8 +69,11 @@
   let satFrames = $state([]);
   let satFrameIdx = $state(-1);
   let satPlaying = $state(false);
+  let satSpeedMs = $state(450);
   let satPlayTimer = null;
   let goesMotion = $state(null);
+  let satMeta = $derived(formatSatFrameMeta(satFrames, satFrameIdx, satIrVersion));
+  let satIsLatest = $derived(satMeta.isLatest);
   let satFrameUrl = $derived.by(() => {
     if (!satFrames.length) return "";
     const idx = satFrameIdx >= 0 && satFrameIdx < satFrames.length ? satFrameIdx : satFrames.length - 1;
@@ -1112,10 +1116,21 @@
 
   function stopSatPlay() {
     if (satPlayTimer) {
-      clearInterval(satPlayTimer);
+      clearTimeout(satPlayTimer);
       satPlayTimer = null;
     }
     satPlaying = false;
+  }
+
+  function scheduleNextSatTick() {
+    if (!satPlaying || satFrames.length <= 1) return;
+    const atLast = satFrameIdx >= satFrames.length - 1;
+    const delay = atLast ? Math.max(1400, satSpeedMs * 3) : satSpeedMs;
+    satPlayTimer = setTimeout(() => {
+      if (!satPlaying || !satFrames.length) return;
+      satFrameIdx = (satFrameIdx + 1) % satFrames.length;
+      scheduleNextSatTick();
+    }, delay);
   }
 
   function toggleSatPlay() {
@@ -1126,10 +1141,25 @@
     if (satFrames.length <= 1) return;
     if (isPlaying) togglePlay();
     satPlaying = true;
-    satPlayTimer = setInterval(() => {
-      if (!satFrames.length) return;
-      satFrameIdx = (satFrameIdx + 1) % satFrames.length;
-    }, 320);
+    scheduleNextSatTick();
+  }
+
+  function setSatSpeed(ms) {
+    satSpeedMs = ms;
+    if (satPlaying) {
+      if (satPlayTimer) {
+        clearTimeout(satPlayTimer);
+        satPlayTimer = null;
+      }
+      scheduleNextSatTick();
+    }
+  }
+
+  function jumpSatLatest() {
+    stopSatPlay();
+    if (satFrames.length > 0) {
+      satFrameIdx = satFrames.length - 1;
+    }
   }
 
   function toggleSatellite() {
@@ -1704,6 +1734,7 @@
   {satIrVersion}
   {satFrameUrl}
   {satGlmAvailable}
+  {satIsLatest}
   {glmMeta}
   {goesMotion}
   {liveSnapshot}
@@ -1715,6 +1746,73 @@
   onPick={handleMapPick}
   onHover={(p) => (hoverProbe = p)}
 />
+
+{#if satVisible}
+  <div
+    class="sat-time-hud"
+    role="status"
+    aria-live="polite"
+    style="position:fixed;top:calc(12px + var(--safe-top, 0px));left:50%;transform:translateX(-50%);z-index:16;display:flex;flex-direction:column;gap:4px;min-width:210px;max-width:min(350px, calc(100vw - 120px));padding:6px 12px 7px;border-radius:14px;background:var(--glass-strong);border:1px solid var(--border-strong);color:var(--text);backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(2,6,23,0.42);pointer-events:auto;"
+  >
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+      <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+        <span
+          style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:{satMeta.isLatest ? '#34d399' : '#38bdf8'};box-shadow:0 0 8px {satMeta.isLatest ? 'rgba(52,211,153,0.75)' : 'rgba(56,189,248,0.65)'};"
+        ></span>
+        <span class="mono-num" style="font-size:13.5px;font-weight:700;letter-spacing:-0.01em;white-space:nowrap;">
+          {satMeta.valid ? `${satMeta.dayLabel} ${satMeta.pyTime} PY` : "GOES-19 en vivo"}
+        </span>
+        {#if satMeta.valid}
+          <span class="mono-num" style="font-size:10.5px;color:var(--muted);white-space:nowrap;">
+            {satMeta.utcTime} UTC
+          </span>
+        {/if}
+      </div>
+      {#if satFrames.length > 1}
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <button
+            type="button"
+            class="bm-tab"
+            style="padding:2px 7px;font-size:10.5px;display:inline-flex;align-items:center;gap:3px;"
+            onclick={toggleSatPlay}
+            aria-label={satPlaying ? "Pausar satélite" : "Reproducir satélite"}
+          >
+            <Icon name={satPlaying ? "pause" : "play"} size={10} />
+            {satPlaying ? "Pausa" : "Play"}
+          </button>
+          {#if !satMeta.isLatest}
+            <button
+              type="button"
+              class="bm-tab"
+              style="padding:2px 7px;font-size:10.5px;color:#34d399;border-color:rgba(52,211,153,0.4);"
+              onclick={jumpSatLatest}
+              title="Ir a la imagen más reciente"
+            >
+              En vivo
+            </button>
+          {/if}
+        </div>
+      {/if}
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--muted);">
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+        {satMeta.relativeLabel}
+      </span>
+      {#if satFrames.length > 1}
+        <span class="mono-num" style="flex-shrink:0;">
+          {satMeta.indexLabel} · {satMeta.spanLabel}
+        </span>
+      {/if}
+    </div>
+    {#if satFrames.length > 1}
+      <div style="width:100%;height:3px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;">
+        <div
+          style="height:100%;width:{satMeta.progressPct}%;background:{satMeta.isLatest ? '#34d399' : '#38bdf8'};transition:width 140ms linear;"
+        ></div>
+      </div>
+    {/if}
+  </div>
+{/if}
 
 {#if hoverReadout}
   <div
@@ -2129,13 +2227,17 @@
   bind:particlesEnabled
   {satVisible}
   {satAvailable}
+  {satGlmAvailable}
   {satIrVersion}
   {satFrames}
   bind:satFrameIdx
   {satPlaying}
+  {satSpeedMs}
   {goesMotion}
   onToggleSatPlay={toggleSatPlay}
   onStopSatPlay={stopSatPlay}
+  onSetSatSpeed={setSatSpeed}
+  onJumpSatLatest={jumpSatLatest}
   {stationsVisible}
   bind:reportsVisible
   reportsCount={recentReports.length}
