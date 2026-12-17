@@ -107,6 +107,150 @@
         "verification_cell_id": "vc10km_S25.341_W57.515"
       },
       "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.638,
+          -25.318
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Arroyo Ferreira / Bañado Sur",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R7",
+        "verification_cell_id": "vc10km_S25.318_W57.638"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.654,
+          -25.287
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Zanja Morotî / Sajonia",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R8",
+        "verification_cell_id": "vc10km_S25.287_W57.654"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.552,
+          -25.332
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Fernando de la Mora / Zona Sur",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R9",
+        "verification_cell_id": "vc10km_S25.332_W57.552"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.492,
+          -25.266
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Luque / Av. Gral. Aquino",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R10",
+        "verification_cell_id": "vc10km_S25.266_W57.492"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.545,
+          -25.394
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Ñemby / Acceso Sur",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R11",
+        "verification_cell_id": "vc10km_S25.394_W57.545"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.532,
+          -25.212
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Mariano Roque Alonso / Ruta 3",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R12",
+        "verification_cell_id": "vc10km_S25.212_W57.532"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.595,
+          -25.367
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Villa Elisa / Av. Von Poleski",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R13",
+        "verification_cell_id": "vc10km_S25.367_W57.595"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          -57.445,
+          -25.355
+        ],
+        "type": "Point"
+      },
+      "properties": {
+        "geometry_type": "anchor_point",
+        "name": "Capiatá / Ruta PY02 Km 20",
+        "source": "web/src/lib/geo.js",
+        "status": "provisional_anchor_not_hydrological_polygon",
+        "subbasin_id": "R14",
+        "verification_cell_id": "vc10km_S25.355_W57.445"
+      },
+      "type": "Feature"
     }
   ],
   "name": "ara_alert_subbasin_anchors",

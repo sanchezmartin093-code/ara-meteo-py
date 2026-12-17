@@ -46,7 +46,7 @@ gate in `docs/PLAN_REVIEW.md` is passed. "Implemented" never means "validated".
 | Physics-informed / learned nowcast (PINN) | No | No | No | Planned after the SAP Phase 3 archive condition; deterministic physics nowcast comes first (`docs/NOWCAST_EVOLUTION_PLAN_2026-12-13.md`) |
 | Multi-model probabilistic blend (1–18 h) | Partial | Partial | No | GEFS member fractions exist; ECMWF Open Data station validation now `ok` (31 pairs, one cycle) and GEFS-summary/GFS W1 hindcasts are frozen negative baselines; not an operational blend; no BMA/calibration yet |
 | Sectoral impact matrix (MAZU-style) | Yes | Yes | No | Alert JSON/CAP and target-cell artifact both apply static OSM exposure proxies; uncalibrated (`docs/SECTORAL_IMPACTS.md`) |
-| Stable 10 km verification-cell / subbasin catalogue | Yes | Yes | No | 93 targets produce 90 cells (including 20 regional airports); six raudal entries are anchor points, not hydrological polygons (`docs/VERIFICATION_CATALOG.md`) |
+| Stable 10 km verification-cell / subbasin catalogue | Yes | Yes | No | 101 targets produce 97 cells (including 20 regional airports); 14 raudal entries are anchor points, not hydrological polygons (`docs/VERIFICATION_CATALOG.md`) |
 | Hindcast descriptive baseline | Yes | Yes | No | 35 rows / 33 events; all rows carry a catalog cell and event-level split; POD 0, FAR 1 at 0.50; explicitly not a skill claim (`docs/BASELINE_REPORT.md`) |
 | Probabilistic/sectoral MCP tools | Yes | Yes | n/a | `get_nowcast_quality`, `get_probabilistic_nowcast`, `get_live_station_verification`, `get_sectoral_impact`, `get_system_verification_metrics`; read-only proxies |
 | Two-layer hazard/action model | Yes | Yes | No | `docs/HAZARD_ACTION_LAYERS.md` |

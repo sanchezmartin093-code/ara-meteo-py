@@ -1415,6 +1415,53 @@
         "coordinates": [
           [
             [
+              -57.581645,
+              -25.25722
+            ],
+            [
+              -57.482355,
+              -25.25722
+            ],
+            [
+              -57.482355,
+              -25.16678
+            ],
+            [
+              -57.581645,
+              -25.16678
+            ],
+            [
+              -57.581645,
+              -25.25722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 107,
+        "lat": -25.212,
+        "lon": -57.532,
+        "names": [
+          "Mariano Roque Alonso / Ruta 3"
+        ],
+        "primary_target_id": "subbasin:R12",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R12"
+        ],
+        "verification_cell_id": "vc10km_S25.212_W57.532"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
               -57.099652,
               -25.27522
             ],
@@ -1595,6 +1642,53 @@
           "district:CEN-LUQ"
         ],
         "verification_cell_id": "vc10km_S25.266_W57.487"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.541667,
+              -25.31122
+            ],
+            [
+              -57.442333,
+              -25.31122
+            ],
+            [
+              -57.442333,
+              -25.22078
+            ],
+            [
+              -57.541667,
+              -25.22078
+            ],
+            [
+              -57.541667,
+              -25.31122
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 99,
+        "grid_row": 108,
+        "lat": -25.266,
+        "lon": -57.492,
+        "names": [
+          "Luque / Av. Gral. Aquino"
+        ],
+        "primary_target_id": "subbasin:R10",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R10"
+        ],
+        "verification_cell_id": "vc10km_S25.266_W57.492"
       },
       "type": "Feature"
     },
@@ -1888,6 +1982,53 @@
         "coordinates": [
           [
             [
+              -57.703675,
+              -25.33222
+            ],
+            [
+              -57.604325,
+              -25.33222
+            ],
+            [
+              -57.604325,
+              -25.24178
+            ],
+            [
+              -57.703675,
+              -25.24178
+            ],
+            [
+              -57.703675,
+              -25.33222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 96,
+        "grid_row": 109,
+        "lat": -25.287,
+        "lon": -57.654,
+        "names": [
+          "Zanja Morotî / Sajonia"
+        ],
+        "primary_target_id": "subbasin:R8",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R8"
+        ],
+        "verification_cell_id": "vc10km_S25.287_W57.654"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
               -57.630676,
               -25.33322
             ],
@@ -2126,6 +2267,100 @@
         "coordinates": [
           [
             [
+              -57.687688,
+              -25.36322
+            ],
+            [
+              -57.588312,
+              -25.36322
+            ],
+            [
+              -57.588312,
+              -25.27278
+            ],
+            [
+              -57.687688,
+              -25.27278
+            ],
+            [
+              -57.687688,
+              -25.36322
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 96,
+        "grid_row": 109,
+        "lat": -25.318,
+        "lon": -57.638,
+        "names": [
+          "Arroyo Ferreira / Bañado Sur"
+        ],
+        "primary_target_id": "subbasin:R7",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R7"
+        ],
+        "verification_cell_id": "vc10km_S25.318_W57.638"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.601694,
+              -25.37722
+            ],
+            [
+              -57.502306,
+              -25.37722
+            ],
+            [
+              -57.502306,
+              -25.28678
+            ],
+            [
+              -57.601694,
+              -25.28678
+            ],
+            [
+              -57.601694,
+              -25.37722
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 109,
+        "lat": -25.332,
+        "lon": -57.552,
+        "names": [
+          "Fernando de la Mora / Zona Sur"
+        ],
+        "primary_target_id": "subbasin:R9",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R9"
+        ],
+        "verification_cell_id": "vc10km_S25.332_W57.552"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
               -57.565695,
               -25.38022
             ],
@@ -2346,14 +2581,17 @@
         "lat": -25.355,
         "lon": -57.445,
         "names": [
-          "Capiatá, Central"
+          "Capiatá, Central",
+          "Capiatá / Ruta PY02 Km 20"
         ],
         "primary_target_id": "district:CEN-CAP",
         "roles": [
-          "district"
+          "district",
+          "subbasin_anchor"
         ],
         "target_ids": [
-          "district:CEN-CAP"
+          "district:CEN-CAP",
+          "subbasin:R14"
         ],
         "verification_cell_id": "vc10km_S25.355_W57.445"
       },
@@ -2403,6 +2641,53 @@
           "district:CEN-VEL"
         ],
         "verification_cell_id": "vc10km_S25.367_W57.593"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.644708,
+              -25.41222
+            ],
+            [
+              -57.545292,
+              -25.41222
+            ],
+            [
+              -57.545292,
+              -25.32178
+            ],
+            [
+              -57.644708,
+              -25.32178
+            ],
+            [
+              -57.644708,
+              -25.41222
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 97,
+        "grid_row": 110,
+        "lat": -25.367,
+        "lon": -57.595,
+        "names": [
+          "Villa Elisa / Av. Von Poleski"
+        ],
+        "primary_target_id": "subbasin:R13",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R13"
+        ],
+        "verification_cell_id": "vc10km_S25.367_W57.595"
       },
       "type": "Feature"
     },
@@ -2544,6 +2829,53 @@
           "district:CEN-NEM"
         ],
         "verification_cell_id": "vc10km_S25.394_W57.535"
+      },
+      "type": "Feature"
+    },
+    {
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -57.594719,
+              -25.43922
+            ],
+            [
+              -57.495281,
+              -25.43922
+            ],
+            [
+              -57.495281,
+              -25.34878
+            ],
+            [
+              -57.594719,
+              -25.34878
+            ],
+            [
+              -57.594719,
+              -25.43922
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      },
+      "properties": {
+        "grid_col": 98,
+        "grid_row": 110,
+        "lat": -25.394,
+        "lon": -57.545,
+        "names": [
+          "Ñemby / Acceso Sur"
+        ],
+        "primary_target_id": "subbasin:R11",
+        "roles": [
+          "subbasin_anchor"
+        ],
+        "target_ids": [
+          "subbasin:R11"
+        ],
+        "verification_cell_id": "vc10km_S25.394_W57.545"
       },
       "type": "Feature"
     },

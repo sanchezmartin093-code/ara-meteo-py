@@ -16,7 +16,7 @@ Before this catalog, the repository had no stable `verification_cell_id`, no
 `polygon_id` and no `subbasin_id`.
 
 This catalog fixes that gap without pretending that a 6 km display grid is a
-10 km polygon product, and without pretending that six public raudal anchors are
+10 km polygon product, and without pretending that the public raudal anchors are
 hydrological subbasin boundaries.
 
 ## 2. What it contains
@@ -25,13 +25,14 @@ hydrological subbasin boundaries.
 |---|---|
 | `verification_cells.csv` | One row per unique 10 km verification cell |
 | `verification_cells.geojson` | The same cells as 10 km square polygons |
-| `subbasin_anchors.csv` | Six public raudal anchors with a point geometry |
+| `subbasin_anchors.csv` | Public raudal anchors with a point geometry |
 | `subbasin_anchors.geojson` | The anchors as a Point FeatureCollection |
 | `catalog_manifest.json` | Grid, sources, ID rules, counts, hashes and limitations |
 
-The 2026-12-15 build (20-airport station registry) produced **93 targets →
-90 unique verification cells**, plus **6 subbasin anchors**. The exact counts and hashes are in
-`catalog_manifest.json`; they change only when the source target list changes.
+The 2026-12-17 build (expanded AMA raudal anchors and current target list)
+produced **101 targets → 97 unique verification cells**, plus **14 subbasin
+anchors**. The exact counts and hashes are in `catalog_manifest.json`; they
+change only when the source target list changes.
 
 ## 3. Sources
 
@@ -39,7 +40,7 @@ The 2026-12-15 build (20-airport station registry) produced **93 targets →
 |---|---|---|
 | `config.yml` | Grid | National bbox and 165 × 165 `nx/ny` |
 | `web/src/lib/departments.js` | Targets | `PY_DEPARTMENTS` and `PY_DISTRICTS` |
-| `web/src/lib/geo.js` | Subbasin anchors | Six `PY_RAUDAL_HOTSPOTS` |
+| `web/src/lib/geo.js` | Subbasin anchors | `PY_RAUDAL_HOTSPOTS` (`R1`–`R14`) |
 | `datos/pws/stations.csv` | Stations | Reference stations only; the example PWS is excluded |
 | `datos/hindcast/events.csv` | Stations | Unique station coordinates from the tracked event catalogue (legacy SGAS, SGES, SARP) |
 
@@ -68,8 +69,9 @@ a display grid row/column: the display grid can change; the ID must not.
 
 ### 4.2 Subbasin anchor
 
-The IDs are `R1`–`R6`, matching `web/src/lib/geo.js` and
-`clima-core::raudal_hotspot_weight`. They are **anchor points**, not polygons.
+The IDs are `R1`–`R14` (natural order in the CSV), matching
+`web/src/lib/geo.js` and `clima-core::raudal_hotspot_weight`. They are
+**anchor points**, not polygons.
 A future DEM/hydrography layer can add a `subbasin_polygon_id` without renaming
 the anchors.
 
@@ -104,7 +106,7 @@ for every output.
 
 ## 7. Limitations
 
-- The six subbasin entries are **anchors**, not hydrological polygons. They
+- The subbasin entries are **anchors**, not hydrological polygons. They
   cannot support areal subbasin statistics or a drainage model.
 - Department and district coordinates are approximate web labels, not
   administrative centroids. They are fit for verification targets, not for
@@ -119,7 +121,7 @@ for every output.
 
 ## 8. What comes next
 
-1. Replace the six anchors with a real DEM/hydrography subbasin layer when the
+1. Replace the anchors with a real DEM/hydrography subbasin layer when the
    data and licence are available.
 2. **Done:** `scripts/build_verification_dataset.R` now attaches
    `verification_cell_id` (and an event-level `split`) to every row; the audit

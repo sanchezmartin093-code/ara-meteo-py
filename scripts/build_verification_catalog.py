@@ -5,11 +5,11 @@ The catalog is derived from sources that already exist in the repository:
 
 * the national 165 x 165 grid in ``config.yml``;
 * department and district targets in ``web/src/lib/departments.js``;
-* the six public raudal anchors in ``web/src/lib/geo.js``;
+* the public raudal anchors in ``web/src/lib/geo.js``;
 * reference stations in ``datos/pws/stations.csv``;
 * station coordinates in the tracked ``datos/hindcast/events.csv`` catalogue.
 
-It never invents a hydrological polygon or a station. The six raudal entries are
+It never invents a hydrological polygon or a station. The raudal entries are
 explicitly anchor points, not subbasin boundaries. A real subbasin polygon layer
 must come from DEM/hydrography processing and a separate versioned release.
 
@@ -373,13 +373,22 @@ def cell_feature(row: dict) -> dict:
     }
 
 
+def subbasin_sort_key(item: dict) -> tuple[str, int]:
+    """Orden natural por ID de ancla (R1, R2, ..., R10, ...), no lexicográfico."""
+    subbasin_id = item["target_id"].split(":", 1)[1]
+    match = re.match(r"^([A-Za-z]+)(\d+)$", subbasin_id)
+    if match:
+        return (match.group(1), int(match.group(2)))
+    return (subbasin_id, 0)
+
+
 def subbasin_rows(hotspots: list[dict], cells: list[dict]) -> list[dict]:
     by_target = {}
     for row in cells:
         for target_id in row["target_ids"].split(";"):
             by_target[target_id] = row["verification_cell_id"]
     rows = []
-    for hotspot in sorted(hotspots, key=lambda item: item["target_id"]):
+    for hotspot in sorted(hotspots, key=subbasin_sort_key):
         subbasin_id = hotspot["target_id"].split(":", 1)[1]
         rows.append(
             {
@@ -558,7 +567,7 @@ def build(
         },
         "id_rules": {
             "verification_cell": "vc10km_<N|S><abs(lat):.3f>_<E|W><abs(lon):.3f>",
-            "subbasin": "R1..R6 (public raudal anchors)",
+            "subbasin": f"R1..R{len(subbasins)} (public raudal anchors)",
         },
         "sources": sources,
         "counts": {
@@ -591,7 +600,7 @@ def build(
         "limitations": [
             "A verification cell is a 10 km x 10 km box for scoring, not a storm polygon or a display grid cell.",
             "The forecast sample is the nearest 165 x 165 grid cell (~6 km); the catalog does not interpolate.",
-            "The six subbasin entries are public raudal anchor points, not hydrological polygons; areal subbasin claims require a DEM/hydrography layer.",
+            "The subbasin entries are public raudal anchor points, not hydrological polygons; areal subbasin claims require a DEM/hydrography layer.",
             "Department and district coordinates come from the web target list and are approximate labels, not administrative centroids.",
             "Nearby named targets can share one 10 km cell; target_ids preserves all aliases.",
         ],

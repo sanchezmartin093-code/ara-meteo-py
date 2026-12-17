@@ -56,8 +56,8 @@ class TestVerificationCatalog(unittest.TestCase):
             manifest = build(out)
             self.assertEqual(manifest["schema"], "ara-alert/verification-catalog/v1")
             self.assertGreater(manifest["counts"]["verification_cells"], 0)
-            self.assertEqual(manifest["counts"]["subbasin_anchors"], 6)
-            self.assertEqual(manifest["counts"]["targets"], 93)
+            self.assertEqual(manifest["counts"]["subbasin_anchors"], 14)
+            self.assertEqual(manifest["counts"]["targets"], 101)
 
             cells = read_cells(out / "verification_cells.csv")
             self.assertEqual(len(cells), manifest["counts"]["verification_cells"])
@@ -89,7 +89,10 @@ class TestVerificationCatalog(unittest.TestCase):
                 self.assertLess(int(row["grid_col"]), 165)
 
             sub = read_cells(out / "subbasin_anchors.csv")
-            self.assertEqual([row["subbasin_id"] for row in sub], ["R1", "R2", "R3", "R4", "R5", "R6"])
+            self.assertEqual(
+                [row["subbasin_id"] for row in sub],
+                [f"R{i}" for i in range(1, 15)],
+            )
             self.assertTrue(all(row["geometry_type"] == "anchor_point" for row in sub))
             self.assertTrue(all(row["status"].startswith("provisional_anchor") for row in sub))
 
