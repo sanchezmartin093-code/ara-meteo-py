@@ -58,7 +58,16 @@ function formatSpanLabel(spanMs) {
 /**
  * Computes human-readable chronological metadata for the active GOES-19 frame.
  */
-export function formatSatFrameMeta(frames, frameIdx, fallbackVersion = "", nowMs = Date.now()) {
+export function formatSatFrameMeta(
+  frames,
+  frameIdx,
+  fallbackVersion = "",
+  nowMs = Date.now(),
+  cadenceMin = 30
+) {
+  const cadence = Number.isFinite(Number(cadenceMin)) && Number(cadenceMin) > 0
+    ? Math.round(Number(cadenceMin))
+    : 30;
   const list = Array.isArray(frames) ? frames : [];
   const count = list.length;
   const idx = count > 0
@@ -87,7 +96,7 @@ export function formatSatFrameMeta(frames, frameIdx, fallbackVersion = "", nowMs
       pyTime: "--:--",
       utcTime: "--:--",
       dayLabel: "Hoy",
-      relativeLabel: "En vivo (~10 min)",
+      relativeLabel: `En vivo (~${cadence} min)`,
       indexLabel: count > 1 ? `${idx + 1}/${count}` : "1/1",
       progressPct: count > 1 ? Math.round((idx / (count - 1)) * 100) : 100,
       startLabel: "",

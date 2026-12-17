@@ -170,7 +170,10 @@ compensate.
 
 ### 4.4 GOES-19 PNG and GLM lightning
 
-**Cadence.** The C13 PNG is refreshed when older than 10 min. `fetch_goes_live.R`
+**Cadence.** The C13 PNG and raw frames are refreshed when older than 10 min;
+`/api/goes/frames.json` serves a 30-minute sampled playlist by default
+(`?cadence_min=10` returns the raw 10-minute frames) so the 24 h loop loads
+about one third of the images. `fetch_goes_live.R`
 writes both the PNG and the legacy GLM JSON, reading the latest six GLM-L2-LCFA files
 (about 2 min); the quantitative products JSON also carries a GLM block. GLM-L2-LCFA is
 lower-latency than ABI L2 CMIPF.

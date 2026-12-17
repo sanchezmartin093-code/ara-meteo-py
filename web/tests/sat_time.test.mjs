@@ -43,4 +43,7 @@ test("formatSatFrameMeta handles missing/invalid timestamps gracefully", () => {
   assert.equal(empty.valid, false);
   assert.equal(empty.pyTime, "--:--");
   assert.equal(empty.isLatest, true);
+  assert.equal(empty.relativeLabel, "En vivo (~30 min)");
+  const tenMin = formatSatFrameMeta([], -1, "", Date.now(), 10);
+  assert.equal(tenMin.relativeLabel, "En vivo (~10 min)");
 });

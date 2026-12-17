@@ -73,9 +73,13 @@
   let satPlaying = $state(false);
   let satSpeedMs = $state(450);
   let satOpacity = $state(1.0);
+  let satCadenceMin = $state(30);
   let satPlayTimer = null;
   let goesMotion = $state(null);
-  let satMeta = $derived(formatSatFrameMeta(satFrames, satFrameIdx, satIrVersion));
+  let satPreloaded = new Set();
+  let satMeta = $derived(
+    formatSatFrameMeta(satFrames, satFrameIdx, satIrVersion, Date.now(), satCadenceMin)
+  );
   let satIsLatest = $derived(satMeta.isLatest);
   let satFrameUrl = $derived.by(() => {
     if (!satFrames.length) return "";
@@ -1229,16 +1233,45 @@
     stationsVisible = !stationsVisible;
   }
 
+  // Keep the next few 30-minute GOES frames warm in the browser cache so the
+  // loop does not stall waiting for each ~100 kB PNG over the network.
+  function preloadSatFramesAhead() {
+    if (!satVisible || satFrames.length <= 1 || typeof Image === "undefined") return;
+    const total = satFrames.length;
+    const current = satFrameIdx >= 0 && satFrameIdx < total ? satFrameIdx : total - 1;
+    for (let step = 1; step <= 3; step += 1) {
+      const frame = satFrames[(current + step) % total];
+      const url = frame?.url;
+      if (!url || satPreloaded.has(url)) continue;
+      satPreloaded.add(url);
+      const img = new Image();
+      img.decoding = "async";
+      img.onerror = () => satPreloaded.delete(url);
+      img.src = url;
+    }
+  }
+
+  $effect(() => {
+    if (!satVisible) return;
+    void satFrames;
+    void satFrameIdx;
+    void satCadenceMin;
+    preloadSatFramesAhead();
+  });
+
   async function loadSatFrames() {
     if (STATIC_MODE || !satIrAvailable) return;
     try {
       const [framesRes, motionRes] = await Promise.all([
-        fetch("/api/goes/frames.json", { cache: "no-store" }),
+        fetch("/api/goes/frames.json?cadence_min=30", { cache: "no-store" }),
         fetch("/api/goes/motion.json", { cache: "no-store" }).catch(() => null),
       ]);
       if (framesRes.ok) {
         const data = await framesRes.json();
+        const cadence = Number(data?.cadence_min);
+        if (Number.isFinite(cadence) && cadence > 0) satCadenceMin = cadence;
         if (Array.isArray(data.frames)) {
+          satPreloaded = new Set();
           satFrames = data.frames;
           if (satFrameIdx < 0 || satFrameIdx >= satFrames.length) {
             satFrameIdx = Math.max(0, satFrames.length - 1);
@@ -1959,7 +1992,7 @@
     </div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--muted);">
       <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-        {satMeta.relativeLabel}
+        {satMeta.relativeLabel}{satFrames.length > 1 ? ` · c/${satCadenceMin} min` : ""}
       </span>
       {#if satFrames.length > 1}
         <span class="mono-num" style="flex-shrink:0;color:var(--muted);">
@@ -2394,6 +2427,7 @@
   {satIrVersion}
   {satFrames}
   bind:satFrameIdx
+  {satCadenceMin}
   {satPlaying}
   {satSpeedMs}
   bind:satOpacity

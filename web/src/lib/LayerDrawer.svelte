@@ -139,6 +139,7 @@
     satIrVersion = "",
     satFrames = [],
     satFrameIdx = $bindable(-1),
+    satCadenceMin = 30,
     satPlaying = false,
     satSpeedMs = 450,
     satOpacity = $bindable(1.0),
@@ -157,7 +158,9 @@
     onToggleReports = () => {},
   } = $props();
 
-  const satMeta = $derived(formatSatFrameMeta(satFrames, satFrameIdx, satIrVersion));
+  const satMeta = $derived(
+    formatSatFrameMeta(satFrames, satFrameIdx, satIrVersion, Date.now(), satCadenceMin)
+  );
 </script>
 
 <div class="left-layers-wrap" class:layers-open={layersOpen}>
@@ -594,10 +597,10 @@
               <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:7px;padding:6px 7px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid var(--border);">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                   <span style="font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">
-                    {satFrames.length > 1 ? `Historial (${satMeta.spanLabel} · c/10m)` : "En vivo (~10m)"}
+                    {satFrames.length > 1 ? `Historial (${satMeta.spanLabel} · c/${satCadenceMin}m)` : `En vivo (~${satCadenceMin}m)`}
                   </span>
                   <span class="mono-num" style="font-size:10.5px;font-weight:600;color:var(--text);">
-                    {satMeta.valid ? `${satMeta.dayLabel} ${satMeta.pyTime} PY · ${satMeta.utcTime} UTC` : "En vivo (~10m)"}
+                    {satMeta.valid ? `${satMeta.dayLabel} ${satMeta.pyTime} PY · ${satMeta.utcTime} UTC` : `En vivo (~${satCadenceMin}m)`}
                   </span>
                 </div>
                 {#if satFrames.length > 1}
