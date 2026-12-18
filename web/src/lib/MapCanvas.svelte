@@ -88,6 +88,13 @@
     raudalPointsVisible = false,
     particlesEnabled = true,
     stationsVisible = $bindable(false),
+    aedesVisible = $bindable(false),
+    hydroVisible = $bindable(false),
+    hydroDayOffset = 0,
+    weathernextData = null,
+    hydroData = null,
+    onSelectHydro = () => {},
+    onSelectAedes = () => {},
     satVisible = $bindable(false),
     satIrAvailable = false,
     satIrVersion = "",
@@ -118,6 +125,145 @@
   let pendingView = null;
   let appliedViewTick = 0;
   let frameUpdateRaf = 0;
+  let adm1GeoCache = null;
+  let activePopup = null;
+
+  function normDept(name) {
+    return String(name || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/\./g, "")
+      .trim();
+  }
+
+  function gaugeSnapshotAt(g, dayOff) {
+    const tl = g.timeline || [];
+    const hit = tl.find((t) => t.day_offset === dayOff) || tl[tl.length - 1];
+    if (!hit) {
+      return {
+        discharge: g.forecast_7d_peak_m3s,
+        ratio: g.anomaly_ratio,
+        status: g.status,
+      };
+    }
+    return {
+      discharge: hit.discharge_m3s,
+      ratio: hit.ratio,
+      status: hit.status,
+    };
+  }
+
+  function buildHydroGeoJson(data, dayOff = 0) {
+    const gauges = data?.gauges || [];
+    return {
+      type: "FeatureCollection",
+      features: gauges
+        .filter((g) => Number.isFinite(Number(g.snapped_lon ?? g.lon)) && Number.isFinite(Number(g.snapped_lat ?? g.lat)))
+        .map((g) => {
+          const snap = gaugeSnapshotAt(g, dayOff);
+          return {
+            type: "Feature",
+            properties: {
+              id: g.id,
+              name: g.name,
+              river: g.river,
+              discharge_m3s: snap.discharge,
+              anomaly_ratio: snap.ratio,
+              status: snap.status,
+              trend: g.trend,
+              glyph: ({ crecida_alta: "▲", alerta: "▲", vigilancia: "◆" })[snap.status] || "●",
+            },
+            geometry: {
+              type: "Point",
+              coordinates: [Number(g.snapped_lon ?? g.lon), Number(g.snapped_lat ?? g.lat)],
+            },
+          };
+        }),
+    };
+  }
+
+  function buildHydroCorridorGeoJson(data, dayOff = 0) {
+    const gauges = data?.gauges || [];
+    const byId = new Map(gauges.map((g) => [g.id, g]));
+    const chains = [
+      ["py-bahia-negra", "py-concepcion", "py-asuncion", "py-alberdi", "py-pilar"],
+      ["py-salto-guaira", "py-cde", "py-encarnacion"],
+    ];
+    const features = [];
+    for (const chain of chains) {
+      for (let i = 0; i < chain.length - 1; i++) {
+        const a = byId.get(chain[i]);
+        const b = byId.get(chain[i + 1]);
+        if (!a || !b) continue;
+        const sa = gaugeSnapshotAt(a, dayOff);
+        const sb = gaugeSnapshotAt(b, dayOff);
+        const maxRatio = Math.max(Number(sa.ratio || 1), Number(sb.ratio || 1));
+        let status = "normal";
+        if (maxRatio >= 1.8) status = "crecida_alta";
+        else if (maxRatio >= 1.35) status = "alerta";
+        else if (maxRatio >= 1.15) status = "vigilancia";
+        features.push({
+          type: "Feature",
+          properties: { status, ratio: maxRatio, river: a.river },
+          geometry: {
+            type: "LineString",
+            coordinates: [
+              [Number(a.snapped_lon ?? a.lon), Number(a.snapped_lat ?? a.lat)],
+              [Number(b.snapped_lon ?? b.lon), Number(b.snapped_lat ?? b.lat)],
+            ],
+          },
+        });
+      }
+    }
+    return { type: "FeatureCollection", features };
+  }
+
+  async function refreshAedesLayer() {
+    if (!map || !layersReady || !map.getSource("aedes-adm1")) return;
+    if (!aedesVisible && !weathernextData?.departments?.length) return;
+    if (!adm1GeoCache) {
+      try {
+        const res = await fetch("/data/paraguay_adm1.geojson");
+        if (res.ok) adm1GeoCache = await res.json();
+      } catch {
+        return;
+      }
+    }
+    if (!adm1GeoCache) return;
+    const byDept = new Map();
+    for (const d of weathernextData?.departments || []) {
+      byDept.set(normDept(d.department), d);
+    }
+    const enriched = {
+      type: "FeatureCollection",
+      features: (adm1GeoCache.features || []).map((f) => {
+        const rawName = f.properties?.name || "";
+        const match = byDept.get(normDept(rawName));
+        const risk = match?.aedes_risk || {};
+        return {
+          ...f,
+          properties: {
+            ...f.properties,
+            department: match?.department || rawName,
+            phase: risk.phase || "baja_presion",
+            priority_score: Number(risk.priority_score ?? 0),
+          },
+        };
+      }),
+    };
+    map.getSource("aedes-adm1").setData(enriched);
+  }
+
+  function refreshHydroLayer() {
+    if (!map || !layersReady) return;
+    if (map.getSource("hydro-gauges")) {
+      map.getSource("hydro-gauges").setData(buildHydroGeoJson(hydroData, hydroDayOffset));
+    }
+    if (map.getSource("hydro-corridor")) {
+      map.getSource("hydro-corridor").setData(buildHydroCorridorGeoJson(hydroData, hydroDayOffset));
+    }
+  }
   let lastMacroRenderKey = "";
   let lastNowcastRenderRef = null;
   let lastNowcastOptionsKey = "";
@@ -227,6 +373,51 @@
     return `${stamp}|${layer}|${windMode}|${rainMode}|${stormMode}|${raudalMode}|${showFullField ? 1 : 0}|${extra}`;
   }
 
+  let emptyLayerNote = $state("");
+  const canvasPauseTimers = new WeakMap();
+
+  // MapLibre GL CanvasSource with animate:false skips texture.update() after the
+  // first frame. Briefly enable _playing so the next render uploads the pixels.
+  function flushCanvasSource(src) {
+    if (!src || !map) return;
+    if (typeof src.play === "function" && typeof src.pause === "function") {
+      const prev = canvasPauseTimers.get(src);
+      if (prev) clearTimeout(prev);
+      src.play();
+      map.triggerRepaint();
+      const tid = setTimeout(() => {
+        try {
+          src.pause();
+        } catch {
+          // ignore if removed during teardown
+        }
+        canvasPauseTimers.delete(src);
+      }, 120);
+      canvasPauseTimers.set(src, tid);
+    } else {
+      map.triggerRepaint();
+    }
+  }
+
+  function arrayMax(arr) {
+    if (!isNumericArray(arr) || arr.length === 0) return 0;
+    let max = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const v = Number(arr[i]);
+      if (Number.isFinite(v) && v > max) max = v;
+    }
+    return max;
+  }
+
+  const EMPTY_LAYER_LABELS = {
+    threat: "Sin amenazas significativas en esta hora",
+    rain: "Sin lluvia significativa en esta hora",
+    storm: "Sin actividad convectiva relevante en esta hora",
+    wind_gust: "Sin ráfagas fuertes en esta hora",
+    hail_proxy: "Sin potencial de granizo en esta hora",
+    flash_flood: "Sin riesgo de raudal en esta hora",
+  };
+
   function updateMapFrame() {
     if (!map || !layersReady || !map.getSource("hazard-raster")) return;
     // The image source already renders the current frame on creation; skip the
@@ -251,7 +442,7 @@
         lastMacroRenderKey = key;
         renderedMacroOnce = true;
       }
-      map.triggerRepaint();
+      flushCanvasSource(src);
     };
 
     // Single seamless South America raster so Paraguay has no brighter double-stacked box.
@@ -283,7 +474,7 @@
           src.setCoordinates?.([[w, n], [e, n], [e, s], [w, s]]);
           lastNowcastRenderRef = nowcast;
           lastNowcastOptionsKey = nowcastOptionsKey;
-          map.triggerRepaint();
+          flushCanvasSource(src);
         }
       }
     }
@@ -300,6 +491,7 @@
 
     const active = currentGridValues();
     if (hasNowcast) {
+      emptyLayerNote = "";
       if (lastContourKey !== "nowcast-empty") {
         lastContourKey = "nowcast-empty";
         map.getSource("alert-polygons")?.setData(EMPTY_CONTOURS.lines);
@@ -310,6 +502,12 @@
     // While a scrubbed hour is still downloading, keep the previous contours
     // rather than flashing the map empty on every intermediate slider value.
     if (!active.frame) return;
+    if (layer === "flash_flood" && raudalMode === "depth") {
+      emptyLayerNote = "";
+    } else {
+      const maxVal = arrayMax(active.values);
+      emptyLayerNote = maxVal < 10 ? (EMPTY_LAYER_LABELS[layer] || "") : "";
+    }
     const frameStamp = active.frame._stamp ?? `${data?.meta?.generated_utc || ""}:${activeHour}`;
     const contourKey = `${frameStamp}|${domain}|${layer}|${windMode}|${rainMode}|${stormMode}|${raudalMode}`;
     if (contourKey === lastContourKey) return;
@@ -336,8 +534,9 @@
       return {
         values,
         levels: [
-          { thr: 60, label: "60", color: "#facc15", width: 2.2 },
-          { thr: 75, label: "75", color: "#f97316", width: 2.6 },
+          { thr: 30, label: "Moderado 30", color: "#facc15", width: 1.7 },
+          { thr: 55, label: "Alto 55", color: "#f97316", width: 2.2 },
+          { thr: 75, label: "Muy alto 75", color: "#ef4444", width: 2.6 },
         ],
       };
     }
@@ -345,9 +544,18 @@
       return {
         values: frame.rain_mmh,
         levels: [
-          { thr: 10, label: "10 mm/h", color: "#f97316", width: 1.3 },
-          { thr: 25, label: "25 mm/h", color: "#ef4444", width: 1.5 },
-          { thr: 50, label: "50 mm/h", color: "#b91c1c", width: 1.8 },
+          { thr: 10, label: "10 mm/h", color: "#60a5fa", width: 1.4 },
+          { thr: 25, label: "25 mm/h", color: "#f97316", width: 1.8 },
+          { thr: 50, label: "50 mm/h", color: "#ef4444", width: 2.2 },
+        ],
+      };
+    }
+    if (layer === "rain" && rainMode !== "rate" && isNumericArray(frame.rain)) {
+      return {
+        values: frame.rain,
+        levels: [
+          { thr: 30, label: "Lluvia 30%", color: "#60a5fa", width: 1.5 },
+          { thr: 60, label: "Lluvia 60%", color: "#2563eb", width: 2.0 },
         ],
       };
     }
@@ -355,9 +563,27 @@
       return {
         values: frame.cape_jkg,
         levels: [
-          { thr: 1500, label: "1500 J/kg", color: "#f97316", width: 1.3 },
-          { thr: 3000, label: "3000 J/kg", color: "#ef4444", width: 1.5 },
-          { thr: 4500, label: "4500 J/kg", color: "#b91c1c", width: 1.8 },
+          { thr: 1500, label: "1500 J/kg", color: "#f97316", width: 1.4 },
+          { thr: 3000, label: "3000 J/kg", color: "#ef4444", width: 1.8 },
+          { thr: 4500, label: "4500 J/kg", color: "#b91c1c", width: 2.2 },
+        ],
+      };
+    }
+    if (layer === "storm" && stormMode !== "cape" && isNumericArray(frame.storm)) {
+      return {
+        values: frame.storm,
+        levels: [
+          { thr: 30, label: "Tormenta 30%", color: "#fbbf24", width: 1.5 },
+          { thr: 60, label: "Tormenta 60%", color: "#ef4444", width: 2.0 },
+        ],
+      };
+    }
+    if (layer === "hail_proxy" && isNumericArray(frame.hail_proxy)) {
+      return {
+        values: frame.hail_proxy,
+        levels: [
+          { thr: 30, label: "Granizo 30%", color: "#c084fc", width: 1.6 },
+          { thr: 60, label: "Granizo 60%", color: "#e879f9", width: 2.1 },
         ],
       };
     }
@@ -601,7 +827,7 @@
         type: "raster",
         source: "hazard-raster",
         layout: { visibility: "none" },
-        paint: { "raster-opacity": 0.72, "raster-resampling": "linear", "raster-fade-duration": 0 },
+        paint: { "raster-opacity": 0.82, "raster-resampling": "linear", "raster-fade-duration": 0 },
       },
       firstLabel
     );
@@ -629,7 +855,7 @@
           id: "hazard-raster-macro-layer",
           type: "raster",
           source: "hazard-raster-macro",
-          paint: { "raster-opacity": 0.65, "raster-resampling": "linear", "raster-fade-duration": 0 },
+          paint: { "raster-opacity": 0.82, "raster-resampling": "linear", "raster-fade-duration": 0 },
         },
         "hazard-raster-layer"
       );
@@ -655,6 +881,62 @@
           "line-width": 0.6,
           "line-opacity": 0.26,
           "line-dasharray": [1.5, 3],
+        },
+      },
+      firstLabel
+    );
+
+    map.addSource("aedes-adm1", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+    map.addLayer(
+      {
+        id: "aedes-adm1-fill",
+        type: "fill",
+        source: "aedes-adm1",
+        layout: { visibility: aedesVisible ? "visible" : "none" },
+        paint: {
+          "fill-color": [
+            "match",
+            ["get", "phase"],
+            "lavado",
+            "#38bdf8",
+            "eclosion",
+            [
+              "interpolate",
+              ["linear"],
+              ["get", "priority_score"],
+              0.15,
+              "#4c1d95",
+              0.55,
+              "#9333ea",
+              0.9,
+              "#f59e0b",
+            ],
+            "#1e293b",
+          ],
+          "fill-opacity": [
+            "match",
+            ["get", "phase"],
+            "baja_presion",
+            0.22,
+            0.52,
+          ],
+        },
+      },
+      firstLabel
+    );
+    map.addLayer(
+      {
+        id: "aedes-adm1-line",
+        type: "line",
+        source: "aedes-adm1",
+        layout: { visibility: aedesVisible ? "visible" : "none" },
+        paint: {
+          "line-color": "#e2e8f0",
+          "line-width": 1.1,
+          "line-opacity": 0.65,
         },
       },
       firstLabel
@@ -782,7 +1064,142 @@ map.addLayer(
       },
     });
 
+    map.addSource("hydro-corridor", {
+      type: "geojson",
+      data: buildHydroCorridorGeoJson(hydroData, hydroDayOffset),
+    });
+    map.addLayer({
+      id: "hydro-corridor-line",
+      type: "line",
+      source: "hydro-corridor",
+      layout: {
+        visibility: hydroVisible ? "visible" : "none",
+        "line-cap": "round",
+        "line-join": "round",
+      },
+      paint: {
+        "line-color": [
+          "match",
+          ["get", "status"],
+          "crecida_alta",
+          "#ef4444",
+          "alerta",
+          "#f97316",
+          "vigilancia",
+          "#eab308",
+          "#22c55e",
+        ],
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["get", "ratio"],
+          1.0,
+          3.5,
+          2.2,
+          8.0,
+        ],
+        "line-opacity": 0.85,
+      },
+    });
+
+    map.addSource("hydro-gauges", {
+      type: "geojson",
+      data: buildHydroGeoJson(hydroData, hydroDayOffset),
+    });
+    map.addLayer({
+      id: "hydro-gauges-ring",
+      type: "circle",
+      source: "hydro-gauges",
+      layout: { visibility: hydroVisible ? "visible" : "none" },
+      paint: {
+        "circle-radius": [
+          "match",
+          ["get", "status"],
+          "crecida_alta",
+          16,
+          "alerta",
+          14,
+          "vigilancia",
+          12,
+          10,
+        ],
+        "circle-color": [
+          "match",
+          ["get", "status"],
+          "crecida_alta",
+          "#ef4444",
+          "alerta",
+          "#f97316",
+          "vigilancia",
+          "#eab308",
+          "#22c55e",
+        ],
+        "circle-opacity": 0.25,
+      },
+    });
+    map.addLayer({
+      id: "hydro-gauges-circle",
+      type: "circle",
+      source: "hydro-gauges",
+      layout: { visibility: hydroVisible ? "visible" : "none" },
+      paint: {
+        "circle-radius": 8,
+        "circle-color": [
+          "match",
+          ["get", "status"],
+          "crecida_alta",
+          "#ef4444",
+          "alerta",
+          "#f97316",
+          "vigilancia",
+          "#eab308",
+          "#22c55e",
+        ],
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#0b0f17",
+      },
+    });
+    map.addLayer({
+      id: "hydro-gauges-label",
+      type: "symbol",
+      source: "hydro-gauges",
+      layout: {
+        visibility: hydroVisible ? "visible" : "none",
+        "text-field": ["concat", ["get", "glyph"], " ", ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 11,
+        "text-offset": [0, 1.3],
+        "text-anchor": "top",
+      },
+      paint: {
+        "text-color": "#f8fafc",
+        "text-halo-color": "#0b0f17",
+        "text-halo-width": 1.5,
+      },
+    });
+
     if (!handlersBound) {
+      map.on("click", "aedes-adm1-fill", (ev) => {
+        if (!aedesVisible) return;
+        ev.originalEvent.stopPropagation();
+        const deptName = ev.features[0].properties?.department || "";
+        const match = (weathernextData?.departments || []).find(
+          (d) => normDept(d.department) === normDept(deptName)
+        );
+        if (match) onSelectAedes(match);
+      });
+      map.on("click", "hydro-gauges-circle", (ev) => {
+        ev.originalEvent.stopPropagation();
+        const gid = ev.features[0].properties?.id || "";
+        const match = (hydroData?.gauges || []).find((g) => g.id === gid);
+        if (match) onSelectHydro(match);
+      });
+      map.on("mouseenter", "hydro-gauges-circle", () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", "hydro-gauges-circle", () => {
+        map.getCanvas().style.cursor = "";
+      });
       map.on("click", "stations-circle", (ev) => {
         ev.originalEvent.stopPropagation();
         const p = ev.features[0].properties;
@@ -1161,7 +1578,15 @@ map.addLayer(
       });
       map.on("mouseleave", () => onHover(null));
       map.on("click", (ev) => {
-        const layers = ["stations-circle", "raudals-circle", "raudal-sen-circle", "raudal-facilities-circle", "citizen-reports-circle"].filter((id) => map.getLayer(id));
+        const layers = [
+          "stations-circle",
+          "hydro-gauges-circle",
+          ...(aedesVisible ? ["aedes-adm1-fill"] : []),
+          "raudals-circle",
+          "raudal-sen-circle",
+          "raudal-facilities-circle",
+          "citizen-reports-circle",
+        ].filter((id) => map.getLayer(id));
         const feats = map.queryRenderedFeatures(ev.point, { layers });
         if (feats.length > 0) return;
         const { lng, lat } = ev.lngLat;
@@ -1173,6 +1598,8 @@ map.addLayer(
     layersReady = true;
     refreshPilotDynamic();
     refreshCitizenReports();
+    refreshAedesLayer();
+    refreshHydroLayer();
     addGoesLayers();
     syncPicked(pickedPoint);
     if (pendingView) {
@@ -1226,7 +1653,7 @@ map.addLayer(
               9, 0.55,
               11.5, 1,
             ]);
-          } else {
+          } else if (layer.id !== "hydro-gauges-label") {
             // Streets, roads, POIs: hidden far away, crisp white + dark halo when zooming in
             map.setPaintProperty(layer.id, "text-color", "#ffffff");
             map.setPaintProperty(layer.id, "text-halo-color", "#0b0f17");
@@ -1577,6 +2004,37 @@ map.addLayer(
   });
 
   $effect(() => {
+    void weathernextData;
+    void aedesVisible;
+    void hydroVisible;
+    void layersReady;
+    if (!map || !layersReady) return;
+    const vis = aedesVisible ? "visible" : "none";
+    for (const id of ["aedes-adm1-fill", "aedes-adm1-line"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+    }
+    // Dim storm raster when viewing extended climate/river layers so colors never collide.
+    const rasterOp = aedesVisible || hydroVisible ? 0.14 : 0.82;
+    for (const rid of ["hazard-raster-layer", "hazard-raster-macro-layer"]) {
+      if (map.getLayer(rid)) map.setPaintProperty(rid, "raster-opacity", rasterOp);
+    }
+    refreshAedesLayer();
+  });
+
+  $effect(() => {
+    void hydroData;
+    void hydroVisible;
+    void hydroDayOffset;
+    void layersReady;
+    if (!map || !layersReady) return;
+    const vis = hydroVisible ? "visible" : "none";
+    for (const id of ["hydro-corridor-line", "hydro-gauges-ring", "hydro-gauges-circle", "hydro-gauges-label"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+    }
+    refreshHydroLayer();
+  });
+
+  $effect(() => {
     void layersReady;
     syncPicked(pickedPoint);
   });
@@ -1601,6 +2059,9 @@ map.addLayer(
   aria-label="Mapa interactivo de lluvia, tormenta, viento, granizo y raudal para Paraguay"
 ></div>
 <canvas id="wind-canvas" bind:this={windCanvas}></canvas>
+{#if emptyLayerNote && !aedesVisible && !hydroVisible}
+  <div class="empty-layer-note" role="status">{emptyLayerNote}</div>
+{/if}
 
 <style>
   /* ScaleControl is created by MapLibre outside Svelte's scoped DOM. */
@@ -1613,6 +2074,44 @@ map.addLayer(
     border-radius: 3px;
     color: #cbd5e1;
     font-size: 9px;
+  }
+  :global(.ara-dark-popup) {
+    z-index: 30;
+  }
+  :global(.ara-dark-popup .maplibregl-popup-content) {
+    background: #0f172a;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 10px 12px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
+  }
+  :global(.ara-dark-popup .maplibregl-popup-tip) {
+    border-top-color: #0f172a;
+    border-bottom-color: #0f172a;
+  }
+  :global(.ara-dark-popup .maplibregl-popup-close-button) {
+    color: #94a3b8;
+    font-size: 16px;
+    padding: 2px 6px;
+  }
+  .empty-layer-note {
+    position: fixed;
+    left: 50%;
+    top: 64px;
+    transform: translateX(-50%);
+    z-index: 16;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(11, 15, 23, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 600;
+    pointer-events: none;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(8px);
+    white-space: nowrap;
   }
 </style>
 

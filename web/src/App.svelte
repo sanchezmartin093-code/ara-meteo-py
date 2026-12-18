@@ -25,6 +25,8 @@
   import LayerDrawer from "./lib/LayerDrawer.svelte";
   import MapCanvas from "./lib/MapCanvas.svelte";
   import AssistantWidget from "./lib/AssistantWidget.svelte";
+  import SymbolLegend from "./lib/SymbolLegend.svelte";
+  import ExtendedInspectCard from "./lib/ExtendedInspectCard.svelte";
   import { PY_DEPARTMENTS, PY_DISTRICTS } from "./lib/departments.js";
   import {
     activePlace,
@@ -60,6 +62,43 @@
   let particlesEnabled = $state(true);
   let stationsVisible = $state(false);
   let reportsVisible = $state(true);
+  let aedesVisible = $state(false);
+  let hydroVisible = $state(false);
+  let hydroDayOffset = $state(0);
+  let hydroPlaying = $state(false);
+  let hydroTimer = null;
+  let selectedHydroGauge = $state(null);
+  let selectedAedesDept = $state(null);
+  let weathernextData = $state(null);
+  let hydroData = $state(null);
+
+  function toggleHydroPlay() {
+    hydroPlaying = !hydroPlaying;
+    if (hydroTimer) {
+      clearInterval(hydroTimer);
+      hydroTimer = null;
+    }
+    if (hydroPlaying) {
+      hydroTimer = setInterval(() => {
+        hydroDayOffset = hydroDayOffset >= 6 ? -15 : hydroDayOffset + 1;
+      }, 650);
+    }
+  }
+
+  $effect(() => {
+    if (!hydroVisible) {
+      if (hydroTimer) {
+        clearInterval(hydroTimer);
+        hydroTimer = null;
+      }
+      hydroPlaying = false;
+      selectedHydroGauge = null;
+    }
+  });
+
+  $effect(() => {
+    if (!aedesVisible) selectedAedesDept = null;
+  });
   let places = $state([]);
   let activeSaved = $state(null);
   let saveStatus = $state("");
@@ -119,6 +158,8 @@
     };
   });
   let sheetOpen = $state(false);
+  let fabMenuOpen = $state(false);
+  let legendOpen = $state(false);
   let bulletinOpen = $state(false);
   let alertsOpen = $state(false);
   let reportOpen = $state(false);
@@ -367,6 +408,28 @@
     }, 140);
   });
 
+  async function loadClimateHydroOverlays() {
+    if (STATIC_MODE) return;
+    try {
+      const capRes = await fetch("/api/capabilities");
+      const cap = capRes.ok ? await capRes.json() : null;
+      const wantWn = cap ? Boolean(cap?.nowcast?.weathernext) : false;
+      const wantHydro = cap ? Boolean(cap?.hydro?.flood_gauges) : false;
+      const [wnRes, hyRes] = await Promise.allSettled([
+        wantWn ? fetch("/api/nowcast/weathernext") : Promise.resolve(null),
+        wantHydro ? fetch("/api/hydro/gauges") : Promise.resolve(null),
+      ]);
+      if (wnRes.status === "fulfilled" && wnRes.value?.ok) {
+        weathernextData = await wnRes.value.json();
+      }
+      if (hyRes.status === "fulfilled" && hyRes.value?.ok) {
+        hydroData = await hyRes.value.json();
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   async function loadNowcast() {
     if (STATIC_MODE || nowcastLoading) return;
     nowcastLoading = true;
@@ -383,13 +446,31 @@
       }
       const wantDet = capabilities ? Boolean(capabilities?.nowcast?.deterministic) : true;
       const wantEns = capabilities ? Boolean(capabilities?.nowcast?.ensemble) : true;
+      const wantWn = capabilities ? Boolean(capabilities?.nowcast?.weathernext) : false;
+      const wantHydro = capabilities ? Boolean(capabilities?.hydro?.flood_gauges) : false;
 
-      const [detResult, ensResult] = await Promise.allSettled([
+      const [detResult, ensResult, wnResult, hydroResult] = await Promise.allSettled([
         wantDet ? fetch("/api/nowcast/deterministic") : Promise.resolve(null),
         wantEns ? fetch("/api/nowcast/ensemble") : Promise.resolve(null),
+        wantWn ? fetch("/api/nowcast/weathernext") : Promise.resolve(null),
+        wantHydro ? fetch("/api/hydro/gauges") : Promise.resolve(null),
       ]);
       if (!wantDet) nowcastDet = null;
       if (!wantEns) nowcastEns = null;
+      if (wnResult.status === "fulfilled" && wnResult.value?.ok) {
+        try {
+          weathernextData = await wnResult.value.json();
+        } catch {
+          /* ignore */
+        }
+      }
+      if (hydroResult.status === "fulfilled" && hydroResult.value?.ok) {
+        try {
+          hydroData = await hydroResult.value.json();
+        } catch {
+          /* ignore */
+        }
+      }
       if (detResult.status === "fulfilled" && detResult.value?.ok) {
         try {
           nowcastDet = await detResult.value.json();
@@ -1715,6 +1796,7 @@
     window.addEventListener("ara-places-changed", syncPlaces);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    void loadClimateHydroOverlays();
     offline = !navigator.onLine;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       particlesEnabled = false;
@@ -1919,6 +2001,19 @@
   {showFullField}
   {particlesEnabled}
   bind:stationsVisible
+  bind:aedesVisible
+  bind:hydroVisible
+  {hydroDayOffset}
+  {weathernextData}
+  {hydroData}
+  onSelectHydro={(g) => {
+    selectedAedesDept = null;
+    selectedHydroGauge = g;
+  }}
+  onSelectAedes={(d) => {
+    selectedHydroGauge = null;
+    selectedAedesDept = d;
+  }}
   bind:satVisible
   {satIrAvailable}
   {satIrVersion}
@@ -2438,6 +2533,10 @@
   onJumpSatLatest={jumpSatLatest}
   {stationsVisible}
   bind:reportsVisible
+  bind:aedesVisible
+  bind:hydroVisible
+  aedesAvailable={Boolean(weathernextData?.departments?.length)}
+  hydroAvailable={Boolean(hydroData?.gauges?.length)}
   reportsCount={recentReports.length}
   {sheetOpen}
   onSwitchDomain={switchDomain}
@@ -2457,6 +2556,18 @@
   onJump={jumpToPlace}
   onClearRemote={() => (remoteHits = [])}
 />
+
+<button
+  type="button"
+  class="fab-toggle"
+  class:open={fabMenuOpen}
+  onclick={() => (fabMenuOpen = !fabMenuOpen)}
+  aria-expanded={fabMenuOpen}
+  aria-label="Más acciones: reportar, mi ubicación, leyenda"
+>{fabMenuOpen ? "×" : "+"}</button>
+
+<div class="fab-group" class:fab-open={fabMenuOpen} style="display:contents">
+<SymbolLegend bind:open={legendOpen} {hydroVisible} {satVisible} />
 
 <button
   type="button"
@@ -2499,6 +2610,7 @@
     </svg>
   {/if}
 </button>
+</div>
 
 {#if mvpData && mapHintOpen && !sheetOpen && !drawerOpen}
   <div
@@ -2870,6 +2982,48 @@
     <div class="sheet-note" role="alert">No se pudo cargar el panel de nowcast. <button class="bm-tab" type="button" onclick={() => location.reload()}>Recargar</button></div>
   {/await}
 {/if}
+
+{#if hydroVisible || aedesVisible}
+  <div class="ext-bar-wrap" role="region" aria-label="Controles de capa extendida">
+    {#if hydroVisible}
+      <div class="ext-timeline-pill">
+        <button type="button" class="ext-play-btn" onclick={toggleHydroPlay} aria-label="Reproducir o pausar días del río">
+          {hydroPlaying ? "⏸" : "▶"}
+        </button>
+        <span class="ext-day-tag">
+          🌊 Ríos: {hydroDayOffset === 0 ? "Hoy" : hydroDayOffset > 0 ? `+${hydroDayOffset}d` : `${hydroDayOffset}d`}
+        </span>
+        <input
+          type="range"
+          min="-15"
+          max="6"
+          step="1"
+          bind:value={hydroDayOffset}
+          aria-label="Selector de días de caudal (-15 a +6 días)"
+        />
+        <button type="button" class="ext-hoy-btn" onclick={() => (hydroDayOffset = 0)}>Hoy</button>
+      </div>
+    {/if}
+    {#if aedesVisible}
+      <div class="ext-aedes-legend">
+        <span>🦟 Vector (7–14d):</span>
+        <i style="background:#f59e0b"></i> Eclosión
+        <i style="background:#38bdf8"></i> Lavado
+        <i style="background:#334155"></i> Baja presión
+      </div>
+    {/if}
+  </div>
+{/if}
+
+<ExtendedInspectCard
+  hydroGauge={selectedHydroGauge}
+  aedesDept={selectedAedesDept}
+  {hydroDayOffset}
+  onClose={() => {
+    selectedHydroGauge = null;
+    selectedAedesDept = null;
+  }}
+/>
 
 <TimelineBar
   {mvpData}

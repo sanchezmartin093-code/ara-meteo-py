@@ -57,6 +57,14 @@
       title: "Satélite GOES-19 + GLM",
       desc: "Imagen infrarroja actual (~10 min) de tope de nubes frías y descargas eléctricas en tiempo real.",
     },
+    aedes: {
+      title: "Riesgo Aedes (7–14d)",
+      desc: "Mapa departamental de idoneidad térmica e hídrica para Aedes aegypti. Hacé clic en un departamento.",
+    },
+    hydro: {
+      title: "Ríos PY / PR (7d)",
+      desc: "Estaciones fluviales sobre los ríos Paraguay y Paraná con pronóstico de caudal a 7 días.",
+    },
   };
   let hoveredLayer = $state(null);
   let tooltipTop = $state(58);
@@ -150,6 +158,10 @@
     onJumpSatLatest = () => {},
     stationsVisible = false,
     reportsVisible = $bindable(true),
+    aedesVisible = $bindable(false),
+    hydroVisible = $bindable(false),
+    aedesAvailable = false,
+    hydroAvailable = false,
     reportsCount = 0,
     sheetOpen = false,
     onSwitchDomain = () => {},
@@ -175,7 +187,7 @@
         onblur={hideTooltip}
         aria-label="Amenaza combinada: máximo de lluvia, convección, viento, granizo y raudal"
       >
-        <span class="ico"><Icon name="threat" size={16} /></span><span class="lbl">Amen.</span>
+        <span class="ico"><Icon name="threat" size={16} /></span><span class="lbl">Riesgo</span>
       </button>
       <button
         class="rail-btn"
@@ -199,7 +211,7 @@
         onblur={hideTooltip}
         aria-label="Convección: probabilidad de tormenta organizada, no cantidad de lluvia"
       >
-        <span class="ico"><Icon name="storm" size={16} /></span><span class="lbl">Convec.</span>
+        <span class="ico"><Icon name="storm" size={16} /></span><span class="lbl">Tormenta</span>
       </button>
       <button
         class="rail-btn"
@@ -248,7 +260,7 @@
         onblur={hideTooltip}
         aria-label="Mostrar u ocultar flujo de viento"
       >
-        <span class="ico"><Icon name="flow" size={16} /></span><span class="lbl">Flujo</span>
+        <span class="ico"><Icon name="flow" size={16} /></span><span class="lbl">Viento ↝</span>
       </button>
       <button
         class="rail-btn"
@@ -261,7 +273,33 @@
         disabled={!satAvailable}
         aria-label={satAvailable ? "Satélite GOES-19 IR y rayos GLM" : "Satélite no disponible"}
       >
-        <span class="ico"><Icon name="satellite" size={16} /></span><span class="lbl">Sat</span>
+        <span class="ico"><Icon name="satellite" size={16} /></span><span class="lbl">Satélite</span>
+      </button>
+      <button
+        class="rail-btn"
+        class:active={aedesVisible}
+        onclick={() => (aedesVisible = !aedesVisible)}
+        onmouseenter={(e) => showTooltip("aedes", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("aedes", e)}
+        onblur={hideTooltip}
+        disabled={!aedesAvailable}
+        aria-label={aedesAvailable ? "Mapa de riesgo bioclimático Aedes (7–14d)" : "Capa Aedes no disponible"}
+      >
+        <span class="ico" aria-hidden="true">🦟</span><span class="lbl">Dengue</span>
+      </button>
+      <button
+        class="rail-btn"
+        class:active={hydroVisible}
+        onclick={() => (hydroVisible = !hydroVisible)}
+        onmouseenter={(e) => showTooltip("hydro", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("hydro", e)}
+        onblur={hideTooltip}
+        disabled={!hydroAvailable}
+        aria-label={hydroAvailable ? "Estaciones fluviales ríos Paraguay y Paraná (7d)" : "Capa hidrológica no disponible"}
+      >
+        <span class="ico" aria-hidden="true">🌊</span><span class="lbl">Ríos</span>
       </button>
   </nav>
 

@@ -26,11 +26,45 @@
   let shadowState = $state("idle");
   let calib = $state(null);
   let calibState = $state("idle");
+  let wn = $state(null);
+  let wnState = $state("idle");
+  let hydro = $state(null);
+  let hydroState = $state("idle");
 
   let openAsos = $state(false);
   let openEns = $state(false);
   let openShadow = $state(false);
   let openCalib = $state(false);
+  let openWn = $state(false);
+  let openHydro = $state(false);
+  let showAllWn = $state(false);
+  let showAll3g = $state(false);
+
+  const active3gRows = $derived(fast3gSummary.filter((r) => Number(r.rain) >= 5 || Number(r.wind) >= 5));
+  const quiet3gCount = $derived(Math.max(0, fast3gSummary.length - active3gRows.length));
+
+  const LABEL_MAP = {
+    muy_alto: "Muy alto",
+    alto: "Alto",
+    moderado: "Moderado",
+    bajo: "Bajo",
+    crecida_alta: "Crecida alta",
+    alerta: "Alerta",
+    vigilancia: "Vigilancia",
+    normal: "Normal",
+    sin_datos: "Sin datos",
+  };
+
+  function fmtLabel(val) {
+    return LABEL_MAP[val] || val || "—";
+  }
+
+  function statusColor(val) {
+    if (val === "muy_alto" || val === "crecida_alta") return "#ef4444";
+    if (val === "alto" || val === "alerta") return "#f97316";
+    if (val === "moderado" || val === "vigilancia") return "#eab308";
+    return "#22c55e";
+  }
 
   // Plain (non-reactive) guard: the science artifacts are fetched once per
   // modal life, not on every reactive re-run.
@@ -74,14 +108,16 @@
 
   async function loadScience() {
     if (STATIC_MODE) {
-      asosState = ensState = shadowState = calibState = "static";
+      asosState = ensState = shadowState = calibState = wnState = hydroState = "static";
       return;
     }
-    const [a, e, s, c] = await Promise.all([
+    const [a, e, s, c, w, h] = await Promise.all([
       fetchArtifact("/api/nowcast/live-verification"),
       fetchArtifact("/api/nowcast/verification"),
       fetchArtifact("/api/nowcast/shadow-status"),
       fetchArtifact("/api/nowcast/raudal-calibration"),
+      fetchArtifact("/api/nowcast/weathernext"),
+      fetchArtifact("/api/hydro/gauges"),
     ]);
     asos = a.data;
     asosState = a.state;
@@ -91,6 +127,10 @@
     shadowState = s.state;
     calib = c.data;
     calibState = c.state;
+    wn = w.data;
+    wnState = w.state;
+    hydro = h.data;
+    hydroState = h.state;
   }
 
   $effect(() => {
@@ -634,6 +674,99 @@
         </section>
       {/if}
 
+      <button
+        type="button"
+        class="bm-tab"
+        style="width:100%;justify-content:space-between;border-radius:8px;margin-top:6px"
+        aria-expanded={openWn}
+        aria-controls="science-weathernext"
+        onclick={() => (openWn = !openWn)}
+      >
+        <span>🦟 Mediano plazo &amp; Aedes (7–14d)</span>
+        <span aria-hidden="true">{openWn ? "▾" : "▸"}</span>
+      </button>
+      {#if openWn}
+        <section id="science-weathernext" style="margin-top:6px">
+          {#if wnState === "ok" && wn}
+            <div class="bm-spec-card" style="margin-bottom:6px">
+              <div class="bm-spec-row">
+                <span>Fuente / alcance:</span>
+                <span class="bm-tag" style="border-color:#64748b">
+                  {wn.source} · {showAllWn ? "18" : "Top 6"} de {int(wn.summary?.departments_count)} dptos
+                </span>
+              </div>
+              {#each (wn.departments || []).slice().sort((a, b) => (b.aedes_risk?.score_7d || 0) - (a.aedes_risk?.score_7d || 0)).slice(0, showAllWn ? 18 : 6) as d}
+                <div class="fast-3g-row">
+                  <strong>{d.department}</strong>
+                  <span>
+                    T {num(d.horizons?.["7d"]?.t2m_mean_c, 1)}°C · Td {num(d.horizons?.["7d"]?.td2m_mean_c, 1)}°C ·
+                    Lluvia 7d {num(d.horizons?.["7d"]?.rain_sum_mm, 0)}mm ·
+                    <span class="bm-tag" style={`border-color:${statusColor(d.aedes_risk?.band_7d)}`}>
+                      Aedes {num(d.aedes_risk?.score_7d, 2)} ({fmtLabel(d.aedes_risk?.band_7d)})
+                    </span>
+                  </span>
+                </div>
+              {/each}
+              <div style="margin-top:6px;display:flex;justify-content:space-between;align-items:center">
+                <span class="al-impact-note" style="margin:0">Índice bioclimático no calibrado (diagnóstico).</span>
+                <button
+                  type="button"
+                  class="bm-tab"
+                  style="padding:3px 8px;font-size:11px;border-radius:6px"
+                  onclick={() => (showAllWn = !showAllWn)}
+                >
+                  {showAllWn ? "Ver Top 6" : "Ver todos (18)"}
+                </button>
+              </div>
+            </div>
+          {:else if !STATIC_MODE}
+            <DataStateNote kind="pending" title="Mediano plazo pendiente" detail="Ejecutá make weathernext" />
+          {/if}
+        </section>
+      {/if}
+
+      <button
+        type="button"
+        class="bm-tab"
+        style="width:100%;justify-content:space-between;border-radius:8px;margin-top:6px"
+        aria-expanded={openHydro}
+        aria-controls="science-hydro"
+        onclick={() => (openHydro = !openHydro)}
+      >
+        <span>🌊 Hidrología Fluvial (Paraguay / Paraná 7d)</span>
+        <span aria-hidden="true">{openHydro ? "▾" : "▸"}</span>
+      </button>
+      {#if openHydro}
+        <section id="science-hydro" style="margin-top:6px">
+          {#if hydroState === "ok" && hydro}
+            <div class="bm-spec-card" style="margin-bottom:6px">
+              <div class="bm-spec-row">
+                <span>Fuente / estaciones:</span>
+                <span class="bm-tag" style="border-color:#64748b">
+                  {hydro.source} · {int(hydro.summary?.gauges_count)} est. · Elevadas: {int(hydro.summary?.elevated_count)}
+                </span>
+              </div>
+              {#each hydro.gauges || [] as g}
+                <div class="fast-3g-row">
+                  <strong>{g.name} ({g.river})</strong>
+                  <span>
+                    Pico 7d: {num(g.forecast_7d_peak_m3s, 0)} m³/s · {num(g.anomaly_ratio, 2)}× ·
+                    <span class="bm-tag" style={`border-color:${statusColor(g.status)}`}>
+                      {fmtLabel(g.status)} ({g.trend})
+                    </span>
+                  </span>
+                </div>
+              {/each}
+              <p class="al-impact-note" style="margin:4px 0 0">
+                Caudal modelado (snapped al canal principal); no reemplaza reglas oficiales de ANNP/DMH.
+              </p>
+            </div>
+          {:else if !STATIC_MODE}
+            <DataStateNote kind="pending" title="Hidrología fluvial pendiente" detail="Ejecutá make flood-gauges" />
+          {/if}
+        </section>
+      {/if}
+
       <section class="fast-3g">
         <div class="al-prev-tag">
           {lang === "gn"
@@ -642,17 +775,33 @@
         </div>
         {#if fast3gSummary.length === 0}
           <p class="bm-sub" style="margin:0;">Cargando resumen o sin frame disponible para este paso.</p>
+        {:else}
+          <p class="bm-sub" style="margin:0 0 6px;">
+            {#if active3gRows.length === 0}
+              Sin señal significativa (≥5%) en los {fast3gSummary.length} departamentos para +{activeHour}h.
+            {:else}
+              {active3gRows.length} departamento(s) con señal ≥5% · {quiet3gCount} sin señal significativa.
+            {/if}
+          </p>
+          {#each showAll3g ? fast3gSummary : active3gRows as row}
+            <div class="fast-3g-row">
+              <strong>{row.name}</strong>
+              <span>
+                {lang === "gn"
+                  ? `Ama ≥15 ${row.rain}% · Yvytu ≥70 ${row.wind}%`
+                  : `Lluvia ≥15 mm/h ${row.rain}% · Ráfaga ≥70 km/h ${row.wind}%`}
+              </span>
+            </div>
+          {/each}
+          <button
+            type="button"
+            class="bm-tab"
+            style="margin-top:6px;padding:3px 8px;font-size:11px;border-radius:6px"
+            onclick={() => (showAll3g = !showAll3g)}
+          >
+            {showAll3g ? "Solo con señal" : `Ver todos (${fast3gSummary.length})`}
+          </button>
         {/if}
-        {#each fast3gSummary as row}
-          <div class="fast-3g-row">
-            <strong>{row.name}</strong>
-            <span>
-              {lang === "gn"
-                ? `Ama ≥15 ${row.rain}% · Yvytu ≥70 ${row.wind}%`
-                : `Lluvia ≥15 mm/h ${row.rain}% · Ráfaga ≥70 km/h ${row.wind}%`}
-            </span>
-          </div>
-        {/each}
       </section>
 
       <footer class="bm-foot">
