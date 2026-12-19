@@ -284,6 +284,7 @@
   // effect on every property write, which hangs the renderer.
   let pilotData = null;
   let pilotLoading = false;
+  let localSusceptibility = null;
   const focusRasterCanvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
   const macroRasterCanvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
 
@@ -750,13 +751,31 @@
     return sampleGridValue(field.values, field.grid, lon, lat);
   }
 
+  function sampleLocalSusceptibility(lon, lat) {
+    const grid = localSusceptibility;
+    if (!grid || !Array.isArray(grid.weight) || !Array.isArray(grid.bbox)) return null;
+    const [w, s, e, n] = grid.bbox;
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+    if (lon < w || lon > e || lat < s || lat > n) return null;
+    const nx = Number(grid.nx);
+    const ny = Number(grid.ny);
+    if (!(nx > 0) || !(ny > 0)) return null;
+    const ix = Math.min(nx - 1, Math.max(0, Math.floor(((lon - w) / (e - w)) * nx)));
+    const iy = Math.min(ny - 1, Math.max(0, Math.floor(((n - lat) / (n - s)) * ny)));
+    const raw = grid.weight[iy * nx + ix];
+    if (raw == null) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : null;
+  }
+
   async function loadPilotData() {
     if (pilotData || pilotLoading) return;
     pilotLoading = true;
     try {
-      const [mainRes, metroRes] = await Promise.allSettled([
+      const [mainRes, metroRes, susRes] = await Promise.allSettled([
         fetch("/data/raudal_pilot_segments.geojson"),
         fetch("/data/raudal_gran_asuncion_segments.geojson"),
+        fetch("/data/raudal_susceptibility_gran_asuncion.json"),
       ]);
       const features = [];
       if (mainRes.status === "fulfilled" && mainRes.value.ok) {
@@ -766,6 +785,9 @@
       if (metroRes.status === "fulfilled" && metroRes.value.ok) {
         const payload = await metroRes.value.json();
         features.push(...(payload.features || []));
+      }
+      if (susRes.status === "fulfilled" && susRes.value.ok) {
+        localSusceptibility = await susRes.value.json();
       }
       if (features.length) {
         pilotData = { type: "FeatureCollection", features };
@@ -793,6 +815,7 @@
       nowcastAt,
       nowcastWeightMmH: 20,
       durationMin: 60,
+      susceptibilityAt: sampleLocalSusceptibility,
     });
     map.getSource("raudal-pilot").setData(pilotData);
   }
@@ -1580,6 +1603,7 @@ map.addLayer(
             `<strong>🌊 Calle piloto</strong><br>` +
             `${escapeHtml(p.name ? `${p.name} · ${p.basin || "Gran Asunción"}` : (p.basin || "Mburicaó"))} · CN ${escapeHtml(p.cn_ajustado ?? p.cn ?? "—")}<br>` +
             `<span>riesgo ${escapeHtml(p.dynamic_risk ?? 0)}/100 · prof. ${escapeHtml(p.depth_m ?? 0)} m` +
+            `${p.susceptibility != null ? ` · susc. local ${Math.round(Number(p.susceptibility) * 100)}%` : ""}` +
             ` · ${escapeHtml(p.dynamic_source || "sin fuente")} · diagnóstico 1D, no calibrado</span>`,
         },
         {

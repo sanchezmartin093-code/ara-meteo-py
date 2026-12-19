@@ -221,6 +221,15 @@ export function applyPilotKernel(features, options = {}) {
       effectiveRain,
       durationMin,
     );
+    // Optional 250 m local static susceptibility multiplier: a bounded
+    // screening weight (0.70 + 0.30 * susceptibility), not a probability.
+    const rawSusceptibility = Number(options.susceptibilityAt?.(lon, lat));
+    const susceptibility = Number.isFinite(rawSusceptibility)
+      ? clamp01(rawSusceptibility)
+      : null;
+    const susceptibilityFactor =
+      susceptibility == null ? 1 : 0.70 + 0.30 * susceptibility;
+    const dynamicRiskBase = Math.round(hazardIndexFromHv(hazard.hv) * susceptibilityFactor);
     feature.properties = {
       ...(feature.properties || {}),
       observed_rain_mm_h: Math.round(observed.rain_mm_h * 10) / 10,
@@ -237,9 +246,12 @@ export function applyPilotKernel(features, options = {}) {
       depth_m: hazard.depth_m,
       velocity_ms: hazard.velocity_ms,
       hv: hazard.hv,
+      susceptibility:
+        susceptibility == null ? null : Math.round(susceptibility * 1000) / 1000,
+      susceptibility_factor: Math.round(susceptibilityFactor * 1000) / 1000,
       dynamic_risk: Math.min(
         100,
-        hazardIndexFromHv(hazard.hv) +
+        dynamicRiskBase +
           reportCalibrationBoost(options.reports, lon, lat, options),
       ),
       dynamic_source:

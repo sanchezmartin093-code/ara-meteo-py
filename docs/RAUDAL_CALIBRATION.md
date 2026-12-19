@@ -52,3 +52,20 @@ and does not fit thresholds or publish skill scores.
 - No threshold is tuned on the same rows used for evaluation.
 - Distance controls are labelled and excluded from formal metrics until
   verified.
+
+## 5. Gated logistic / isotonic model harness
+
+`scripts/fit_raudal_calibration.R` (`make raudal-calibrate-model`) consumes a
+verified event feature table (`datos/raudal/calibration_features.csv`, columns
+`event_id, observed, forecast_prob, label_quality`) only when the gates pass:
+≥30 positive events, ≥30 negative events, finite `forecast_prob` in [0, 1] and
+no screening/assumed/unverified labels. It fits Platt-scaled logistic and
+isotonic models and reports leave-one-event-out Brier, log-loss and AUC.
+
+The command writes `datos/outputs/raudal_calibration_model.json` (and its web
+copy). While the gates are not met, the output is explicitly
+`status: "insufficient_event_truth"` with `models.*.status = "not_fitted"` and
+`calibrated_curve = null`; it never invents coefficients or operational
+thresholds. The public `/calibracion/` page shows this model status next to the
+event table gate. The harness selftest (`make raudal-calibrate-model-test`)
+verifies fitting on synthetic data only; it is not a skill claim for Ára Alert.

@@ -1,0 +1,45 @@
+{
+  "generated_utc": "2026-12-19T16:28:57Z",
+  "status": "insufficient_event_truth",
+  "calibration_ready": false,
+  "operational_thresholds_written": false,
+  "input": "datos/raudal/calibration_features.csv",
+  "n_rows": 0,
+  "n_events": 0,
+  "n_positive_events": 0,
+  "n_negative_events": 0,
+  "gates": {
+    "min_positive_events": 30,
+    "min_negative_events": 30,
+    "required_columns": [
+      "event_id",
+      "observed",
+      "forecast_prob",
+      "label_quality"
+    ],
+    "reasons": [
+      "empty_or_missing_verified_table",
+      "positive_events_0_below_30",
+      "negative_events_0_below_30",
+      "missing_columns:event_id|observed|forecast_prob|label_quality"
+    ]
+  },
+  "requested_models": [
+    "logistic",
+    "isotonic"
+  ],
+  "models": {
+    "logistic": {
+      "status": "not_fitted",
+      "reason": "gates_not_met"
+    },
+    "isotonic": {
+      "status": "not_fitted",
+      "reason": "gates_not_met"
+    }
+  },
+  "selected_model": null,
+  "loeo_metrics": null,
+  "calibrated_curve": null,
+  "note": "No logistic/isotonic coefficients or thresholds were written: verified R2 event truth has not reached 30 positive and 30 negative events."
+}

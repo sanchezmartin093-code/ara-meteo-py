@@ -373,6 +373,45 @@ fn test_raudal_gran_asuncion_static_grid_and_event_assimilation() {
 }
 
 #[test]
+fn test_raudal_local_susceptibility_overlays_national() {
+    let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../datos/static");
+    let national =
+        RaudalSusceptibility::load(&static_dir.join("raudal_susceptibility.json"))
+            .expect("national grid");
+    let local = RaudalSusceptibility::load_local(
+        &static_dir.join("raudal_susceptibility_gran_asuncion.json"),
+    )
+    .expect("local Gran Asunción grid");
+    assert_eq!(local.product, "raudal_susceptibility_local");
+    assert_eq!((local.nx, local.ny), (180, 152));
+    let bundle = national.with_local(Some(local));
+    // Luque airport: 250 m local cell overrides the coarse national cell.
+    let luque = bundle.at(-57.514725, -25.235822).expect("Luque local");
+    assert!(
+        (luque - 0.456).abs() < 0.02,
+        "expected local susceptibility near 0.456 at Luque, got {luque}"
+    );
+    // Mburicaó has high local susceptibility (built-up + flat + water).
+    let mburicao = bundle.at(-57.602, -25.286).expect("Mburicaó local");
+    assert!(mburicao > 0.70, "Mburicaó local susceptibility {mburicao}");
+    // Villeta is outside the local bbox: the national static grid still answers.
+    let villeta = bundle.at(-57.565, -25.508);
+    assert!(villeta.is_some(), "Villeta must fall back to national grid");
+    // The local loader must not silently accept the national product.
+    assert!(
+        RaudalSusceptibility::load_local(&static_dir.join("raudal_susceptibility.json"))
+            .is_none()
+    );
+    // Empty local cell (rural Areguá) falls back to national if available.
+    let local_only = RaudalSusceptibility::load_local(
+        &static_dir.join("raudal_susceptibility_gran_asuncion.json"),
+    )
+    .unwrap();
+    assert!(local_only.at(-57.75 + 0.0001, -25.14 - 0.0001).is_none());
+}
+
+#[test]
 fn test_raudal_burst_persists_for_90_minutes_with_decay() {
     let grid = GridSpec {
         bbox: [-63.5, -28.5, -53.5, -19.0],
@@ -752,6 +791,7 @@ fn test_raudal_susceptibility_samples_and_keeps_nulls() {
         nx: 2,
         ny: 1,
         weight: vec![Some(0.4), None],
+        local: None,
     };
     assert_eq!(grid.at(-63.0, -24.0), Some(0.4));
     assert_eq!(grid.at(-54.0, -24.0), None);

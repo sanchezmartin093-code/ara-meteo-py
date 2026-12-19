@@ -8,12 +8,12 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test assistant-test seo llms-full icons sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test weathernext-test weathernext flood-gauges-test flood-gauges verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static raudal-pilot-test raudal-pilot raudal-kernel-test raudal-calibration-test raudal-calibration deploy-vps-dry deploy-vps-verify deploy-vps catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify station-verify-test station-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test hindcast-w1 hindcast-gefs hindcast-gefs-members hindcast-w1-blend hindcast-w1-blend-members hindcast-w1-blend-glm monitor-test ingest-worker archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test assistant-test seo llms-full icons sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test weathernext-test weathernext flood-gauges-test flood-gauges verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static raudal-local-test raudal-local raudal-pilot-test raudal-pilot raudal-kernel-test raudal-calibration-test raudal-calibration raudal-calibrate-model-test raudal-calibrate-model deploy-vps-dry deploy-vps-verify deploy-vps catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify station-verify-test station-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test hindcast-w1 hindcast-gefs hindcast-gefs-members hindcast-w1-blend hindcast-w1-blend-members hindcast-w1-blend-glm monitor-test ingest-worker archive-retention audit clean help
 
 all: audit
 
 help:
-	@echo "Targets: check-env freeze analyze manifest hashes rehash test assistant-test seo llms-full icons sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static raudal-pilot-test raudal-pilot raudal-kernel-test raudal-calibration-test raudal-calibration deploy-vps-dry deploy-vps-verify deploy-vps catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify station-verify-test station-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test hindcast-w1 hindcast-gefs hindcast-gefs-members hindcast-w1-blend hindcast-w1-blend-members hindcast-w1-blend-glm monitor-test ingest-worker archive-retention audit clean"
+	@echo "Targets: check-env freeze analyze manifest hashes rehash test assistant-test seo llms-full icons sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static raudal-local-test raudal-local raudal-pilot-test raudal-pilot raudal-kernel-test raudal-calibration-test raudal-calibration raudal-calibrate-model-test raudal-calibrate-model deploy-vps-dry deploy-vps-verify deploy-vps catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify station-verify-test station-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test hindcast-w1 hindcast-gefs hindcast-gefs-members hindcast-w1-blend hindcast-w1-blend-members hindcast-w1-blend-glm monitor-test ingest-worker archive-retention audit clean"
 
 check-env:
 	@command -v Rscript >/dev/null || (echo "ERROR: Rscript not found"; exit 1)
@@ -139,6 +139,12 @@ raudal-static-test:
 raudal-static:
 	Rscript scripts/build_raudal_susceptibility.R --fetch
 
+raudal-local-test:
+	Rscript scripts/build_raudal_susceptibility_local.R --selftest
+
+raudal-local:
+	Rscript scripts/build_raudal_susceptibility_local.R --fetch
+
 raudal-pilot-test:
 	python3 -m unittest tests.test_raudal_pilot -v
 
@@ -156,6 +162,12 @@ raudal-calibration-test:
 
 raudal-calibration:
 	python3 scripts/build_raudal_calibration.py
+
+raudal-calibrate-model-test:
+	Rscript scripts/fit_raudal_calibration.R --selftest
+
+raudal-calibrate-model:
+	Rscript scripts/fit_raudal_calibration.R --out datos/outputs/raudal_calibration_model.json
 
 deploy-vps-dry:
 	bash scripts/redeploy_vps.sh --dry-run

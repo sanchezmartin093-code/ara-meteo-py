@@ -87,9 +87,10 @@
       const statusEl = document.getElementById("status");
       const tableEl = document.getElementById("table");
       try {
-        const [summaryRes, csvRes] = await Promise.all([
+        const [summaryRes, csvRes, modelRes] = await Promise.all([
           fetch("/data/raudal_calibration.json", { cache: "no-store" }),
           fetch("/data/raudal_calibration_events.csv", { cache: "no-store" }),
+          fetch("/data/raudal_calibration_model.json", { cache: "no-store" }),
         ]);
         if (!summaryRes.ok) throw new Error("Sin resumen de calibración");
         const summary = await summaryRes.json();
@@ -104,7 +105,15 @@
           card("Negativos", summary.n_negative_controls),
           card("Segmentos únicos", summary.n_unique_segments),
         ].join("");
-        statusEl.innerHTML = `<p>${badge}</p><p class="cal-note">${esc(summary.caveat)}</p>`;
+        let modelNote = "";
+        if (modelRes.ok) {
+          const model = await modelRes.json();
+          const fitted = model.calibration_ready && model.status === "calibrated_exploratory";
+          modelNote = fitted
+            ? `<p class="cal-note"><strong>Modelo logístico/isotónico:</strong> ajustado en modo exploratorio (${esc(model.selected_model)}; sin umbrales operativos escritos).</p>`
+            : `<p class="cal-note"><strong>Modelo logístico/isotónico:</strong> no ajustado todavía (${esc(model.status)}). Faltan al menos 30 eventos positivos y 30 controles negativos verificados con probabilidad finita; no se inventan coeficientes ni curvas.</p>`;
+        }
+        statusEl.innerHTML = `<p>${badge}</p>${modelNote}<p class="cal-note">${esc(summary.caveat)}</p>`;
 
         if (csvRes.ok) {
           const csv = await csvRes.text();

@@ -37,8 +37,9 @@
               ./schemas
               # Embedded by clima-server (feeds.rs include_str!) for department polygons.
               ./web/public/data/paraguay_adm1.geojson
-              # Tracked static raudal grid (unit tests read it).
+              # Tracked static raudal grids (unit tests read both).
               ./datos/static/raudal_susceptibility.json
+              ./datos/static/raudal_susceptibility_gran_asuncion.json
             ];
           };
 
@@ -106,6 +107,17 @@
             '';
           };
 
+          raudalStaticLocal = pkgs.stdenvNoCC.mkDerivation {
+            pname = "ara-alert-raudal-static-local";
+            version = "0.1.0";
+            src = ./datos/static/raudal_susceptibility_gran_asuncion.json;
+            dontUnpack = true;
+            installPhase = ''
+              mkdir -p $out/share/ara-alert
+              cp $src $out/share/ara-alert/raudal_susceptibility_gran_asuncion.json
+            '';
+          };
+
           # Pure Nix OCI image bundling Rust binary + Svelte 5 dist + Node 22 push worker
           ociContainer = pkgs.dockerTools.buildLayeredImage {
             name = "ghcr.io/sanchezmartin093-code/ara-alert";
@@ -115,6 +127,7 @@
               webBundle
               pushWorker
               raudalStatic
+              raudalStaticLocal
               pkgs.nodejs_22
               pkgs.curl
               pkgs.cacert
@@ -133,6 +146,7 @@
                 "ARA_WEB_DIR=${webBundle}"
                 "ARA_PUSH_WORKER=${pushWorker}/share/ara-alert/push_worker.mjs"
                 "ARA_RAUDAL_SUSCEPTIBILITY=${raudalStatic}/share/ara-alert/raudal_susceptibility.json"
+                "ARA_RAUDAL_SUSCEPTIBILITY_LOCAL=${raudalStaticLocal}/share/ara-alert/raudal_susceptibility_gran_asuncion.json"
                 "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
               ];
               WorkingDir = "/app";

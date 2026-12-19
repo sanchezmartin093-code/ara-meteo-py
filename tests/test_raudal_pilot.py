@@ -53,8 +53,29 @@ class RaudalPilotTest(unittest.TestCase):
     def test_web_copies_exist(self) -> None:
         for name in ("raudal_pilot_segments.geojson", "raudal_sen_points.geojson",
                      "raudal_facilities.geojson",
-                     "raudal_gran_asuncion_segments.geojson"):
+                     "raudal_gran_asuncion_segments.geojson",
+                     "raudal_susceptibility_gran_asuncion.json"):
             self.assertTrue((WEB / name).exists(), name)
+
+    def test_local_250m_susceptibility_grid(self) -> None:
+        payload = load(ROOT / "datos" / "static" / "raudal_susceptibility_gran_asuncion.json")
+        self.assertEqual(payload["product"], "raudal_susceptibility_local")
+        nx, ny = payload["nx"], payload["ny"]
+        self.assertEqual((nx, ny), (180, 152))
+        self.assertEqual(payload["approx_res_m"], 250)
+        self.assertAlmostEqual(payload["res_deg"], 0.0025)
+        weights = payload["weight"]
+        self.assertEqual(len(weights), nx * ny)
+        finite = [v for v in weights if v is not None]
+        self.assertGreater(len(finite), 5000)
+        self.assertTrue(all(0.0 <= v <= 1.0 for v in finite))
+        self.assertLessEqual(max(finite), 1.0)
+        self.assertGreater(payload["window_stats"]["mean"], 0.4)
+        # Web copy must be byte-identical to the tracked grid.
+        self.assertEqual(
+            (WEB / "raudal_susceptibility_gran_asuncion.json").read_text(encoding="utf-8"),
+            (ROOT / "datos" / "static" / "raudal_susceptibility_gran_asuncion.json").read_text(encoding="utf-8"),
+        )
 
     def test_gran_asuncion_corridors(self) -> None:
         payload = load(DATA / "gran_asuncion_segments.geojson")

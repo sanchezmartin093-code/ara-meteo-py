@@ -108,3 +108,36 @@ test("pilot kernel uses observed rain and nowcast", () => {
   assert.equal(out[0].properties.observed_rain_mm_h, 48);
   assert.ok(out[0].properties.dynamic_risk >= 0);
 });
+
+test("local susceptibility scales the street risk within a bounded factor", () => {
+  const makeFeatures = () => [
+    {
+      type: "Feature",
+      geometry: {
+        type: "LineString",
+        coordinates: [[-57.60, -25.28], [-57.59, -25.28]],
+      },
+      properties: { cn: 85, area_aportante_ha: 10, ancho_m: 8, pendiente_pct: 2 },
+    },
+  ];
+  const baseOptions = {
+    stations: [{ id: "A", lon: -57.60, lat: -25.28, precip_mm: 8 }],
+    nowcastAt: () => 0,
+  };
+  const low = applyPilotKernel(makeFeatures(), {
+    ...baseOptions,
+    susceptibilityAt: () => 0.25,
+  })[0].properties;
+  const high = applyPilotKernel(makeFeatures(), {
+    ...baseOptions,
+    susceptibilityAt: () => 0.85,
+  })[0].properties;
+  assert.equal(low.susceptibility, 0.25);
+  assert.equal(high.susceptibility, 0.85);
+  assert.ok(high.dynamic_risk > low.dynamic_risk, `${high.dynamic_risk} > ${low.dynamic_risk}`);
+  assert.ok(high.dynamic_risk <= 100 && low.dynamic_risk >= 0);
+  // Missing local value keeps the original 1.0 factor (backward compatible).
+  const none = applyPilotKernel(makeFeatures(), baseOptions)[0].properties;
+  assert.equal(none.susceptibility, null);
+  assert.equal(none.susceptibility_factor, 1);
+});

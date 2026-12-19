@@ -21,6 +21,7 @@ The same GeoJSON files are copied to `web/public/data/` for the static PWA:
 
 - `raudal_pilot_segments.geojson` (Mburicaó)
 - `raudal_gran_asuncion_segments.geojson` (Gran Asunción priority corridors)
+- `raudal_susceptibility_gran_asuncion.json` (250 m local susceptibility overlay)
 - `raudal_sen_points.geojson`
 - `raudal_facilities.geojson`
 
@@ -82,8 +83,13 @@ an alert in this layer.
   `flash_flood` grid.
 - Gran Asunción corridors use OSM motorway/trunk/primary/secondary geometry
   with road-class width/slope/CN defaults and a 6× road-width corridor area;
-  they are not field-surveyed drainage attributes or a 100–250 m hydraulic
-  susceptibility raster.
+  they are not field-surveyed drainage attributes or a hydraulic simulation.
+- The 250 m local susceptibility grid (`raudal_susceptibility_gran_asuncion.json`,
+  SRTM + WorldCover + OSM waterways, same weights as the national grid) is
+  sampled at each street midpoint by the client kernel. It multiplies the
+  diagnostic `h×v` risk by `0.70 + 0.30 × susceptibility` (bounded, not
+  calibrated); null cells fall back to the unweighted risk. It is not a HAND/TWI
+  or drainage-capacity map.
 - The dynamic colour comes from a 1D street kernel forced by DMH rain and the
   nowcast probability. It is not a 2D hydraulic simulation and it does not
   calibrate depth/velocity against observations.
@@ -111,6 +117,7 @@ an alert in this layer.
 ```bash
 make raudal-pilot           # re-import Mburicaó/SEN from Raudales_AMA_PY
 make raudal-gran-asuncion   # rebuild Gran Asunción corridors from local OSM PBF
+make raudal-local           # rebuild 250 m local susceptibility grid
 make raudal-pilot-test      # validate the tracked GeoJSON and manifests
 ```
 

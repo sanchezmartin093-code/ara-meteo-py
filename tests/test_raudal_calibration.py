@@ -29,8 +29,23 @@ class RaudalCalibrationTest(unittest.TestCase):
             self.assertTrue(row["edge_id"])
             self.assertTrue(row["label_quality"])
             self.assertTrue(row["source_type"])
-        self.assertTrue((ROOT / "web" / "public" / "data" / "raudal_calibration.json").exists())
-        self.assertTrue((ROOT / "web" / "public" / "data" / "raudal_calibration_events.csv").exists())
+    def test_model_harness_is_gated_until_event_truth_exists(self) -> None:
+        model = json.loads(
+            (ROOT / "datos" / "outputs" / "raudal_calibration_model.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(model["status"], "insufficient_event_truth")
+        self.assertFalse(model["calibration_ready"])
+        self.assertFalse(model["operational_thresholds_written"])
+        self.assertEqual(model["models"]["logistic"]["status"], "not_fitted")
+        self.assertEqual(model["models"]["isotonic"]["status"], "not_fitted")
+        self.assertIsNone(model["selected_model"])
+        self.assertIsNone(model["calibrated_curve"])
+        self.assertEqual(model["gates"]["min_positive_events"], 30)
+        self.assertEqual(model["gates"]["min_negative_events"], 30)
+        web_model = ROOT / "web" / "public" / "data" / "raudal_calibration_model.json"
+        self.assertTrue(web_model.exists())
+        self.assertEqual(json.loads(web_model.read_text(encoding="utf-8"))["status"],
+                         "insufficient_event_truth")
 
 
 if __name__ == "__main__":

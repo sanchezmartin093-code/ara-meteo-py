@@ -355,13 +355,17 @@ struct RaudalSusceptibility {
     nx: usize,
     ny: usize,
     weight: Vec<Option<f32>>,
+    /// Optional 250 m Asunción/Gran Asunción overlay; sampled first and then
+    /// the national 165x165 grid is used as fallback when null/outside.
+    #[serde(skip)]
+    local: Option<Box<RaudalSusceptibility>>,
 }
 
 impl RaudalSusceptibility {
-    fn load(path: &std::path::Path) -> Option<Self> {
+    fn from_path(path: &std::path::Path, products: &[&str]) -> Option<Self> {
         let bytes = std::fs::read(path).ok()?;
         let grid: Self = serde_json::from_slice(&bytes).ok()?;
-        if grid.product != "raudal_susceptibility" {
+        if !products.contains(&grid.product.as_str()) {
             return None;
         }
         if grid.nx == 0 || grid.ny == 0 || grid.weight.len() != grid.nx * grid.ny {
@@ -370,7 +374,29 @@ impl RaudalSusceptibility {
         Some(grid)
     }
 
+    fn load(path: &std::path::Path) -> Option<Self> {
+        Self::from_path(path, &["raudal_susceptibility"])
+    }
+
+    fn load_local(path: &std::path::Path) -> Option<Self> {
+        Self::from_path(path, &["raudal_susceptibility_local"])
+    }
+
+    fn with_local(mut self, local: Option<Self>) -> Self {
+        self.local = local.map(Box::new);
+        self
+    }
+
     fn at(&self, lon: f64, lat: f64) -> Option<f32> {
+        if let Some(local) = self.local.as_deref() {
+            if let Some(weight) = local.at_raw(lon, lat) {
+                return Some(weight);
+            }
+        }
+        self.at_raw(lon, lat)
+    }
+
+    fn at_raw(&self, lon: f64, lat: f64) -> Option<f32> {
         let [w, s, e, n] = self.bbox;
         if !lon.is_finite() || !lat.is_finite() || lon < w || lon > e || lat < s || lat > n {
             return None;
@@ -2665,11 +2691,28 @@ async fn main() {
     let rain_history = Arc::new(tokio::sync::RwLock::new(RainHistory::default()));
     let raudal_susceptibility = std::env::var("ARA_RAUDAL_SUSCEPTIBILITY")
         .ok()
+        .filter(|p| !p.trim().is_empty())
         .and_then(|p| RaudalSusceptibility::load(std::path::Path::new(&p)))
         .or_else(|| {
             RaudalSusceptibility::load(std::path::Path::new(
                 "datos/static/raudal_susceptibility.json",
             ))
+        })
+        .map(|national| {
+            let local_path = std::env::var("ARA_RAUDAL_SUSCEPTIBILITY_LOCAL")
+                .ok()
+                .filter(|p| !p.trim().is_empty())
+                .map(PathBuf::from)
+                .or_else(|| {
+                    let candidate = PathBuf::from(
+                        "datos/static/raudal_susceptibility_gran_asuncion.json",
+                    );
+                    candidate.exists().then_some(candidate)
+                });
+            let local = local_path
+                .as_deref()
+                .and_then(RaudalSusceptibility::load_local);
+            national.with_local(local)
         });
     let nwp_data: SharedNwp = Arc::new(tokio::sync::RwLock::new(None));
     let goes_numeric = initial_goes_numeric();
