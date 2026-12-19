@@ -24,7 +24,7 @@ physical features the next nowcast step needs.
 
 | Sensor | Source | Maximum age |
 |---|---|---:|
-| `goes_c13` | `goes19_products_latest.json` `frame_utc` | 20 min |
+| `goes_c13` | `goes19_products_latest.json` `frame_utc` | 30 min (ABI scan-start timestamp is ~10 min older than S3 availability) |
 | `goes_glm` | `goes19_products_latest.json` `glm.window_utc.end` | 10 min |
 | `surface_dmh` | two newest `dmh_emas_*.json` snapshots | 30 min per station |
 | `surface_ombg` | newest `ombg_*.json` (if present) | 90 min |
@@ -51,7 +51,7 @@ Each sensor carries:
   "status": "ok | degraded | stale | missing | invalid | research",
   "last_utc": "2026-12-13T10:20:00Z",
   "age_min": 10.0,
-  "max_age_min": 20.0,
+  "max_age_min": 30.0,
   "usable_for_alerts": true,
   "notes": ["..."]
 }

@@ -56,7 +56,10 @@ DEFAULT_OUT = ROOT / "datos" / "outputs" / "nowcast_inputs.json"
 TARGET = {"name": "Asunción", "lat": -25.282, "lon": -57.635}
 
 MAX_AGE_MIN = {
-    "goes_c13": 20.0,
+    # ABI scan start timestamps are ~10 min older than the NOAA S3 product
+    # availability, and a skipped S3 refresh adds another cadence; 20 min
+    # marked the nowcast insufficient_data while the product was healthy.
+    "goes_c13": 30.0,
     "goes_glm": 10.0,
     "surface_dmh": 30.0,
     "surface_ombg": 90.0,
@@ -861,6 +864,26 @@ def selftest() -> int:
         check(missing["status"] == "insufficient_data", "missing goes")
         check(missing["sensor_mask"]["goes_c13"] is False, "missing c13 mask")
         check("goes_c13_missing" in missing["quality_flags"], "missing flag")
+
+        # A healthy ABI product picked up after a skipped S3 listing can be
+        # 21-29 min behind the scan-start timestamp; it must remain usable.
+        delayed_products = dict(products)
+        delayed_products["frame_utc"] = "2026-12-13T10:02:00Z"
+        delayed_path = _write_fixture(root, "goes_delayed_abi.json", delayed_products)
+        delayed = build(
+            now_utc=now,
+            goes_products=delayed_path,
+            goes_numeric=root / "missing_numeric.json",
+            goes_motion=paths["motion"],
+            gfs_path=paths["gfs"],
+            gefs_path=paths["gefs"],
+            wrf_path=paths["wrf"],
+            ecmwf_path=paths["ecmwf"],
+            surface_dir=surface_dir,
+            out_path=root / "delayed_inputs.json",
+        )
+        check(delayed["sensors"]["goes_c13"]["status"] == "ok", "delayed abi fresh")
+        check(delayed["sensor_mask"]["goes_c13"] is True, "delayed c13 mask")
 
         # Stale GLM must be flagged and not usable.
         stale_products = dict(products)
