@@ -56,10 +56,12 @@ case "${MODE}" in
     run_r Rscript scripts/fetch_nwp_gfs.R /archive/nwp/gfs_live_latest.json
     run_r Rscript scripts/fetch_nwp_gefs.R /archive/nwp/gefs_live_latest.json
     # IFS Open Data lags the GFS cycle by one 6-hour run at our refresh times.
-    # Fetch leads 6..18 so valid times align with GFS base +0/+3/+6/+9/+12h
-    # and allow same-cycle 3-hour accumulation differencing.
+    # Leads 6,9,12 align with GFS base +0/+3/+6 (or +6/+9/+12 when same-cycle)
+    # and provide the previous 3-hour lead for accumulation differencing.
+    # Fetching extras 15/18 doubled partial-fetch failures without adding a
+    # usable base lead at the normal refresh times.
     run_r Rscript scripts/fetch_nwp_ecmwf_open.R \
-      --fetch --leads 6,9,12,15,18 \
+      --fetch --leads 6,9,12 \
       --out /archive/nwp/ecmwf_open_latest.json \
       --archive-dir /archive/nwp/ecmwf_open
     # WRF-SMN is refreshed by scripts/refresh_wrf_smn.sh (wrf_tick cron) once
