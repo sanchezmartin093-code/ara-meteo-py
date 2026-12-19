@@ -6,9 +6,14 @@ crops the mark to a tight square and emits every raster size that browsers, Goog
 Search, iOS and Android actually request.
 
 Google Search only accepts raster favicons (BMP, GIF, ICO, PNG, JPEG, PPM, TIFF) and
-recommends a square icon larger than 48x48px, served from a stable URL. That is why
-the generated set centres on 48x48 / 96x96 / 192x192 PNG plus a multi-size ICO, and
-why the site no longer ships an SVG favicon: Google ignores it.
+ignores SVG. The current guidelines ask for a square icon of at least 8x8px and
+recommend something larger than 48x48px, served from a stable URL. That is why the
+generated set centres on 96x96 / 144x144 / 192x192 PNGs plus a multi-size ICO whose
+entries are standard uncompressed DIB bitmaps (the safest format for legacy crawlers
+and favicon parsers), and why the site no longer ships an SVG favicon.
+
+The icon URLs are part of a stable contract with browsers and Google: replace the
+files at the same paths, never add version query strings or hashed filenames.
 
 Usage:
     uv run --with pillow python3 scripts/build_favicons.py
@@ -36,8 +41,8 @@ CROP_PADDING = 1.12
 # inside the 80% safe zone; extra padding keeps the cloud and the bolt intact.
 MASKABLE_PADDING = 1.55
 
-# Google Search wants squares whose side is a multiple of 48px; browsers and the
-# Apple/Android launchers use the other sizes.
+# Google Search recommends icons larger than 48x48px; browsers and the Apple/Android
+# launchers use the other sizes. Keep the 48px and 144px multiples as fallbacks.
 PNG_TARGETS = {
     "favicon-48.png": 48,
     "favicon-96.png": 96,
@@ -103,9 +108,13 @@ def main() -> int:
         save_png(square, size, PUBLIC / name)
 
     # Windows/legacy fallback: 16/32/48 in one file at the stable /favicon.ico URL.
+    # Write classic BMP/DIB entries instead of PNG-compressed entries so that every
+    # favicon crawler (including strict or older parsers) can decode the container.
     ico_path = PUBLIC / "favicon.ico"
-    square.resize((48, 48), Image.LANCZOS).save(ico_path, format="ICO", sizes=ICO_SIZES)
-    print(f"  {ico_path.name:<24} {', '.join(f'{w}x{h}' for w, h in ICO_SIZES)}")
+    square.resize((48, 48), Image.LANCZOS).save(
+        ico_path, format="ICO", sizes=ICO_SIZES, bitmap_format="bmp"
+    )
+    print(f"  {ico_path.name:<24} {', '.join(f'{w}x{h}' for w, h in ICO_SIZES)} (BMP/DIB)")
     return 0
 
 

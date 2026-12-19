@@ -25,6 +25,14 @@ Allow: /llms.txt
 Allow: /llms-full.txt
 Allow: /openapi.json
 Allow: /schemas/
+# Favicons and PWA raster icons (Googlebot-Image crawls these for Search results)
+Allow: /favicon.ico
+Allow: /favicon-48.png
+Allow: /favicon-96.png
+Allow: /icon-144.png
+Allow: /icon-192.png
+Allow: /icon-512.png
+Allow: /apple-touch-icon.png
 
 # Search engines
 User-agent: Googlebot
@@ -32,6 +40,13 @@ Allow: /
 
 User-agent: Googlebot-Image
 Allow: /
+Allow: /favicon.ico
+Allow: /favicon-48.png
+Allow: /favicon-96.png
+Allow: /icon-144.png
+Allow: /icon-192.png
+Allow: /icon-512.png
+Allow: /apple-touch-icon.png
 
 User-agent: Bingbot
 Allow: /

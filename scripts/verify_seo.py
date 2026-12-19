@@ -52,8 +52,8 @@ REQUIRED_PUBLIC = [
     "_headers",
 ]
 
-# Icons Google Search can index: square rasters, side a multiple of 48px, stable URL.
-# Google never uses SVG favicons, so the site must expose raster icons first.
+# Icons Google Search can index: square raster images on stable URLs. Google currently
+# requires at least 8x8px (recommends larger than 48x48px) and ignores SVG favicons.
 FAVICON_PNGS = {
     "favicon-48.png": 48,
     "favicon-96.png": 96,
@@ -162,6 +162,20 @@ def audit_favicon_files() -> None:
         fail("favicon.ico: not a valid ICO container")
     elif not any(size >= FAVICON_ICO_MIN_SIDE for size in sizes):
         fail(f"favicon.ico: no icon of at least {FAVICON_ICO_MIN_SIDE}px (found {sizes})")
+    elif ico_has_png_entries(PUBLIC / "favicon.ico"):
+        fail("favicon.ico: PNG-compressed entries found; use classic BMP/DIB entries")
+
+
+def ico_has_png_entries(path: Path) -> bool:
+    """Return True if any ICO directory entry stores a PNG payload."""
+    data = path.read_bytes()
+    count = int.from_bytes(data[4:6], "little")
+    for index in range(count):
+        entry = 6 + index * 16
+        offset = int.from_bytes(data[entry + 12 : entry + 16], "little")
+        if data[offset : offset + 8] == b"\x89PNG\r\n\x1a\n":
+            return True
+    return False
 
 
 def audit_page_icons(path: Path, html: str) -> None:
@@ -180,6 +194,8 @@ def audit_page_icons(path: Path, html: str) -> None:
             warn(f"{rel}: references the 1 MB press icon as a favicon")
     if not any("/favicon.ico" in tag for tag in icons):
         fail(f"{rel}: no /favicon.ico fallback declared")
+    elif "/favicon.ico" not in icons[0]:
+        fail(f"{rel}: /favicon.ico must be the first declared icon")
     if not any(re.search(r'sizes="(?:48|96|192)x', tag) for tag in icons):
         fail(f"{rel}: no 48px-or-larger PNG favicon declared")
 
@@ -290,6 +306,11 @@ def audit_robots() -> None:
             warn(f"robots.txt: does not point to {token}")
     if "Content-Signal:" not in text:
         warn("robots.txt: no Content-Signal (AI usage) declaration")
+    googlebot_image = re.search(
+        r"^User-agent:\s*Googlebot-Image[ \t]*$(?:(?!^User-agent:).)*", text, re.M | re.S
+    )
+    if not googlebot_image or "Allow: /favicon.ico" not in googlebot_image.group(0):
+        fail("robots.txt: Googlebot-Image group must explicitly allow /favicon.ico")
 
 
 def audit_agent_surface() -> None:

@@ -54,19 +54,21 @@ understand and cite.
 
 Google Search shows a site favicon next to every result, but it is stricter than
 browsers: it only indexes raster icons (BMP, GIF, ICO, PNG, JPEG, PPM, TIFF), it
-ignores SVG, it needs a square icon larger than 48×48px, and it only accepts the icon
-declared on the **home page** of the hostname, from a URL that does not change.
+ignores SVG, it requires a square icon of at least 8×8 px (Google recommends larger
+than 48×48 px), and it only accepts the icon declared on the **home page** of the
+hostname, from a URL that does not change. The home page and the icon files must be
+crawlable by Googlebot and Googlebot-Image respectively.
 
 The site therefore ships, from `scripts/build_favicons.py` (`make icons`), a single
 source of truth (`web/public/logo.jpg`) rendered into:
 
 | File | Size | Used by |
 |---|---|---|
-| `favicon.ico` | 16/32/48 | `/favicon.ico` fallback, legacy browsers |
-| `favicon-48.png` | 48×48 | declared favicon (Google minimum, crisp at SERP size) |
-| `favicon-96.png` | 96×96 | declared favicon, HiDPI tabs |
-| `icon-144.png` | 144×144 | declared favicon, third 48px multiple |
-| `icon-192.png` | 192×192 | declared favicon, Android/PWA |
+| `favicon.ico` | 16/32/48 | First declared icon at stable `/favicon.ico`, legacy browsers; classic BMP/DIB entries |
+| `favicon-48.png` | 48×48 | Legacy 48px file kept alive at its stable URL |
+| `favicon-96.png` | 96×96 | Declared favicon, HiDPI tabs |
+| `icon-144.png` | 144×144 | Declared favicon, third 48px multiple |
+| `icon-192.png` | 192×192 | Declared favicon, Android/PWA |
 | `icon-512.png`, `icon-maskable-512.png` | 512×512 | PWA manifest (`any` and `maskable`) |
 | `apple-touch-icon.png` | 180×180 | iOS home screen |
 | `icon-1024.png` | 1024×1024 | press/social reuse |
@@ -75,13 +77,17 @@ Rules enforced by `scripts/verify_seo.py` (`make seo`):
 
 1. No `rel="icon"` link with `type="image/svg+xml"`.
 2. No query strings (`?v=…`) on icon URLs: Google requires stable URLs.
-3. Every page declares `/favicon.ico` plus at least one PNG of 48px or more.
-4. The 16/32/48 ICO and the square PNG set exist and match their declared sizes.
+3. `/favicon.ico` is declared first on every page, plus at least one PNG of 96px or more.
+4. The 16/32/48 ICO uses BMP/DIB entries and the square PNG set matches its declared sizes.
+5. `robots.txt` explicitly allows `/favicon.ico` for `Googlebot-Image`.
 
 After a deploy, the update reaches search results only when Googlebot recrawls the
-home page: request it with **Search Console → URL Inspection → Request indexing**, keep
-the same icon URLs (never cache-bust them), and allow a few days. Bing and Yandex pick
-it up through `make indexnow`.
+home page and the separate favicon pipeline refreshes its cache. Google documents this
+as taking several days to several weeks; there is no favicon cache-clear endpoint.
+Request the home page with **Search Console → URL Inspection → Request indexing**, keep
+the same icon URLs (never cache-bust them), and confirm the icon is still absent with
+`https://www.google.com/s2/favicons?domain=www.ara-alert.com&sz=64` (a `404` means
+Google has no icon cached yet). Bing and Yandex pick it up through `make indexnow`.
 
 ## API and feeds
 
