@@ -135,7 +135,7 @@ the image. `--verify` checks both the station contract and the artifact contract
 | Schedule (UTC) | Script | Purpose |
 |---|---|---|
 | `2,12,22,32,42,52 * * * *` | `/opt/ara-alert/nowcast_tick.sh` | Refreshes `nowcast_inputs`, `deterministic_nowcast`, `short_range_ensemble`, `sectoral_impacts`, `p2_readiness`, `shadow_status`, `live_station_verification` and continuous `station_verification` into `/opt/ara-alert/datos/outputs` atomically |
-| `10 * * * *` | `/opt/ara-alert/wrf_tick.sh` | Fetches the WRF-SMN f003 artifact once per matching GFS 00/12Z cycle |
+| `10 * * * *` | `/opt/ara-alert/wrf_tick.sh` | Fetches the WRF-SMN f006 artifact once per matching GFS 00/12Z cycle |
 | `20 6 * * *` | `/opt/ara-alert/ecmwf_validation_tick.sh` | Rebuilds the tidy METAR archive table and refreshes single-cycle + pooled multi-cycle ECMWF station validation, then `p2_readiness.json` |
 
 The ECMWF validation wrapper is `/opt/ara-alert/scripts/refresh_ecmwf_validation.sh`

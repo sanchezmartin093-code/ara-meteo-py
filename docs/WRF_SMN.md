@@ -38,8 +38,8 @@ documentation; the files are plain NetCDF objects.
 
 A future integration must choose one of:
 
-1. **One lead per cycle** (e.g. f003) → ~140 MB/day, used as a 3 h precipitation
-   prior.
+1. **One lead per cycle** (f006 operationally) → ~140 MB/day, used as a
+   precipitation prior at the matching 6 h lead.
 2. A **subset/OPeNDAP** service or an AWS Lambda/worker that extracts only `PP`
    and `SMOIS` to a small JSON artifact.
 3. A **lower cadence** (e.g. only the 00 UTC cycle) for research/hindcast.
@@ -51,7 +51,7 @@ make wrf-test       # offline: probe URL/variable/payload checks
 make wrf-probe      # HEAD only: newest cycle exists
 make wrf-fetch      # downloads ONE f003 file (~35 MB) and reports PP/SMOIS
 make wrf-nwp-test   # offline: artifact URL/conversion/contract checks
-make wrf-nwp        # downloads ONE f003 and writes the 165x165 artifact
+make wrf-nwp        # downloads ONE f006 and writes the 165x165 artifact
 ```
 
 `make wrf-fetch` writes `datos/outputs/wrf_smn_probe.json`; `make wrf-nwp`
@@ -61,18 +61,21 @@ The scripts never write to `datos/raw/`.
 
 ## 4. Implemented integration (one lead)
 
-1. `make wrf-nwp` downloads f003 for the newest 00/12 cycle.
+1. `make wrf-nwp` downloads f006 for the newest 00/12 cycle (operational default;
+   f003 is already in the past once the matching GFS 00/12Z base is loaded and
+   its frame is trimmed by `trim_live_horizon`, so f003 could never merge).
 2. It reads `PP` and the 2D `lat`/`lon` arrays with `terra`, subsets to the
    Paraguay window and interpolates nearest-neighbour to the 165×165 grid.
-3. It converts accumulation to a mean hourly rate (`PP/3`) and writes
+3. It converts accumulation to a mean hourly rate (`PP/6`) and writes
    `rain_mmh` plus `rain_accum_mm` in a small JSON artifact.
 4. `clima-server::refresh_wrf_smn` loads the artifact, checks the grid/bbox/lead
    and sets `HourlyFrame::wrf_rain_mmh` at the matching lead. GEFS probabilities
-   are preserved; the WRF field only adds a bounded +20% raudal bonus.
+   are preserved; the WRF field only feeds the bounded deterministic QPF support
+   and the raudal bonus.
 5. `make wrf-nwp-test` and the Rust merge tests cover the contract.
 
-Still pending: all 0–6 h leads, station/IMERG validation, and a data-budget
-decision for automatic fetching.
+Still pending: multi-lead coverage, station/IMERG validation, and a data-budget
+decision for fetching beyond the single operational lead.
 
 ## 5. Caveats
 

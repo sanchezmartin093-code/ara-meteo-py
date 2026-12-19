@@ -3,15 +3,15 @@
 #
 # Why one lead
 #   A WRF-SMN file is ~35-38 MB. Fetching 0-6 h every cycle would add ~25-30
-#   GB/month. This script downloads one lead (default f003), extracts `PP`,
-#   converts the accumulated amount to a mean hourly rate, and writes a compact
-#   JSON. It is opt-in: the server only loads the artifact, it never runs this
-#   script automatically.
+#   GB/month. This script downloads one lead (default f006, matching the
+#   operational wrapper), extracts `PP`, converts the accumulated amount to a
+#   mean hourly rate, and writes a compact JSON. It is opt-in: the server only
+#   loads the artifact, it never runs this script automatically.
 #
 # Usage
 #   Rscript scripts/fetch_wrf_smn.R --selftest
-#   Rscript scripts/fetch_wrf_smn.R --fetch --lead 3
-#   Rscript scripts/fetch_wrf_smn.R --fetch --lead 3 --out /tmp/wrf_smn.json
+#   Rscript scripts/fetch_wrf_smn.R --fetch --lead 6
+#   Rscript scripts/fetch_wrf_smn.R --fetch --lead 6 --out /tmp/wrf_smn.json
 #
 # Exit codes
 #   0  artifact written (including "no cycle found")
@@ -24,7 +24,7 @@ suppressPackageStartupMessages({
 
 S3_BASE <- "https://smn-ar-wrf.s3.amazonaws.com"
 DEFAULT_OUT <- "datos/archive/nwp/wrf_smn_latest.json"
-DEFAULT_LEAD <- 3L
+DEFAULT_LEAD <- 6L
 PY_BBOX <- c(xmin = -63.5, ymin = -28.5, xmax = -53.5, ymax = -19.0)
 PY_NROW <- 165L
 PY_NCOL <- 165L

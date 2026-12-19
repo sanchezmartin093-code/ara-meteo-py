@@ -278,7 +278,7 @@ wrf-nwp-test:
 	Rscript scripts/fetch_wrf_smn.R --selftest
 
 wrf-nwp:
-	Rscript scripts/fetch_wrf_smn.R --fetch --lead 3 --out datos/archive/nwp/wrf_smn_latest.json
+	Rscript scripts/fetch_wrf_smn.R --fetch --lead 6 --out datos/archive/nwp/wrf_smn_latest.json
 
 monitor-test:
 	python3 scripts/monitor_sources.py --selftest

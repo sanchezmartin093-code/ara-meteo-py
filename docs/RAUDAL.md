@@ -233,7 +233,8 @@ row.
 
 1. **P30 added.** `P(rain ≥ 30 mm/h)` is now emitted by GEFS and adds a bounded
    +20% intensity bonus to the raudal index. P15 remains the primary term.
-2. **WRF-SMN 4 km precipitation.** One lead (f003) is implemented as an optional
+2. **WRF-SMN 4 km precipitation.** One operational lead (f006; valid at the
+   matching 06/18Z GFS base after trim) is implemented as an optional
    artifact with a bounded raudal bonus; the source, probe and full 0–6 h cost
    are documented in [`WRF_SMN.md`](WRF_SMN.md). Expanding to all leads still
    requires a subset service or a lower-cadence design.

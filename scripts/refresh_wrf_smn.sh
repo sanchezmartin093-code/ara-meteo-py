@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Refresh the WRF-SMN 4 km precipitation artifact (one f003 lead, ~36 MB).
+# Refresh the WRF-SMN 4 km precipitation artifact (one lead, ~36 MB).
 #
 # WRF-SMN only publishes 00/12 UTC cycles, so it is fetched after the matching
-# GFS 00/12Z base is present; the server then merges the f003 lead.
+# GFS 00/12Z base is present. Default lead is f006: by the time GFS 00Z/12Z is
+# loaded (~05:15/17:15 UTC) and the wrapper runs (~06:10/18:10 UTC), f003's valid
+# time is already in the past and the server has trimmed that frame. f006 is
+# valid at 06Z/18Z and matches the lead-6 frame the server keeps.
 # Runs the R fetcher in the existing ara-r-geo container because the host
 # serves the API with a shell-less Nix OCI image.
 set -euo pipefail
@@ -10,7 +13,7 @@ set -euo pipefail
 REPO="${ARA_REPO_DIR:-/opt/ara-alert}"
 ARCHIVE="${ARA_ARCHIVE_DIR:-/var/lib/ara-alert/archive}"
 IMAGE="${ARA_R_IMAGE:-ara-r-geo:4.6.2}"
-LEAD="${ARA_WRF_LEAD:-3}"
+LEAD="${ARA_WRF_LEAD:-6}"
 
 GFS="$ARCHIVE/nwp/gfs_live_latest.json"
 GFS_HOUR="$(python3 - "$GFS" <<'PY'
