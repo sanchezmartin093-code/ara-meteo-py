@@ -4,18 +4,33 @@
   import { formatSatFrameMeta } from "./satTime.js";
 
   const smallScreen = typeof window !== "undefined" && window.innerWidth < 700;
-  // Rail geometry: 58px is the first row; each button is 40px + 5px gap.
-  const legendTop = $derived.by(() => {
-    const base = 58;
-    const row = 45;
-    if (layer === "rain") return base + row;
-    if (layer === "storm") return base + 2 * row;
-    if (layer === "wind_gust") return base + 3 * row;
-    if (layer === "hail_proxy") return base + 4 * row;
-    if (layer === "flash_flood") return base + 5 * row;
-    if (satVisible) return base + 7 * row + 10;
-    return base;
+  // Temporarily hide extended hydro/dengue buttons while iterating on localhost.
+  const SHOW_HYDRO_AEDES = false;
+  // Align the floating legend card with the active layer button in the rail.
+  let railEl = $state(null);
+  let measuredLegendTop = $state(58);
+  function syncLegendTop() {
+    if (!railEl) return;
+    const wrap = railEl.closest(".left-layers-wrap");
+    if (!wrap) return;
+    const btn = railEl.querySelector(".rail-btn.active") || railEl.querySelector(".rail-btn");
+    if (!btn) return;
+    const wrapRect = wrap.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    measuredLegendTop = Math.max(8, Math.round(btnRect.top - wrapRect.top));
+  }
+  $effect(() => {
+    void layer;
+    void satVisible;
+    void narrow;
+    void railEl;
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(syncLegendTop);
+    } else {
+      syncLegendTop();
+    }
   });
+  const legendTop = $derived(measuredLegendTop);
   let threatLegendOpen = $state(!smallScreen);
   let stormLegendOpen = $state(!smallScreen);
   let windLegendOpen = $state(!smallScreen);
@@ -69,7 +84,6 @@
   let hoveredLayer = $state(null);
   let tooltipTop = $state(58);
   function showTooltip(key, event) {
-    if (narrow) return;
     hoveredLayer = key;
     const rect = event.currentTarget?.getBoundingClientRect();
     const wrapRect = event.currentTarget?.closest(".left-layers-wrap")?.getBoundingClientRect();
@@ -176,7 +190,7 @@
 </script>
 
 <div class="left-layers-wrap" class:layers-open={layersOpen}>
-  <nav class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
+  <nav bind:this={railEl} class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
       <button
         class="rail-btn"
         class:active={layer === "threat"}
@@ -275,6 +289,7 @@
       >
         <span class="ico"><Icon name="satellite" size={16} /></span><span class="lbl">Satélite</span>
       </button>
+      {#if SHOW_HYDRO_AEDES}
       <button
         class="rail-btn"
         class:active={aedesVisible}
@@ -301,9 +316,10 @@
       >
         <span class="ico" aria-hidden="true">🌊</span><span class="lbl">Ríos</span>
       </button>
+      {/if}
   </nav>
 
-  {#if hoveredLayer && LAYER_TOOLTIPS[hoveredLayer] && !narrow}
+  {#if hoveredLayer && LAYER_TOOLTIPS[hoveredLayer]}
     <div class="rail-tooltip" role="tooltip" style={`top:${tooltipTop}px`}>
       <strong>{LAYER_TOOLTIPS[hoveredLayer].title}</strong>
       <p>{LAYER_TOOLTIPS[hoveredLayer].desc}</p>

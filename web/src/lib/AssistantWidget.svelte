@@ -71,6 +71,7 @@
 
   let sessionId = $state("");
   let open = $state(false);
+  let collapsed = $state(false);
   let messages = $state([]);
   let input = $state("");
   let sending = $state(false);
@@ -328,21 +329,44 @@
   }
 </script>
 
-<button
-  type="button"
-  class="assistant-fab"
-  class:open
-  onclick={togglePanel}
-  aria-label={open ? T.close : T.fab}
-  aria-expanded={open}
-  title={T.fab}
->
-  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5H7l-4 3v-5.2A8.5 8.5 0 1 1 21 12Z" />
-    <path d="M8.5 10.5h7M8.5 14h4.5" />
-  </svg>
-  <span>{T.fab}</span>
-</button>
+<div class="assistant-fab-wrap" class:collapsed>
+  <button
+    type="button"
+    class="assistant-fab"
+    class:open
+    class:collapsed
+    onclick={() => {
+      if (collapsed) {
+        collapsed = false;
+      } else {
+        togglePanel();
+      }
+    }}
+    aria-label={open ? T.close : T.fab}
+    aria-expanded={open}
+    title={collapsed ? `Abrir ${T.fab}` : T.fab}
+  >
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5H7l-4 3v-5.2A8.5 8.5 0 1 1 21 12Z" />
+      <path d="M8.5 10.5h7M8.5 14h4.5" />
+    </svg>
+    {#if !collapsed}
+      <span>{T.fab}</span>
+    {/if}
+  </button>
+  {#if !collapsed && !open}
+    <button
+      type="button"
+      class="assistant-collapse-btn"
+      onclick={(e) => {
+        e.stopPropagation();
+        collapsed = true;
+      }}
+      aria-label="Contraer botón de Asistente"
+      title="Contraer Asistente"
+    >×</button>
+  {/if}
+</div>
 
 {#if open}
   <section class="assistant-panel" role="dialog" aria-modal="false" aria-label={T.title}>
@@ -461,23 +485,30 @@
 {/if}
 
 <style>
-  .assistant-fab {
+  .assistant-fab-wrap {
     position: fixed;
-    left: 12px;
-    bottom: calc(132px + var(--safe-bottom));
+    right: 12px;
+    left: auto;
+    bottom: calc(140px + var(--safe-bottom));
     z-index: 18;
+    display: inline-flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 5px;
+  }
+  .assistant-fab {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     padding: 9px 12px;
     border-radius: 999px;
-    border: 1px solid rgba(91, 155, 213, 0.55);
-    background: var(--glass-strong);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.62);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    color: #e0f2fe;
+    color: #e2e8f0;
     font: 700 11.5px/1 var(--font-sans);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
     cursor: pointer;
     transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
   }
@@ -493,8 +524,9 @@
 
   .assistant-panel {
     position: fixed;
-    left: 12px;
-    bottom: calc(176px + var(--safe-bottom));
+    right: 12px;
+    left: auto;
+    bottom: calc(188px + var(--safe-bottom));
     z-index: 35;
     width: min(390px, calc(100vw - 24px));
     height: min(540px, calc(100dvh - 196px));
@@ -767,10 +799,39 @@
     color: var(--subtle);
   }
 
-  @media (max-width: 640px) {
-    .assistant-fab {
-      left: 10px;
-      bottom: calc(118px + var(--safe-bottom));
+  .assistant-fab.collapsed {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  .assistant-collapse-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.62);
+    color: #e2e8f0;
+    font-size: 14px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .assistant-collapse-btn:hover {
+    color: #fff;
+    border-color: var(--accent);
+  }
+  @media (max-width: 700px) {
+    .assistant-fab-wrap {
+      right: 12px;
+      left: auto;
+      bottom: calc(192px + var(--safe-bottom));
     }
     .assistant-panel {
       left: 10px;

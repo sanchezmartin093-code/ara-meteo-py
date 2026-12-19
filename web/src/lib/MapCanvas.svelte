@@ -591,9 +591,9 @@
       return {
         values: frame.gust_kmh,
         levels: [
-          { thr: 40, label: "40 km/h", color: "#f97316", width: 1.3 },
-          { thr: 60, label: "60 km/h", color: "#ef4444", width: 1.5 },
-          { thr: 80, label: "80 km/h", color: "#b91c1c", width: 1.8 },
+          { thr: 40, label: "40 km/h", color: "#facc15", width: 1.5 },
+          { thr: 60, label: "60 km/h", color: "#f97316", width: 1.9 },
+          { thr: 80, label: "80 km/h", color: "#e11d48", width: 2.3 },
         ],
       };
     }

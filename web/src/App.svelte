@@ -2158,18 +2158,6 @@
         <line x1="4" y1="17" x2="20" y2="17" />
       </svg>
     </button>
-    {#if activeSaved && activeSavedDept}
-      <button
-        type="button"
-        onclick={openActiveSaved}
-        aria-label={`Ver ${activeSaved.label}: ${hudThreat.label}`}
-        style="display:flex;align-items:center;gap:6px;margin-left:8px;padding:5px 10px;border-radius:999px;border:1px solid rgba(148,163,184,.35);background:rgba(15,23,42,.82);color:#e2e8f0;font-size:12px;cursor:pointer;pointer-events:auto;max-width:min(190px, calc(100vw - 285px));"
-      >
-        <span style="width:9px;height:9px;border-radius:50%;background:{hudThreat.color};flex-shrink:0;"></span>
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{activeSaved.label}</span>
-        <small style="color:{hudThreat.color};white-space:nowrap;">{hudThreat.label}</small>
-      </button>
-    {/if}
   </div>
 </header>
 
