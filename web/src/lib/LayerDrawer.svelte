@@ -68,6 +68,10 @@
       title: "Flujo de viento",
       desc: "Activa o oculta las líneas animadas que muestran la dirección del viento en superficie.",
     },
+    stations: {
+      title: "Estaciones meteorológicas",
+      desc: "Muestra u oculta los pines de estaciones DMH, METAR/ASOS y OMG Bajo. Apagalas si tapan el mapa.",
+    },
     sat: {
       title: "Satélite GOES-19 + GLM",
       desc: "Imagen infrarroja actual (~10 min) de tope de nubes frías y descargas eléctricas en tiempo real.",
@@ -301,6 +305,19 @@
         <span class="ico"><Icon name="flood" size={16} /></span><span class="lbl">Raudal</span>
       </button>
       <div class="rail-sep"></div>
+      <button
+        class="rail-btn"
+        class:active={stationsVisible}
+        onclick={() => onToggleStations()}
+        onmouseenter={(e) => showTooltip("stations", e)}
+        onmouseleave={hideTooltip}
+        onfocus={(e) => showTooltip("stations", e)}
+        onblur={hideTooltip}
+        aria-pressed={stationsVisible}
+        aria-label={stationsVisible ? "Ocultar estaciones meteorológicas" : "Mostrar estaciones meteorológicas"}
+      >
+        <span class="ico"><Icon name="stations" size={16} /></span><span class="lbl">Estac.</span>
+      </button>
       <button
         class="rail-btn"
         class:active={particlesEnabled}

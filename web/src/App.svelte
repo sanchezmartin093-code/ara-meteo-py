@@ -73,7 +73,14 @@
   let dataFetchedAt = $state(Date.now());
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
-  let stationsVisible = $state(true);
+  function initialStationsVisible() {
+    try {
+      return localStorage.getItem("ara_stations_visible") !== "0";
+    } catch {
+      return true;
+    }
+  }
+  let stationsVisible = $state(initialStationsVisible());
   let reportsVisible = $state(true);
   let aedesVisible = $state(false);
   let hydroVisible = $state(false);
@@ -1463,6 +1470,11 @@
 
   function toggleStations() {
     stationsVisible = !stationsVisible;
+    try {
+      localStorage.setItem("ara_stations_visible", stationsVisible ? "1" : "0");
+    } catch {
+      /* private mode */
+    }
   }
 
   // Keep the next few 30-minute GOES frames warm in the browser cache so the
