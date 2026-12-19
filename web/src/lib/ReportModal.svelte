@@ -8,6 +8,7 @@
     initialDept = null,
     initialNote = "",
     initialCoords = null,
+    initialHazard = null,
     onClose = () => {},
   } = $props();
 
@@ -187,6 +188,9 @@
     if (open && !wasOpen) {
       deptId = initialDept || "CEN";
       note = initialNote || "";
+      if (initialHazard && HAZARDS.some((h) => h.id === initialHazard)) {
+        hazard = initialHazard;
+      }
       if (initialCoords && Number.isFinite(initialCoords.lat) && Number.isFinite(initialCoords.lon)) {
         approxCoords = {
           lat: Math.round(initialCoords.lat * 100) / 100,

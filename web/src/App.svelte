@@ -170,6 +170,7 @@
   let bulletinOpen = $state(false);
   let alertsOpen = $state(false);
   let reportOpen = $state(false);
+  let reportInitialHazard = $state(null);
   let scienceOpen = $state(false);
   let nowcastOpen = $state(false);
   let nowcastDet = $state(null);
@@ -387,6 +388,17 @@
         ),
         p50: samplePhysicalValueOptional(lead.bt_p50_c, grid, nowcastPoint.lon, nowcastPoint.lat),
       }));
+  });
+
+  // Raudal is a metropolitan street-scale risk layer: when selected on the
+  // national intake view, zoom into Asunción + Gran Asunción so block and
+  // street detail is visible instead of the country overview. User camera
+  // moves are not written back to mapView, so this only runs on selection or
+  // on initial load of a shared raudal URL.
+  $effect(() => {
+    if (layer === "flash_flood" && domain === "focus_py" && mapView.zoom < 8.4) {
+      flyTo(-57.575, -25.315, 9.2);
+    }
   });
 
   // Hourly layer/domain changes leave minute mode; the minute raster is its
@@ -1204,6 +1216,7 @@
           gustKmh: l.gust_kmh,
           salljKmh: l.sallj_kmh,
           cape: l.cape_jkg,
+          raudal: l.raudal || null,
         }));
       if (mapped.length) return mapped;
     }
@@ -1571,7 +1584,8 @@
     saveStatus = `Guardado: ${label} (${dept.name})`;
   }
 
-  function openReportHere() {
+  function openReportHere(hazard = null) {
+    reportInitialHazard = hazard;
     reportOpen = true;
   }
 
@@ -2700,7 +2714,8 @@
 
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px;">
       <button class="bm-tab" type="button" onclick={savePickedPlace}>⭐ Guardar lugar</button>
-      <button class="bm-tab" type="button" onclick={openReportHere}>📸 Reportar aquí</button>
+      <button class="bm-tab" type="button" onclick={() => openReportHere(layer === "flash_flood" ? "raudal" : null)}>{layer === "flash_flood" ? "🌊 Reportar raudal aquí" : "📸 Reportar aquí"}</button>
+      {#if layer === "flash_flood"}<button class="bm-tab" type="button" onclick={() => openReportHere("sin_raudal")}>✅ Sin raudal / transitable</button>{/if}
       <button class="bm-tab" type="button" onclick={() => { alertsOpen = true; void ensureFullData(); }}>🔔 Alertas</button>
       <button class="bm-tab" type="button" onclick={copyWhatsApp}>📋 WhatsApp</button>
     </div>
@@ -2787,6 +2802,35 @@
           </div>
         {/each}
       </div>
+
+      {#if currentPick?.raudal && (layer === "flash_flood" || currentPick.raudal.source === "observed_station")}
+        {@const rb = currentPick.raudal}
+        {@const sourceLabel = rb.source === "observed_station" ? "Observado por estación" : rb.source === "model_forecast" ? "Pronóstico / modelo" : "Sin señal"}
+        {@const sourceColor = rb.source === "observed_station" ? "#f97316" : rb.source === "model_forecast" ? "#5b9bd5" : "#22c55e"}
+        <div class="raudal-why" style="border-left-color:{sourceColor}">
+          <div class="raudal-why-head">
+            <strong>¿Por qué este riesgo de raudal?</strong>
+            <span class="raudal-source" style="border-color:{sourceColor};color:{sourceColor}">{sourceLabel}</span>
+          </div>
+          <p>{rb.summary}</p>
+          {#if rb.observed}
+            <div class="raudal-why-factors">
+              <span>Estación: {rb.observed.name || rb.observed.station_id} ({rb.observed.distance_km} km)</span>
+              <span>10 min: {rb.observed.precip_mm_10m} mm ≈ {rb.observed.rate_mm_h} mm/h</span>
+              <span>24 h: {rb.observed.rain_24h_mm != null ? `${rb.observed.rain_24h_mm} mm` : "—"}</span>
+              <span>Potencial: {rb.observed.potential_pct}% · peso espacial {rb.observed.spatial_weight}</span>
+            </div>
+          {/if}
+          <div class="raudal-why-factors">
+            <span>Lluvia estimada: {rb.factors.rain_mm_h != null ? `${Number(rb.factors.rain_mm_h).toFixed(1)} mm/h` : "—"}</span>
+            <span>Índice lluvia: {rb.factors.rain_index_pct}%</span>
+            <span>CAPE: {rb.factors.cape_jkg != null ? `${Math.round(rb.factors.cape_jkg)} J/kg` : "—"}</span>
+            <span>Susceptibilidad: {rb.factors.static_susceptibility != null ? `${Math.round(rb.factors.static_susceptibility * 100)}%` : "gaussiana"}</span>
+            <span>Peso urbano: {Math.round(rb.factors.urban_weight * 100)}%</span>
+          </div>
+          <button class="bm-tab" type="button" style="margin-top:4px;" onclick={() => openReportHere("raudal")}>🌊 Reportar raudal en este punto</button>
+        </div>
+      {/if}
 
       <div class="sheet-note">
         <strong>Por qué:</strong> Lluvia = P(≥15 mm/h) GEFS; Viento = P(ráfaga ≥70 km/h) GEFS;
@@ -2999,7 +3043,8 @@
       initialCoords={pickedPoint
         ? { lat: Math.round(pickedPoint.lat * 100) / 100, lon: Math.round(pickedPoint.lon * 100) / 100 }
         : null}
-      onClose={() => (reportOpen = false)}
+      initialHazard={reportInitialHazard}
+      onClose={() => { reportOpen = false; reportInitialHazard = null; }}
     />
   {:catch}
     <div class="sheet-note" role="alert">No se pudo cargar el formulario de reporte. <button class="bm-tab" type="button" onclick={() => location.reload()}>Recargar</button></div>

@@ -1215,6 +1215,143 @@ struct PointLead {
     gust_kmh: Option<f64>,
     sallj_kmh: Option<f64>,
     cape_jkg: Option<f64>,
+    raudal: serde_json::Value,
+}
+
+/// Build a transparent per-point explanation for the raudal index, separating
+/// live gauge observations from the NWP forecast and exposing the physical
+/// factors. It never changes the index; it only explains the value shown.
+fn raudal_point_breakdown(
+    frame: &HourlyFrame,
+    grid: &GridSpec,
+    lon: f64,
+    lat: f64,
+    stations: &[surface::LiveStation],
+    susceptibility: Option<&RaudalSusceptibility>,
+) -> serde_json::Value {
+    let flash = sample_u8_at(&frame.flash_flood, grid, lon, lat);
+    let rain_pct = sample_u8_at(&frame.rain, grid, lon, lat) * 100.0;
+    let p30_pct = frame
+        .rain_torrential
+        .as_ref()
+        .map(|v| sample_u8_at(v, grid, lon, lat) * 100.0);
+    let rain_mmh = sample_opt_f32_at(&frame.rain_mmh, grid, lon, lat);
+    let cape = sample_cape_at(&frame.cape_jkg, grid, lon, lat);
+    let hotspot = raudal_hotspot_weight(lon, lat) as f32;
+    let static_weight = susceptibility.and_then(|s| s.at(lon, lat));
+    let urban_w = static_weight
+        .map(|w| w.max(hotspot))
+        .unwrap_or_else(|| urban_basin_weight(lon, lat) as f32);
+
+    let mut nearest: Option<(&surface::LiveStation, f64, f64)> = None;
+    for st in stations {
+        let precip = st.precip_mm.unwrap_or(0.0);
+        if !(st.severity == "storm" || st.severity == "rain") || precip < 0.2 {
+            continue;
+        }
+        let dx = (lon - st.lon) * lat.to_radians().cos() * 111.32;
+        let dy = (lat - st.lat) * 110.57;
+        let dist = dx.hypot(dy);
+        if dist > 100.0 {
+            continue;
+        }
+        if nearest.is_none_or(|(_, best_d, _)| dist < best_d) {
+            let spatial = (-0.5 * (dist / 35.0).powi(2)).exp() as f32;
+            nearest = Some((st, dist, spatial as f64));
+        }
+    }
+
+    let observed_json = nearest.map(|(st, dist, spatial)| {
+        let spatial = spatial as f32;
+        let precip = st.precip_mm.unwrap_or(0.0).clamp(0.0, 100.0);
+        let obs_rate = (precip * 6.0) as f32;
+        let p15 = (obs_rate / 15.0).clamp(0.0, 1.0);
+        let p30 = (obs_rate / 30.0).clamp(0.0, 1.0);
+        let risk = compute_raudal_risk(RaudalInputs {
+            ens_rain_15mm: p15,
+            ens_rain_30mm: p30,
+            antecedent_rain_24h_mm: st.rain_24h_mm.unwrap_or(0.0).clamp(0.0, 500.0) as f32,
+            urban_basin_weight: urban_w,
+            wrf_rain_mmh: 0.0,
+        }) * 100.0;
+        let potential = risk * spatial;
+        serde_json::json!({
+            "station_id": st.id,
+            "name": st.name,
+            "source": st.source,
+            "distance_km": (dist * 10.0).round() / 10.0,
+            "precip_mm_10m": (precip * 10.0).round() / 10.0,
+            "rate_mm_h": (obs_rate * 10.0).round() / 10.0,
+            "rain_24h_mm": st.rain_24h_mm,
+            "severity": st.severity,
+            "observed_local": st.obs_local,
+            "spatial_weight": (spatial * 1000.0).round() / 1000.0,
+            "potential_pct": (potential * 10.0).round() / 10.0,
+            "observed_support": flash >= 0.30
+                && potential >= (flash as f32) * 100.0 * 0.70,
+        })
+    });
+
+    let observed_support = observed_json
+        .as_ref()
+        .and_then(|o| o.get("observed_support"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let source = if flash >= 0.30 {
+        if observed_support {
+            "observed_station"
+        } else {
+            "model_forecast"
+        }
+    } else {
+        "none"
+    };
+    let level = if flash >= 0.75 {
+        "crítico"
+    } else if flash >= 0.55 {
+        "alto"
+    } else if flash >= 0.30 {
+        "precaución"
+    } else {
+        "bajo"
+    };
+    let summary = match source {
+        "observed_station" => observed_json.as_ref().map(|o| {
+            format!(
+                "Riesgo {:.0}%: observado en {} a {} km ({} mm en 10 min ≈ {:.0} mm/h; lluvia 24 h {:.1} mm).",
+                flash * 100.0,
+                o["name"].as_str().unwrap_or("estación"),
+                o["distance_km"],
+                o["precip_mm_10m"],
+                o["rate_mm_h"].as_f64().unwrap_or(0.0),
+                o["rain_24h_mm"].as_f64().unwrap_or(0.0)
+            )
+        }).unwrap_or_default(),
+        "model_forecast" => format!(
+            "Riesgo {:.0}%: pronóstico/modelo (lluvia {:.1} mm/h, índice de lluvia {:.0}%), sin estación observada que explique el pico.",
+            flash * 100.0,
+            rain_mmh.unwrap_or(0.0),
+            rain_pct
+        ),
+        _ => "Sin señal de raudal; sin estación con lluvia intensa cerca.".to_string(),
+    };
+
+    serde_json::json!({
+        "risk_pct": (flash * 1000.0).round() / 10.0,
+        "level": level,
+        "source": source,
+        "summary": summary,
+        "observed": observed_json,
+        "factors": {
+            "rain_index_pct": (rain_pct * 10.0).round() / 10.0,
+            "rain_mm_h": rain_mmh,
+            "p30_pct": p30_pct,
+            "cape_jkg": cape,
+            "static_susceptibility": static_weight,
+            "hotspot_weight": (hotspot * 1000.0).round() / 1000.0,
+            "urban_weight": (urban_w * 1000.0).round() / 1000.0,
+        }
+    })
 }
 
 fn grid_sample_index(grid: &GridSpec, lon: f64, lat: f64) -> Option<usize> {
@@ -1286,6 +1423,8 @@ async fn get_mvp_point(
     } else {
         ("macro_sa", &payload.meta.grid, &payload.frames)
     };
+    let live_stations = state.live_stations.read().await.stations.clone();
+    let susceptibility = state.raudal_susceptibility.as_ref();
     let mut keys: Vec<u32> = frames
         .keys()
         .filter_map(|k| k.parse::<u32>().ok())
@@ -1329,6 +1468,14 @@ async fn get_mvp_point(
             gust_kmh: sample_opt_f32_at(&frame.gust_kmh, grid, q.lon, q.lat),
             sallj_kmh: sample_opt_f32_at(&frame.sallj_kmh, grid, q.lon, q.lat),
             cape_jkg: sample_cape_at(&frame.cape_jkg, grid, q.lon, q.lat),
+            raudal: raudal_point_breakdown(
+                frame,
+                grid,
+                q.lon,
+                q.lat,
+                &live_stations,
+                susceptibility,
+            ),
         });
     }
     let body = serde_json::to_vec(&serde_json::json!({

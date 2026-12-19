@@ -1420,6 +1420,45 @@ async fn test_compact_meta_frame_and_point_endpoints() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(point["domain"], "focus_py");
     assert!(point["leads"].as_array().unwrap().len() >= 6);
+    let raudal = &point["leads"][0]["raudal"];
+    assert!(raudal["risk_pct"].is_number(), "point lead must explain raudal: {raudal}");
+    assert!(raudal["source"].is_string());
+    assert!(raudal["level"].is_string());
+    assert!(raudal["factors"]["static_susceptibility"].is_null() || raudal["factors"]["static_susceptibility"].is_number());
+}
+
+#[test]
+fn test_raudal_point_breakdown_reports_observed_station() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 165,
+        ny: 165,
+    };
+    let mut frame = compute_hourly_frame(&grid, 0);
+    let lon = -57.514725;
+    let lat = -25.235822;
+    let idx = grid_sample_index(&grid, lon, lat).expect("index");
+    frame.flash_flood[idx] = 60;
+    frame.rain[idx] = 50;
+    frame.rain_mmh = Some(vec![40.0; grid.nx * grid.ny]);
+    let sus_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../datos/static/raudal_susceptibility.json");
+    let sus = RaudalSusceptibility::load(&sus_path).expect("raudal static");
+    let mut luque = live_station("storm", lon, lat);
+    luque.id = "0000086218".into();
+    luque.name = "Aeropuerto Silvio Pettirossi".into();
+    luque.precip_mm = Some(22.8);
+    luque.rain_24h_mm = Some(30.8);
+    let breakdown = raudal_point_breakdown(&frame, &grid, lon, lat, &[luque], Some(&sus));
+    assert_eq!(breakdown["source"], "observed_station", "{breakdown}");
+    assert_eq!(breakdown["observed"]["station_id"], "0000086218");
+    assert!((breakdown["observed"]["precip_mm_10m"].as_f64().unwrap() - 22.8).abs() < 0.01);
+    assert!(breakdown["observed"]["potential_pct"].as_f64().unwrap() >= 50.0);
+    assert!(breakdown["summary"]
+        .as_str()
+        .unwrap()
+        .contains("Aeropuerto Silvio Pettirossi"));
+    assert!(breakdown["factors"]["static_susceptibility"].as_f64().unwrap() > 0.3);
 }
 
 #[tokio::test]
