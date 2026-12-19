@@ -56,6 +56,10 @@ Persistent=true
 WantedBy=timers.target
 EOF
 
+# Older hosts used a drop-in at 45 min past the cycle hour; remove it so the
+# base C+5:15 schedule actually takes effect.
+rm -rf /etc/systemd/system/ara-live-nwp.timer.d
+
 # Ensure services exist (idempotent; ExecStart points at the host script).
 for spec in \
   "ara-live-goes|Refresh Ara Alert GOES-19 live IR/GLM artifacts|goes-live|15min" \

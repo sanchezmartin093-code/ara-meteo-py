@@ -565,6 +565,26 @@ def nearest_observation(
     return epoch, obs
 
 
+def peek_snapshot_header(path: Path) -> tuple[str, str] | None:
+    """Read just the JSON prefix so duplicate cycles/non-live files skip the
+    expensive 27k-cell grid arrays. `meta` is serialized near the start of the
+    MVP snapshot contract; fall back to full parse if the prefix is unclear."""
+    try:
+        if path.suffix == ".gz" or path.name.endswith(".json.gz"):
+            with gzip.open(path, "rt", encoding="utf-8", errors="ignore") as handle:
+                head = handle.read(16384)
+        else:
+            with path.open("r", encoding="utf-8", errors="ignore") as handle:
+                head = handle.read(16384)
+    except Exception:
+        return None
+    mode_m = re.search(r'"data_mode"\s*:\s*"([^"]+)"', head)
+    cycle_m = re.search(r'"generated_utc"\s*:\s*"([^"]+)"', head)
+    if not mode_m or not cycle_m:
+        return None
+    return mode_m.group(1), cycle_m.group(1)
+
+
 def parse_snapshot_payload(payload: dict[str, Any]) -> dict[str, Any] | None:
     meta = payload.get("meta") or {}
     if meta.get("data_mode") not in LIVE_MODES:
@@ -639,6 +659,18 @@ def build_pairs(
     candidates = snapshot_candidates(snapshots_dir, lookback_hours, now)
     audit["snapshots_scanned"] = len(candidates)
     for path in candidates:
+        header = peek_snapshot_header(path)
+        if header is not None:
+            header_mode, header_cycle = header
+            if header_mode not in LIVE_MODES:
+                audit["snapshots_skipped_non_live"] += 1
+                continue
+            header_cycle_dt = parse_utc(header_cycle)
+            if header_cycle_dt is not None:
+                cycle_key = iso_utc(header_cycle_dt)
+                if cycle_key in seen_cycles:
+                    audit["snapshots_skipped_duplicate_cycle"] += 1
+                    continue
         try:
             payload = read_json(path)
         except Exception:
@@ -654,6 +686,8 @@ def build_pairs(
             continue
         cycle_key = iso_utc(parsed["cycle"])
         if cycle_key in seen_cycles:
+            # Prefix may have differed (e.g. malformed/older snapshot layout);
+            # keep the one-cycle dedupe exact after parsing.
             audit["snapshots_skipped_duplicate_cycle"] += 1
             continue
         seen_cycles.add(cycle_key)
