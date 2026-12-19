@@ -109,6 +109,13 @@ calibrated probabilities.
   horizon is trimmed (`+0 h`/`+1 h` from now, not hard-coded keys `0`/`1`). A
   station-observed 10-min accumulation also forces the physical `rain_mmh` rate
   and provides a floor for `flash_flood`; it never replaces a higher NWP value.
+- Phase-2 experimental QPF hedge: when GEFS P15/P30 exist, a bounded
+  deterministic rate support from GFS/WRF is combined as
+  `p_eff = p_ens + (1 - p_ens) * 0.50 * clamp(rain_mmh / threshold)` for P15
+  (and P30 clamped to P15). It is uncalibrated and only guards against a
+  short-burst miss in the 3-hourly GEFS mean; `shadow_mode` stays true and the
+  morphology is not an alert trigger. `rain_torrential` remains raw GEFS P30.
+  The weight is mirrored in `config.yml` (`thresholds_draft.raudal`).
 
 Static grid commands:
 

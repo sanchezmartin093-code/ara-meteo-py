@@ -822,6 +822,47 @@ fn test_recompute_live_hazards_uses_physical_fields() {
 }
 
 #[test]
+fn test_deterministic_qpf_support_rescues_gefs_miss() {
+    let grid = GridSpec {
+        bbox: [-57.7, -25.4, -57.5, -25.2],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let make = |rain_mmh: f32, p15: f32| {
+        let mut frames = BTreeMap::new();
+        let mut frame = compute_hourly_frame(&grid, 0);
+        frame.cape_jkg = Some(vec![1000; n]);
+        frame.ens_rain_1mm = Some(vec![0.2; n]);
+        frame.ens_rain_15mm = Some(vec![p15; n]);
+        frame.ens_rain_30mm = Some(vec![0.0; n]);
+        frame.ens_gust_70kmh = Some(vec![0.0; n]);
+        frame.soil_moisture_0_10cm = Some(vec![Some(0.40); n]);
+        frame.rain_mmh = Some(vec![rain_mmh; n]);
+        frame.flash_flood = vec![0; n];
+        frames.insert("0".to_string(), frame);
+        frames
+    };
+    let mut missed = make(30.0, 0.0);
+    let mut dry = make(0.0, 0.0);
+    recompute_live_hazards(&mut missed, &grid, None);
+    recompute_live_hazards(&mut dry, &grid, None);
+    // 30 mm/h with zero GEFS P15 gives 0.5 deterministic support -> 50 index.
+    assert!(
+        missed["0"].rain[4] >= 49,
+        "deterministic QPF support must reach the 50 index: {}",
+        missed["0"].rain[4]
+    );
+    assert_eq!(dry["0"].rain[4], 0, "no deterministic rain means no support");
+    assert!(
+        missed["0"].flash_flood[4] > dry["0"].flash_flood[4] + 30,
+        "deterministic heavy rain must raise the urban raudal index: {} vs {}",
+        missed["0"].flash_flood[4],
+        dry["0"].flash_flood[4]
+    );
+}
+
+#[test]
 fn test_etag_is_stable_and_quoted() {
     let a = etag_for("same body");
     let b = etag_for("same body");

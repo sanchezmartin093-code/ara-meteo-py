@@ -53,6 +53,7 @@ alerts:
       heavy_rain_threshold_mm_h: 15
       intense_rain_threshold_mm_h: 30
       p30_bonus: 0.20
+      deterministic_support_weight: 0.50   # Phase-2 uncalibrated GFS/WRF hedge
       dry_floor: 0.60
       soil_moisture_dry_m3_m3: 0.10
       soil_moisture_wet_m3_m3: 0.40

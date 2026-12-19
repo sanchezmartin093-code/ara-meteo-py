@@ -1445,6 +1445,15 @@ fn goes_analysis_lead(goes: Option<&GoesNumeric>, cycle_utc: Option<&str>) -> Op
     Some((goes_epoch.saturating_sub(cycle_epoch).saturating_add(1800) / 3_600) as u32)
 }
 
+/// Phase-2 bounded deterministic QPF consensus support. GEFS probabilities
+/// use 3-hour APCP means and can miss short convective bursts (documented in
+/// docs/RAUDAL.md). When the ensemble has a P15 field, half of the normalized
+/// GFS/WRF hourly heavy-rain signal is combined as independent support:
+///   p_eff = p_ens + (1 - p_ens) * WEIGHT * clamp(rate_mmh / threshold)
+/// The same bounded support is applied to P30. This is an experimental
+/// uncalibrated hedge, never an alert trigger; shadow_mode stays true.
+const DETERMINISTIC_RAIN_SUPPORT_WEIGHT: f32 = 0.5;
+
 fn recompute_live_hazards_with_stations(
     frames: &mut BTreeMap<String, HourlyFrame>,
     grid: &GridSpec,
@@ -1516,9 +1525,29 @@ fn recompute_live_hazards_with_stations(
             let lon = w + (ix as f64) * dlon;
             let rain1 = value_at(&frame.ens_rain_1mm, i)
                 .unwrap_or_else(|| frame.rain.get(i).copied().unwrap_or(0) as f32 / 100.0);
-            let rain15 = value_at(&frame.ens_rain_15mm, i)
+            let ens_rain15 = value_at(&frame.ens_rain_15mm, i)
                 .unwrap_or_else(|| frame.rain.get(i).copied().unwrap_or(0) as f32 / 100.0);
-            let rain30 = value_at(&frame.ens_rain_30mm, i).unwrap_or(0.0);
+            let ens_rain30 = value_at(&frame.ens_rain_30mm, i).unwrap_or(0.0);
+            // Deterministic QPF consensus support only when GEFS exists; the
+            // no-GEFS path already uses the GFS deterministic fallback fields.
+            let (rain15, rain30) = if has_ensemble_rain15 {
+                let det_rate = value_at(&frame.rain_mmh, i)
+                    .unwrap_or(0.0)
+                    .max(value_at(&frame.wrf_rain_mmh, i).unwrap_or(0.0))
+                    .max(0.0);
+                let support15 = (det_rate / 15.0).clamp(0.0, 1.0)
+                    * DETERMINISTIC_RAIN_SUPPORT_WEIGHT;
+                let support30 = (det_rate / 30.0).clamp(0.0, 1.0)
+                    * DETERMINISTIC_RAIN_SUPPORT_WEIGHT;
+                let eff15 =
+                    (ens_rain15 + (1.0 - ens_rain15).clamp(0.0, 1.0) * support15).clamp(0.0, 1.0);
+                let base30 = if has_ensemble_rain30 { ens_rain30 } else { 0.0 };
+                let eff30 = (base30 + (1.0 - base30).clamp(0.0, 1.0) * support30)
+                    .clamp(0.0, eff15);
+                (eff15, eff30)
+            } else {
+                (ens_rain15, ens_rain30)
+            };
             let gust = value_at(&frame.ens_gust_70kmh, i)
                 .unwrap_or_else(|| frame.wind_gust.get(i).copied().unwrap_or(0) as f32 / 100.0);
             // Antecedent wetness: GFS top-layer volumetric soil moisture
@@ -1592,7 +1621,9 @@ fn recompute_live_hazards_with_stations(
                 out[i] = (rain1.clamp(0.0, 1.0) * 100.0).round() as u8;
             }
             if let Some(ref mut out) = rain_torrential_out {
-                out[i] = (rain30.clamp(0.0, 1.0) * 100.0).round() as u8;
+                // Keep this diagnostic field as the raw GEFS P30 fraction;
+                // deterministic support is reported through `rain`/raudal.
+                out[i] = (ens_rain30.clamp(0.0, 1.0) * 100.0).round() as u8;
             }
             if has_ensemble_gust {
                 frame.wind_gust[i] = (haz.wind_gust_prob * 100.0).round() as u8;
