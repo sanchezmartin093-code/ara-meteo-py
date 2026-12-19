@@ -392,6 +392,7 @@ test("nowcast artifacts are JSON or an explicit pending state", async () => {
     "/api/nowcast/ensemble",
     "/api/nowcast/sectoral",
     "/api/nowcast/live-verification",
+    "/api/nowcast/station-verification",
     "/api/nowcast/shadow-status",
     "/api/nowcast/verification",
   ];

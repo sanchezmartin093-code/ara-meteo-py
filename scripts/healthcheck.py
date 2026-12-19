@@ -230,6 +230,7 @@ def main() -> int:
         ("/api/nowcast/ensemble", "ensemble"),
         ("/api/nowcast/sectoral", "sectoral"),
         ("/api/nowcast/live-verification", "live_verification"),
+        ("/api/nowcast/station-verification", "station_verification"),
         ("/api/nowcast/verification", "verification"),
         ("/api/nowcast/shadow-status", "shadow_status"),
         ("/api/nowcast/p2-readiness", "p2_readiness"),
