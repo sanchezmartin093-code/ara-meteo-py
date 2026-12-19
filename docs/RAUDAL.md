@@ -284,6 +284,12 @@ time estimate, and media reports do not classify MCS vs isolated cells. The 31
 events are enough for **descriptive verification**, not for a 30-per-stratum
 calibration. `tests/test_raudal_catalog.py` validates the schema and count.
 
+Since 2026-12-19 `datos/raudal/event_daily_rain.csv` enriches each event with
+the nearest public DMH station daily accumulated precipitation and occurrence
+window (`make raudal-dmh-history`; 31/31 matched, median 34.3 mm, max 152.5 mm).
+That is exploratory rainfall context, not a 10-minute burst or impact truth;
+see [`RAUDAL_CALIBRATION.md`](RAUDAL_CALIBRATION.md) §6.
+
 ### 4.2 A real R2 example (not yet in the calibration table)
 
 On the evening of **11 December 2026**, during the persistent rain after the 8-D

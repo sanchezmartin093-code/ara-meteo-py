@@ -69,3 +69,33 @@ copy). While the gates are not met, the output is explicitly
 thresholds. The public `/calibracion/` page shows this model status next to the
 event table gate. The harness selftest (`make raudal-calibrate-model-test`)
 verifies fitting on synthetic data only; it is not a skill claim for Ára Alert.
+
+## 6. Public DMH daily precipitation history (exploratory context)
+
+`scripts/fetch_dmh_rain_history.py` (`make raudal-dmh-history`) consumes the
+public DMH endpoint `precipitacion-automatica/data.php?fecha=YYYY-MM-DD` and
+station metadata from `emas/data.json`. For each documented event it matches
+the nearest station with data and writes:
+
+- `datos/raudal/dmh_stations.csv` — 98 public DMH station records;
+- `datos/raudal/event_daily_rain.csv` — one row per event with nearest-station
+  distance, daily accumulated precipitation, occurrence window and nearby
+  station counts;
+- `datos/outputs/raudal_event_rain_report.json` and its web copy, with
+  `status: exploratory_public_daily_rain_context`.
+
+Current public-data snapshot (2026-12-19): all **31/31** documented events
+matched a station across **29/29** fetched dates; nearest-station daily rain
+median **34.3 mm**, max **152.5 mm** (CDE, 2026-10-12); 22 events ≥20 mm and
+10 events ≥50 mm. By media impact level the nearest daily rain medians are
+**extreme 23.1 mm (n=7), high 39.9 mm (n=11), moderate 29.8 mm (n=13)** — not
+monotonic, which reinforces that daily totals cannot replace 10-minute bursts
+plus verified impact truth. Raw JSON responses are cached under the gitignored
+`datos/archive/dmh_daily_precip/`.
+
+**Limit:** this is daily accumulated precipitation, not a 10-minute burst
+series and not verified raudal impact truth. It is exploratory rainfall
+context for the event catalog and must **not** be used as a calibration label
+(`calibration_ready` remains false). The formal request for 10-minute series,
+radar archive and impact logs is in
+[`SOLICITUD_DATOS_RAUDAL_2026-12-19.md`](SOLICITUD_DATOS_RAUDAL_2026-12-19.md).

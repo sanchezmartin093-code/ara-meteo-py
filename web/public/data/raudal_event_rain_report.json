@@ -1,0 +1,126 @@
+{
+  "generated_utc": "2026-12-19T17:31:43Z",
+  "status": "exploratory_public_daily_rain_context",
+  "calibration_ready": false,
+  "n_events": 31,
+  "n_events_with_station": 31,
+  "n_events_without_station": 0,
+  "n_dates_requested": 29,
+  "n_dates_ok": 29,
+  "dates_failed": [],
+  "daily_rain_mm_summary": {
+    "min": 0.1,
+    "median": 34.3,
+    "max": 152.5,
+    "events_ge_20mm": 22,
+    "events_ge_50mm": 10
+  },
+  "by_impact_level": {
+    "extreme": {
+      "n": 7,
+      "median_mm": 23.1,
+      "max_mm": 90.0,
+      "events_ge_20mm": 4
+    },
+    "high": {
+      "n": 11,
+      "median_mm": 39.9,
+      "max_mm": 152.5,
+      "events_ge_20mm": 8
+    },
+    "moderate": {
+      "n": 13,
+      "median_mm": 29.8,
+      "max_mm": 149.5,
+      "events_ge_20mm": 10
+    }
+  },
+  "top_events_by_nearest_daily_rain": [
+    {
+      "event_id": "2026-10-12-raudal-cde",
+      "event_date": "2026-10-12",
+      "locality": "Ciudad del Este",
+      "station_name": "Biblioteca Municipal de Ciudad del Este",
+      "distance_km": 1.1,
+      "daily_rain_mm": 152.5
+    },
+    {
+      "event_id": "2026-03-16-raudal-asuncion",
+      "event_date": "2026-03-16",
+      "locality": "Asunción",
+      "station_name": "Centro Meteorológico Nacional",
+      "distance_km": 2.1,
+      "daily_rain_mm": 149.5
+    },
+    {
+      "event_id": "2025-06-05-raudal-asuncion",
+      "event_date": "2025-06-05",
+      "locality": "Asunción / Central",
+      "station_name": "Centro Meteorológico Nacional",
+      "distance_km": 2.1,
+      "daily_rain_mm": 117.0
+    },
+    {
+      "event_id": "2023-11-02-raudal-lambare",
+      "event_date": "2023-11-02",
+      "locality": "Lambaré",
+      "station_name": "UCA - Facultad de Ciencias y Tecnología Campus Sta. Librada - Asunción",
+      "distance_km": 2.7,
+      "daily_rain_mm": 90.0
+    },
+    {
+      "event_id": "2026-12-12-raudal-botanico",
+      "event_date": "2026-12-12",
+      "locality": "Asunción / Corredor Botánico",
+      "station_name": "UNA - Facultad de Ciencias Agrarias Campus San Lorenzo",
+      "distance_km": 6.6,
+      "daily_rain_mm": 75.4
+    },
+    {
+      "event_id": "2025-05-22-raudal-asuncion",
+      "event_date": "2025-05-22",
+      "locality": "Asunción",
+      "station_name": "Centro Meteorológico Nacional",
+      "distance_km": 2.1,
+      "daily_rain_mm": 74.9
+    },
+    {
+      "event_id": "2026-12-02-raudal-nemby",
+      "event_date": "2026-12-02",
+      "locality": "Ñemby",
+      "station_name": "UNA - Facultad de Ciencias Agrarias Campus San Lorenzo",
+      "distance_km": 6.7,
+      "daily_rain_mm": 74.3
+    },
+    {
+      "event_id": "2026-12-02-raudal-luque",
+      "event_date": "2026-12-02",
+      "locality": "Luque",
+      "station_name": "Aeropuerto Internacional Silvio Pettirossi",
+      "distance_km": 2.5,
+      "daily_rain_mm": 73.9
+    },
+    {
+      "event_id": "2026-12-02-raudal-obrero",
+      "event_date": "2026-12-02",
+      "locality": "Asunción / Obrero-Santa Ana",
+      "station_name": "Centro Meteorológico Nacional",
+      "distance_km": 2.2,
+      "daily_rain_mm": 58.6
+    },
+    {
+      "event_id": "2026-02-13-raudal-asuncion",
+      "event_date": "2026-02-13",
+      "locality": "Asunción",
+      "station_name": "Centro Meteorológico Nacional",
+      "distance_km": 2.1,
+      "daily_rain_mm": 52.9
+    }
+  ],
+  "sources": {
+    "daily_precipitation": "https://www.meteorologia.gov.py/precipitacion-automatica/data.php?fecha=YYYY-MM-DD",
+    "station_metadata": "https://meteorologia.gov.py/emas/data.json",
+    "events": "datos/raudal/real_events.csv"
+  },
+  "caveat": "DMH public historical values are daily accumulated precipitation per station, not 10-minute bursts and not verified raudal impact truth. Nearest-station matching uses approximate locality coordinates from media reports. This table is exploratory rain context only; it must not be used as a calibrated raudal label."
+}

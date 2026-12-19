@@ -50,6 +50,7 @@ caída de 11,8 hPa/h, viento del 070° y 74 km/h en el aeropuerto a las 21:56, s
 - [Verificación de estación en vivo (ASOS): primer ciclo](LIVE_STATION_VERIFICATION.html)
 - [Compuerta de alertas públicas](PUBLIC_ALERT_GATE.html)
 - [Solicitud formal de datos a la DMH](DATA_REQUEST_DMH.html)
+- [Solicitud de datos de raudal a DMH, SEN y municipalidades (2026-12-19)](SOLICITUD_DATOS_RAUDAL_2026-12-19.html)
 - [Objetivos de servicio (SLO)](SLO.html)
 - [Flujo de datos y privacidad](PRIVACY_DATA_FLOW.html)
 - [Hindcast sin presupuesto: catálogo, archivos y verificación](HINDCAST.html)

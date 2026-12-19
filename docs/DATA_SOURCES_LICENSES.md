@@ -16,6 +16,7 @@ training/verification, not just a live feed.
 | SINARAME (SMN) | radar images / mosaic | ~240–250 km radius | 5–10 min | SMN terms | **no** | **archive missing; public images only** |
 | NASA GPM IMERG Final | gridded precipitation, 0.1°, half-hourly | 0.1° (~11 km) | ~3.5 months (Final) | open, attribution | yes | **verification only (planned)** |
 | DMH EMAs | surface JSON | 10 min | 10 min | public, attribution | **local snapshots + rain archive** | **use** |
+| DMH daily precipitation history | accumulated precipitation per station | station/day | public endpoint `data.php?fecha=`; no SLA | public, attribution (preliminary data) | **fetched for event dates (exploratory)** | **use as rainfall context only; not 10-min or impact truth** |
 | DMH CAP | warnings | polygon | minutes | public | **no** | **request archive** |
 | DMH WRF | regional NWP | unknown | unknown | public | unknown | **evaluate** |
 | OMBG UNA | San Lorenzo station | hourly | 1 h | academic | 3 months | **use for QC** |

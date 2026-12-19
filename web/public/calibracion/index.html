@@ -87,10 +87,11 @@
       const statusEl = document.getElementById("status");
       const tableEl = document.getElementById("table");
       try {
-        const [summaryRes, csvRes, modelRes] = await Promise.all([
+        const [summaryRes, csvRes, modelRes, rainRes] = await Promise.all([
           fetch("/data/raudal_calibration.json", { cache: "no-store" }),
           fetch("/data/raudal_calibration_events.csv", { cache: "no-store" }),
           fetch("/data/raudal_calibration_model.json", { cache: "no-store" }),
+          fetch("/data/raudal_event_rain_report.json", { cache: "no-store" }),
         ]);
         if (!summaryRes.ok) throw new Error("Sin resumen de calibración");
         const summary = await summaryRes.json();
@@ -113,7 +114,13 @@
             ? `<p class="cal-note"><strong>Modelo logístico/isotónico:</strong> ajustado en modo exploratorio (${esc(model.selected_model)}; sin umbrales operativos escritos).</p>`
             : `<p class="cal-note"><strong>Modelo logístico/isotónico:</strong> no ajustado todavía (${esc(model.status)}). Faltan al menos 30 eventos positivos y 30 controles negativos verificados con probabilidad finita; no se inventan coeficientes ni curvas.</p>`;
         }
-        statusEl.innerHTML = `<p>${badge}</p>${modelNote}<p class="cal-note">${esc(summary.caveat)}</p>`;
+        let rainNote = "";
+        if (rainRes.ok) {
+          const rain = await rainRes.json();
+          const s = rain.daily_rain_mm_summary || {};
+          rainNote = `<p class="cal-note"><strong>Lluvia histórica pública DMH (contexto):</strong> ${esc(rain.n_events_with_station)}/${esc(rain.n_events)} eventos con estación cercana en ${esc(rain.n_dates_ok)} fechas; mediana ${esc(s.median)} mm/día, máximo ${esc(s.max)} mm/día. Es precipitación <strong>diaria acumulada</strong>, no ráfagas de 10 min ni verdad de impacto; no se usa como etiqueta de calibración.</p>`;
+        }
+        statusEl.innerHTML = `<p>${badge}</p>${modelNote}${rainNote}<p class="cal-note">${esc(summary.caveat)}</p>`;
 
         if (csvRes.ok) {
           const csv = await csvRes.text();

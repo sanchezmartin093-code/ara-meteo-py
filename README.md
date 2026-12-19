@@ -187,6 +187,8 @@ in the `api-contract` job.
 | [`docs/LIVE_STATION_VERIFICATION.md`](docs/LIVE_STATION_VERIFICATION.md) | First live cycle verified against ASOS gust truth; negative-control day, no skill claim |
 | [`docs/PUBLIC_ALERT_GATE.md`](docs/PUBLIC_ALERT_GATE.md) | Readiness checklist and fail-closed public-alert guard |
 | [`docs/DATA_REQUEST_DMH.md`](docs/DATA_REQUEST_DMH.md) | Formal Ley 5282 request for EMAs/CAP/radar history |
+| [`docs/SOLICITUD_DATOS_RAUDAL_2026-12-19.md`](docs/SOLICITUD_DATOS_RAUDAL_2026-12-19.md) | Ready-to-send Spanish Ley 5282 request to DMH, SEN and Gran Asunción municipalities for 10-min rain, radar archive and raudal impact logs |
+| [`docs/RAUDAL_CALIBRATION.md`](docs/RAUDAL_CALIBRATION.md) | Raudal calibration gates, public DMH daily precipitation context and gated logistic/isotonic harness |
 | [`docs/SLO.md`](docs/SLO.md) | Best-effort service objectives and measurement |
 | [`docs/PRIVACY_DATA_FLOW.md`](docs/PRIVACY_DATA_FLOW.md) | Data inventory, retention and privacy risks |
 | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) | Operations, kill switch and degraded modes |

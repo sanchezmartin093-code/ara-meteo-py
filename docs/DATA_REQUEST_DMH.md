@@ -4,18 +4,29 @@
 **Objeto:** obtener la historia y los metadatos que hoy no existen como API pública,
 para poder verificar el sistema sin inventar verdad.
 
+> **Nota operativa (2026-12-19):** la nota formal en español para DMH, SEN y
+> municipalidades de Gran Asunción está en
+> [`SOLICITUD_DATOS_RAUDAL_2026-12-19.md`](SOLICITUD_DATOS_RAUDAL_2026-12-19.md).
+>
+> La DMH ya expone un histórico público de **precipitación acumulada diaria**
+> por estación (`/precipitacion-automatica/data.php?fecha=YYYY-MM-DD` y
+> `exportar.php?fecha=...`), que Ára Alert consume y documenta en
+> [`RAUDAL_CALIBRATION.md`](RAUDAL_CALIBRATION.md) §6. Sigue siendo necesario
+> pedir la **serie cada 10 minutos** y el **archivo histórico de radar** (el
+> radar de San Lorenzo está fuera de servicio desde mayo de 2026).
+
 ---
 
 ## 1. Datos solicitados
 
 | # | Dataset | Periodo | Cadencia | Formato deseado | Uso |
 |---|---|---|---|---|---|
-| 1 | EMAs — observaciones de superficie | 2018-01-01 → presente | 10 min | CSV UTF-8 o JSON | Verificación W1/R1/R2, control de calidad |
+| 1 | EMAs — observaciones de superficie | 2019-01-01 → presente | **10 min** (no solo acumulado diario) | CSV UTF-8 o JSON | Verificación W1/R1/R2, control de calidad |
 | 2 | EMAs — metadatos de estación | actual | — | CSV | Coordenadas, altura, tipo, estado, historial |
 | 3 | CAP — avisos oficiales | 2018 → presente | por evento | XML CAP 1.2 + índice | Baseline oficial y comparación de lead time |
-| 4 | Radar San Lorenzo | cuando esté operativo | 5–10 min | NetCDF/GeoTIFF + volumen | Validación de reflectividad y QPE |
+| 4 | Radar San Lorenzo — archivo histórico (si existe) y operación futura | desde operación → presente | 5–10 min | NetCDF/GeoTIFF + volumen | Validación de reflectividad, Z–R y QPE |
 | 5 | WRF-DMH | si es público | por ciclo | GRIB2/NetCDF | Entorno de alta resolución |
-| 6 | Registro de impactos | 2018 → presente | por evento | CSV | IBF y verificación por impacto |
+| 6 | Registro de impactos (DMH/SEN/municipios) | 2019 → presente | por evento | CSV | IBF y verificación por impacto |
 
 Variables mínimas de superficie: temperatura, humedad relativa, presión QNH,
 precipitación, velocidad y dirección del viento, ráfaga, radiación (si existe),
