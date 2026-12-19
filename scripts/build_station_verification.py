@@ -41,6 +41,7 @@ import gzip
 import json
 import math
 import re
+import shutil
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -568,10 +569,11 @@ def nearest_observation(
     return epoch, obs
 
 
-def peek_snapshot_header(path: Path) -> tuple[str, str] | None:
+def peek_snapshot_header(path: Path) -> tuple[str, str, str] | None:
     """Read just the JSON prefix so duplicate cycles/non-live files skip the
     expensive 27k-cell grid arrays. `meta` is serialized near the start of the
-    MVP snapshot contract; fall back to full parse if the prefix is unclear."""
+    MVP snapshot contract; fall back to full parse if the prefix is unclear.
+    The third value is the hazard model version ("" for legacy snapshots)."""
     try:
         if path.suffix == ".gz" or path.name.endswith(".json.gz"):
             with gzip.open(path, "rt", encoding="utf-8", errors="ignore") as handle:
@@ -585,7 +587,8 @@ def peek_snapshot_header(path: Path) -> tuple[str, str] | None:
     cycle_m = re.search(r'"generated_utc"\s*:\s*"([^"]+)"', head)
     if not mode_m or not cycle_m:
         return None
-    return mode_m.group(1), cycle_m.group(1)
+    version_m = re.search(r'"hazard_model_version"\s*:\s*"([^"]*)"', head)
+    return mode_m.group(1), cycle_m.group(1), version_m.group(1) if version_m else ""
 
 
 def parse_snapshot_payload(payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -636,7 +639,8 @@ def build_pairs(
     stations = book.finalize()
     tolerance_sec = int(round(tolerance_min * 60))
     rows: list[dict[str, Any]] = []
-    seen_cycles: set[str] = set()
+    # cycle_utc -> hazard_model_version of the snapshot kept for that cycle.
+    seen_cycles: dict[str, str] = {}
     audit = {
         "schema": SCHEMA,
         "generated_utc": iso_utc(now),
@@ -645,6 +649,7 @@ def build_pairs(
         "snapshots_scanned": 0,
         "snapshots_used": 0,
         "snapshots_skipped_duplicate_cycle": 0,
+        "snapshots_upgraded_versioned_cycle": 0,
         "snapshots_skipped_non_live": 0,
         "snapshots_unreadable": 0,
         "observation_files_loaded": counts,
@@ -664,15 +669,22 @@ def build_pairs(
     audit["snapshots_scanned"] = len(candidates)
     for path in candidates:
         header = peek_snapshot_header(path)
+        header_version = ""
         if header is not None:
-            header_mode, header_cycle = header
+            header_mode, header_cycle, header_version = header
             if header_mode not in LIVE_MODES:
                 audit["snapshots_skipped_non_live"] += 1
                 continue
             header_cycle_dt = parse_utc(header_cycle)
             if header_cycle_dt is not None:
                 cycle_key = iso_utc(header_cycle_dt)
-                if cycle_key in seen_cycles:
+                if cycle_key in seen_cycles and not (
+                    not seen_cycles[cycle_key] and header_version
+                ):
+                    # Same cycle already kept. A legacy snapshot is replaced
+                    # only by the first versioned snapshot of the same cycle
+                    # (the model output is unchanged; the version identifies
+                    # the hazard pipeline). Otherwise keep the earliest.
                     audit["snapshots_skipped_duplicate_cycle"] += 1
                     continue
         try:
@@ -689,16 +701,27 @@ def build_pairs(
             audit["snapshots_unreadable"] += 1
             continue
         cycle_key = iso_utc(parsed["cycle"])
-        if cycle_key in seen_cycles:
-            # Prefix may have differed (e.g. malformed/older snapshot layout);
-            # keep the one-cycle dedupe exact after parsing.
-            audit["snapshots_skipped_duplicate_cycle"] += 1
-            continue
-        seen_cycles.add(cycle_key)
-        audit["snapshots_used"] += 1
         model_version = str(meta.get("hazard_model_version") or "").strip()
         versions = audit["hazard_model_versions"]
-        versions[model_version or "legacy"] = versions.get(model_version or "legacy", 0) + 1
+        if cycle_key in seen_cycles:
+            previous_version = seen_cycles[cycle_key]
+            if not previous_version and model_version:
+                # Replace the legacy snapshot rows with this versioned one.
+                rows = [r for r in rows if r["cycle_utc"] != cycle_key]
+                audit["snapshots_upgraded_versioned_cycle"] += 1
+                audit["snapshots_used"] = max(0, audit["snapshots_used"] - 1)
+                prev_key = previous_version or "legacy"
+                if versions.get(prev_key, 0) > 0:
+                    versions[prev_key] -= 1
+            else:
+                # Prefix may have differed (e.g. malformed/older snapshot
+                # layout); keep the one-cycle dedupe exact after parsing.
+                audit["snapshots_skipped_duplicate_cycle"] += 1
+                continue
+        seen_cycles[cycle_key] = model_version
+        audit["snapshots_used"] += 1
+        version_key = model_version or "legacy"
+        versions[version_key] = versions.get(version_key, 0) + 1
         cycle = parsed["cycle"]
         grid = parsed["grid"]
         frames = parsed["frames"]
@@ -1010,6 +1033,39 @@ def run_selftest() -> int:
             now=now,
         )
         assert not any(r["station_id"] == "TESTSFC" for r in narrow)
+
+        # A later versioned snapshot of the same cycle replaces an earlier
+        # legacy (unversioned) snapshot for that cycle.
+        snap2 = root / "snapshots2"
+        shutil.copytree(snapshots, snap2)
+        sample_path = snap2 / "mvp_20261219_000500Z.json.gz"
+        with gzip.open(sample_path, "rt", encoding="utf-8") as handle:
+            sample_payload = json.load(handle)
+        legacy_payload = json.loads(json.dumps(sample_payload))
+        legacy_payload["meta"]["generated_utc"] = "2026-12-18T23:00:00Z"
+        legacy_payload["meta"]["forecast_hours"] = [2]
+        legacy_payload["py_frames"] = {"2": legacy_payload["py_frames"]["1"]}
+        legacy_payload["meta"].pop("hazard_model_version", None)
+        versioned_payload = json.loads(json.dumps(sample_payload))
+        versioned_payload["meta"]["generated_utc"] = "2026-12-18T23:00:00Z"
+        versioned_payload["meta"]["forecast_hours"] = [2]
+        versioned_payload["py_frames"] = {"2": versioned_payload["py_frames"]["1"]}
+        with gzip.open(snap2 / "mvp_20261218_230500Z.json.gz", "wt", encoding="utf-8") as handle:
+            json.dump(legacy_payload, handle)
+        with gzip.open(snap2 / "mvp_20261218_231500Z.json.gz", "wt", encoding="utf-8") as handle:
+            json.dump(versioned_payload, handle)
+        rows2, audit2 = build_pairs(
+            snap2,
+            surface,
+            lookback_hours=48,
+            tolerance_min=15,
+            now=now,
+        )
+        assert audit2["snapshots_upgraded_versioned_cycle"] == 1, audit2
+        assert audit2["snapshots_used"] == 2, audit2
+        assert audit2["hazard_model_versions"].get("qpf-v3-ecmwf-blend") == 2, audit2
+        cycle3 = [r for r in rows2 if r["cycle_utc"] == "2026-12-18T23:00:00Z"]
+        assert cycle3 and all(r["hazard_model_version"] == "qpf-v3-ecmwf-blend" for r in cycle3)
     print("build_station_verification.py --selftest: OK")
     return 0
 
