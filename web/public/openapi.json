@@ -1319,6 +1319,31 @@
         }
       }
     },
+    "/api/nowcast/station-verification": {
+      "get": {
+        "tags": [
+          "nowcast"
+        ],
+        "operationId": "getStationVerification",
+        "summary": "Descriptive rain/storm/gust/pressure verification against nearest stations",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Station-paired forecast verification strata (uncalibrated descriptive indices)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not generated yet"
+          }
+        }
+      }
+    },
     "/api/nowcast/shadow-status": {
       "get": {
         "tags": [

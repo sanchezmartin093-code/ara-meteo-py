@@ -76,6 +76,17 @@ The 2026-12-13 00Z cycle produced 30 station-lead rows, zero threshold events
 and a maximum observed gust of 55.6 km/h. See
 [`LIVE_STATION_VERIFICATION.md`](LIVE_STATION_VERIFICATION.md).
 
+## 3.2 Continuous station forecast verification (rain/storm/gust/pressure)
+
+- Scripts: `scripts/build_station_verification.py` (pairing connector) and
+  `scripts/score_station_verification.R` (R scorer), wrapper
+  `scripts/run_station_verification.sh` (`make station-verify`).
+- Scheduled every 10 minutes from `refresh_nowcast_artifacts.sh`; artifact
+  `station_verification.json`, API `/api/nowcast/station-verification`.
+- Truth: DMH EMA + OMBG + METAR archive matched to the nearest forecast grid
+  cell within ±15 min; descriptive stratified contingency/POD/FAR/CSI.
+- See [`STATION_VERIFICATION.md`](STATION_VERIFICATION.md).
+
 ## 4. Verification hierarchy
 
 1. **Primary:** quality-controlled station observation (W1/R1).

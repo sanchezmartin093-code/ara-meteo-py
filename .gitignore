@@ -69,6 +69,10 @@ datos/outputs/nowcast_inputs.json
 datos/outputs/sectoral_impacts.json
 datos/outputs/live_station_verification.csv
 datos/outputs/live_station_verification.json
+datos/outputs/station_verification.json
+datos/outputs/station_verification_summary.csv
+datos/outputs/station_verification_pairs.csv
+datos/outputs/station_verification_pairs_meta.json
 datos/outputs/short_range_ensemble.json
 datos/outputs/verification_report.json
 datos/outputs/verification_spatial_report.json

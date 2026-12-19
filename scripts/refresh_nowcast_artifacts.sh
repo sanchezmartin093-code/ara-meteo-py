@@ -110,6 +110,16 @@ do
   fi
 done
 
+# Continuous station verification: rain/storm/gust/pressure forecast indices
+# paired with the nearest archived DMH EMA, OMBG and METAR observations. The
+# wrapper stages its own outputs and moves them atomically; a failure must not
+# discard the nowcast artifacts already refreshed above.
+ARA_REPO_DIR="$REPO" \
+  ARA_ARCHIVE_DIR="$ARCHIVE" \
+  ARA_OUTPUTS_DIR="$OUT" \
+  timeout 180 bash "$REPO/scripts/run_station_verification.sh" || \
+  echo "station verification refresh failed (keeping previous artifact)" >&2
+
 # P2 readiness is evaluated after the live-verification artifact for this
 # cycle is in place, so the gate sees the current sample and not the previous
 # empty/no-truth fallback. It only reads local artifacts and env names.

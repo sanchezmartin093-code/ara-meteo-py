@@ -525,6 +525,10 @@ async fn get_capabilities() -> Json<serde_json::Value> {
     let weathernext =
         artifact_available("ARA_WEATHERNEXT", "weathernext_medium_range.json");
     let flood_gauges = artifact_available("ARA_FLOOD_GAUGES", "flood_gauges.json");
+    let station_verification = artifact_available(
+        "ARA_STATION_VERIFICATION",
+        "station_verification.json",
+    );
     let now_sec = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -539,7 +543,8 @@ async fn get_capabilities() -> Json<serde_json::Value> {
             "raudal_calibration": raudal_calibration,
             "p2_readiness": p2_readiness,
             "weathernext": weathernext,
-            "available": deterministic || ensemble || inputs || sectoral || raudal_calibration || p2_readiness || weathernext,
+            "station_verification": station_verification,
+            "available": deterministic || ensemble || inputs || sectoral || raudal_calibration || p2_readiness || weathernext || station_verification,
         },
         "hydro": {
             "flood_gauges": flood_gauges,
@@ -646,6 +651,17 @@ async fn get_live_station_verification() -> axum::response::Response {
         "ARA_LIVE_STATION_VERIFICATION",
         "live_station_verification.json",
         "live_station_verification.json",
+    )
+    .await
+}
+
+/// Continuous station verification (rain, storm, gust, pressure) paired with
+/// archived nearest-station observations. Descriptive only; not an alert feed.
+async fn get_station_verification() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_STATION_VERIFICATION",
+        "station_verification.json",
+        "station_verification.json",
     )
     .await
 }
@@ -2248,6 +2264,10 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route(
             "/api/nowcast/live-verification",
             get(get_live_station_verification),
+        )
+        .route(
+            "/api/nowcast/station-verification",
+            get(get_station_verification),
         )
         .route("/api/nowcast/verification", get(get_ensemble_verification))
         .route("/api/nowcast/shadow-status", get(get_shadow_status))
