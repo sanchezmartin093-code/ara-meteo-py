@@ -15,7 +15,7 @@
     "build": "vite build",
     "preview": "vite preview --port 4173",
     "test:contract": "node --test tests/contract.test.mjs",
-    "test:raudal": "node --test tests/raudal_kernel.test.mjs",
+    "test:raudal": "node --test tests/raudal_kernel.test.mjs tests/raudal_trail.test.mjs",
     "test:ui": "node --test tests/ui_helpers.test.mjs",
     "check:calendar": "node scripts/check_calendar.mjs"
   },

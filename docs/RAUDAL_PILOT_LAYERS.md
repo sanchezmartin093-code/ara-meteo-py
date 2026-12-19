@@ -1,8 +1,9 @@
 # Raudal pilot layers (street-level diagnostic)
 
-**Status:** ported from `Raudales_AMA_PY` on 2026-12-13.
+**Status:** ported from `Raudales_AMA_PY` on 2026-12-13 and extended to
+Gran Asunción priority corridors on 2026-12-19.
 **Purpose:** give the Ára Alert map a street-level diagnostic view of the
-Mburicaó pilot without changing the national hazard engine.
+Mburicaó pilot and Gran Asunción without changing the national hazard engine.
 **Not official:** DMH-DINAC remains the competent authority. This is not a flood
 warning and is not calibrated.
 
@@ -11,13 +12,15 @@ warning and is not calibrated.
 | Layer | Source | Features | Attributes |
 | :--- | :--- | ---: | :--- |
 | `mburicao_segments.geojson` | `Raudales_AMA_PY/datos/processed/segmentos_viales_osm_cn.csv` | 3 147 | population, blocks, CN, HAND, TWI, schools, health, substations |
+| `gran_asuncion_segments.geojson` | OSM Paraguay extract (motorway/trunk/primary/secondary, Asunción + Gran Asunción) | 4 400 | name, highway class, municipality, length, CN/width/slope class proxy, corridor area |
 | `sen_critical_points.geojson` | `Raudales_AMA_PY/datos/processed/puntos_criticos_sen_geocodificados.csv` | 11 | intersection, source, report date, precision, verification |
 | `critical_facilities.geojson` | `Raudales_AMA_PY/datos/raw/osm/servicios_criticos.gpkg` | 585 | name, category (education/health/energy) |
 | `sen_event_crosswalk.csv` | `Raudales_AMA_PY/datos/processed/eventos_puntos_crosswalk.csv` | 4 | screening barrio-to-SEN links |
 
 The same GeoJSON files are copied to `web/public/data/` for the static PWA:
 
-- `raudal_pilot_segments.geojson`
+- `raudal_pilot_segments.geojson` (Mburicaó)
+- `raudal_gran_asuncion_segments.geojson` (Gran Asunción priority corridors)
 - `raudal_sen_points.geojson`
 - `raudal_facilities.geojson`
 
@@ -27,8 +30,13 @@ The layers are shown only when the active hazard layer is **Raudal**
 (`flash_flood`):
 
 - street segments: line colour and width track a **street-level 1D diagnostic**
-  computed from observed DMH rain and the 10-minute nowcast; population and CN
-  remain in the popup;
+  computed from observed DMH rain and the 10-minute nowcast; Mburicaó keeps its
+  surveyed attributes and Gran Asunción corridors carry a labelled
+  road-class proxy (`data_quality=corridor_class_proxy`). Both remain visible
+  under the same risk/depth modes;
+- observed trail: recent heavy-burst stations (≥5 mm/10 min) and moderated
+  raudal reports stay as a fading 90-minute halo (`Estela observada 90 min`),
+  persisted in `localStorage`;
 - SEN points: red circles;
 - facilities: purple (education), pink (health), yellow (energy);
 - citizen reports: orange (raudal), violet (hail), blue (wind) when the live
@@ -69,8 +77,13 @@ an alert in this layer.
 
 ## 3. Provenance and caveats
 
-- The street layer is a **diagnostic** product of the Mburicaó pilot; it is not
-  used by the national `flash_flood` grid.
+- The street layer is a **diagnostic** product of the Mburicaó pilot and the
+  Gran Asunción priority-corridor proxy; it is not used by the national
+  `flash_flood` grid.
+- Gran Asunción corridors use OSM motorway/trunk/primary/secondary geometry
+  with road-class width/slope/CN defaults and a 6× road-width corridor area;
+  they are not field-surveyed drainage attributes or a 100–250 m hydraulic
+  susceptibility raster.
 - The dynamic colour comes from a 1D street kernel forced by DMH rain and the
   nowcast probability. It is not a 2D hydraulic simulation and it does not
   calibrate depth/velocity against observations.
@@ -96,9 +109,12 @@ an alert in this layer.
 ## 4. Commands
 
 ```bash
-make raudal-pilot       # re-import from the sibling Raudales_AMA_PY repo
-make raudal-pilot-test  # validate the tracked GeoJSON and manifest
+make raudal-pilot           # re-import Mburicaó/SEN from Raudales_AMA_PY
+make raudal-gran-asuncion   # rebuild Gran Asunción corridors from local OSM PBF
+make raudal-pilot-test      # validate the tracked GeoJSON and manifests
 ```
 
 The import script accepts `--source` if the Raudales repository is elsewhere.
-It records source SHA-256 values in `datos/raudal/pilot_manifest.json`.
+It records source SHA-256 values in `datos/raudal/pilot_manifest.json`; the
+Gran Asunción builder records its source hash and municipality counts in
+`datos/raudal/gran_asuncion_manifest.json`.

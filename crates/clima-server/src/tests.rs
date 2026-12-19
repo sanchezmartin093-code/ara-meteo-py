@@ -350,6 +350,7 @@ fn test_raudal_gran_asuncion_static_grid_and_event_assimilation() {
         100.0,
         None,
         Some(&sus),
+        None,
     );
     let f = &frames["7"];
     for (name, lon, lat) in gran_asuncion {
@@ -368,6 +369,84 @@ fn test_raudal_gran_asuncion_static_grid_and_event_assimilation() {
     assert!(
         sl_ff >= 55.0,
         "San Lorenzo (16 mm/10 min) must reach the high raudal band; got {sl_ff:.1}%"
+    );
+}
+
+#[test]
+fn test_raudal_burst_persists_for_90_minutes_with_decay() {
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 165,
+        ny: 165,
+    };
+    let n = grid.nx * grid.ny;
+    let susceptibility_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../datos/static/raudal_susceptibility.json");
+    let sus = RaudalSusceptibility::load(&susceptibility_path).expect("raudal static");
+    let mut frames = BTreeMap::new();
+    let mut frame = compute_hourly_frame(&grid, 0);
+    frame.storm = vec![0; n];
+    frame.rain = vec![0; n];
+    frame.flash_flood = vec![0; n];
+    frame.rain_mmh = Some(vec![0.0; n]);
+    frames.insert("7".to_string(), frame);
+
+    // The gauge is dry now (severity normal), but Luque recorded 22.8 mm in
+    // 10 min 60 min ago: the observed burst must persist with decay.
+    let mut now_dry = live_station("normal", -57.514725, -25.235822);
+    now_dry.id = "0000086218".into();
+    now_dry.precip_mm = Some(0.0);
+    now_dry.rain_24h_mm = Some(30.8);
+    let mut bursts = BTreeMap::new();
+    bursts.insert(
+        "0000086218".to_string(),
+        RecentBurst { mm: 22.8, age_min: 60.0 },
+    );
+    assimilate_grid_with_susceptibility(
+        &mut frames,
+        &grid,
+        &[&now_dry],
+        35.0,
+        100.0,
+        None,
+        Some(&sus),
+        Some(&bursts),
+    );
+    let persisted = sample_u8_at(&frames["7"].flash_flood, &grid, -57.514725, -25.235822) * 100.0;
+    assert!(
+        persisted >= 30.0,
+        "a 60-min-old gauge burst must keep the raudal signal above precaución; got {persisted:.1}%"
+    );
+    // Storm/rain probability fields must not be inflated by a past burst.
+    assert_eq!(frames["7"].storm[grid_sample_index(&grid, -57.514725, -25.235822).unwrap()], 0);
+
+    // Beyond 90 min the burst has expired and the dry station must not create
+    // a raudal signal.
+    let mut expired = BTreeMap::new();
+    expired.insert(
+        "0000086218".to_string(),
+        RecentBurst { mm: 22.8, age_min: 95.0 },
+    );
+    let mut frames_late = BTreeMap::new();
+    let mut frame_late = compute_hourly_frame(&grid, 0);
+    frame_late.storm = vec![0; n];
+    frame_late.rain = vec![0; n];
+    frame_late.flash_flood = vec![0; n];
+    frame_late.rain_mmh = Some(vec![0.0; n]);
+    frames_late.insert("7".to_string(), frame_late);
+    assimilate_grid_with_susceptibility(
+        &mut frames_late,
+        &grid,
+        &[&now_dry],
+        35.0,
+        100.0,
+        None,
+        Some(&sus),
+        Some(&expired),
+    );
+    assert_eq!(
+        frames_late["7"].flash_flood[grid_sample_index(&grid, -57.514725, -25.235822).unwrap()],
+        0
     );
 }
 

@@ -52,8 +52,29 @@ class RaudalPilotTest(unittest.TestCase):
 
     def test_web_copies_exist(self) -> None:
         for name in ("raudal_pilot_segments.geojson", "raudal_sen_points.geojson",
-                     "raudal_facilities.geojson"):
+                     "raudal_facilities.geojson",
+                     "raudal_gran_asuncion_segments.geojson"):
             self.assertTrue((WEB / name).exists(), name)
+
+    def test_gran_asuncion_corridors(self) -> None:
+        payload = load(DATA / "gran_asuncion_segments.geojson")
+        manifest = load(DATA / "gran_asuncion_manifest.json")
+        self.assertEqual(manifest["product"], "raudal_gran_asuncion_corridors")
+        self.assertGreater(len(payload["features"]), 3000)
+        self.assertEqual(manifest["counts"]["segments"], len(payload["features"]))
+        municipalities = set(manifest["counts"]["municipalities"])
+        for expected in ("Asunción", "Luque", "San Lorenzo", "Lambaré", "Ñemby",
+                         "Villa Elisa", "Fernando de la Mora", "Capiatá",
+                         "Mariano Roque Alonso", "Itauguá"):
+            self.assertIn(expected, municipalities)
+        for feature in payload["features"][:50]:
+            props = feature["properties"]
+            self.assertEqual(feature["geometry"]["type"], "LineString")
+            self.assertEqual(props["data_quality"], "corridor_class_proxy")
+            self.assertGreater(props["length_m"], 0)
+            self.assertGreater(props["area_aportante_ha"], 0)
+            self.assertTrue(props["diagnostic"])
+        self.assertEqual(len(manifest["source_sha256"]), 64)
 
 
 if __name__ == "__main__":

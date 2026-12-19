@@ -86,10 +86,10 @@ export const LAYER_META = {
     short: "Raudal",
     full: "Raudal urbano — índice de riesgo (proxy)",
     cuts: [
-      { color: "#2dd4bf", label: "<30% Bajo", meaning: "Drenaje urbano normal sin escurrimiento peligroso." },
-      { color: "#facc15", label: "30–54% Precaución", meaning: "Acumulación en puntos bajos y bocacalles." },
-      { color: "#f97316", label: "55–74% Alto", meaning: "Raudal activo en avenidas y arroyos urbanos; evitar cruces." },
-      { color: "#ef4444", label: "≥75% Crítico", meaning: "Raudal peligroso capaz de arrastrar vehículos. No cruzar." },
+      { color: "#2dd4bf", label: "<30 Tranquilo", meaning: "Sin señal de raudal; drenaje urbano normal." },
+      { color: "#facc15", label: "30–54 Prestá atención", meaning: "Precaución: puede acumularse agua en puntos bajos y bocacalles." },
+      { color: "#f97316", label: "55–74 Preparate", meaning: "Raudal alto en avenidas y arroyos urbanos; evitá cruces." },
+      { color: "#ef4444", label: "≥75 Resguardate", meaning: "Raudal crítico capaz de arrastrar vehículos. No cruces." },
     ],
   },
   raudal_depth: {

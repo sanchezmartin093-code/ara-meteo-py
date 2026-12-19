@@ -106,6 +106,7 @@
     goesMotion = null,
     liveSnapshot = null,
     reports = [],
+    raudalTrail = { type: "FeatureCollection", features: [] },
     reportsVisible = true,
     pickedPoint = null,
     view = null,
@@ -753,9 +754,21 @@
     if (pilotData || pilotLoading) return;
     pilotLoading = true;
     try {
-      const res = await fetch("/data/raudal_pilot_segments.geojson");
-      if (res.ok) {
-        pilotData = await res.json();
+      const [mainRes, metroRes] = await Promise.allSettled([
+        fetch("/data/raudal_pilot_segments.geojson"),
+        fetch("/data/raudal_gran_asuncion_segments.geojson"),
+      ]);
+      const features = [];
+      if (mainRes.status === "fulfilled" && mainRes.value.ok) {
+        const payload = await mainRes.value.json();
+        features.push(...(payload.features || []));
+      }
+      if (metroRes.status === "fulfilled" && metroRes.value.ok) {
+        const payload = await metroRes.value.json();
+        features.push(...(payload.features || []));
+      }
+      if (features.length) {
+        pilotData = { type: "FeatureCollection", features };
         if (map?.getSource("raudal-pilot")) {
           map.getSource("raudal-pilot").setData(pilotData);
           refreshPilotDynamic();
@@ -794,6 +807,15 @@
       properties: r,
     })) : [];
     map.getSource("citizen-reports").setData({ type: "FeatureCollection", features });
+  }
+
+  function refreshRaudalTrail() {
+    if (!map || !map.getSource("raudal-trail")) return;
+    const data =
+      raudalTrail && Array.isArray(raudalTrail.features)
+        ? raudalTrail
+        : { type: "FeatureCollection", features: [] };
+    map.getSource("raudal-trail").setData(data);
   }
 
   function addWeatherLayers() {
@@ -1365,6 +1387,42 @@ map.addLayer(
         "circle-opacity": 0.9,
       },
     });
+    // 90-minute observed raudal trail (recent gauge bursts + citizen raudal
+    // reports). Drawn as a translucent halo that fades with age so a signal is
+    // not lost when the raster changes between polls or model cycles.
+    map.addSource("raudal-trail", {
+      type: "geojson",
+      data: raudalTrail || { type: "FeatureCollection", features: [] },
+    });
+    map.addLayer({
+      id: "raudal-trail-halo",
+      type: "circle",
+      source: "raudal-trail",
+      minzoom: 8,
+      layout: { visibility: layer === "flash_flood" ? "visible" : "none" },
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["get", "age_min"], 0, 18, 90, 10],
+        "circle-color": ["match", ["get", "kind"], "station", "#38bdf8", "#f97316"],
+        "circle-opacity": ["interpolate", ["linear"], ["get", "age_min"], 0, 0.12, 90, 0.03],
+        "circle-stroke-width": 2,
+        "circle-stroke-color": ["match", ["get", "kind"], "station", "#f97316", "#38bdf8"],
+        "circle-stroke-opacity": ["interpolate", ["linear"], ["get", "age_min"], 0, 0.9, 90, 0.32],
+      },
+    });
+    map.addLayer({
+      id: "raudal-trail-dot",
+      type: "circle",
+      source: "raudal-trail",
+      minzoom: 8,
+      layout: { visibility: layer === "flash_flood" ? "visible" : "none" },
+      paint: {
+        "circle-radius": 3.5,
+        "circle-color": ["match", ["get", "kind"], "station", "#f97316", "#38bdf8"],
+        "circle-stroke-width": 1,
+        "circle-stroke-color": "#0b0f17",
+        "circle-opacity": ["interpolate", ["linear"], ["get", "age_min"], 0, 1, 90, 0.45],
+      },
+    });
     if (!handlersBound) {
       map.on("click", "raudal-pilot-line", (ev) => {
         ev.originalEvent.stopPropagation();
@@ -1403,6 +1461,17 @@ map.addLayer(
         const p = ev.features[0].properties;
         const [lon, lat] = ev.lngLat.toArray();
         emitPick(lon, lat, `📣 Reporte: ${p.hazard || "evento"} · ${p.locality || p.dept_id || ""}`, p);
+      });
+      map.on("click", "raudal-trail-dot", (ev) => {
+        ev.originalEvent.stopPropagation();
+        const p = ev.features[0].properties;
+        const [lon, lat] = ev.lngLat.toArray();
+        emitPick(
+          lon,
+          lat,
+          `🕒 Estela de raudal: ${p.label || "señal reciente"} · hace ${p.age_min ?? 0} min`,
+          p
+        );
       });
 
       // Hover explanations for the street-level diagnostic layers. They describe
@@ -1509,9 +1578,17 @@ map.addLayer(
           id: "raudal-pilot-line",
           html: (p) =>
             `<strong>🌊 Calle piloto</strong><br>` +
-            `${escapeHtml(p.basin || "Mburicaó")} · CN ${escapeHtml(p.cn_ajustado ?? p.cn ?? "—")}<br>` +
+            `${escapeHtml(p.name ? `${p.name} · ${p.basin || "Gran Asunción"}` : (p.basin || "Mburicaó"))} · CN ${escapeHtml(p.cn_ajustado ?? p.cn ?? "—")}<br>` +
             `<span>riesgo ${escapeHtml(p.dynamic_risk ?? 0)}/100 · prof. ${escapeHtml(p.depth_m ?? 0)} m` +
             ` · ${escapeHtml(p.dynamic_source || "sin fuente")} · diagnóstico 1D, no calibrado</span>`,
+        },
+        {
+          id: "raudal-trail-dot",
+          html: (p) =>
+            `<strong>🕒 Estela reciente de raudal</strong><br>` +
+            `${escapeHtml(p.label || "Señal observada")} · ${escapeHtml(p.value_text || "")}<br>` +
+            `<span>hace ${escapeHtml(p.age_min ?? 0)} min · ` +
+            `${p.kind === "station" ? "observado por estación" : "reporte ciudadano"} · no es pronóstico</span>`,
         },
         {
           id: "raudal-pilot-depth",
@@ -1657,6 +1734,7 @@ map.addLayer(
           "raudal-sen-circle",
           "raudal-facilities-circle",
           "citizen-reports-circle",
+          "raudal-trail-dot",
         ].filter((id) => map.getLayer(id));
         const feats = map.queryRenderedFeatures(ev.point, { layers });
         if (feats.length > 0) return;
@@ -1669,6 +1747,7 @@ map.addLayer(
     layersReady = true;
     refreshPilotDynamic();
     refreshCitizenReports();
+    refreshRaudalTrail();
     refreshAedesLayer();
     refreshHydroLayer();
     addGoesLayers();
@@ -1955,6 +2034,18 @@ map.addLayer(
     for (const id of ["eta-vectors-line", "eta-vectors-label"]) {
       if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", etaVisible);
     }
+  });
+
+  // Trail updates are independent from the heavier street kernel and raster.
+  $effect(() => {
+    void layer;
+    void layersReady;
+    void raudalTrail;
+    const trailVisible = layer === "flash_flood" ? "visible" : "none";
+    for (const id of ["raudal-trail-halo", "raudal-trail-dot"]) {
+      if (map?.getLayer(id)) map.setLayoutProperty(id, "visibility", trailVisible);
+    }
+    refreshRaudalTrail();
   });
 
   $effect(() => {

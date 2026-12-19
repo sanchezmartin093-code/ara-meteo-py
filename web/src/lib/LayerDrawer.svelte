@@ -601,14 +601,14 @@
           aria-expanded={raudalLegendOpen}
         >
           <span class="sat-legend-title"><span class="legend-icon"><Icon name="flood" size={13} /></span><span class="legend-label"> Raudal</span></span>
-          <span class="sat-legend-sub">piloto Mburicaó · diagnóstico</span>
+          <span class="sat-legend-sub">Asunción + Gran Asunción · diagnóstico</span>
           <span class="sat-chev" aria-hidden="true">{raudalLegendOpen ? "▾" : "▸"}</span>
         </button>
         {#if raudalLegendOpen}
           <div class="sat-legend-body">
             <div class="legend-easy">
               <strong>Lectura fácil</strong>
-              <p>Señala calles y arroyos urbanos donde el agua puede acumularse con fuerza. En nivel alto o crítico, evitá cruzar.</p>
+              <p>Calles y arroyos urbanos donde el agua puede acumularse con fuerza. Verde: tranquilo · amarillo: prestá atención · naranja: preparate · rojo: resguardate, no cruces.</p>
             </div>
             <div class="bm-tabs" style="margin-bottom:6px;">
               <button
@@ -632,13 +632,14 @@
               <div class="legend-group-title">Calles · riesgo</div>
               <ul class="sat-rows">
                 <li><i class="line-swatch" style="background:#38bdf8"></i> Sin señal (azul tenue)</li>
-                <li><i class="line-swatch" style="background:#eab308"></i> Precaución</li>
-                <li><i class="line-swatch" style="background:#f97316"></i> Alto</li>
-                <li><i class="line-swatch" style="background:#ef4444"></i> Crítico</li>
+                <li><i class="line-swatch" style="background:#eab308"></i> Prestá atención (amarillo)</li>
+                <li><i class="line-swatch" style="background:#f97316"></i> Preparate (naranja)</li>
+                <li><i class="line-swatch" style="background:#ef4444"></i> Resguardate (rojo)</li>
               </ul>
               <div class="legend-group-title">Referencia</div>
               <ul class="sat-rows">
                 <li><i class="dot" style="background:#f59e0b;box-shadow:none"></i> Ancla histórica de raudal</li>
+                <li><i class="dot" style="background:transparent;border:2px solid #f97316;box-shadow:none"></i> Estela observada 90 min</li>
               </ul>
               <button
                 class="bm-tab"
@@ -664,7 +665,7 @@
                   <li><i class="dot" style="background:#facc15;box-shadow:none"></i> Energía</li>
                 </ul>
               {/if}
-              <p class="sat-note">Diagnóstico 1D, no calibrado. No es un aviso.</p>
+              <p class="sat-note">Diagnóstico 1D, no calibrado. La estela reciente muestra observaciones de hasta 90 min; no es un aviso.</p>
             {:else}
               <div class="legend-group-title">Profundidad de calle</div>
               <ul class="sat-rows">
@@ -672,7 +673,7 @@
                   <li><i class="line-swatch" style={`background:${cut.color}`}></i> {cut.label}</li>
                 {/each}
               </ul>
-              <p class="sat-note">Solo piloto Mburicaó. No es modelo hidráulico.</p>
+              <p class="sat-note">Corredores prioritarios de Asunción y Gran Asunción. No es modelo hidráulico.</p>
             {/if}
           </div>
         {/if}

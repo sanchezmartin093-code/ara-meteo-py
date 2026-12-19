@@ -1,0 +1,41 @@
+{
+  "product": "raudal_gran_asuncion_corridors",
+  "schema_version": "1.0.0",
+  "generated_utc": "2026-12-19T16:06:59Z",
+  "source": "OpenStreetMap Paraguay extract (Raudales_AMA_PY data)",
+  "source_sha256": "bdec64a87a5e53a8c8068e472732f55a5250d997b10c3039a6c7134834c86c03",
+  "bbox": [
+    -57.72,
+    -25.47,
+    -57.31,
+    -25.15
+  ],
+  "highways": [
+    "motorway",
+    "trunk",
+    "primary",
+    "secondary"
+  ],
+  "counts": {
+    "segments": 4400,
+    "municipalities": {
+      "Luque": 260,
+      "Lambaré": 406,
+      "Asunción": 931,
+      "Limpio": 147,
+      "Fernando de la Mora": 843,
+      "Capiatá": 220,
+      "San Lorenzo": 260,
+      "Areguá": 132,
+      "Itauguá": 158,
+      "Villa Elisa": 202,
+      "Mariano Roque Alonso": 347,
+      "San Antonio": 158,
+      "J. Augusto Saldívar": 144,
+      "Ñemby": 192
+    }
+  },
+  "crs": "EPSG:4326",
+  "license": "ODbL-1.0 (OSM)",
+  "caveat": "Priority-road corridor proxy for the 1D raudal diagnostic. Width, slope and curve number are road-class defaults, not field or drainage surveys. Not used by the national flash_flood grid and not a flood warning."
+}

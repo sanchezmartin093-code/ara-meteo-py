@@ -10,7 +10,9 @@
     getRenderGridForDomain,
     isNumericArray,
     formatAsuncionDateTime,
+    formatAsuncionTime,
     formatUtcCycle,
+    haversineKm,
     nearbyReports,
     nearestStation,
     severityColor,
@@ -38,6 +40,14 @@
   import { STATIC_MODE } from "./lib/mode.js";
   import { formatSatFrameMeta } from "./lib/satTime.js";
   import { readViewState, writeViewState } from "./lib/urlState.js";
+  import {
+    buildRaudalTrail,
+    loadRaudalTrail,
+    normalizeReportsPayload,
+    saveRaudalTrail,
+    stationObservedMs,
+    trailToFeatures,
+  } from "./lib/raudalTrail.js";
 
   let playTimer = null;
   let reportsTimer = null;
@@ -45,7 +55,10 @@
   let nowcastTimer = null;
   let nwpTimer = null;
   let followTimer = null;
+  let trailTimer = null;
   let recentReports = $state([]);
+  let raudalTrail = $state(loadRaudalTrail());
+  let senPoints = $state([]);
 
   // Svelte 5 Runes reactive state
   let mvpData = $state(null);
@@ -157,11 +170,87 @@
     else if (layer === "storm") summary = stormMode === "cape" ? `CAPE ${Math.round(cape)} J/kg` : `Tormenta ${stormPct}%`;
     else if (layer === "hail_proxy") summary = `Granizo* ${hailPct}%`;
     else if (layer === "flash_flood") summary = `Raudal ${raudalPct}%`;
+    let sourceLabel = "";
+    let validLabel = "";
+    if (layer === "flash_flood") {
+      const stations = liveSnapshot?.stations?.length
+        ? liveSnapshot.stations
+        : (mvpData?.stations ?? []);
+      const near = nearestStation(stations, lon, lat, 40);
+      const st = near?.station;
+      const observedMs = stationObservedMs(st);
+      const obsFresh =
+        st &&
+        (st.severity === "storm" || st.severity === "rain") &&
+        Number(st.precip_mm) >= 5 &&
+        (observedMs == null || nowTick - observedMs <= 90 * 60 * 1000);
+      sourceLabel = raudalPct >= 30 ? (obsFresh ? "Observado" : "Pronóstico") : "";
+      validLabel = formatAsuncionTime(
+        effectiveForecastBaseUtc(mvpData?.meta, nowTick),
+        activeHour
+      );
+    }
     return {
       coords: `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`,
       summary,
       color: severityColor(peak / 100),
+      sourceLabel,
+      validLabel,
     };
+  });
+
+  const RAUDAL_METRO_PLACES = [
+    { id: "asu", label: "Asunción", lon: -57.635, lat: -25.282 },
+    { id: "luque", label: "Luque", lon: -57.487, lat: -25.266 },
+    { id: "sl", label: "San Lorenzo", lon: -57.509, lat: -25.34 },
+    { id: "lambare", label: "Lambaré", lon: -57.624, lat: -25.344 },
+    { id: "fdm", label: "F. de la Mora", lon: -57.551, lat: -25.318 },
+    { id: "nemby", label: "Ñemby", lon: -57.535, lat: -25.394 },
+    { id: "ve", label: "Villa Elisa", lon: -57.593, lat: -25.367 },
+    { id: "mra", label: "M. R. Alonso", lon: -57.532, lat: -25.209 },
+    { id: "capiata", label: "Capiatá", lon: -57.445, lat: -25.355 },
+    { id: "itaugua", label: "Itauguá", lon: -57.354, lat: -25.388 },
+  ];
+
+  function focusRaudalPlace(place) {
+    if (domain !== "focus_py") domain = "focus_py";
+    flyTo(place.lon, place.lat, 11.2);
+  }
+
+  function syncRaudalTrail() {
+    const stations = liveSnapshot?.stations?.length
+      ? liveSnapshot.stations
+      : (mvpData?.stations ?? []);
+    const next = buildRaudalTrail({
+      stations,
+      reports: recentReports,
+      previous: raudalTrail,
+      nowMs: Date.now(),
+    });
+    raudalTrail = next;
+    saveRaudalTrail(next);
+  }
+
+  const raudalTrailFeatures = $derived(trailToFeatures(raudalTrail));
+  const raudalTrailCount = $derived(raudalTrail.length);
+  const raudalUpdatedLabel = $derived.by(() => {
+    if (!dataFetchedAt) return "—";
+    return formatAsuncionTime(new Date(dataFetchedAt).toISOString(), 0);
+  });
+  const raudalReportsRecent = $derived.by(() => {
+    const now = nowTick || Date.now();
+    return recentReports
+      .filter((r) => r && r.hazard === "raudal")
+      .map((r) => {
+        const ts = Date.parse(
+          String(r.timestamp_utc || "").replace(/([+-]\d{2})(\d{2})$/, "$1:$2")
+        );
+        const ageMin = Number.isFinite(ts) ? Math.max(0, Math.round((now - ts) / 60000)) : null;
+        return { ...r, ageMin };
+      })
+      .filter((r) => r.ageMin == null || r.ageMin <= 180)
+      .sort((a, b) => (a.ageMin ?? 9999) - (b.ageMin ?? 9999))
+      .slice(0, 3);
   });
   let sheetOpen = $state(false);
   let fabMenuOpen = $state(false);
@@ -809,7 +898,7 @@
         const [mvpRes, liveRes, repRes] = await Promise.allSettled([
           fetch("/api/mvp_hourly.meta.json", { cache: "no-cache" }),
           fetch("/api/stations/live", { cache: "no-store" }),
-          fetch("/api/reports", { cache: "no-store" }),
+          fetch("/api/reports?format=geojson", { cache: "no-store" }),
         ]);
         let reloaded = false;
         if (mvpRes.status === "fulfilled" && mvpRes.value?.ok) {
@@ -858,8 +947,9 @@
           liveSnapshot = await liveRes.value.json();
         }
         if (repRes.status === "fulfilled" && repRes.value?.ok) {
-          recentReports = await repRes.value.json();
+          recentReports = normalizeReportsPayload(await repRes.value.json());
         }
+        syncRaudalTrail();
         if (nowcastLoaded) await loadNowcast();
       } else {
         const res = await fetch(`./data/mvp_hourly.json?t=${Date.now()}`, { cache: "no-store" });
@@ -1242,6 +1332,42 @@
   });
 
   const currentPick = $derived(pickerSeries[hourIdx] ?? null);
+  const raudalLiveSource = $derived.by(() => {
+    const rb = currentPick?.raudal;
+    if (rb?.source) {
+      return {
+        kind: rb.source,
+        label:
+          rb.source === "observed_station"
+            ? "Observado por estación"
+            : rb.source === "model_forecast"
+              ? "Pronóstico / modelo"
+              : "Sin señal",
+      };
+    }
+    const stations = liveSnapshot?.stations?.length
+      ? liveSnapshot.stations
+      : (mvpData?.stations ?? []);
+    const hasObserved = stations.some(
+      (s) =>
+        (s.severity === "storm" || s.severity === "rain") &&
+        Number(s.precip_mm) >= 5
+    );
+    return {
+      kind: hasObserved ? "observed_station" : "model_forecast",
+      label: hasObserved ? "Observado por estación" : "Pronóstico / modelo",
+    };
+  });
+  const raudalSenNearby = $derived.by(() => {
+    const ref = pickedPoint || mapView || { lon: -57.58, lat: -25.3 };
+    return senPoints
+      .map((p) => ({
+        ...p,
+        distKm: haversineKm(ref.lon, ref.lat, p.lon, p.lat),
+      }))
+      .sort((a, b) => a.distKm - b.distKm)
+      .slice(0, 3);
+  });
   const peakPick = $derived.by(() => {
     if (!pickerSeries.length) return null;
     return pickerSeries.reduce((best, item) => (item.threat > best.threat ? item : best));
@@ -1763,7 +1889,10 @@
     };
     await Promise.allSettled([
       load("/api/sources", (data) => { sources = data; }),
-      load("/api/stations/live", (data) => { liveSnapshot = data; }),
+      load("/api/stations/live", (data) => {
+        liveSnapshot = data;
+        syncRaudalTrail();
+      }),
       load("/api/goes/glm.json", (data) => {
         glmMeta = data;
         satGlmAvailable = (data?.n_flashes || 0) > 0;
@@ -1887,6 +2016,7 @@
 
     mvpData = loaded;
     dataFetchedAt = Date.now();
+    syncRaudalTrail();
     // Open on the step closest to the current time, not the cycle's +0 h.
     // A GFS 00Z cycle starts at 21:00 PY the previous day; +0 h is the model
     // initial time, not "now".
@@ -1904,7 +2034,10 @@
       const loadStations = async () => {
         try {
           const res = await fetch("/api/stations/live");
-          if (res.ok) liveSnapshot = await res.json();
+          if (res.ok) {
+            liveSnapshot = await res.json();
+            syncRaudalTrail();
+          }
         } catch {
           /* keep the last snapshot */
         }
@@ -1943,6 +2076,7 @@
               eta_vectors: metaPayload.eta_vectors || mvpData.eta_vectors,
               lead_summaries: metaPayload.lead_summaries || mvpData.lead_summaries,
             };
+            syncRaudalTrail();
           }
         } catch {
           /* keep the last live payload */
@@ -1959,7 +2093,8 @@
           const res = await fetch("/api/reports?format=geojson");
           if (res.ok) {
             const payload = await res.json();
-            recentReports = payload.features || [];
+            recentReports = normalizeReportsPayload(payload);
+            syncRaudalTrail();
           }
         } catch {
           /* reports are optional */
@@ -1967,6 +2102,26 @@
       };
       loadReports();
       reportsTimer = setInterval(loadReports, 60000);
+      try {
+        const senRes = await fetch("/data/raudal_sen_points.geojson");
+        if (senRes.ok) {
+          const payload = await senRes.json();
+          senPoints = (payload.features || [])
+            .map((f) => {
+              const coords = f.geometry?.coordinates || [];
+              const p = f.properties || {};
+              if (!Number.isFinite(Number(coords[0])) || !Number.isFinite(Number(coords[1]))) return null;
+              return { ...p, lon: Number(coords[0]), lat: Number(coords[1]) };
+            })
+            .filter(Boolean);
+        }
+      } catch {
+        /* optional reference points */
+      }
+      // Age/prune the trail every minute even if no station/report poll lands.
+      trailTimer = setInterval(() => {
+        syncRaudalTrail();
+      }, 60000);
     }
 
     // Keep the clock-based labels and the auto-follow state fresh even in
@@ -1992,6 +2147,7 @@
     if (nowcastTimer) clearInterval(nowcastTimer);
     if (nwpTimer) clearInterval(nwpTimer);
     if (followTimer) clearInterval(followTimer);
+    if (trailTimer) clearInterval(trailTimer);
     if (shareTimer) clearTimeout(shareTimer);
     if (slowBootTimer) clearTimeout(slowBootTimer);
     if (activeFrameLoadTimer) clearTimeout(activeFrameLoadTimer);
@@ -2058,6 +2214,7 @@
   {goesMotion}
   {liveSnapshot}
   reports={recentReports}
+  raudalTrail={raudalTrailFeatures}
   {reportsVisible}
   {pickedPoint}
   {raudalPointsVisible}
@@ -2147,6 +2304,9 @@
   >
     <span style="width:7px;height:7px;border-radius:50%;background:{hoverReadout.color};"></span>
     <strong>{hoverReadout.summary}</strong>
+    {#if hoverReadout.sourceLabel}
+      <span class="hover-source">{hoverReadout.sourceLabel} · {hoverReadout.validLabel} PY</span>
+    {/if}
     <span style="color:var(--muted);">{hoverReadout.coords}</span>
   </div>
 {/if}
@@ -2250,6 +2410,72 @@
           </div>
         {/each}
       </div>
+      {#if layer === "flash_flood"}
+        <div class="raudal-mini" role="region" aria-label="Panel rápido de raudal">
+          <div class="raudal-mini-head">
+            <strong>🌊 Raudal · Asunción y Gran Asunción</strong>
+            <span class="raudal-mini-update mono-num">Act. {raudalUpdatedLabel} PY</span>
+          </div>
+          <div class="raudal-metro-chips" role="group" aria-label="Ir a una ciudad de Gran Asunción">
+            {#each RAUDAL_METRO_PLACES as place (place.id)}
+              <button type="button" class="raudal-chip" onclick={() => focusRaudalPlace(place)}>
+                {place.label}
+              </button>
+            {/each}
+          </div>
+          <div class="raudal-mini-grid">
+            <span><b>Fuente:</b> {raudalLiveSource.label}</span>
+            <span><b>Estela 90 min:</b> {raudalTrailCount} señal{raudalTrailCount === 1 ? "" : "es"}</span>
+          </div>
+          {#if raudalTrail.length}
+            <div class="raudal-mini-list">
+              <b>Señales recientes:</b>
+              {#each raudalTrail.slice(0, 3) as item (item.key)}
+                <span>• {item.label} · {item.value_text} · hace {item.age_min} min</span>
+              {/each}
+            </div>
+          {/if}
+          <div class="raudal-mini-list">
+            <b>Últimos reportes:</b>
+            {#if raudalReportsRecent.length}
+              {#each raudalReportsRecent as r (r.id || `${r.timestamp_utc}-${r.locality}`)}
+                <span>
+                  • {r.locality || r.dept_id || "Paraguay"} · {r.severity || "reportado"}
+                  {r.water_depth_cm ? ` · ${r.water_depth_cm} cm` : ""}
+                  {r.impassable ? " · intransitable" : ""}
+                  {r.ageMin != null ? ` · hace ${r.ageMin} min` : ""}
+                </span>
+              {/each}
+            {:else}
+              <span class="raudal-mini-muted">Sin reportes recientes de raudal.</span>
+            {/if}
+          </div>
+          <div class="raudal-mini-list">
+            <b>Puntos críticos SEN cerca:</b>
+            {#if raudalSenNearby.length}
+              {#each raudalSenNearby as p (p.id || p.name)}
+                <button
+                  type="button"
+                  class="raudal-mini-link"
+                  onclick={() => {
+                    if (domain !== "focus_py") domain = "focus_py";
+                    flyTo(p.lon, p.lat, 11.5);
+                    selectPoint(p.lon, p.lat, `⚠️ Punto crítico SEN: ${p.name}`, p);
+                  }}
+                >
+                  • {p.name} · {p.distKm.toFixed(1)} km
+                </button>
+              {/each}
+            {:else}
+              <span class="raudal-mini-muted">Cargando puntos críticos…</span>
+            {/if}
+          </div>
+          <div class="raudal-mini-actions">
+            <button type="button" class="bm-tab" onclick={() => openReportHere("raudal")}>🌊 Reportar raudal</button>
+            <button type="button" class="bm-tab" onclick={() => openReportHere("sin_raudal")}>✅ Sin raudal</button>
+          </div>
+        </div>
+      {/if}
       <p class="decision-foot">
         {decisionSummary.consensus} · Índices experimentales, no calibrados. No es aviso oficial.
         <a href="https://www.meteorologia.gov.py/avisos/" target="_blank" rel="noopener">Avisos oficiales DMH-DINAC ↗</a>

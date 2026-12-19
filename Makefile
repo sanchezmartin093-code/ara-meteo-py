@@ -145,6 +145,9 @@ raudal-pilot-test:
 raudal-pilot:
 	python3 scripts/import_raudal_pilot.py
 
+raudal-gran-asuncion:
+	python3 scripts/build_raudal_gran_asuncion.py
+
 raudal-kernel-test:
 	cd web && npm run test:raudal
 

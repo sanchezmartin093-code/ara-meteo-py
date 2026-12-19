@@ -126,6 +126,41 @@ calibrated probabilities.
   and raudal are computed. IFS `tp` param 228 documented as metres -> mm is an
   explicit `unit_assumed` conversion (the Open Data GRIB lacks a unit string).
 
+### 2.2 What changed on 2026-12-19 (persistence, Gran Asunción corridors)
+
+- **90-minute observed-burst persistence in the live engine.** `RainHistory`
+  now exposes `recent_burst(id, now, 90 min)`: the peak gauge accumulation in
+  the trailing 90 min. The live assimilation reuses that peak when the current
+  station value drops, with a linear decay from 1.0 at ≤15 min to 0.5 at 90 min.
+  A burst-only station (now normal/dry) forces `rain_mmh` and `flash_flood`
+  using the static Asunción/Gran Asunción susceptibility, but never inflates the
+  convective (`storm`) or `rain` probability fields. This keeps a gauge-confirmed
+  raudal signal from vanishing between polls or model cycles, and is a transparent
+  temporal prior — not a calibrated probability.
+- **Client-side ghost trail (90 min).** The PWA keeps recent heavy-burst stations
+  (≥5 mm/10 min) and moderated citizen `raudal` reports in `localStorage` for up to
+  90 min and draws them as a fading halo (`Estela observada 90 min`) on the Raudal
+  layer. It updates every minute and survives reloads. The point breakdown reports
+  `observed_station` vs `model_forecast`, and the hover readout shows the source and
+  valid time on desktop.
+- **Gran Asunción priority-street corridors.** `scripts/build_raudal_gran_asuncion.py`
+  extracts OSM motorway/trunk/primary/secondary ways for Asunción + Gran Asunción
+  (14 municipalities, 4 400 corridor chunks) and feeds them to the same 1D street
+  kernel as the Mburicaó pilot. Width, slope and CN are explicitly road-class
+  proxies (`data_quality=corridor_class_proxy`); this is not a 100–250 m hydraulic
+  susceptibility raster and not an official warning. The national engine still uses
+  the 165×165 static susceptibility grid.
+- **Raudal mini panel and quick access.** Selecting Raudal shows the last update
+  time, observed/forecast source, 90-min trail signals, latest raudal reports and
+  nearest SEN critical points, plus one-tap chips for Asunción, Luque, San Lorenzo,
+  Lambaré, Fernando de la Mora, Ñemby, Villa Elisa, Mariano Roque Alonso, Capiatá
+  and Itauguá. The legend now uses action labels (Prestá atención / Preparate /
+  Resguardate).
+- **Calibration status remains gated.** The 31-event media catalog and 4 screening
+  crosswalk rows still do not meet the formal R2 event-truth gate
+  (`calibration_ready=false`). The 2026-12-18/19 Luque/San Lorenzo replay is a
+  regression test of observed assimilation, not a threshold fit.
+
 Static grid commands:
 
 ```bash

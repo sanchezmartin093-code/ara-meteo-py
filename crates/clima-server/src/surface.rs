@@ -253,6 +253,12 @@ struct RainSample {
     mm: f64,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct RecentBurst {
+    pub mm: f64,
+    pub age_min: f64,
+}
+
 impl RainHistory {
     pub fn record(&mut self, id: &str, obs_epoch: u64, mm: f64) {
         // A single 10-min sample above 100 mm is physically implausible and
@@ -301,6 +307,26 @@ impl RainHistory {
             }
         }
         self.series.retain(|_, q| !q.is_empty());
+    }
+
+    /// Peak 10-min accumulation for a station inside the recent window. A
+    /// gauge-confirmed urban burst can take 30-120 min to drain; keeping the
+    /// peak for up to 90 min (with a documented decay in the hazard pass)
+    /// prevents the raudal signal from vanishing between station polls or
+    /// when the gauge drops below storm severity.
+    pub fn recent_burst(&self, id: &str, now_epoch: u64, window_sec: u64) -> Option<RecentBurst> {
+        let q = self.series.get(id)?;
+        let cutoff = now_epoch.saturating_sub(window_sec);
+        let upper = now_epoch.saturating_add(600);
+        let best = q
+            .iter()
+            .filter(|s| s.epoch >= cutoff && s.epoch <= upper && s.mm.is_finite() && s.mm >= 1.0)
+            .max_by(|a, b| a.mm.total_cmp(&b.mm))?;
+        let age_min = now_epoch.saturating_sub(best.epoch) as f64 / 60.0;
+        Some(RecentBurst {
+            mm: best.mm,
+            age_min,
+        })
     }
 
     /// Number of archived samples in the last 24 h.
@@ -1166,6 +1192,26 @@ mod tests {
         rain.record("CEN01", t - 7_200, 12.0);
         assert_eq!(rain.total_24h("CEN01", t), Some(19.0));
         assert_eq!(rain.samples_24h("CEN01", t), 2);
+    }
+
+    #[test]
+    fn test_rain_archive_recent_burst_window() {
+        let mut rain = RainHistory::default();
+        let t = 1_797_000_000u64;
+        rain.record("LUQUE", t - 7_000, 22.8); // 116 min ago, outside 90 min
+        assert!(rain.recent_burst("LUQUE", t, 90 * 60).is_none());
+        rain.record("LUQUE", t - 5_400, 16.0);
+        let burst = rain.recent_burst("LUQUE", t, 90 * 60).expect("recent burst");
+        assert!((burst.mm - 16.0).abs() < 1e-9);
+        assert!((burst.age_min - 90.0).abs() < 1e-9);
+        // A later smaller sample must not replace the peak inside the window.
+        rain.record("LUQUE", t - 600, 0.9);
+        let peak = rain.recent_burst("LUQUE", t, 90 * 60).expect("peak");
+        assert!((peak.mm - 16.0).abs() < 1e-9);
+        assert!((peak.age_min - 90.0).abs() < 1e-9);
+        // Dry stations return None.
+        rain.record("DRY", t - 300, 0.0);
+        assert!(rain.recent_burst("DRY", t, 90 * 60).is_none());
     }
 
     #[test]

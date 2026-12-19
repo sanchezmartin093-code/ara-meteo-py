@@ -52,7 +52,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use surface::{LiveStationsSnapshot, PressureHistory, RainHistory};
+use surface::{LiveStationsSnapshot, PressureHistory, RainHistory, RecentBurst};
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
@@ -866,11 +866,29 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
             out.eta_vectors = dyn_vecs;
         }
 
-        // 2. Assimilate live storm/rain stations into +0h and +1h frames
+        // 2. Assimilate live storm/rain stations plus recent gauge-confirmed
+        //    bursts (90-min raudal persistence) into +0h and +1h frames.
+        let recent_bursts: BTreeMap<String, RecentBurst> = {
+            let now_epoch = current_epoch_secs();
+            let rh = state.rain_history.read().await;
+            live.stations
+                .iter()
+                .filter_map(|st| {
+                    rh.recent_burst(&st.id, now_epoch, 90 * 60)
+                        .map(|b| (st.id.clone(), b))
+                })
+                .collect()
+        };
         let active_obs: Vec<_> = live
             .stations
             .iter()
-            .filter(|st| st.severity == "storm" || st.severity == "rain")
+            .filter(|st| {
+                st.severity == "storm"
+                    || st.severity == "rain"
+                    || recent_bursts
+                        .get(&st.id)
+                        .is_some_and(|b| b.mm >= 5.0 && b.age_min <= 90.0)
+            })
             .collect();
 
         if !active_obs.is_empty() {
@@ -885,6 +903,7 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
                 300.0,
                 obs_motion,
                 state.raudal_susceptibility.as_ref(),
+                Some(&recent_bursts),
             );
             // Finer ~35 km local radius into the high-res Paraguay grid
             assimilate_grid_with_susceptibility(
@@ -895,6 +914,7 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
                 100.0,
                 obs_motion,
                 state.raudal_susceptibility.as_ref(),
+                Some(&recent_bursts),
             );
         }
     }
@@ -960,7 +980,7 @@ async fn live_mvp_signature(state: &AppState) -> String {
     };
     format!(
         "{nwp_sig}#{live_sig}#{goes_sig}#{motion_sig}#{}",
-        current_epoch_secs() / 3600
+        current_epoch_secs() / 1800
     )
 }
 
@@ -2049,6 +2069,7 @@ fn assimilate_grid(
         cutoff_km,
         obs_motion,
         None,
+        None,
     );
 }
 
@@ -2060,6 +2081,7 @@ fn assimilate_grid_with_susceptibility(
     cutoff_km: f64,
     obs_motion: Option<(f64, f64)>,
     susceptibility: Option<&RaudalSusceptibility>,
+    recent_bursts: Option<&BTreeMap<String, surface::RecentBurst>>,
 ) {
     let [w, s, e, n] = grid.bbox;
     let nx = grid.nx;
@@ -2138,7 +2160,32 @@ fn assimilate_grid_with_susceptibility(
                         continue;
                     }
                     let weight = (-0.5 * (d_km / sigma_km).powi(2)).exp();
-                    if st.severity == "storm" || st.severity == "rain" {
+                    let is_active = st.severity == "storm" || st.severity == "rain";
+                    // Temporal persistence: a gauge-confirmed burst remains an
+                    // observed forcing for up to 90 min, decaying linearly from
+                    // 1.0 (<=15 min) to 0.5 at 90 min. This prevents the raudal
+                    // signal from disappearing between polls or when the gauge
+                    // drops below storm severity.
+                    let current_precip = st.precip_mm.unwrap_or(0.0).clamp(0.0, 100.0);
+                    let (obs_precip, burst_age) = recent_bursts
+                        .and_then(|m| m.get(&st.id))
+                        .filter(|b| b.age_min <= 90.0 && b.mm.is_finite() && b.mm > 0.0)
+                        .map(|b| {
+                            let decay = if b.age_min <= 15.0 {
+                                1.0
+                            } else {
+                                (1.0 - 0.5 * ((b.age_min - 15.0) / 75.0).clamp(0.0, 1.0))
+                                    .clamp(0.5, 1.0)
+                            };
+                            let eff = b.mm * decay;
+                            if eff > current_precip {
+                                (eff, Some(b.age_min))
+                            } else {
+                                (current_precip, None)
+                            }
+                        })
+                        .unwrap_or((current_precip, None));
+                    if is_active {
                         let (storm_target, rain_target, weight) =
                             match (st.severity.as_str(), consensus >= 2) {
                                 ("storm", true) => (92.0, 86.0, weight),
@@ -2154,53 +2201,62 @@ fn assimilate_grid_with_susceptibility(
                             (frame.rain[idx] as f64 * (1.0 - weight) + rain_target * weight).round()
                                 as u8,
                         );
-                        // A gauge-confirmed 10-min accumulation also forces the
-                        // physical rain rate (mm/h) and the urban flash-flood
-                        // index, which otherwise only see the NWP/GEFS fields.
-                        let obs_rate = (st.precip_mm.unwrap_or(0.0).clamp(0.0, 100.0) * 6.0) as f32;
-                        if obs_rate > 0.0 {
-                            if let Some(ref mut arr) = frame.rain_mmh {
-                                if arr.len() == nx * ny {
-                                    let blended = arr[idx] as f64 * (1.0 - weight)
-                                        + obs_rate as f64 * weight;
-                                    if blended > arr[idx] as f64 {
-                                        arr[idx] = blended as f32;
-                                    }
-                                }
-                            }
-                            if frame.flash_flood.len() == nx * ny {
-                                let p15 = (obs_rate / 15.0).clamp(0.0, 1.0);
-                                let p30 = (obs_rate / 30.0).clamp(0.0, 1.0);
-                                // Use the same static Asunción / Gran Asunción
-                                // (and CDE) DEM/WorldCover susceptibility grid
-                                // as the NWP pass; these pixels are observed
-                                // impacts, so they must not fall back to the
-                                // coarse legacy Gaussian when static data exist.
-                                let urban_w = susceptibility
-                                    .and_then(|s| s.at(lon, lat))
-                                    .map(|static_w| {
-                                        static_w.max(raudal_hotspot_weight(lon, lat) as f32)
-                                    })
-                                    .unwrap_or_else(|| urban_basin_weight(lon, lat) as f32);
-                                let risk = compute_raudal_risk(RaudalInputs {
-                                    ens_rain_15mm: p15,
-                                    ens_rain_30mm: p30,
-                                    antecedent_rain_24h_mm: st
-                                        .rain_24h_mm
-                                        .unwrap_or(0.0)
-                                        .clamp(0.0, 500.0) as f32,
-                                    urban_basin_weight: urban_w,
-                                    wrf_rain_mmh: 0.0,
-                                });
-                                let target = (risk * 100.0).clamp(0.0, 100.0) as f64;
-                                let blended = frame.flash_flood[idx] as f64 * (1.0 - weight)
-                                    + target * weight;
-                                if blended > frame.flash_flood[idx] as f64 {
-                                    frame.flash_flood[idx] = blended.round().clamp(0.0, 255.0) as u8;
+                    }
+                    // A gauge-confirmed 10-min accumulation (or a recent burst
+                    // inside its 90-min persistence window) forces the physical
+                    // rain rate and the urban flash-flood index, which otherwise
+                    // only see the NWP/GEFS fields. A burst-only station does
+                    // not inflate the convective/rain probability fields.
+                    let obs_rate = (obs_precip * 6.0) as f32;
+                    if (is_active || burst_age.is_some()) && obs_rate > 0.0 {
+                        let hazard_weight = if is_active { weight } else { weight * 0.85 };
+                        if let Some(ref mut arr) = frame.rain_mmh {
+                            if arr.len() == nx * ny {
+                                let blended = arr[idx] as f64 * (1.0 - hazard_weight)
+                                    + obs_rate as f64 * hazard_weight;
+                                if blended > arr[idx] as f64 {
+                                    arr[idx] = blended as f32;
                                 }
                             }
                         }
-                    } else if st.severity == "normal" && st.precip_mm.unwrap_or(0.0) <= 0.0 {
+                        if frame.flash_flood.len() == nx * ny {
+                            let p15 = (obs_rate / 15.0).clamp(0.0, 1.0);
+                            let p30 = (obs_rate / 30.0).clamp(0.0, 1.0);
+                            // Use the same static Asunción / Gran Asunción (and
+                            // CDE) DEM/WorldCover susceptibility grid as the NWP
+                            // pass; these pixels are observed impacts, so they
+                            // must not fall back to the coarse legacy Gaussian
+                            // when static data exist.
+                            let urban_w = susceptibility
+                                .and_then(|s| s.at(lon, lat))
+                                .map(|static_w| {
+                                    static_w.max(raudal_hotspot_weight(lon, lat) as f32)
+                                })
+                                .unwrap_or_else(|| urban_basin_weight(lon, lat) as f32);
+                            let risk = compute_raudal_risk(RaudalInputs {
+                                ens_rain_15mm: p15,
+                                ens_rain_30mm: p30,
+                                antecedent_rain_24h_mm: st
+                                    .rain_24h_mm
+                                    .unwrap_or(0.0)
+                                    .clamp(0.0, 500.0) as f32,
+                                urban_basin_weight: urban_w,
+                                wrf_rain_mmh: 0.0,
+                            });
+                            let target = (risk * 100.0).clamp(0.0, 100.0) as f64;
+                            let blended = frame.flash_flood[idx] as f64 * (1.0 - hazard_weight)
+                                + target * hazard_weight;
+                            if blended > frame.flash_flood[idx] as f64 {
+                                frame.flash_flood[idx] =
+                                    blended.round().clamp(0.0, 255.0) as u8;
+                            }
+                        }
+                    }
+                    if !is_active
+                        && st.severity == "normal"
+                        && current_precip <= 0.0
+                        && burst_age.is_none()
+                    {
                         // Negative assimilation: a dry station inside a falsely
                         // alarmed NWP cell must be allowed to reduce it.
                         let factor = (1.0 - 0.35 * weight).clamp(0.0, 1.0);
