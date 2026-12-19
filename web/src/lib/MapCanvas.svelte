@@ -289,6 +289,7 @@
   function createPulseMarkerEl() {
     const el = document.createElement("div");
     el.className = "precision-pin";
+    el.title = "Punto seleccionado — tu resumen del mapa";
     el.innerHTML = '<span class="pin-pulse"></span><span class="pin-core"></span>';
     return el;
   }
@@ -349,6 +350,7 @@
     } else {
       pickerMarker.setLngLat([point.lon, point.lat]);
     }
+    pickerMarker?.getElement?.().setAttribute?.("title", `Punto seleccionado: ${point.label || `${point.lat.toFixed(2)}°, ${point.lon.toFixed(2)}°`}`);
     map.getSource("picked-ring")?.setData(makeCircleRing(point.lon, point.lat));
   }
 
@@ -1417,6 +1419,65 @@ map.addLayer(
         energy: "Energía",
       };
       const tooltips = [
+        {
+          id: "stations-circle",
+          html: (p) => {
+            const sev =
+              p.severity === "storm"
+                ? "Tormenta detectada"
+                : p.severity === "rain"
+                  ? "Lluvia detectada"
+                  : "Sin fenómeno severo";
+            const bits = [];
+            const temp = Number(p.temp_c);
+            if (Number.isFinite(temp)) bits.push(`Temp ${temp.toFixed(1)} °C`);
+            const gust = Number(p.gust_kmh);
+            const wind = Number(p.wind_kmh);
+            if (Number.isFinite(gust)) bits.push(`Ráfaga ${Math.round(gust)} km/h`);
+            else if (Number.isFinite(wind)) bits.push(`Viento ${Math.round(wind)} km/h`);
+            const precip = Number(p.precip_mm);
+            if (Number.isFinite(precip) && precip > 0) bits.push(`Lluvia ${precip.toFixed(1)} mm`);
+            const src =
+              p.source === "DMH_EMA"
+                ? "EMA DMH"
+                : p.source === "METAR"
+                  ? "METAR/ASOS"
+                  : p.source === "OMBG_UNA"
+                    ? "OMBG-UNA"
+                    : p.source || "";
+            return (
+              `<strong>📍 Estación meteorológica</strong><br>` +
+              `${escapeHtml(p.id || "")} · ${escapeHtml(p.name || "")}<br>` +
+              `<span>${escapeHtml(sev)}${bits.length ? ` · ${escapeHtml(bits.join(" · "))}` : ""}` +
+              `${src ? ` · ${escapeHtml(src)}` : ""} · observación en vivo, no pronóstico</span>`
+            );
+          },
+        },
+        {
+          id: "hydro-gauges-circle",
+          html: (p) => {
+            const statusText =
+              {
+                crecida_alta: "Crecida alta",
+                alerta: "Alerta",
+                vigilancia: "Vigilancia",
+                normal: "Normal",
+              }[p.status] ||
+              p.status ||
+              "Sin estado";
+            const discharge = Number(p.discharge_m3s);
+            const ratio = Number(p.anomaly_ratio);
+            const bits = [];
+            if (Number.isFinite(discharge)) bits.push(`caudal ${Math.round(discharge)} m³/s`);
+            if (Number.isFinite(ratio)) bits.push(`${ratio.toFixed(1)}× lo normal`);
+            return (
+              `<strong>🌊 Estación fluvial</strong><br>` +
+              `${escapeHtml(p.name || p.id || "")}<br>` +
+              `<span>${escapeHtml(p.river || "Río")} · ${escapeHtml(statusText)}` +
+              `${bits.length ? ` · ${escapeHtml(bits.join(" · "))}` : ""} · nivel de río, no aviso oficial</span>`
+            );
+          },
+        },
         {
           id: "raudals-circle",
           html: (p) =>

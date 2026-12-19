@@ -695,7 +695,11 @@
             <div class="legend-easy">
               <strong>Lectura fácil</strong>
               {#if satMeta.isLatest}
-                <p>Muestra nubes de tormenta reales captadas por satélite ({satMeta.relativeLabel.toLowerCase()}) y rayos detectados en vivo.</p>
+                <p>
+                  Muestra nubes de tormenta reales captadas por satélite
+                  ({satMeta.relativeLabel.toLowerCase()}) y rayos detectados en vivo. Se abre en la
+                  última imagen; usá <strong>Play/Bucle</strong> para ver la tendencia.
+                </p>
               {:else}
                 <p>Cuadro histórico del <strong>{satMeta.dayLabel} {satMeta.pyTime} PY</strong> ({satMeta.relativeLabel.toLowerCase()}).</p>
               {/if}

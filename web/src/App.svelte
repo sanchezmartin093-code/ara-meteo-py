@@ -61,42 +61,6 @@
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
   let stationsVisible = $state(true);
-  let liveObsDismissed = $state(false);
-  const WX_LABELS = {
-    TSRA: "tormenta con lluvia",
-    "+TSRA": "tormenta fuerte con lluvia",
-    "-TSRA": "tormenta leve con lluvia",
-    TS: "tormenta eléctrica",
-    VCTS: "tormenta en cercanías",
-    "+RA": "lluvia fuerte",
-    RA: "lluvia",
-    SHRA: "chaparrones",
-  };
-  const liveStormBanner = $derived.by(() => {
-    const list = liveSnapshot?.stations || [];
-    if (!list.length) return null;
-    const pyStorms = list.filter(
-      (s) => s.severity === "storm" && s.lat >= -28.0 && s.lat <= -19.0 && s.lon >= -63.0 && s.lon <= -53.5
-    );
-    if (!pyStorms.length) return null;
-    // Prefer stations with active rain/thunderstorm near Central/Asunción or highest gust.
-    const ranked = [...pyStorms].sort((a, b) => {
-      const aTsra = String(a.wx || "").includes("TSRA") ? 2 : 0;
-      const bTsra = String(b.wx || "").includes("TSRA") ? 2 : 0;
-      const aSgas = a.id === "SGAS" ? 3 : 0;
-      const bSgas = b.id === "SGAS" ? 3 : 0;
-      return (bTsra + bSgas) - (aTsra + aSgas) || (Number(b.gust_kmh || 0) - Number(a.gust_kmh || 0));
-    });
-    const top = ranked[0];
-    const wxText = WX_LABELS[String(top.wx || "").trim()] || top.wx || "tormenta reportada";
-    const gust = Number(top.gust_kmh);
-    const gustText = Number.isFinite(gust) && gust > 0 ? ` · ${Math.round(gust)} km/h` : "";
-    const more = pyStorms.length > 1 ? ` (+${pyStorms.length - 1})` : "";
-    return {
-      station: top,
-      text: `En vivo: ${top.id} · ${wxText}${gustText}${more}`,
-    };
-  });
   let reportsVisible = $state(true);
   let aedesVisible = $state(false);
   let hydroVisible = $state(false);
@@ -1024,11 +988,13 @@
 
   const decisionSummary = $derived.by(() => {
     if (!mvpData) return null;
+    const placeKind = pickedPoint ? "picked" : activeSavedDept ? "saved" : "default";
     const place = pickedPoint
       ? { label: pickedPoint.label || "Punto seleccionado", lon: pickedPoint.lon, lat: pickedPoint.lat }
       : activeSavedDept
         ? { label: activeSavedDept.name, lon: activeSavedDept.lon, lat: activeSavedDept.lat }
         : { label: "Asunción", lon: -57.635, lat: -25.282 };
+    const regionDept = nearestDepartment(place.lon, place.lat);
     const { grid, frame } = getBestGridForPoint(mvpData, activeHour, place.lon, place.lat);
     if (!frame) return null;
     const rain = Math.round(sampleGridValue(frame.rain, grid, place.lon, place.lat) * 100);
@@ -1159,6 +1125,8 @@
         : "Grilla base";
     return {
       place: place.label,
+      placeKind,
+      regionLabel: `${regionDept.name} (${regionDept.region})`,
       rain,
       wind,
       storm,
@@ -1396,13 +1364,11 @@
         if (Number.isFinite(cadence) && cadence > 0) satCadenceMin = cadence;
         if (Array.isArray(data.frames)) {
           satPreloaded = new Set();
+          stopSatPlay();
           satFrames = data.frames;
-          if (satFrameIdx < 0 || satFrameIdx >= satFrames.length) {
-            satFrameIdx = Math.max(0, satFrames.length - 1);
-          }
-          if (satFrames.length > 1 && !satPlaying && satVisible) {
-            toggleSatPlay();
-          }
+          // Always open on the newest available frame; the user can press
+          // Play/Bucle to animate the trend from there.
+          satFrameIdx = Math.max(0, satFrames.length - 1);
         }
       }
       if (motionRes?.ok) {
@@ -1471,7 +1437,9 @@
     }
     satVisible = !satVisible;
     if (satVisible) {
+      stopSatPlay();
       layersOpen = true;
+      if (satFrames.length) satFrameIdx = satFrames.length - 1;
       void loadSatFrames();
     } else {
       stopSatPlay();
@@ -2213,27 +2181,6 @@
   </div>
 </header>
 
-{#if liveStormBanner && !liveObsDismissed && !satVisible}
-  <div class="live-obs-pill" role="status" aria-live="polite">
-    <span class="live-obs-dot" aria-hidden="true"></span>
-    <span class="live-obs-text">{liveStormBanner.text}</span>
-    <button
-      type="button"
-      class="live-obs-btn"
-      onclick={() => {
-        if (!satVisible) toggleSatellite();
-      }}
-      title="Activar satélite GOES-19 e IR en tiempo real"
-    >Satélite</button>
-    <button
-      type="button"
-      class="live-obs-close"
-      onclick={() => (liveObsDismissed = true)}
-      aria-label="Cerrar aviso en vivo"
-    >×</button>
-  </div>
-{/if}
-
   <div class="sr-only" aria-live="polite">
   {#if decisionSummary}
     Resumen para {decisionSummary.place}: {decisionSummary.level.label}.
@@ -2245,13 +2192,15 @@
   <aside
     class="decision-card"
     class:collapsed={!decisionOpen}
-    aria-label="Resumen ciudadano para decidir"
+    aria-label={`Resumen ciudadano para decidir · ${decisionSummary.place} (${decisionSummary.regionLabel})`}
     style="border-left-color:{decisionSummary.level.color};"
   >
     {#if decisionOpen}
       <div class="decision-head">
         <div>
-          <span class="decision-kicker">¿Qué hago ahora? · Para {decisionSummary.place} · válido {decisionSummary.when} PY</span>
+          <span class="decision-kicker">
+            ¿Qué hago ahora? · Para {decisionSummary.place}{decisionSummary.placeKind === "default" ? " (punto por defecto)" : ""} · {decisionSummary.regionLabel} · válido {decisionSummary.when} PY
+          </span>
           <strong class="decision-level" style="color:{decisionSummary.level.color};">
             {decisionSummary.level.label}
           </strong>
@@ -2278,6 +2227,18 @@
         {decisionSummary.consensus} · Índices experimentales, no calibrados. No es aviso oficial.
         <a href="https://www.meteorologia.gov.py/avisos/" target="_blank" rel="noopener">Avisos oficiales DMH-DINAC ↗</a>
       </p>
+      <details class="decision-method">
+        <summary>¿Para qué región y cómo se calcula?</summary>
+        <p>
+          Este resumen es para <strong>{decisionSummary.place}</strong> ({decisionSummary.regionLabel}),
+          no para todo el país. Se calcula con la celda de la grilla del modelo que contiene ese punto
+          para la hora seleccionada (+{activeHour} h): toma el máximo de lluvia intensa, ráfagas,
+          convección, granizo y raudal en índices 0–100 sin calibrar y muestra la acción preventiva
+          correspondiente. {#if decisionSummary.placeKind === "default"}Como no elegiste un punto, se usa
+          <strong>Asunción por defecto</strong>; tocá el mapa para consultar otra zona.{:else}Tocá otro
+          punto del mapa para cambiar la zona.{/if}
+        </p>
+      </details>
       <div class="decision-actions">
         <button
           type="button"
@@ -2303,8 +2264,8 @@
         type="button"
         class="decision-compact-btn"
         onclick={expandDecision}
-        aria-label={`Expandir resumen ciudadano de ${decisionSummary.place}: ${decisionSummary.level.label}`}
-        title={`Ver resumen ciudadano · ${decisionSummary.place}`}
+        aria-label={`Expandir resumen ciudadano de ${decisionSummary.place} (${decisionSummary.regionLabel}): ${decisionSummary.level.label}`}
+        title={`Ver resumen ciudadano · ${decisionSummary.place} (${decisionSummary.regionLabel})`}
       >
         <span class="decision-dot" style="background:{decisionSummary.level.color};" aria-hidden="true"></span>
         <strong style="color:var(--text);font-weight:600;">{decisionSummary.level.short}</strong>
