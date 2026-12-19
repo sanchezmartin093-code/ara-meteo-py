@@ -259,8 +259,13 @@ def main() -> int:
         and isinstance(assistant, dict)
         and assistant.get("ok") is True
         and assistant.get("shadow_mode") is True
-        and assistant.get("provider") == "opencode_go",
-        f"HTTP {status} configured={assistant.get('configured') if isinstance(assistant, dict) else None}",
+        and assistant.get("provider") == "opencode_go"
+        and assistant.get("storage") == "sqlite_wal"
+        and isinstance(assistant.get("guardrails"), dict)
+        and assistant["guardrails"].get("prompt_injection") is True
+        and assistant["guardrails"].get("output_policy") is True,
+        f"HTTP {status} configured={assistant.get('configured') if isinstance(assistant, dict) else None} "
+        f"storage={assistant.get('storage') if isinstance(assistant, dict) else None}",
     )
 
     status, headers, body = fetch(base + "/api/alerts.json", args.timeout)

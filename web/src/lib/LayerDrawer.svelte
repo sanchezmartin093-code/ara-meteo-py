@@ -85,7 +85,16 @@
   let tooltipTop = $state(58);
   let hoveredAction = $state(null);
   let actionTooltipTop = $state(58);
+  function hoverTooltipsAvailable() {
+    return (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function" ||
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches
+    );
+  }
   function showTooltip(key, event) {
+    if (!hoverTooltipsAvailable()) return;
+    if (event?.type === "focus" && !event.currentTarget?.matches?.(":focus-visible")) return;
     hoveredAction = null;
     hoveredLayer = key;
     const rect = event.currentTarget?.getBoundingClientRect();
@@ -100,7 +109,9 @@
   // Action buttons are passed in as a snippet; delegate hover/focus so they
   // share the exact same description tooltip as the layer buttons.
   function showActionTooltip(event) {
+    if (!hoverTooltipsAvailable()) return;
     const btn = event.target?.closest?.(".rail-btn");
+    if (event?.type === "focusin" && !btn?.matches?.(":focus-visible")) return;
     const title = btn?.dataset?.tipTitle;
     if (!btn || !title) return;
     hoveredLayer = null;
@@ -144,6 +155,8 @@
 
   // Selecting a layer activates it and opens its interpretation card; tapping the active layer toggles it.
   function selectLayer(next) {
+    hoveredLayer = null;
+    hoveredAction = null;
     if (layer === next) {
       layersOpen = !layersOpen;
     } else {

@@ -1,5 +1,5 @@
 <script>
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
 
   let {
     pickedPoint = null,
@@ -10,65 +10,194 @@
   } = $props();
 
   const STORAGE_KEY = "ara_assistant_session_v1";
-  const UI_EN =
-    typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("en");
-  const T = UI_EN
-    ? {
-        fab: "Assistant",
-        title: "Ára Alert Assistant",
-        subtitle: "FAQ + active point/hour · experimental",
-        context: "Context",
-        welcome:
-          "Hi. I can explain how Ára Alert works and interpret the selected point/hour. I am experimental and not an official DMH-DINAC service.",
-        placeholder: "Ask in English or español…",
-        send: "Send",
-        clear: "Clear",
-        close: "Close",
-        typing: "Thinking…",
-        loading: "Loading history…",
-        fallback: "Local FAQ",
-        ai: "AI",
-        footer:
-          "NOT OFFICIAL DMH-DINAC · Experimental answers; check /faq/ and official warnings.",
-        retention: "Conversation stored for 30 days. You can clear it at any time.",
-        clearConfirm: "Clear the conversation?",
-        error: "Could not get a reply. Please try again.",
-        errorHistory: "Could not load the conversation history.",
-        prompts: [
-          "Will it rain here?",
-          "What does convection mean?",
-          "How do I read the map?",
-          "Is this an official warning?",
-        ],
-      }
-    : {
-        fab: "Asistente",
-        title: "Asistente Ára Alert",
-        subtitle: "FAQ + punto/hora activo · experimental",
-        context: "Contexto",
-        welcome:
-          "Hola. Puedo explicarte cómo funciona Ára Alert e interpretar el punto y la hora seleccionados. Soy experimental y no soy un servicio oficial de la DMH-DINAC.",
-        placeholder: "Preguntá en español o English…",
-        send: "Enviar",
-        clear: "Borrar",
-        close: "Cerrar",
-        typing: "Pensando…",
-        loading: "Cargando historial…",
-        fallback: "FAQ local",
-        ai: "IA",
-        footer:
-          "NO OFICIAL DMH-DINAC · Respuestas experimentales; verificá /faq/ y los avisos oficiales.",
-        retention: "Conversación guardada 30 días. Podés borrarla cuando quieras.",
-        clearConfirm: "¿Borrar la conversación?",
-        error: "No se pudo obtener respuesta. Reintentá.",
-        errorHistory: "No se pudo cargar el historial de la conversación.",
-        prompts: [
-          "¿Va a llover aquí?",
-          "¿Qué significa convección?",
-          "¿Cómo leo el mapa?",
-          "¿Es un aviso oficial?",
-        ],
-      };
+  const DETAIL_KEY = "ara_assistant_detail_v1";
+  const LANG_KEY = "ara_assistant_lang_v1";
+
+  const T_ES = {
+    fab: "Asistente",
+    title: "Asistente Ára Alert",
+    subtitle: "FAQ + punto/hora activo · experimental",
+    context: "Contexto",
+    welcome:
+      "Hola. Puedo explicarte cómo funciona Ára Alert e interpretar el punto y la hora seleccionados. Soy experimental y no soy un servicio oficial de la DMH-DINAC.",
+    placeholder: "Preguntá en español, guaraní o English…",
+    send: "Enviar",
+    clear: "Borrar",
+    close: "Cerrar",
+    typing: "Pensando…",
+    loading: "Cargando historial…",
+    fallback: "FAQ local",
+    guardrail: "Protegido",
+    ai: "IA",
+    footer:
+      "NO OFICIAL DMH-DINAC · Respuestas experimentales; verificá /faq/ y los avisos oficiales.",
+    retention: "Conversación guardada 30 días. Podés borrarla cuando quieras.",
+    clearConfirm: "¿Borrar la conversación?",
+    error: "No se pudo obtener respuesta. Reintentá.",
+    errorHistory: "No se pudo cargar el historial de la conversación.",
+    prompts: [
+      "¿Me tengo que preocupar?",
+      "¿Va a llover fuerte?",
+      "¿Qué hago ahora?",
+      "¿Es un aviso oficial?",
+    ],
+    speak: "Escuchar",
+    stopSpeaking: "Detener lectura",
+    semaforo: "Semáforo",
+    semaforoVerde: "Verde",
+    semaforoAmarillo: "Amarillo",
+    semaforoNaranja: "Naranja",
+    semaforoRojo: "Rojo",
+    feedbackQuestion: "¿Se entendió?",
+    feedbackYes: "Sí",
+    feedbackNo: "No",
+    feedbackThanks: "¡Gracias! Lo vamos a revisar.",
+    feedbackReasonPrompt: "¿Qué parte no quedó clara?",
+    feedbackReasons: [
+      { value: "confusing", label: "Confusa" },
+      { value: "too_technical", label: "Muy técnica" },
+      { value: "missing_info", label: "Falta información" },
+      { value: "incorrect", label: "Incorrecta" },
+      { value: "other", label: "Otra" },
+    ],
+    feedbackSendError: "No se pudo enviar la valoración.",
+    detail: "Detalle",
+    detailSimple: "Simple",
+    detailTechnical: "Técnico",
+    languageTitle: "Idioma (guaraní piloto, revisión nativa pendiente)",
+  };
+
+  const T_EN = {
+    fab: "Assistant",
+    title: "Ára Alert Assistant",
+    subtitle: "FAQ + active point/hour · experimental",
+    context: "Context",
+    welcome:
+      "Hi. I can explain how Ára Alert works and interpret the selected point/hour. I am experimental and not an official DMH-DINAC service.",
+    placeholder: "Ask in English, español or guaraní…",
+    send: "Send",
+    clear: "Clear",
+    close: "Close",
+    typing: "Thinking…",
+    loading: "Loading history…",
+    fallback: "Local FAQ",
+    guardrail: "Guardrail",
+    ai: "AI",
+    footer:
+      "NOT OFFICIAL DMH-DINAC · Experimental answers; check /faq/ and official warnings.",
+    retention: "Conversation stored for 30 days. You can clear it at any time.",
+    clearConfirm: "Clear the conversation?",
+    error: "Could not get a reply. Please try again.",
+    errorHistory: "Could not load the conversation history.",
+    prompts: [
+      "Should I worry?",
+      "Will it rain hard?",
+      "What should I do now?",
+      "Is this an official warning?",
+    ],
+    speak: "Listen",
+    stopSpeaking: "Stop reading",
+    semaforo: "Traffic light",
+    semaforoVerde: "Green",
+    semaforoAmarillo: "Yellow",
+    semaforoNaranja: "Orange",
+    semaforoRojo: "Red",
+    feedbackQuestion: "Was it clear?",
+    feedbackYes: "Yes",
+    feedbackNo: "No",
+    feedbackThanks: "Thanks! We will review it.",
+    feedbackReasonPrompt: "What part was not clear?",
+    feedbackReasons: [
+      { value: "confusing", label: "Confusing" },
+      { value: "too_technical", label: "Too technical" },
+      { value: "missing_info", label: "Missing information" },
+      { value: "incorrect", label: "Incorrect" },
+      { value: "other", label: "Other" },
+    ],
+    feedbackSendError: "Could not send your feedback.",
+    detail: "Detail",
+    detailSimple: "Simple",
+    detailTechnical: "Technical",
+    languageTitle: "Language (Guaraní pilot, native review pending)",
+  };
+
+  const T_GN = {
+    fab: "Pytyvõhára",
+    title: "Ára Alert Pytyvõhára",
+    subtitle: "FAQ + tenda/ára · experimental",
+    context: "Contexto",
+    welcome:
+      "Mba'éichapa. Aipytyvõkuaa ndéve Ára Alert rehe ha amombe'úkuaa pe tenda ha ára reiporavóva. Che niko experimental, ndaha'éi DMH-DINAC marandu oficial.",
+    placeholder: "Eporandu español, guaraní térã English…",
+    send: "Mondo",
+    clear: "Mopotĩ",
+    close: "Mboty",
+    typing: "Aipensa…",
+    loading: "Aheka rembiasa…",
+    fallback: "FAQ local",
+    guardrail: "Protegido",
+    ai: "IA",
+    footer:
+      "NDAHA'ÉI DMH-DINAC OFICIAL · Ñe'ẽ experimental; ehecha /faq/ ha marandu oficial.",
+    retention: "Ñe'ẽ ñongatupy 30 ára. Ikatu remopotĩ araka'eve.",
+    clearConfirm: "¿Remopotĩ pe ñe'ẽ?",
+    error: "Ndajapokuaái respuesta. Eha'ã jey.",
+    errorHistory: "Ndajapokuaái rembiasa.",
+    prompts: [
+      "¿Ajekyhyje rangue?",
+      "¿Oúta ama vai?",
+      "¿Mba'épa ajapo ko'ága?",
+      "¿Marandu oficial piko?",
+    ],
+    speak: "Ñe'ẽ",
+    stopSpeaking: "Mboty ñe'ẽ",
+    semaforo: "Semáforo",
+    semaforoVerde: "Verde",
+    semaforoAmarillo: "Amarillo",
+    semaforoNaranja: "Naranja",
+    semaforoRojo: "Rojo",
+    feedbackQuestion: "¿Reentendépa?",
+    feedbackYes: "Héi",
+    feedbackNo: "Nahániri",
+    feedbackThanks: "Aguyje! Jahecháta jey.",
+    feedbackReasonPrompt: "¿Mba'épa ndojeentendéi porã?",
+    feedbackReasons: [
+      { value: "confusing", label: "Ndojekuaái porã" },
+      { value: "too_technical", label: "Hetáite técnico" },
+      { value: "missing_info", label: "Ndaipóri marandu" },
+      { value: "incorrect", label: "Ndoikói" },
+      { value: "other", label: "Ambue" },
+    ],
+    feedbackSendError: "Ndajapokuaái romondo.",
+    detail: "Detalle",
+    detailSimple: "Simple",
+    detailTechnical: "Técnico",
+    languageTitle: "Idioma (guaraní piloto, revisión nativa pendiente)",
+  };
+
+  function initialLang() {
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === "es" || saved === "gn" || saved === "en") return saved;
+    } catch {
+      /* private mode */
+    }
+    const nav = typeof navigator !== "undefined" ? String(navigator.language || "").toLowerCase() : "";
+    if (nav.startsWith("gn")) return "gn";
+    if (nav.startsWith("en")) return "en";
+    return "es";
+  }
+
+  function initialDetail() {
+    try {
+      return localStorage.getItem(DETAIL_KEY) === "technical" ? "technical" : "simple";
+    } catch {
+      return "simple";
+    }
+  }
+
+  let lang = $state(initialLang());
+  const T = $derived(lang === "en" ? T_EN : lang === "gn" ? T_GN : T_ES);
 
   let sessionId = $state("");
   let messages = $state([]);
@@ -81,15 +210,162 @@
   let listEl = $state(null);
   let inputEl = $state(null);
   let loadingPanel = $state(false);
+  let viewportHeight = $state(0);
+  let viewportBottom = $state(0);
+  let detailMode = $state(initialDetail());
+  let speakingIdx = $state(-1);
+  let speechAvailable =
+    typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+  let feedbackChoice = $state("");
+  let feedbackSent = $state(false);
+  let feedbackSending = $state(false);
+  let feedbackError = $state("");
+  const latestAssistantIndex = $derived.by(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === "assistant") return i;
+    }
+    return -1;
+  });
 
-  const LAYER_NAMES = {
-    threat: UI_EN ? "Combined threat" : "Amenaza",
-    rain: UI_EN ? "Rain" : "Lluvia",
-    storm: UI_EN ? "Storms" : "Tormentas",
-    wind_gust: UI_EN ? "Wind" : "Viento",
-    hail_proxy: UI_EN ? "Hail" : "Granizo",
-    flash_flood: UI_EN ? "Raudal" : "Raudal",
-  };
+  const LAYER_NAMES = $derived.by(() => {
+    if (lang === "en") {
+      return {
+        threat: "Combined threat",
+        rain: "Rain",
+        storm: "Storms",
+        wind_gust: "Wind",
+        hail_proxy: "Hail",
+        flash_flood: "Raudal",
+      };
+    }
+    if (lang === "gn") {
+      return {
+        threat: "Mba'e vai",
+        rain: "Ama",
+        storm: "Ara vai",
+        wind_gust: "Yvytu",
+        hail_proxy: "Amandau",
+        flash_flood: "Raudal",
+      };
+    }
+    return {
+      threat: "Amenaza",
+      rain: "Lluvia",
+      storm: "Tormentas",
+      wind_gust: "Viento",
+      hail_proxy: "Granizo",
+      flash_flood: "Raudal",
+    };
+  });
+
+  function cycleLanguage() {
+    const order = ["es", "gn", "en"];
+    lang = order[(order.indexOf(lang) + 1) % order.length];
+    try {
+      localStorage.setItem(LANG_KEY, lang);
+    } catch {
+      /* private mode */
+    }
+    stopSpeech();
+  }
+
+  function toggleDetail() {
+    detailMode = detailMode === "technical" ? "simple" : "technical";
+    try {
+      localStorage.setItem(DETAIL_KEY, detailMode);
+    } catch {
+      /* private mode */
+    }
+  }
+
+  function semaforoLabel(value) {
+    if (value === "verde") return T.semaforoVerde;
+    if (value === "amarillo") return T.semaforoAmarillo;
+    if (value === "naranja") return T.semaforoNaranja;
+    if (value === "rojo") return T.semaforoRojo;
+    return "";
+  }
+
+  function stopSpeech() {
+    if (speechAvailable && typeof window !== "undefined") {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        /* ignore */
+      }
+    }
+    speakingIdx = -1;
+  }
+
+  function speakMessage(text, idx) {
+    if (!speechAvailable || !text) return;
+    if (speakingIdx === idx) {
+      stopSpeech();
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(String(text));
+      utterance.lang = lang === "en" ? "en-US" : "es-PY";
+      utterance.rate = 0.95;
+      utterance.onend = () => {
+        if (speakingIdx === idx) speakingIdx = -1;
+      };
+      utterance.onerror = () => {
+        if (speakingIdx === idx) speakingIdx = -1;
+      };
+      speakingIdx = idx;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      speakingIdx = -1;
+    }
+  }
+
+  async function sendFeedback(rating, reason) {
+    if (feedbackSending || !sessionId) return;
+    feedbackSending = true;
+    feedbackError = "";
+    if (rating === "down") feedbackChoice = "down";
+    try {
+      const res = await fetch("/api/assistant/feedback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          session_id: sessionId,
+          rating,
+          reason,
+        }),
+      });
+      if (!res.ok) throw new Error("feedback");
+      feedbackSent = true;
+    } catch {
+      feedbackError = T.feedbackSendError;
+    } finally {
+      feedbackSending = false;
+    }
+  }
+
+  function syncAssistantViewport() {
+    if (typeof window === "undefined") return;
+    const vv = window.visualViewport;
+    const layoutHeight = Math.max(
+      document.documentElement?.clientHeight || 0,
+      window.innerHeight || 0
+    );
+    const height = vv?.height || window.innerHeight || 0;
+    const top = vv?.offsetTop || 0;
+    viewportHeight = Math.round(height);
+    viewportBottom = Math.round(Math.max(0, layoutHeight - (top + height)));
+  }
+
+  const assistantPanelStyle = $derived.by(() => {
+    if (!viewportHeight) return "";
+    const height = Math.max(
+      220,
+      Math.min(Math.round(viewportHeight * 0.78), Math.max(220, viewportHeight - 64))
+    );
+    return `--assistant-height:${height}px;--assistant-bottom:${viewportBottom}px;`;
+  });
 
   function makeSessionId() {
     try {
@@ -114,6 +390,18 @@
 
   onMount(() => {
     sessionId = readSessionId();
+    syncAssistantViewport();
+    window.addEventListener("resize", syncAssistantViewport);
+    window.visualViewport?.addEventListener("resize", syncAssistantViewport);
+    window.visualViewport?.addEventListener("scroll", syncAssistantViewport);
+  });
+
+  onDestroy(() => {
+    if (typeof window === "undefined") return;
+    window.removeEventListener("resize", syncAssistantViewport);
+    window.visualViewport?.removeEventListener("resize", syncAssistantViewport);
+    window.visualViewport?.removeEventListener("scroll", syncAssistantViewport);
+    stopSpeech();
   });
 
   // The trigger button lives in the unified map action rail; react to `open`
@@ -124,6 +412,7 @@
     if (isOpen && !wasOpen) {
       wasOpen = true;
       void (async () => {
+        syncAssistantViewport();
         await tick();
         inputEl?.focus();
         void loadStatus();
@@ -139,7 +428,9 @@
       return {
         lon: Number(pickedPoint.lon),
         lat: Number(pickedPoint.lat),
-        label: pickedPoint.label || (UI_EN ? "Selected point" : "Punto seleccionado"),
+        label:
+          pickedPoint.label ||
+          (lang === "en" ? "Selected point" : lang === "gn" ? "Tenda poravopyre" : "Punto seleccionado"),
       };
     }
     if (
@@ -155,9 +446,10 @@
     }
     return { lon: -57.635, lat: -25.282, label: "Asunción" };
   });
-  const contextLabel = $derived(
-    `${activePlace.label} · +${activeHour} h · ${LAYER_NAMES[layer] || layer}`
-  );
+  function contextLabelText() {
+    return `${activePlace.label} · +${activeHour} h · ${LAYER_NAMES[layer] || layer}`;
+  }
+  const contextLabel = $derived(contextLabelText());
   const configured = $derived(statusInfo ? Boolean(statusInfo.configured) : null);
 
   async function scrollToBottom() {
@@ -181,6 +473,7 @@
             content: m.content,
             created_utc: m.created_utc || "",
             source: m.source || (m.role === "user" ? "user" : "ai"),
+            semaforo: null,
           }));
         }
         historyLoaded = true;
@@ -209,11 +502,16 @@
   }
 
   function closePanel() {
+    stopSpeech();
     open = false;
   }
 
   async function clearConversation() {
     if (sending) return;
+    stopSpeech();
+    feedbackChoice = "";
+    feedbackSent = false;
+    feedbackError = "";
     const oldId = sessionId;
     sessionId = makeSessionId();
     try {
@@ -239,6 +537,10 @@
     const text = String(raw ?? input).trim();
     if (!text || sending || !sessionId) return;
     if (loadingHistory) await loadHistory();
+    stopSpeech();
+    feedbackChoice = "";
+    feedbackSent = false;
+    feedbackError = "";
     const previous = messages;
     const optimistic = {
       role: "user",
@@ -258,6 +560,8 @@
         body: JSON.stringify({
           session_id: sessionId,
           message: text,
+          locale: lang,
+          detail: detailMode,
           context: {
             lon: activePlace.lon,
             lat: activePlace.lat,
@@ -279,9 +583,11 @@
         if (res.status === 429) {
           errorMsg =
             data?.message ||
-            (UI_EN
+            (lang === "en"
               ? "Too many requests. Please wait a moment and try again."
-              : "Demasiadas consultas. Esperá un momento y volvé a intentar.");
+              : lang === "gn"
+                ? "Hetáma jerure. Eha'ã jey sapy'ami."
+                : "Demasiadas consultas. Esperá un momento y volvé a intentar.");
         } else {
           errorMsg = data?.message || T.error;
         }
@@ -294,6 +600,7 @@
           content: data.reply || "",
           created_utc: data.created_utc || new Date().toISOString(),
           source: data.source || "ai",
+          semaforo: data.easy_read?.resumen_general?.semaforo || null,
         },
       ];
       await scrollToBottom();
@@ -326,7 +633,7 @@
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return "";
     try {
-      return d.toLocaleTimeString(UI_EN ? "en-US" : "es-PY", {
+      return d.toLocaleTimeString(lang === "en" ? "en-US" : "es-PY", {
         hour: "2-digit",
         minute: "2-digit",
         timeZone: "America/Asuncion",
@@ -338,7 +645,7 @@
 </script>
 
 {#if open}
-  <section class="assistant-panel" role="dialog" aria-modal="false" aria-label={T.title}>
+  <div class="assistant-panel" style={assistantPanelStyle} role="dialog" aria-modal="false" aria-label={T.title}>
     <header class="assistant-head">
       <div class="assistant-head-text">
         <strong>{T.title}</strong>
@@ -371,6 +678,25 @@
       <span class="assistant-context-dot" aria-hidden="true"></span>
       <span class="assistant-context-label">{T.context}:</span>
       <span class="assistant-context-value">{contextLabel}</span>
+      <button
+        type="button"
+        class="assistant-chip-btn"
+        onclick={cycleLanguage}
+        title={T.languageTitle}
+        aria-label={T.languageTitle}
+      >
+        {lang.toUpperCase()}
+      </button>
+      <button
+        type="button"
+        class="assistant-chip-btn"
+        class:active={detailMode === "technical"}
+        onclick={toggleDetail}
+        title={T.detail}
+        aria-label={T.detail}
+      >
+        {detailMode === "technical" ? T.detailTechnical : T.detailSimple}
+      </button>
     </div>
 
     <div class="assistant-messages" bind:this={listEl} aria-live="polite">
@@ -389,20 +715,84 @@
         </div>
       {/if}
       {#each messages as msg, idx (idx)}
-        <div class:user={msg.role === "user"} class="assistant-msg">
+        <div
+          class="assistant-msg semaforo-{msg.semaforo || 'none'}"
+          class:user={msg.role === "user"}
+        >
           <div class="assistant-bubble">
             <span class="assistant-msg-text">{msg.content}</span>
           </div>
           <div class="assistant-msg-meta">
             {#if msg.role === "assistant"}
-              <span class:fallback={msg.source === "faq_fallback"} class="assistant-source">
-                {msg.source === "faq_fallback" ? T.fallback : T.ai}
+              <span class:fallback={msg.source === "faq_fallback" || msg.source === "guardrail"} class="assistant-source">
+                {msg.source === "guardrail" ? T.guardrail : msg.source === "faq_fallback" ? T.fallback : T.ai}
               </span>
+              {#if msg.semaforo}
+                <span class="assistant-semaforo semaforo-{msg.semaforo}" title={T.semaforo}>
+                  <i aria-hidden="true"></i>{semaforoLabel(msg.semaforo)}
+                </span>
+              {/if}
+              {#if speechAvailable}
+                <button
+                  type="button"
+                  class="assistant-mini-btn"
+                  onclick={() => speakMessage(msg.content, idx)}
+                  aria-label={speakingIdx === idx ? T.stopSpeaking : T.speak}
+                  title={speakingIdx === idx ? T.stopSpeaking : T.speak}
+                >
+                  {speakingIdx === idx ? "⏹" : "🔊"}
+                </button>
+              {/if}
             {/if}
             {#if timeLabel(msg.created_utc)}
               <span>{timeLabel(msg.created_utc)} PY</span>
             {/if}
           </div>
+          {#if msg.role === "assistant" && idx === latestAssistantIndex && !sending}
+            <div class="assistant-feedback">
+              {#if feedbackSent}
+                <span class="assistant-feedback-thanks">{T.feedbackThanks}</span>
+              {:else if !feedbackChoice}
+                <span>{T.feedbackQuestion}</span>
+                <button
+                  type="button"
+                  class="assistant-feedback-btn"
+                  disabled={feedbackSending}
+                  onclick={() => sendFeedback("up", "helpful")}
+                >
+                  👍 {T.feedbackYes}
+                </button>
+                <button
+                  type="button"
+                  class="assistant-feedback-btn"
+                  disabled={feedbackSending}
+                  onclick={() => {
+                    feedbackChoice = "down";
+                    feedbackError = "";
+                  }}
+                >
+                  👎 {T.feedbackNo}
+                </button>
+              {:else if feedbackChoice === "down"}
+                <span>{T.feedbackReasonPrompt}</span>
+                <div class="assistant-feedback-reasons">
+                  {#each T.feedbackReasons as reason}
+                    <button
+                      type="button"
+                      class="assistant-feedback-btn"
+                      disabled={feedbackSending}
+                      onclick={() => sendFeedback("down", reason.value)}
+                    >
+                      {reason.label}
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+              {#if feedbackError}
+                <span class="assistant-feedback-error" role="alert">{feedbackError}</span>
+              {/if}
+            </div>
+          {/if}
         </div>
       {/each}
       {#if sending}
@@ -423,6 +813,7 @@
         bind:this={inputEl}
         bind:value={input}
         onkeydown={handleKeydown}
+        onfocus={() => void scrollToBottom()}
         rows="1"
         maxlength="1000"
         placeholder={T.placeholder}
@@ -450,7 +841,7 @@
         {/if}
       </span>
     </footer>
-  </section>
+  </div>
 {/if}
 
 <style>
@@ -551,6 +942,27 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     min-width: 0;
+    flex: 1;
+  }
+  .assistant-chip-btn {
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    background: var(--surface-elevated);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 2px 7px;
+    font: 700 9.5px/1.3 var(--font-sans);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .assistant-chip-btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+  .assistant-chip-btn.active {
+    color: #fde68a;
+    border-color: rgba(245, 158, 11, 0.55);
+    background: rgba(245, 158, 11, 0.14);
   }
 
   .assistant-messages {
@@ -639,6 +1051,84 @@
   .assistant-source.fallback {
     background: rgba(212, 160, 60, 0.16);
     color: #fcd34d;
+  }
+  .assistant-semaforo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-weight: 700;
+    background: rgba(148, 163, 184, 0.14);
+    color: #e2e8f0;
+  }
+  .assistant-semaforo i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #94a3b8;
+    flex-shrink: 0;
+  }
+  .assistant-semaforo.semaforo-verde i { background: #22c55e; box-shadow: 0 0 6px rgba(34, 197, 94, 0.7); }
+  .assistant-semaforo.semaforo-amarillo i { background: #eab308; box-shadow: 0 0 6px rgba(234, 179, 8, 0.7); }
+  .assistant-semaforo.semaforo-naranja i { background: #f97316; box-shadow: 0 0 6px rgba(249, 115, 22, 0.75); }
+  .assistant-semaforo.semaforo-rojo i { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.8); }
+  .assistant-msg.semaforo-verde .assistant-bubble { border-left: 3px solid #22c55e; }
+  .assistant-msg.semaforo-amarillo .assistant-bubble { border-left: 3px solid #eab308; }
+  .assistant-msg.semaforo-naranja .assistant-bubble { border-left: 3px solid #f97316; }
+  .assistant-msg.semaforo-rojo .assistant-bubble { border-left: 3px solid #ef4444; }
+  .assistant-mini-btn {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 1px 5px;
+    font-size: 10px;
+    line-height: 1.25;
+    cursor: pointer;
+  }
+  .assistant-mini-btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+  .assistant-feedback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 2px 0;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  .assistant-feedback-reasons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: 100%;
+  }
+  .assistant-feedback-btn {
+    border: 1px solid var(--border);
+    background: rgba(30, 41, 59, 0.55);
+    color: #e2e8f0;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font: 600 10px/1.3 var(--font-sans);
+    cursor: pointer;
+  }
+  .assistant-feedback-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+  .assistant-feedback-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .assistant-feedback-thanks {
+    color: #86efac;
+    font-weight: 600;
+  }
+  .assistant-feedback-error {
+    color: #fca5a5;
   }
   .assistant-typing {
     display: inline-flex;
@@ -733,11 +1223,13 @@
 
   @media (max-width: 700px) {
     .assistant-panel {
-      left: 10px;
-      right: 10px;
+      left: 8px;
+      right: 8px;
       width: auto;
-      bottom: calc(164px + var(--safe-bottom));
-      height: min(520px, calc(100dvh - 190px));
+      bottom: calc(var(--assistant-bottom, 0px) + 8px + var(--safe-bottom));
+      height: var(--assistant-height, min(78dvh, calc(100dvh - 96px)));
+      max-height: calc(100dvh - 72px);
+      border-radius: 18px;
     }
   }
 </style>

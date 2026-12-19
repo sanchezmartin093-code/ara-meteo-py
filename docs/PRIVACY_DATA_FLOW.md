@@ -16,7 +16,7 @@ never names or emails in Git.
 | Approx. coordinates | report JSON/CSV | Yes, but rounded to ~1.1 km | Spatial verification | 24 months |
 | Exact GPS | **never stored** | — | — | — |
 | Client IP | in-memory `ReportGuard` / `AssistantGuard` only | Yes, transient | Rate limit/abuse | Seconds, not persisted |
-| Assistant chat messages + anonymous session UUID | `assistant_sessions.json` (`ARA_ASSISTANT_SESSIONS_PATH`, 0600, outside Git) | Yes, free-text may contain personal data if the user types it | Conversation continuity (30-day retention) | 30 days from last activity; user can clear via `/api/assistant/reset` |
+| Assistant sessions, messages, usage, guardrail audit + feedback | `assistant.sqlite` SQLite WAL (`ARA_ASSISTANT_DB_PATH`, 0600, outside Git; legacy `assistant_sessions.json` imported once). IPs are not stored in the DB | Messages are free text and may contain personal data if the user types it; usage/guard/feedback rows store only metadata and anonymous session UUID | Conversation continuity, abuse guardrails, cost/token accounting, optional rating | 30 days from creation/activity, pruned on each assistant operation; user can clear messages via `/api/assistant/reset` |
 | Station observations | `datos/archive/surface/` | No (public infrastructure) | Verification | 24 months |
 | Forecast snapshots | `datos/archive/snapshots/` | No | Shadow season | One season + 12 months |
 | Raw GOES/GFS/ECMWF | `datos/archive/` | No | Reproducibility | Per source licence |
@@ -27,7 +27,8 @@ never names or emails in Git.
 User → Telegram/Web Push → chat_id/endpoint stored privately
 User → /api/reports → moderation → public feed (no exact GPS, no identity)
 User → assistant widget → /api/assistant/chat → server computes point/hour summary
-     → OpenCode inference (provider) → reply + session history (30 days)
+     → deterministic guardrails → OpenCode inference (provider)
+     → reply + SQLite (sessions, messages, usage_events, guard_events, feedback, 30 days)
 Server → archive (forecasts, stations, reports) → verification report (aggregated)
 ```
 
@@ -58,7 +59,7 @@ Server → archive (forecasts, stations, reports) → verification report (aggre
 | IP logging | In-memory only, no persistence |
 | Archive grows indefinitely | `scripts/archive_retention.py` and a 24-month report policy |
 | Assistant free-text contains personal data | Public privacy notice, optional clear button, 30-day automatic pruning, no IP stored with messages |
-| Prompt injection attempts via chat | Server-side hard rules, no tools, no authority claims, fallback FAQ and shadow disclaimer |
+| Prompt injection attempts via chat | Deterministic pre-provider guard blocks injection/extraction/authority misuse; post-provider output policy; no tools; audit category in `assistant_guard_events`; fallback FAQ and shadow disclaimer |
 
 ## 5. Data-subject requests
 

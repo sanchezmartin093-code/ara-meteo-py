@@ -111,6 +111,7 @@
     view = null,
     onPick = () => {},
     onHover = () => {},
+    onMapInteract = () => {},
   } = $props();
 
   let mapContainer;
@@ -1577,7 +1578,16 @@ map.addLayer(
         onHover({ lon: ev.lngLat.lng, lat: ev.lngLat.lat });
       });
       map.on("mouseleave", () => onHover(null));
+      map.on("dragstart", () => onMapInteract());
+      map.on("zoomstart", (ev) => {
+        if (ev?.originalEvent) onMapInteract();
+      });
+      map.on("rotatestart", (ev) => {
+        if (ev?.originalEvent) onMapInteract();
+      });
+      map.on("wheel", () => onMapInteract());
       map.on("click", (ev) => {
+        onMapInteract();
         const layers = [
           "stations-circle",
           "hydro-gauges-circle",

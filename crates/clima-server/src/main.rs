@@ -5,6 +5,7 @@
 mod alerts;
 mod archive;
 mod assistant;
+mod assistant_guards;
 mod email;
 mod feeds;
 mod geocode;
@@ -2339,6 +2340,7 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
             get(goes_routes::get_ecmwf_numeric_json),
         )
         .route("/api/assistant/chat", post(assistant::chat))
+        .route("/api/assistant/feedback", post(assistant::feedback))
         .route("/api/assistant/history", get(assistant::history))
         .route("/api/assistant/reset", post(assistant::reset))
         .route("/api/assistant/status", get(assistant::status))

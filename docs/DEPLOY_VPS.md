@@ -61,7 +61,8 @@ waits the full grace period and then SIGKILLs the server mid-cycle.
 | Nowcast artifacts bind (ro) | `/opt/ara-alert/datos/outputs` → `/app/artifacts` |
 | Archive root | `/var/lib/ara-alert/archive` |
 | Subscribers | `/var/lib/ara-alert/subscribers.json` |
-| Assistant history (30 days, 0600) | `/var/lib/ara-alert/assistant_sessions.json` |
+| Assistant DB (SQLite WAL, 30 days, 0600) | `/var/lib/ara-alert/assistant.sqlite` |
+| Legacy assistant JSON (one-time import) | `/var/lib/ara-alert/assistant_sessions.json` |
 | Rain archive | `/var/lib/ara-alert/archive/surface/rain_history.json` |
 | Restart policy | `unless-stopped` |
 
@@ -87,7 +88,9 @@ ARA_ASSISTANT_MAX_TOKENS=320
 ARA_ASSISTANT_TIMEOUT_SEC=30
 ARA_ASSISTANT_DISABLE_THINKING=1
 ARA_ASSISTANT_CONTEXT_MESSAGES=8
-ARA_ASSISTANT_SESSIONS_PATH=/var/lib/ara-alert/assistant_sessions.json
+ARA_ASSISTANT_DB_PATH=/var/lib/ara-alert/assistant.sqlite
+# Optional legacy JSON imported once when the SQLite DB is empty:
+# ARA_ASSISTANT_SESSIONS_PATH=/var/lib/ara-alert/assistant_sessions.json
 ARA_ASSISTANT_RETENTION_DAYS=30
 ARA_ASSISTANT_PER_IP=8
 ARA_ASSISTANT_WINDOW_SEC=60
@@ -101,11 +104,15 @@ same key is retried once against OpenCode Models (pay-as-you-go balance, current
 ~US$0.15/1M input and US$0.60/1M output for `deepseek-v4.1-flash`) with the daily
 cap protecting spend. If the key is missing or both routes fail/timed out,
 `/api/assistant/chat` answers from the deterministic FAQ fallback (200 with
-`source = "faq_fallback"`) and records the exchange in the 30-day session file. Per-IP minute/day and global daily limits are in memory
-behind the Pages Function client-IP header. Verify with:
+`source = "faq_fallback"`) and records the exchange in the SQLite DB. Per-IP
+minute/day and global daily limits are in memory behind the Pages Function
+client-IP header. Prompt-injection, prompt-extraction and official-authority
+requests are blocked before the provider call (`source = "guardrail"`); see
+`docs/ASSISTANT_GUARDRAILS.md`. Verify with:
 
 ```bash
 curl -s https://www.ara-alert.com/api/assistant/status | jq
+curl -s https://www.ara-alert.com/api/assistant/status | jq '.storage, .guardrails'
 ```
 
 ## 5. Verifying a deploy

@@ -108,6 +108,12 @@
   let weathernextData = $state(null);
   let hydroData = $state(null);
 
+  $effect(() => {
+    if (typeof document === "undefined") return;
+    document.body.classList.toggle("assistant-open", assistantOpen);
+    return () => document.body.classList.remove("assistant-open");
+  });
+
   function toggleHydroPlay() {
     hydroPlaying = !hydroPlaying;
     if (hydroTimer) {
@@ -1517,6 +1523,14 @@
     } catch { /* keep fallback */ }
   }
 
+  // Smoothly fade map legends/tooltips off when the map is panned/zoomed/tapped.
+  function handleMapInteract() {
+    if (layersOpen) layersOpen = false;
+    if (legendOpen) legendOpen = false;
+    if (fabMenuOpen) fabMenuOpen = false;
+    if (mapHintOpen) dismissMapHint();
+  }
+
   function selectPoint(lon, lat, label, station = null, resolvePlace = false) {
     geoError = "";
     saveStatus = "";
@@ -2068,6 +2082,7 @@
   view={mapView}
   onPick={handleMapPick}
   onHover={(p) => (hoverProbe = p)}
+  {onMapInteract}
 />
 
 {#if satVisible}
@@ -2144,7 +2159,7 @@
 
 {#if hoverReadout}
   <div
-    class="mono-num"
+    class="mono-num hover-readout"
     aria-hidden="true"
     style="position:fixed;left:12px;bottom:calc(126px + var(--safe-bottom));z-index:14;display:inline-flex;align-items:center;gap:7px;padding:4px 9px;border-radius:999px;background:var(--glass-strong);border:1px solid var(--border-strong);color:var(--text);font-size:10.5px;pointer-events:none;backdrop-filter:blur(10px);"
   >
@@ -2678,6 +2693,7 @@
 
 {#if mvpData && mapHintOpen && !sheetOpen && !drawerOpen}
   <div
+    class="map-hint-pill"
     role="status"
     style="position:fixed;left:50%;bottom:calc(126px + var(--safe-bottom));transform:translateX(-50%);z-index:14;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(11,15,23,0.88);border:1px solid rgba(56,189,248,0.35);color:#e2e8f0;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,0.45);max-width:calc(100vw - 24px);white-space:nowrap;"
   >

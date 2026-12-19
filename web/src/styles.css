@@ -2949,4 +2949,29 @@ body.citizen-mode .left-layers-wrap {
   .left-layers-wrap.fab-open > .layer-rail { opacity: 0; pointer-events: none; }
   .left-layers-wrap.fab-open > .rail-actions { display: flex; opacity: 0.92; }
   .symbol-legend { bottom: calc(150px + var(--safe-bottom)); left: 12px; right: 12px; width: auto; }
+
+  /* The assistant takes over the thumb zone on phones: hide the timeline,
+     readout pill and map rails so the sheet can use the lower screen. */
+  .timeline-dock { transition: opacity 0.18s ease, transform 0.18s ease; }
+  .left-layers-wrap,
+  .hover-readout,
+  .map-hint-pill,
+  .symbol-legend {
+    transition: opacity 0.18s ease;
+  }
+  body.assistant-open .timeline-dock,
+  body.assistant-open .ext-bar-wrap {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(18px);
+  }
+  body.assistant-open .left-layers-wrap,
+  body.assistant-open .fab-toggle,
+  body.assistant-open .hover-readout,
+  body.assistant-open .map-hint-pill,
+  body.assistant-open .symbol-legend {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
 }
