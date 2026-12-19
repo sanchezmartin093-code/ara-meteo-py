@@ -7,8 +7,8 @@
 
 use crate::archive::{compact_utc_stamp, format_epoch_utc, ArchiveStore};
 use crate::surface::{
-    build_live_snapshot, parse_dmh_emas, parse_metar_raw, parse_utc_to_epoch, LiveStation,
-    LiveStationsSnapshot, PressureHistory, RainHistory,
+    build_live_snapshot, parse_dmh_emas, parse_metar_raw, parse_ombg_raw, parse_utc_to_epoch,
+    LiveStation, LiveStationsSnapshot, PressureHistory, RainHistory,
 };
 use clima_core::{GridSpec, HourlyFrame, WakeLowStatus};
 use serde::{Deserialize, Serialize};
@@ -526,6 +526,83 @@ pub async fn run_ingest_cycle(
         }
     }
 
+    // 3. OMBG UNA. The public site uses `proxy_ambient.php?limit=576` (Ambient
+    // Weather proxy). Parse it before building the live snapshot so a fresh
+    // OMBG observation (pressure, gust, rain) joins the current cycle; stale
+    // archives are kept in `datos/archive/surface/` but never labelled live.
+    let ombg_primary =
+        fetch_url_bytes_detail("https://ombg.pol.una.py/proxy_ambient.php?limit=576").await;
+    let ombg_result = match ombg_primary {
+        Ok(bytes) if ombg_payload_has_observations(&bytes) => Ok(bytes),
+        Ok(bytes) => {
+            // Empty array: ask the plain endpoint for the failure reason (and
+            // accept it if it happens to carry a valid array).
+            match fetch_url_bytes_detail("https://ombg.pol.una.py/proxy_ambient.php").await {
+                Ok(fallback) if ombg_payload_has_observations(&fallback) => Ok(fallback),
+                Ok(_) => Err(format!(
+                    "OMBG proxy returned an empty array ({} bytes); upstream Ambient Weather unavailable or rate-limited",
+                    bytes.len()
+                )),
+                Err(err) => Err(format!(
+                    "OMBG proxy returned an empty array ({} bytes); diagnostic call failed: {err}",
+                    bytes.len()
+                )),
+            }
+        }
+        Err(err) => Err(err),
+    };
+    match ombg_result {
+        Ok(bytes) => {
+            let fname = format!("ombg_{stamp}.json");
+            let saved = store.write_snapshot("surface", &fname, "ombg_una", &bytes, "ok");
+            let (mut parsed_ombg, latest_epoch) = {
+                let mut h_guard = history.write().await;
+                let mut r_guard = rain_history.write().await;
+                parse_ombg_raw(&bytes, now_sec, &mut h_guard, &mut r_guard)
+            };
+            let fresh = latest_epoch
+                .map(|e| now_sec.saturating_sub(e) <= 3 * 3_600)
+                .unwrap_or(false);
+            if fresh {
+                collected_stations.append(&mut parsed_ombg);
+            }
+            let mut guard = sources.write().await;
+            if let Some(st) = guard.get_mut("ombg_una") {
+                st.last_attempt_utc = Some(now_utc.clone());
+                st.last_bytes = bytes.len();
+                if saved.is_ok() {
+                    st.snapshots_saved += 1;
+                }
+                if fresh {
+                    st.last_ok_utc = latest_epoch.map(format_epoch_utc);
+                    st.last_error = None;
+                    st.status = "live".into();
+                } else {
+                    if let Some(e) = latest_epoch {
+                        st.last_ok_utc = Some(format_epoch_utc(e));
+                    }
+                    st.last_error = Some(match latest_epoch {
+                        Some(e) => format!(
+                            "stale OMBG archive: latest observation {} UTC ({} min old)",
+                            format_epoch_utc(e),
+                            now_sec.saturating_sub(e) / 60
+                        ),
+                        None => "OMBG payload has no valid observations".into(),
+                    });
+                    st.status = "degraded".into();
+                }
+            }
+        }
+        Err(err) => {
+            let mut guard = sources.write().await;
+            if let Some(st) = guard.get_mut("ombg_una") {
+                st.last_attempt_utc = Some(now_utc.clone());
+                st.last_error = Some(err);
+                st.status = "degraded".into();
+            }
+        }
+    }
+
     if !collected_stations.is_empty() {
         // Preserve fresh community PWS observations across the 10-min official
         // station refresh (they are not re-fetched from DMH/METAR).
@@ -575,57 +652,6 @@ pub async fn run_ingest_cycle(
             }
         }
         Ok(_) => {}
-    }
-
-    // 4. OMBG UNA. The public site uses `proxy_ambient.php?limit=576` (Ambient
-    // Weather proxy). If that returns an empty array, make one diagnostic call
-    // without the limit to capture the upstream 429/error reason for /sources.
-    // Empty/rate-limited payloads are never labelled live.
-    let ombg_primary =
-        fetch_url_bytes_detail("https://ombg.pol.una.py/proxy_ambient.php?limit=576").await;
-    let ombg_result = match ombg_primary {
-        Ok(bytes) if ombg_payload_has_observations(&bytes) => Ok(bytes),
-        Ok(bytes) => {
-            // Empty array: ask the plain endpoint for the failure reason (and
-            // accept it if it happens to carry a valid array).
-            match fetch_url_bytes_detail("https://ombg.pol.una.py/proxy_ambient.php").await {
-                Ok(fallback) if ombg_payload_has_observations(&fallback) => Ok(fallback),
-                Ok(_) => Err(format!(
-                    "OMBG proxy returned an empty array ({} bytes); upstream Ambient Weather unavailable or rate-limited",
-                    bytes.len()
-                )),
-                Err(err) => Err(format!(
-                    "OMBG proxy returned an empty array ({} bytes); diagnostic call failed: {err}",
-                    bytes.len()
-                )),
-            }
-        }
-        Err(err) => Err(err),
-    };
-    match ombg_result {
-        Ok(bytes) => {
-            let fname = format!("ombg_{stamp}.json");
-            let saved = store.write_snapshot("surface", &fname, "ombg_una", &bytes, "ok");
-            let mut guard = sources.write().await;
-            if let Some(st) = guard.get_mut("ombg_una") {
-                st.last_attempt_utc = Some(now_utc.clone());
-                st.last_ok_utc = Some(now_utc);
-                st.last_error = None;
-                st.last_bytes = bytes.len();
-                st.status = "live".into();
-                if saved.is_ok() {
-                    st.snapshots_saved += 1;
-                }
-            }
-        }
-        Err(err) => {
-            let mut guard = sources.write().await;
-            if let Some(st) = guard.get_mut("ombg_una") {
-                st.last_attempt_utc = Some(now_utc);
-                st.last_error = Some(err);
-                st.status = "degraded".into();
-            }
-        }
     }
 
     // Persist the rolling rain archive after every cycle. It is small (one

@@ -87,6 +87,26 @@ pick_layer <- function(rr, pattern, default = 0) {
   as.numeric(v)
 }
 
+# GEFS APCP accumulations are grouped in 6 h blocks: f003 = 0-3 h,
+# f006 = 0-6 h, f009 = 6-9 h, f012 = 6-12 h, ... . A 6 h window can be
+# differenced against the preceding 3 h window only when both start at the
+# same time; a 3 h window at the start of a new block must be used directly.
+# Subtracting the previous 6 h block (what the old code did) made every
+# 6-9, 12-15, 18-21, 24-27 h interval negative and clamped it to zero.
+last3h_rain <- function(apcp, h, dur_h, prev_apcp = NULL, prev_h = NA_real_,
+                        prev_dur = NA_real_) {
+  if (is.null(apcp) || h <= 0 || !is.finite(dur_h) || dur_h <= 0) {
+    return(rep(0, if (is.null(apcp)) 0L else length(apcp)))
+  }
+  if (dur_h <= 3) return(pmax(0, apcp) / dur_h)
+  same_start <- is.finite(prev_h) && abs(prev_h - (h - 3)) < 1e-9 &&
+    is.finite(prev_dur) && abs((prev_h - prev_dur) - (h - dur_h)) < 1e-9 &&
+    !is.null(prev_apcp)
+  if (same_start) return(pmax(0, apcp - prev_apcp) / 3)
+  # Custom non-contiguous GEFS_HOURS: never invent a split, use the mean rate.
+  pmax(0, apcp) / dur_h
+}
+
 # Accumulators (SA and Paraguay grids).
 acc <- function(n) list(
   n = 0L,
@@ -99,7 +119,8 @@ a_sa <- setNames(lapply(hours, function(h) acc(n_sa)), as.character(hours))
 a_py <- setNames(lapply(hours, function(h) acc(n_py)), as.character(hours))
 
 for (m in members) {
-  prev_sa <- NULL; prev_py <- NULL
+  prev_apcp_sa <- NULL; prev_apcp_py <- NULL
+  prev_h <- NA_real_; prev_dur <- NA_real_
   for (h in hours) {
     u <- build_url(chosen, m, h)
     if (!fetch_url(u, tmp)) {
@@ -107,17 +128,20 @@ for (m in members) {
       next
     }
     r <- rast(tmp)
+    apcp_name <- grep("^APCP", names(r), value = TRUE)
+    apcp_dur <- if (length(apcp_name)) {
+      suppressWarnings(as.numeric(sub("^APCP0*([0-9]+).*", "\\1", apcp_name[[1]])))
+    } else {
+      NA_real_
+    }
     rsa <- resample(r, tmpl_sa, method = "bilinear")
     rpy <- resample(r, tmpl_py, method = "cubic")
 
     apcp_sa <- pick_layer(rsa, "^APCP"); apcp_py <- pick_layer(rpy, "^APCP")
-    if (is.null(prev_sa)) {
-      rate_sa <- rep(0, n_sa); rate_py <- rep(0, n_py)
-    } else {
-      rate_sa <- pmax(0, apcp_sa - prev_sa) / 3
-      rate_py <- pmax(0, apcp_py - prev_py) / 3
-    }
-    prev_sa <- apcp_sa; prev_py <- apcp_py
+    rate_sa <- last3h_rain(apcp_sa, h, apcp_dur, prev_apcp_sa, prev_h, prev_dur)
+    rate_py <- last3h_rain(apcp_py, h, apcp_dur, prev_apcp_py, prev_h, prev_dur)
+    prev_apcp_sa <- apcp_sa; prev_apcp_py <- apcp_py
+    prev_h <- h; prev_dur <- apcp_dur
 
     gust_sa <- pmax(0, pick_layer(rsa, "^GUST") * 3.6)
     gust_py <- pmax(0, pick_layer(rpy, "^GUST") * 3.6)
@@ -162,7 +186,7 @@ if (any(vapply(a_sa, function(a) a$n < 2, logical(1)))) {
 norm <- function(a, field, n) round(a[[field]] / max(1, a$n), 4)
 make_frame <- function(a, n) {
   list(
-    rain = as.integer(round(norm(a, "rain_rate", n) / 15 * 100)),
+    rain = as.integer(round(pmin(1, pmax(0, norm(a, "rain_rate", n) / 15)) * 100)),
     storm = rep(0L, n),
     wind_gust = as.integer(round(pmin(1, pmax(0, (norm(a, "gust", n) - 20) / 70)) * 100)),
     hail_proxy = rep(0L, n),

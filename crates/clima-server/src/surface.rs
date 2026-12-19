@@ -262,11 +262,12 @@ impl RainHistory {
             return;
         }
         let q = self.series.entry(id.to_string()).or_default();
-        if let Some(last) = q.back_mut() {
-            if last.epoch == obs_epoch {
-                last.mm = mm;
-                return;
-            }
+        // Re-polling any already archived observation (not only the newest)
+        // must update that sample in place; inserting a second row at the same
+        // epoch would double-count it in the 24 h sum / API5.
+        if let Some(existing) = q.iter_mut().find(|s| s.epoch == obs_epoch) {
+            existing.mm = mm;
+            return;
         }
         let pos = q
             .iter()
@@ -320,11 +321,9 @@ impl RainHistory {
         q.iter().filter(|s| s.epoch >= cutoff).count()
     }
 
-    /// Hours spanned by the samples inside the 5-day window. `None` when the
-    /// station has no archived sample.
-    pub fn coverage_hours_5d(&self, id: &str, now_epoch: u64) -> Option<f64> {
+    fn coverage_hours_window(&self, id: &str, now_epoch: u64, window_sec: u64) -> Option<f64> {
         let q = self.series.get(id)?;
-        let cutoff = now_epoch.saturating_sub(5 * 24 * 3_600);
+        let cutoff = now_epoch.saturating_sub(window_sec);
         let mut first = None;
         let mut last = None;
         for sample in q.iter().filter(|sample| sample.epoch >= cutoff) {
@@ -339,9 +338,32 @@ impl RainHistory {
         }
     }
 
+    /// Hours spanned by the samples inside the 5-day window. `None` when the
+    /// station has no archived sample.
+    pub fn coverage_hours_5d(&self, id: &str, now_epoch: u64) -> Option<f64> {
+        self.coverage_hours_window(id, now_epoch, 5 * 24 * 3_600)
+    }
+
+    /// Hours spanned by the samples inside the 24 h window.
+    pub fn coverage_hours_24h(&self, id: &str, now_epoch: u64) -> Option<f64> {
+        self.coverage_hours_window(id, now_epoch, 24 * 3_600)
+    }
+
+    /// Expose `rain_24h_mm` only after at least ~45 min of real history
+    /// (6 samples with 5-10 min cadence). Counting samples alone would let a
+    /// 5-min OMBG feed open the gate after only 25-30 min.
+    pub fn rain_24h_ready(&self, id: &str, now_epoch: u64) -> bool {
+        self.samples_24h(id, now_epoch) >= 6
+            && self
+                .coverage_hours_24h(id, now_epoch)
+                .map(|h| h >= 0.75)
+                .unwrap_or(false)
+    }
+
     /// Five-day antecedent precipitation index with 0.9 daily decay.
-    /// Requires at least 144 samples (~24 h of 10-min observations) before
-    /// exposing a value.
+    /// Requires at least a full day of history: coverage span >= 23.5 h and
+    /// enough samples for <=15 min average spacing (96), regardless of whether
+    /// the station reports every 5 or 10 min.
     pub fn api5(&self, id: &str, now_epoch: u64) -> Option<f64> {
         let q = self.series.get(id)?;
         let cutoff = now_epoch.saturating_sub(5 * 24 * 3_600);
@@ -352,7 +374,8 @@ impl RainHistory {
             let age_days = (now_epoch.saturating_sub(sample.epoch) as f64) / 86_400.0;
             sum += sample.mm * 0.9f64.powf(age_days);
         }
-        if count >= 144 {
+        let span_h = self.coverage_hours_5d(id, now_epoch);
+        if count >= 96 && span_h.is_some_and(|h| h >= 23.5) {
             Some((sum * 10.0).round() / 10.0)
         } else {
             None
@@ -545,7 +568,7 @@ pub fn parse_dmh_emas(
         // Require at least ~1 h of samples (6 x 10 min) before exposing a 24 h
         // total. This prevents a single stale/cumulative value from being
         // treated as a full-day accumulation after a restart.
-        let rain_24h_mm = if rain.samples_24h(code, epoch_sec) >= 6 {
+        let rain_24h_mm = if rain.rain_24h_ready(code, epoch_sec) {
             rain.total_24h(code, epoch_sec)
         } else {
             None
@@ -697,7 +720,12 @@ pub fn parse_metar_raw(
                         temp_c = Some(t);
                     }
                 }
-            } else if tok.contains("TS") || tok.contains("RA") || tok.contains("SH") {
+            } else if (tok.contains("TS") || tok.contains("RA") || tok.contains("SH"))
+                && !tok.starts_with("RE")
+            {
+                // `RE*` is recent weather (RETS, RERA, REVCTS, RETSRA...), not
+                // an active phenomenon; treating it as current rain/storm
+                // fabricated active observations after the cell had left.
                 wx_tokens.push(tok);
             }
         }
@@ -755,6 +783,180 @@ pub fn parse_metar_raw(
     out
 }
 
+const OMBG_ID: &str = "OMBG";
+const OMBG_NAME: &str = "Observatorio San Lorenzo (UNA)";
+const OMBG_DEPARTMENT: &str = "Central";
+const OMBG_LAT: f64 = -25.335;
+const OMBG_LON: f64 = -57.516;
+const OMBG_STALE_SEC: u64 = 10_800;
+const INHG_TO_HPA: f64 = 33.863_886_666_7;
+const MPH_TO_KMH: f64 = 1.609_344;
+const INCH_TO_MM: f64 = 25.4;
+
+fn ambient_num(row: &Value, key: &str) -> Option<f64> {
+    row.get(key)
+        .and_then(|v| v.as_f64())
+        .filter(|v| v.is_finite())
+}
+
+fn ambient_daily_rain_in(row: &Value) -> Option<f64> {
+    ambient_num(row, "dailyrainin").filter(|v| *v >= 0.0)
+}
+
+fn ambient_rain_increment_in(prev: &Value, cur: &Value) -> Option<f64> {
+    let a = ambient_daily_rain_in(prev)?;
+    let b = ambient_daily_rain_in(cur)?;
+    Some(if b >= a { b - a } else { b.max(0.0) })
+}
+
+/// Parse the OMBG-UNA Ambient Weather proxy payload into a fresh `LiveStation`
+/// and archive its interval rain increments.
+///
+/// The proxy returns an array of Ambient Weather rows (newest first) with
+/// `dateutc` in milliseconds, temperatures in °F, winds in mph, pressure in
+/// inHg and `dailyrainin` as a cumulative local-day total. The rain archive
+/// stores the positive increments between adjacent rows so a re-poll is
+/// idempotent; `precip_mm` is the accumulation over the 10 minutes ending at
+/// the latest observation (the same semantics as the DMH EMA feed).
+///
+/// Returns `(fresh_stations, latest_obs_epoch)`. Stale observations are never
+/// exposed as a live station, but the latest epoch is returned so `/api/sources`
+/// can report the real age instead of labelling a stale archive as live.
+pub fn parse_ombg_raw(
+    bytes: &[u8],
+    epoch_sec: u64,
+    history: &mut PressureHistory,
+    rain: &mut RainHistory,
+) -> (Vec<LiveStation>, Option<u64>) {
+    let Ok(Value::Array(items)) = serde_json::from_slice::<Value>(bytes) else {
+        return (Vec::new(), None);
+    };
+    let mut by_epoch: BTreeMap<u64, &Value> = BTreeMap::new();
+    for row in &items {
+        let Some(raw) = ambient_num(row, "dateutc") else {
+            continue;
+        };
+        if raw <= 0.0 {
+            continue;
+        }
+        // Ambient Weather reports epoch milliseconds; tolerate seconds too.
+        let secs = if raw > 1e11 { raw / 1000.0 } else { raw };
+        if !secs.is_finite() || secs <= 0.0 {
+            continue;
+        }
+        by_epoch.insert(secs.round() as u64, row);
+    }
+    if by_epoch.is_empty() {
+        return (Vec::new(), None);
+    }
+    let rows: Vec<(u64, &Value)> = by_epoch.iter().map(|(&e, &v)| (e, v)).collect();
+    let latest_epoch = rows.last().map(|(e, _)| *e).unwrap_or(0);
+
+    // Archive each interval's rain increment at its ending observation time.
+    // Recording the whole payload is idempotent because RainHistory replaces
+    // samples with the same epoch instead of duplicating them.
+    for pair in rows.windows(2) {
+        let (_, prev) = pair[0];
+        let (next_epoch, cur) = pair[1];
+        if let Some(delta_in) = ambient_rain_increment_in(prev, cur) {
+            rain.record(OMBG_ID, next_epoch, delta_in * INCH_TO_MM);
+        }
+    }
+
+    if epoch_sec > latest_epoch && (epoch_sec - latest_epoch) > OMBG_STALE_SEC {
+        return (Vec::new(), Some(latest_epoch));
+    }
+
+    let latest = rows[rows.len() - 1].1;
+
+    // Last-10-minute accumulation ending at the latest observation.
+    let cutoff = latest_epoch.saturating_sub(600);
+    let start = rows.iter().rposition(|(e, _)| *e <= cutoff).unwrap_or(0);
+    let mut precip_mm = None;
+    if start + 1 < rows.len() && latest_epoch.saturating_sub(rows[start].0) <= 1_800 {
+        let mut mm = 0.0;
+        let mut counted = false;
+        for pair in rows[start..].windows(2) {
+            if let Some(delta_in) = ambient_rain_increment_in(pair[0].1, pair[1].1) {
+                mm += delta_in * INCH_TO_MM;
+                counted = true;
+            }
+        }
+        if counted {
+            precip_mm = Some(mm);
+        }
+    }
+
+    let obs_local = latest
+        .get("date")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let temp_c =
+        ambient_num(&latest, "tempf").map(|f| ((f - 32.0) * 5.0 / 9.0 * 10.0).round() / 10.0);
+    let rh_pct = ambient_num(&latest, "humidity");
+    let qnh_hpa =
+        ambient_num(&latest, "baromrelin").map(|inhg| (inhg * INHG_TO_HPA * 10.0).round() / 10.0);
+    let wind_kmh =
+        ambient_num(&latest, "windspeedmph").map(|mph| (mph * MPH_TO_KMH * 10.0).round() / 10.0);
+    let gust_kmh =
+        ambient_num(&latest, "windgustmph").map(|mph| (mph * MPH_TO_KMH * 10.0).round() / 10.0);
+    let wind_dir_deg = ambient_num(&latest, "winddir");
+
+    if let Some(dir) = wind_dir_deg {
+        history.record_wind(OMBG_ID, latest_epoch, dir);
+    }
+    let delta_p_hpa_h = qnh_hpa.and_then(|p| history.record_and_tendency(OMBG_ID, latest_epoch, p));
+    let delta_p_60m_hpa_h = history.tendency_60m(OMBG_ID);
+    let wind_veer_deg = history.wind_veer(OMBG_ID);
+    let rain_24h_mm = if rain.rain_24h_ready(OMBG_ID, epoch_sec) {
+        rain.total_24h(OMBG_ID, epoch_sec)
+    } else {
+        None
+    };
+    let api5_mm = rain.api5(OMBG_ID, epoch_sec);
+    let api5_hours = rain.coverage_hours_5d(OMBG_ID, epoch_sec);
+
+    let severity = if wind_kmh.unwrap_or(0.0) >= 60.0
+        || gust_kmh.unwrap_or(0.0) >= 60.0
+        || precip_mm.unwrap_or(0.0) >= 15.0
+    {
+        "storm"
+    } else if precip_mm.unwrap_or(0.0) > 0.2 {
+        "rain"
+    } else {
+        "normal"
+    };
+
+    (
+        vec![LiveStation {
+            id: OMBG_ID.into(),
+            name: OMBG_NAME.into(),
+            department: OMBG_DEPARTMENT.into(),
+            source: "OMBG_UNA".into(),
+            lat: OMBG_LAT,
+            lon: OMBG_LON,
+            obs_local,
+            temp_c,
+            rh_pct,
+            qnh_hpa,
+            delta_p_hpa_h,
+            delta_p_60m_hpa_h,
+            wind_veer_deg,
+            wind_kmh,
+            gust_kmh,
+            wind_dir_deg,
+            precip_mm,
+            rain_24h_mm,
+            api5_mm,
+            api5_hours,
+            wx: None,
+            severity: severity.into(),
+        }],
+        Some(latest_epoch),
+    )
+}
+
 pub fn build_live_snapshot(
     updated_utc: String,
     stations: Vec<LiveStation>,
@@ -805,6 +1007,16 @@ mod tests {
         assert_eq!(stations[0].temp_c, Some(23.0));
         assert_eq!(stations[0].wx.as_deref(), Some("TSRA"));
         assert_eq!(stations[0].severity, "storm");
+    }
+
+    #[test]
+    fn test_parse_metar_recent_weather_is_not_active() {
+        let raw = b"METAR SGAS 181900Z 01016KT 9999 BKN027 FEW040TCU 35/27 Q1000 REVCTS\n";
+        let mut hist = PressureHistory::default();
+        let stations = parse_metar_raw(raw, 1_797_620_400, &mut hist);
+        assert_eq!(stations.len(), 1);
+        assert_eq!(stations[0].wx, None, "REVCTS must not become current TS");
+        assert_eq!(stations[0].severity, "normal");
     }
 
     #[test]
@@ -948,5 +1160,83 @@ mod tests {
         rain.record("CEN01", t - 1_800, -3.0);
         rain.record("CEN01", t - 1_800, 150.0); // implausible 10-min total
         assert_eq!(rain.total_24h("CEN01", t), Some(17.0));
+
+        // Re-polling an OLDER historical row (OMBG backfills whole windows)
+        // updates it instead of inserting a duplicate with the same epoch.
+        rain.record("CEN01", t - 7_200, 12.0);
+        assert_eq!(rain.total_24h("CEN01", t), Some(19.0));
+        assert_eq!(rain.samples_24h("CEN01", t), 2);
+    }
+
+    #[test]
+    fn test_parse_ombg_raw_converts_units_and_extracts_burst_rain() {
+        let t_latest = 1_797_642_300u64; // 2026-12-19T01:05:00Z = 22:05 PY
+        let t = |epoch: u64| epoch * 1000;
+        let rows = [
+            (t(t_latest - 3_600), 0.0),
+            (t(t_latest - 3_300), 0.0),
+            (t(t_latest - 3_000), 0.0),
+            (t(t_latest - 2_700), 0.0),
+            (t(t_latest - 2_400), 0.0),
+            (t(t_latest - 2_100), 0.0),
+            (t(t_latest - 1_800), 0.0),
+            (t(t_latest - 1_500), 0.0),
+            (t(t_latest - 1_200), 0.0),
+            (t(t_latest - 900), 0.79),
+            (t(t_latest - 600), 1.06),
+            (t(t_latest - 300), 1.43),
+            (t(t_latest), 1.71),
+        ];
+        let json_rows: Vec<String> = rows
+            .iter()
+            .map(|(ms, daily)| {
+                format!(
+                    r#"{{"dateutc":{ms},"date":"2026-12-19T01:05:00.000Z","tempf":73.4,"humidity":98,"windspeedmph":1.79,"windgustmph":10.29,"winddir":167,"baromrelin":29.787,"dailyrainin":{daily}}}"#
+                )
+            })
+            .collect();
+        let payload = format!("[{}]", json_rows.join(","));
+        let mut hist = PressureHistory::default();
+        let mut rain = RainHistory::default();
+        let (stations, latest) =
+            parse_ombg_raw(payload.as_bytes(), t_latest + 60, &mut hist, &mut rain);
+        assert_eq!(latest, Some(t_latest));
+        assert_eq!(stations.len(), 1);
+        let st = &stations[0];
+        assert_eq!(st.id, "OMBG");
+        assert_eq!(st.source, "OMBG_UNA");
+        // 21:55 -> 22:05 local: 1.71 - 1.06 in = 0.65 in = 16.51 mm.
+        assert!((st.precip_mm.unwrap() - 16.51).abs() < 0.02);
+        assert_eq!(st.severity, "storm");
+        assert!((st.temp_c.unwrap() - 23.0).abs() < 0.1);
+        assert!((st.wind_kmh.unwrap() - 2.9).abs() < 0.1);
+        assert!((st.gust_kmh.unwrap() - 16.6).abs() < 0.1);
+        assert!((st.qnh_hpa.unwrap() - 1008.8).abs() < 0.1);
+        assert!((st.rain_24h_mm.unwrap() - 43.43).abs() < 0.05);
+        // The dataset was also written to the rolling rain archive once.
+        assert_eq!(rain.samples_24h("OMBG", t_latest + 60), 12);
+        // 5-min samples must not open API5 at 12 h (old 144-sample gate bug).
+        let mut short_api = RainHistory::default();
+        for i in 0..144u64 {
+            short_api.record("OMBG", t_latest - i * 300, 1.0);
+        }
+        assert!(short_api.api5("OMBG", t_latest).is_none());
+        let mut short_rain = RainHistory::default();
+        for i in 0..4u64 {
+            short_rain.record("OMBG", t_latest - i * 300, 1.0);
+        }
+        assert!(!short_rain.rain_24h_ready("OMBG", t_latest));
+
+        // The same payload becomes stale after three hours and is not exposed.
+        let mut hist2 = PressureHistory::default();
+        let mut rain2 = RainHistory::default();
+        let (stale, epoch) = parse_ombg_raw(
+            payload.as_bytes(),
+            t_latest + 10_801,
+            &mut hist2,
+            &mut rain2,
+        );
+        assert!(stale.is_empty());
+        assert_eq!(epoch, Some(t_latest));
     }
 }

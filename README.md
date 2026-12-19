@@ -97,7 +97,7 @@ cargo run -p clima-server
 ```bash
 cd web
 npm ci
-npm run dev     # development server on port 8766
+npm run dev     # development server on port 5173 (proxies /api to :8766)
 npm run build   # production bundle into web/dist
 ```
 

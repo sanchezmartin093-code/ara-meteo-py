@@ -83,7 +83,10 @@
   };
   let hoveredLayer = $state(null);
   let tooltipTop = $state(58);
+  let hoveredAction = $state(null);
+  let actionTooltipTop = $state(58);
   function showTooltip(key, event) {
+    hoveredAction = null;
     hoveredLayer = key;
     const rect = event.currentTarget?.getBoundingClientRect();
     const wrapRect = event.currentTarget?.closest(".left-layers-wrap")?.getBoundingClientRect();
@@ -93,6 +96,25 @@
   }
   function hideTooltip() {
     hoveredLayer = null;
+  }
+  // Action buttons are passed in as a snippet; delegate hover/focus so they
+  // share the exact same description tooltip as the layer buttons.
+  function showActionTooltip(event) {
+    const btn = event.target?.closest?.(".rail-btn");
+    const title = btn?.dataset?.tipTitle;
+    if (!btn || !title) return;
+    hoveredLayer = null;
+    hoveredAction = { title, desc: btn.dataset.tipDesc || "" };
+    const rect = btn.getBoundingClientRect();
+    const wrapRect = btn.closest(".left-layers-wrap")?.getBoundingClientRect();
+    if (rect && wrapRect) {
+      actionTooltipTop = Math.max(8, rect.top - wrapRect.top);
+    }
+  }
+  function hideActionTooltip(event) {
+    const to = event?.relatedTarget;
+    if (to && event.currentTarget?.contains?.(to)) return;
+    hoveredAction = null;
   }
 
   // On phones the rail becomes a thumb-reachable bottom sheet; desktop keeps
@@ -178,6 +200,8 @@
     hydroAvailable = false,
     reportsCount = 0,
     sheetOpen = false,
+    actions = null,
+    fabOpen = false,
     onSwitchDomain = () => {},
     onToggleSatellite = () => {},
     onToggleStations = () => {},
@@ -189,7 +213,7 @@
   );
 </script>
 
-<div class="left-layers-wrap" class:layers-open={layersOpen}>
+<div class="left-layers-wrap" class:layers-open={layersOpen} class:fab-open={fabOpen}>
   <nav bind:this={railEl} class="layer-rail" class:sheet-open={sheetOpen} aria-label="Capas meteorológicas">
       <button
         class="rail-btn"
@@ -319,10 +343,30 @@
       {/if}
   </nav>
 
+  {#if actions}
+    <div
+      class="rail-actions"
+      role="group"
+      aria-label="Acciones del mapa"
+      onmouseover={showActionTooltip}
+      onmouseout={hideActionTooltip}
+      onfocusin={showActionTooltip}
+      onfocusout={hideActionTooltip}
+    >
+      <div class="rail-sep" aria-hidden="true"></div>
+      {@render actions()}
+    </div>
+  {/if}
+
   {#if hoveredLayer && LAYER_TOOLTIPS[hoveredLayer]}
     <div class="rail-tooltip" role="tooltip" style={`top:${tooltipTop}px`}>
       <strong>{LAYER_TOOLTIPS[hoveredLayer].title}</strong>
       <p>{LAYER_TOOLTIPS[hoveredLayer].desc}</p>
+    </div>
+  {:else if hoveredAction}
+    <div class="rail-tooltip" role="tooltip" style={`top:${actionTooltipTop}px`}>
+      <strong>{hoveredAction.title}</strong>
+      <p>{hoveredAction.desc}</p>
     </div>
   {/if}
 
@@ -394,14 +438,14 @@
                   <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
                 {/each}
               </ul>
-              <p class="sat-note">P(≥15 mm/h). % ≠ mm/h.</p>
+              <p class="sat-note">P(≥15 mm/h). Pronóstico GFS (no es radar en tiempo real). Para tormentas ahora, activá <strong>Satélite</strong>.</p>
             {:else}
               <ul class="sat-rows">
                 {#each LAYER_META.rain_rate.cuts as cut}
                   <li><i class="sw" style={`background:${cut.color}`}></i> {cut.label}</li>
                 {/each}
               </ul>
-              <p class="sat-note">GFS 0.25° · mm/h · no calibrada.</p>
+              <p class="sat-note">Pronóstico GFS 0.25° (no es radar en tiempo real). Para tormentas ahora, activá <strong>Satélite</strong>.</p>
             {/if}
           </div>
           {/if}

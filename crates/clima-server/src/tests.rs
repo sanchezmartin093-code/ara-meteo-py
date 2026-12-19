@@ -224,6 +224,68 @@ fn test_assimilate_grid_negative_and_positive() {
 }
 
 #[test]
+fn test_assimilate_grid_uses_current_trimmed_lead() {
+    // The live payload trims already-past leads, so key "0" may be absent.
+    // Current-hour observations must still reach the first displayed frame
+    // (and the next one), not be silently skipped.
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let mut frames = BTreeMap::new();
+    for key in ["7", "8", "9"] {
+        let mut frame = compute_hourly_frame(&grid, 0);
+        frame.storm = vec![0; n];
+        frame.rain = vec![0; n];
+        frames.insert(key.to_string(), frame);
+    }
+    let storm = live_station("storm", -58.5, -24.0);
+    assimilate_grid(&mut frames, &grid, &[&storm], 50.0, 200.0, None);
+    assert!(
+        frames["7"].storm[4] > 35 && frames["8"].storm[4] > 0,
+        "current and +1 h frames must be assimilated when leads are trimmed"
+    );
+    assert_eq!(frames["9"].storm[4], 0, "leads beyond +1 h stay untouched");
+}
+
+#[test]
+fn test_assimilate_grid_forces_observed_rain_rate_and_raudal() {
+    let grid = GridSpec {
+        bbox: [-57.9, -25.6, -57.1, -24.8],
+        nx: 3,
+        ny: 3,
+    };
+    let n = grid.nx * grid.ny;
+    let mut frames = BTreeMap::new();
+    let mut frame = compute_hourly_frame(&grid, 0);
+    frame.storm = vec![0; n];
+    frame.rain = vec![0; n];
+    frame.flash_flood = vec![0; n];
+    frame.rain_mmh = Some(vec![0.0; n]);
+    frames.insert("7".to_string(), frame);
+
+    // 8 mm in 10 min = 48 mm/h observed at the airport; antecedent 60 mm.
+    let mut storm = live_station("storm", -57.5, -25.2);
+    storm.precip_mm = Some(8.0);
+    storm.rain_24h_mm = Some(60.0);
+    assimilate_grid(&mut frames, &grid, &[&storm], 50.0, 200.0, None);
+    let f = &frames["7"];
+    assert!(f.rain[4] > 40, "observed storm must boost rain hazard: {}", f.rain[4]);
+    assert!(
+        f.rain_mmh.as_ref().unwrap()[4] > 30.0,
+        "observed 48 mm/h (consensus-discounted to 31.2) must force the physical rate: {:?}",
+        f.rain_mmh.as_ref().unwrap()[4]
+    );
+    assert!(
+        f.flash_flood[4] > 60,
+        "observed heavy burst in urban Asunción must force raudal risk: {}",
+        f.flash_flood[4]
+    );
+}
+
+#[test]
 fn test_assimilation_motion_blends_optical_at_plus_one_hour() {
     // w_obs must be the same 0.5 used by the +60 min ETA curve.
     assert!((ASSIM_OBS_WEIGHT - obs_weight(ETA_LEAD_MIN)).abs() < 1e-9);

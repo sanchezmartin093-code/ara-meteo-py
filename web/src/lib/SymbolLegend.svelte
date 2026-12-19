@@ -3,8 +3,6 @@
   let { open = $bindable(false), hydroVisible = false, satVisible = false, threatVisible = true } = $props();
 </script>
 
-<button type="button" class="legend-fab" onclick={() => (open = !open)} aria-expanded={open} aria-label="¿Qué significan los símbolos del mapa?" title="¿Qué significan los símbolos?">?</button>
-
 {#if open}
   <aside class="symbol-legend" aria-label="Leyenda de símbolos del mapa">
     <h3>Símbolos del mapa <button type="button" onclick={() => (open = false)} aria-label="Cerrar leyenda">×</button></h3>

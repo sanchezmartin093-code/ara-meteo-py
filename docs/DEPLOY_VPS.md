@@ -143,7 +143,7 @@ The ECMWF validation wrapper is `/opt/ara-alert/scripts/refresh_ecmwf_validation
 writes bounded logs to `/var/log/ara-ecmwf-validation.log`.
 
 The separate systemd timers `ara-live-goes` (10 min), `ara-live-goes-products`
-(10 min, aligned with the ABI cadence) and `ara-live-nwp` (05:45/11:45/17:45/23:45 UTC)
+(10 min, aligned with the ABI cadence) and `ara-live-nwp` (05:15/11:15/17:15/23:15 UTC)
 refresh the R-built GOES/NWP inputs from the `ara-r-geo` image.
 `scripts/setup_vps_live_timers.sh` installs/repairs those timers with the
 10-minute GOES-products override.
@@ -155,12 +155,14 @@ artifacts if a step fails. Logs are bounded at `/var/log/ara-nowcast.log`,
 
 ### Production caveats
 
-- **OMBG:** the public `proxy_ambient.php` is a proxy to Ambient Weather. When the
-  upstream account is rate-limited (HTTP 429 / empty `[]`) the server reports
-  `ombg_una degraded` rather than inventing pressure. As of 2026-12-15 the
-  historical endpoint returned rows only through 2026-12-08 20:00 UTC, so it is
-  not a current-pressure fallback either. Recovery depends on the upstream
-  station/key; the server retries on the normal ingest cadence.
+- **OMBG:** the public `proxy_ambient.php` is a proxy to Ambient Weather. Rows
+  are parsed into the OMBG live station (QNH, gust, rain-rate and rolling rain
+  archive) when the newest observation is at most 3 h old. When the upstream
+  account is rate-limited (HTTP 429 / empty `[]`) or it serves an old archive
+  (e.g. latest row 2026-12-19 01:05 UTC at 11:54 UTC), the server reports
+  `ombg_una degraded` rather than labelling stale data live or inventing
+  pressure. Recovery depends on the upstream station/key; the server retries
+  on the normal ingest cadence.
 - **WRF-SMN:** WRF publishes only 00/12 UTC cycles while GFS runs 00/06/12/18;
   the source is intentionally `degraded` on non-matching GFS cycles.
 - **SINARAME radar:** returns 403 without token and the radar is out of service;

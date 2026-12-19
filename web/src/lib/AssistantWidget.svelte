@@ -6,6 +6,7 @@
     activeSavedDept = null,
     activeHour = 0,
     layer = "threat",
+    open = $bindable(false),
   } = $props();
 
   const STORAGE_KEY = "ara_assistant_session_v1";
@@ -70,8 +71,6 @@
       };
 
   let sessionId = $state("");
-  let open = $state(false);
-  let collapsed = $state(false);
   let messages = $state([]);
   let input = $state("");
   let sending = $state(false);
@@ -115,6 +114,24 @@
 
   onMount(() => {
     sessionId = readSessionId();
+  });
+
+  // The trigger button lives in the unified map action rail; react to `open`
+  // changes from the parent (focus input, load status and history on first open).
+  let wasOpen = false;
+  $effect(() => {
+    const isOpen = open;
+    if (isOpen && !wasOpen) {
+      wasOpen = true;
+      void (async () => {
+        await tick();
+        inputEl?.focus();
+        void loadStatus();
+        if (!historyLoaded && !loadingHistory) void loadHistory();
+      })();
+    } else if (!isOpen) {
+      wasOpen = false;
+    }
   });
 
   const activePlace = $derived.by(() => {
@@ -189,15 +206,6 @@
     } finally {
       loadingPanel = false;
     }
-  }
-
-  async function togglePanel() {
-    open = !open;
-    if (!open) return;
-    await tick();
-    inputEl?.focus();
-    void loadStatus();
-    if (!historyLoaded && !loadingHistory) void loadHistory();
   }
 
   function closePanel() {
@@ -329,45 +337,6 @@
   }
 </script>
 
-<div class="assistant-fab-wrap" class:collapsed>
-  <button
-    type="button"
-    class="assistant-fab"
-    class:open
-    class:collapsed
-    onclick={() => {
-      if (collapsed) {
-        collapsed = false;
-      } else {
-        togglePanel();
-      }
-    }}
-    aria-label={open ? T.close : T.fab}
-    aria-expanded={open}
-    title={collapsed ? `Abrir ${T.fab}` : T.fab}
-  >
-    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M21 12a8.5 8.5 0 0 1-8.5 8.5H7l-4 3v-5.2A8.5 8.5 0 1 1 21 12Z" />
-      <path d="M8.5 10.5h7M8.5 14h4.5" />
-    </svg>
-    {#if !collapsed}
-      <span>{T.fab}</span>
-    {/if}
-  </button>
-  {#if !collapsed && !open}
-    <button
-      type="button"
-      class="assistant-collapse-btn"
-      onclick={(e) => {
-        e.stopPropagation();
-        collapsed = true;
-      }}
-      aria-label="Contraer botón de Asistente"
-      title="Contraer Asistente"
-    >×</button>
-  {/if}
-</div>
-
 {#if open}
   <section class="assistant-panel" role="dialog" aria-modal="false" aria-label={T.title}>
     <header class="assistant-head">
@@ -485,43 +454,6 @@
 {/if}
 
 <style>
-  .assistant-fab-wrap {
-    position: fixed;
-    right: 12px;
-    left: auto;
-    bottom: calc(140px + var(--safe-bottom));
-    z-index: 18;
-    display: inline-flex;
-    flex-direction: row-reverse;
-    align-items: center;
-    gap: 5px;
-  }
-  .assistant-fab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 9px 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    background: rgba(15, 23, 42, 0.62);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    color: #e2e8f0;
-    font: 700 11.5px/1 var(--font-sans);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-    cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
-  }
-  .assistant-fab:hover,
-  .assistant-fab.open {
-    background: #1e293b;
-    border-color: var(--accent);
-  }
-  .assistant-fab.open {
-    opacity: 0;
-    pointer-events: none;
-  }
-
   .assistant-panel {
     position: fixed;
     right: 12px;
@@ -799,40 +731,7 @@
     color: var(--subtle);
   }
 
-  .assistant-fab.collapsed {
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    justify-content: center;
-    border-radius: 50%;
-  }
-  .assistant-collapse-btn {
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border-radius: 50%;
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    background: rgba(15, 23, 42, 0.62);
-    color: #e2e8f0;
-    font-size: 14px;
-    line-height: 1;
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-  .assistant-collapse-btn:hover {
-    color: #fff;
-    border-color: var(--accent);
-  }
   @media (max-width: 700px) {
-    .assistant-fab-wrap {
-      right: 12px;
-      left: auto;
-      bottom: calc(192px + var(--safe-bottom));
-    }
     .assistant-panel {
       left: 10px;
       right: 10px;

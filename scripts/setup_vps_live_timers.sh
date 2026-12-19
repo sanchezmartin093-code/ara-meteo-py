@@ -48,7 +48,7 @@ cat >/etc/systemd/system/ara-live-nwp.timer <<'EOF'
 Description=Refresh Ara Alert NWP artifacts after GFS/GEFS cycles
 
 [Timer]
-OnCalendar=*-*-* 05,11,17,23:45:00 UTC
+OnCalendar=*-*-* 05,11,17,23:15:00 UTC
 RandomizedDelaySec=300
 Persistent=true
 

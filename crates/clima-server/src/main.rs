@@ -522,6 +522,9 @@ async fn get_capabilities() -> Json<serde_json::Value> {
     let raudal_calibration =
         artifact_available("ARA_RAUDAL_CALIBRATION", "raudal_calibration.json");
     let p2_readiness = artifact_available("ARA_P2_READINESS", "p2_readiness.json");
+    let weathernext =
+        artifact_available("ARA_WEATHERNEXT", "weathernext_medium_range.json");
+    let flood_gauges = artifact_available("ARA_FLOOD_GAUGES", "flood_gauges.json");
     let now_sec = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -535,7 +538,12 @@ async fn get_capabilities() -> Json<serde_json::Value> {
             "sectoral": sectoral,
             "raudal_calibration": raudal_calibration,
             "p2_readiness": p2_readiness,
-            "available": deterministic || ensemble || inputs || sectoral || raudal_calibration || p2_readiness,
+            "weathernext": weathernext,
+            "available": deterministic || ensemble || inputs || sectoral || raudal_calibration || p2_readiness || weathernext,
+        },
+        "hydro": {
+            "flood_gauges": flood_gauges,
+            "available": flood_gauges,
         },
         "official_authority": "DMH-DINAC Paraguay (experimental, non-official)",
         "shadow_mode": runtime::shadow_mode(),
@@ -668,6 +676,21 @@ async fn get_shadow_status() -> axum::response::Response {
 /// which learned/probabilistic/blend gates are blocked and why.
 async fn get_p2_readiness() -> axum::response::Response {
     serve_nowcast_artifact("ARA_P2_READINESS", "p2_readiness.json", "p2_readiness.json").await
+}
+
+/// 14-day medium-range weather + Aedes aegypti bioclimatic risk by ADM1.
+async fn get_weathernext_medium_range() -> axum::response::Response {
+    serve_nowcast_artifact(
+        "ARA_WEATHERNEXT",
+        "weathernext_medium_range.json",
+        "weathernext_medium_range.json",
+    )
+    .await
+}
+
+/// 7-day riverine flood discharge forecasts for Paraguay & Parana stations.
+async fn get_flood_gauges() -> axum::response::Response {
+    serve_nowcast_artifact("ARA_FLOOD_GAUGES", "flood_gauges.json", "flood_gauges.json").await
 }
 
 async fn build_live_mvp(state: &AppState) -> MvpPayload {
@@ -1815,11 +1838,26 @@ fn assimilate_grid(
     let dlon = (e - w) / (nx - 1) as f64;
     let dlat = (n - s) / (ny - 1) as f64;
 
-    for h_key in ["0", "1"] {
-        let Some(frame) = frames_map.get_mut(h_key) else {
+    // Live payloads trim past leads (`trim_live_horizon`), so the "now" frame
+    // is not necessarily key "0". Assimilate into the earliest available lead
+    // (current hour) and the following one (+1 h), regardless of their keys.
+    let mut available_leads: Vec<u32> = frames_map
+        .keys()
+        .filter_map(|k| k.parse::<u32>().ok())
+        .collect();
+    available_leads.sort_unstable();
+    available_leads.dedup();
+    let base_lead = available_leads.first().copied().unwrap_or(0);
+    let targets: Vec<(String, f64)> = available_leads
+        .into_iter()
+        .take(2)
+        .map(|lead| (lead.to_string(), (lead - base_lead) as f64))
+        .collect();
+
+    for (h_key, lead_h) in targets {
+        let Some(frame) = frames_map.get_mut(&h_key) else {
             continue;
         };
-        let lead_h = h_key.parse::<f64>().unwrap_or(0.0);
         let station_motions: Vec<(f64, f64)> = active_obs
             .iter()
             .map(|st| {
@@ -1887,6 +1925,41 @@ fn assimilate_grid(
                             (frame.rain[idx] as f64 * (1.0 - weight) + rain_target * weight).round()
                                 as u8,
                         );
+                        // A gauge-confirmed 10-min accumulation also forces the
+                        // physical rain rate (mm/h) and the urban flash-flood
+                        // index, which otherwise only see the NWP/GEFS fields.
+                        let obs_rate = (st.precip_mm.unwrap_or(0.0).clamp(0.0, 100.0) * 6.0) as f32;
+                        if obs_rate > 0.0 {
+                            if let Some(ref mut arr) = frame.rain_mmh {
+                                if arr.len() == nx * ny {
+                                    let blended = arr[idx] as f64 * (1.0 - weight)
+                                        + obs_rate as f64 * weight;
+                                    if blended > arr[idx] as f64 {
+                                        arr[idx] = blended as f32;
+                                    }
+                                }
+                            }
+                            if frame.flash_flood.len() == nx * ny {
+                                let p15 = (obs_rate / 15.0).clamp(0.0, 1.0);
+                                let p30 = (obs_rate / 30.0).clamp(0.0, 1.0);
+                                let risk = compute_raudal_risk(RaudalInputs {
+                                    ens_rain_15mm: p15,
+                                    ens_rain_30mm: p30,
+                                    antecedent_rain_24h_mm: st
+                                        .rain_24h_mm
+                                        .unwrap_or(0.0)
+                                        .clamp(0.0, 500.0) as f32,
+                                    urban_basin_weight: urban_basin_weight(lon, lat) as f32,
+                                    wrf_rain_mmh: 0.0,
+                                });
+                                let target = (risk * 100.0).clamp(0.0, 100.0) as f64;
+                                let blended = frame.flash_flood[idx] as f64 * (1.0 - weight)
+                                    + target * weight;
+                                if blended > frame.flash_flood[idx] as f64 {
+                                    frame.flash_flood[idx] = blended.round().clamp(0.0, 255.0) as u8;
+                                }
+                            }
+                        }
                     } else if st.severity == "normal" && st.precip_mm.unwrap_or(0.0) <= 0.0 {
                         // Negative assimilation: a dry station inside a falsely
                         // alarmed NWP cell must be allowed to reduce it.
@@ -2179,6 +2252,8 @@ fn build_router(state: AppState, static_dir: PathBuf) -> Router {
         .route("/api/nowcast/verification", get(get_ensemble_verification))
         .route("/api/nowcast/shadow-status", get(get_shadow_status))
         .route("/api/nowcast/p2-readiness", get(get_p2_readiness))
+        .route("/api/nowcast/weathernext", get(get_weathernext_medium_range))
+        .route("/api/hydro/gauges", get(get_flood_gauges))
         .route("/api/reverse", get(geocode::reverse_geocode))
         .route("/api/search", get(geocode::search_place))
         .route("/api/goes/c13.png", get(goes_routes::get_goes_c13_png))

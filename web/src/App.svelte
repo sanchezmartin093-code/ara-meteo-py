@@ -60,7 +60,43 @@
   let dataFetchedAt = $state(Date.now());
   let isPlaying = $state(false);
   let particlesEnabled = $state(true);
-  let stationsVisible = $state(false);
+  let stationsVisible = $state(true);
+  let liveObsDismissed = $state(false);
+  const WX_LABELS = {
+    TSRA: "tormenta con lluvia",
+    "+TSRA": "tormenta fuerte con lluvia",
+    "-TSRA": "tormenta leve con lluvia",
+    TS: "tormenta eléctrica",
+    VCTS: "tormenta en cercanías",
+    "+RA": "lluvia fuerte",
+    RA: "lluvia",
+    SHRA: "chaparrones",
+  };
+  const liveStormBanner = $derived.by(() => {
+    const list = liveSnapshot?.stations || [];
+    if (!list.length) return null;
+    const pyStorms = list.filter(
+      (s) => s.severity === "storm" && s.lat >= -28.0 && s.lat <= -19.0 && s.lon >= -63.0 && s.lon <= -53.5
+    );
+    if (!pyStorms.length) return null;
+    // Prefer stations with active rain/thunderstorm near Central/Asunción or highest gust.
+    const ranked = [...pyStorms].sort((a, b) => {
+      const aTsra = String(a.wx || "").includes("TSRA") ? 2 : 0;
+      const bTsra = String(b.wx || "").includes("TSRA") ? 2 : 0;
+      const aSgas = a.id === "SGAS" ? 3 : 0;
+      const bSgas = b.id === "SGAS" ? 3 : 0;
+      return (bTsra + bSgas) - (aTsra + aSgas) || (Number(b.gust_kmh || 0) - Number(a.gust_kmh || 0));
+    });
+    const top = ranked[0];
+    const wxText = WX_LABELS[String(top.wx || "").trim()] || top.wx || "tormenta reportada";
+    const gust = Number(top.gust_kmh);
+    const gustText = Number.isFinite(gust) && gust > 0 ? ` · ${Math.round(gust)} km/h` : "";
+    const more = pyStorms.length > 1 ? ` (+${pyStorms.length - 1})` : "";
+    return {
+      station: top,
+      text: `En vivo: ${top.id} · ${wxText}${gustText}${more}`,
+    };
+  });
   let reportsVisible = $state(true);
   let aedesVisible = $state(false);
   let hydroVisible = $state(false);
@@ -160,6 +196,7 @@
   let sheetOpen = $state(false);
   let fabMenuOpen = $state(false);
   let legendOpen = $state(false);
+  let assistantOpen = $state(false);
   let bulletinOpen = $state(false);
   let alertsOpen = $state(false);
   let reportOpen = $state(false);
@@ -2161,7 +2198,28 @@
   </div>
 </header>
 
-<div class="sr-only" aria-live="polite">
+{#if liveStormBanner && !liveObsDismissed && !satVisible}
+  <div class="live-obs-pill" role="status" aria-live="polite">
+    <span class="live-obs-dot" aria-hidden="true"></span>
+    <span class="live-obs-text">{liveStormBanner.text}</span>
+    <button
+      type="button"
+      class="live-obs-btn"
+      onclick={() => {
+        if (!satVisible) toggleSatellite();
+      }}
+      title="Activar satélite GOES-19 e IR en tiempo real"
+    >Satélite</button>
+    <button
+      type="button"
+      class="live-obs-close"
+      onclick={() => (liveObsDismissed = true)}
+      aria-label="Cerrar aviso en vivo"
+    >×</button>
+  </div>
+{/if}
+
+  <div class="sr-only" aria-live="polite">
   {#if decisionSummary}
     Resumen para {decisionSummary.place}: {decisionSummary.level.label}.
     {decisionSummary.action}
@@ -2493,6 +2551,66 @@
   </aside>
 {/if}
 
+{#snippet mapActions()}
+  <button
+    type="button"
+    class="rail-btn report-fab"
+    class:active={reportOpen}
+    class:sheet-open={sheetOpen}
+    onclick={() => (reportOpen = true)}
+    aria-label="Reportar granizo, raudal, viento o daño — reporte ciudadano"
+    data-tip-title="Reporte ciudadano"
+    data-tip-desc="Informá granizo, raudal, viento fuerte o daños en tu zona. Se revisa antes de publicar."
+  >
+    <span class="ico"><Icon name="reports" size={16} /></span><span class="lbl">Reportar</span>
+  </button>
+
+  <button
+    type="button"
+    class="rail-btn locate-fab"
+    class:busy={locating}
+    class:sheet-open={sheetOpen}
+    onclick={locateUser}
+    aria-label="Ubicar mi ubicación exacta"
+    data-tip-title="Mi ubicación"
+    data-tip-desc="Céntrá el mapa en tu zona y mirá el pronóstico del punto más cercano."
+  >
+    <span class="ico">
+      {#if locating}
+        <span class="locate-spinner" aria-hidden="true"></span>
+      {:else}
+        <Icon name="locate" size={16} />
+      {/if}
+    </span><span class="lbl">Ubicar</span>
+  </button>
+
+  <button
+    type="button"
+    class="rail-btn assistant-fab"
+    class:active={assistantOpen}
+    onclick={() => (assistantOpen = !assistantOpen)}
+    aria-label="Asistente: preguntas frecuentes e interpretación del punto y hora activos"
+    data-tip-title="Asistente Ára Alert"
+    data-tip-desc="Cómo leer el mapa y qué indican el punto y la hora activos (experimental)."
+    aria-expanded={assistantOpen}
+  >
+    <span class="ico"><Icon name="assistant" size={16} /></span><span class="lbl">Asistente</span>
+  </button>
+
+  <button
+    type="button"
+    class="rail-btn legend-fab"
+    class:active={legendOpen}
+    onclick={() => (legendOpen = !legendOpen)}
+    aria-label="¿Qué significan los símbolos del mapa?"
+    data-tip-title="Símbolos del mapa"
+    data-tip-desc="Leyenda de pines, tormentas, niveles de río, rayos y anillos de capa activa."
+    aria-expanded={legendOpen}
+  >
+    <span class="ico"><Icon name="help" size={16} /></span><span class="lbl">Símbolos</span>
+  </button>
+{/snippet}
+
 <LayerDrawer
   bind:layersOpen
   {domain}
@@ -2527,6 +2645,8 @@
   hydroAvailable={Boolean(hydroData?.gauges?.length)}
   reportsCount={recentReports.length}
   {sheetOpen}
+  actions={mapActions}
+  fabOpen={fabMenuOpen}
   onSwitchDomain={switchDomain}
   onToggleSatellite={toggleSatellite}
   onToggleStations={toggleStations}
@@ -2551,54 +2671,10 @@
   class:open={fabMenuOpen}
   onclick={() => (fabMenuOpen = !fabMenuOpen)}
   aria-expanded={fabMenuOpen}
-  aria-label="Más acciones: reportar, mi ubicación, leyenda"
+  aria-label="Más acciones: reportar, mi ubicación, asistente, símbolos"
 >{fabMenuOpen ? "×" : "+"}</button>
 
-<div class="fab-group" class:fab-open={fabMenuOpen} style="display:contents">
 <SymbolLegend bind:open={legendOpen} {hydroVisible} {satVisible} />
-
-<button
-  type="button"
-  class="report-fab"
-  class:sheet-open={sheetOpen}
-  onclick={() => (reportOpen = true)}
-  aria-label="Reportar granizo, raudal, viento o daño — reporte ciudadano"
-  title="Reportar granizo, raudal, viento o daño"
->
-  <Icon name="reports" size={14} /> <span>Reportar</span>
-</button>
-
-<button
-  class="locate-fab"
-  class:busy={locating}
-  class:sheet-open={sheetOpen}
-  onclick={locateUser}
-  aria-label="Ubicar mi ubicación exacta"
-  title="Mi ubicación"
->
-  {#if locating}
-    <span class="locate-spinner" aria-hidden="true"></span>
-  {:else}
-    <svg
-      viewBox="0 0 24 24"
-      width="22"
-      height="22"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="7" />
-      <line x1="12" y1="2" x2="12" y2="5" />
-      <line x1="12" y1="19" x2="12" y2="22" />
-      <line x1="2" y1="12" x2="5" y2="12" />
-      <line x1="19" y1="12" x2="22" y2="12" />
-      <circle cx="12" cy="12" r="2" fill="currentColor" />
-    </svg>
-  {/if}
-</button>
-</div>
 
 {#if mvpData && mapHintOpen && !sheetOpen && !drawerOpen}
   <div
@@ -3047,6 +3123,7 @@
 
 {#if !STATIC_MODE}
   <AssistantWidget
+    bind:open={assistantOpen}
     {pickedPoint}
     {activeSavedDept}
     {activeHour}

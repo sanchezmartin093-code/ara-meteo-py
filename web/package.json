@@ -11,9 +11,9 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "vite --port 8766",
+    "dev": "vite --port 5173",
     "build": "vite build",
-    "preview": "vite preview --port 8766",
+    "preview": "vite preview --port 4173",
     "test:contract": "node --test tests/contract.test.mjs",
     "test:raudal": "node --test tests/raudal_kernel.test.mjs",
     "test:ui": "node --test tests/ui_helpers.test.mjs",

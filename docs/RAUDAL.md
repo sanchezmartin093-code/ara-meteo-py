@@ -92,17 +92,23 @@ calibrated probabilities.
   when the WRF and GFS cycles match** (00/12 UTC) and the artifact is fresh. It
   is not downloaded automatically; the data-volume rationale is in `WRF_SMN.md`.
 - A rolling in-memory 120 h rain archive now records each DMH EMA `precipitacion`
-  value at its observation time, de-duplicates re-polls and exposes `rain_24h_mm`
-  per station. It requires at least six 10-min samples (~1 h) before exposing a
+  value (and the OMBG Ambient Weather interval increments) at its observation
+  time, de-duplicates re-polls at any epoch and exposes `rain_24h_mm` per
+  station. It requires at least six samples spanning ~45 min before exposing a
   total, so a single stale/cumulative value is not treated as a full-day
   accumulation. The hazard pass takes the larger of the station total (nearest
   station within 60 km) and the soil-moisture equivalent. The archive is persisted
   atomically to `datos/archive/surface/rain_history.json` after every cycle and
   reloaded on startup; samples older than 120 h are pruned on load. The same
   archive exposes `api5_mm`, a 5-day antecedent precipitation index with 0.9
-  daily decay, after a station has at least 144 archived 10-min samples (24 h).
-  The index is part of `/api/stations/live` once the VPS runs the current image;
-  see [`DEPLOY_VPS.md`](DEPLOY_VPS.md).
+  daily decay, after at least 23.5 h of coverage and 96 samples (so a 5-min
+  OMBG feed cannot open the gate after only 12 h). The index is part of
+  `/api/stations/live` once the VPS runs the current image; see
+  [`DEPLOY_VPS.md`](DEPLOY_VPS.md).
+- Live surface assimilation targets the earliest displayed lead after the past
+  horizon is trimmed (`+0 h`/`+1 h` from now, not hard-coded keys `0`/`1`). A
+  station-observed 10-min accumulation also forces the physical `rain_mmh` rate
+  and provides a floor for `flash_flood`; it never replaces a higher NWP value.
 
 Static grid commands:
 

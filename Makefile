@@ -8,7 +8,7 @@ THRESHOLD ?= 0.5
 BOOT ?= 1000
 GEFS_MEMBERS ?= 31
 
-.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full icons sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static raudal-pilot-test raudal-pilot raudal-kernel-test raudal-calibration-test raudal-calibration deploy-vps-dry deploy-vps-verify deploy-vps catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test hindcast-w1 hindcast-gefs hindcast-gefs-members hindcast-w1-blend hindcast-w1-blend-members hindcast-w1-blend-glm monitor-test ingest-worker archive-retention audit clean help
+.PHONY: all check-env freeze analyze manifest hashes rehash test seo llms-full icons sync-schemas indexnow healthcheck notify-test telegram-setup verify verify-demo verify-publish verify-spatial data-check nwp nwp-test gefs motion-test optical-test goes-test ecmwf-test ecmwf-fetch ecmwf-bias ecmwf-station-test weathernext-test weathernext flood-gauges-test flood-gauges verify-dataset-test calibrate-test calibrate-raudal-mock raudal-static-test raudal-static raudal-pilot-test raudal-pilot raudal-kernel-test raudal-calibration-test raudal-calibration deploy-vps-dry deploy-vps-verify deploy-vps catalog-test catalog baseline-test baseline nowcast-inputs-test nowcast-inputs deterministic-nowcast-test deterministic-nowcast nowcast-ablation-test nowcast-ablation short-range-ensemble-test short-range-ensemble ensemble-verify-test ensemble-verify sectoral-test sectoral sector-layers-test sector-layers live-verify-test live-verify ema-units-test ema-units shadow-status-test shadow-status shadow-check governance-test governance-check imerg-test imerg-fetch sinarame-test sinarame-record wrf-test wrf-probe wrf-fetch wrf-nwp-test wrf-nwp hindcast-catalog hindcast-fetch hindcast-dataset hindcast-verify hindcast hindcast-full hindcast-test hindcast-w1 hindcast-gefs hindcast-gefs-members hindcast-w1-blend hindcast-w1-blend-members hindcast-w1-blend-glm monitor-test ingest-worker archive-retention audit clean help
 
 all: audit
 
@@ -62,6 +62,18 @@ ecmwf-station-test:
 
 ecmwf-station-validate:
 	Rscript scripts/validate_ecmwf_stations.R --out datos/outputs/ecmwf_station_validation.json
+
+weathernext-test:
+	python3 scripts/fetch_weathernext.py --selftest
+
+weathernext:
+	python3 scripts/fetch_weathernext.py --out datos/outputs/weathernext_medium_range.json
+
+flood-gauges-test:
+	python3 scripts/fetch_flood_gauges.py --selftest
+
+flood-gauges:
+	python3 scripts/fetch_flood_gauges.py --out datos/outputs/flood_gauges.json
 
 verify-dataset-test:
 	Rscript scripts/build_verification_dataset.R --selftest

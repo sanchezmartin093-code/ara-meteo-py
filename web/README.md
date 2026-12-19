@@ -11,7 +11,7 @@ means the repository does not issue public alerts.
 
 ```bash
 npm install
-npm run dev      # http://localhost:8766
+npm run dev      # http://localhost:5173 (proxies /api to the Rust server on :8766)
 npm run build    # local / Rust-server build (live /api)
 VITE_STATIC_MODE=false npm run build  # production build; Pages proxies /api to ARA_API_ORIGIN
 ```

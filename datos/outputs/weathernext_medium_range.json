@@ -1,0 +1,872 @@
+{
+  "schema": "ara-alert/weathernext-medium-range/v1",
+  "generated_utc": "2026-12-17T20:02:40Z",
+  "source": "open-meteo-14d",
+  "is_fallback": true,
+  "uncalibrated": true,
+  "caveat": "Presión climática del vector ponderada por exposición urbana; no mide casos confirmados.",
+  "official_authority": "DMH-DINAC / MSPBS Paraguay (experimental diagnostic, non-official)",
+  "summary": {
+    "departments_count": 18,
+    "mean_priority_score": 0.521,
+    "max_priority_score": 1.0,
+    "eclosion_count": 14,
+    "lavado_count": 4,
+    "high_risk_departments": [
+      "Boquerón",
+      "Presidente Hayes",
+      "Asunción",
+      "Alto Paraná",
+      "Itapúa",
+      "Misiones"
+    ]
+  },
+  "departments": [
+    {
+      "department": "Boquerón",
+      "lat": -22.4969,
+      "lon": -61.0741,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 27.53,
+          "t2m_p10_c": 26.44,
+          "t2m_p50_c": 27.0,
+          "t2m_p90_c": 28.84,
+          "td2m_mean_c": 23.13,
+          "rain_sum_mm": 14.2,
+          "rain_daily_p90_mm": 10.92
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 28.99,
+          "t2m_p10_c": 26.72,
+          "t2m_p50_c": 29.3,
+          "t2m_p90_c": 31.4,
+          "td2m_mean_c": 23.96,
+          "rain_sum_mm": 21.0,
+          "rain_daily_p90_mm": 9.48
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 28.79,
+          "t2m_p10_c": 24.82,
+          "t2m_p50_c": 28.2,
+          "t2m_p90_c": 33.28,
+          "td2m_mean_c": 22.41,
+          "rain_sum_mm": 63.0,
+          "rain_daily_p90_mm": 16.65
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.2,
+        "priority_score": 0.189,
+        "rain_past_7d_mm": 81.4,
+        "rain_next_7d_mm": 21.0,
+        "score_7d": 0.82,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Presidente Hayes",
+      "lat": -23.8211,
+      "lon": -58.4639,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 26.83,
+          "t2m_p10_c": 26.44,
+          "t2m_p50_c": 27.0,
+          "t2m_p90_c": 27.16,
+          "td2m_mean_c": 23.43,
+          "rain_sum_mm": 18.8,
+          "rain_daily_p90_mm": 12.28
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 28.83,
+          "t2m_p10_c": 26.72,
+          "t2m_p50_c": 27.5,
+          "t2m_p90_c": 31.68,
+          "td2m_mean_c": 24.1,
+          "rain_sum_mm": 28.5,
+          "rain_daily_p90_mm": 11.32
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 28.69,
+          "t2m_p10_c": 25.03,
+          "t2m_p50_c": 27.35,
+          "t2m_p90_c": 32.5,
+          "td2m_mean_c": 23.24,
+          "rain_sum_mm": 74.2,
+          "rain_daily_p90_mm": 13.84
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.3,
+        "priority_score": 0.294,
+        "rain_past_7d_mm": 94.9,
+        "rain_next_7d_mm": 28.5,
+        "score_7d": 0.853,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Central",
+      "lat": -25.6014,
+      "lon": -57.5525,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 26.63,
+          "t2m_p10_c": 26.06,
+          "t2m_p50_c": 26.7,
+          "t2m_p90_c": 27.18,
+          "td2m_mean_c": 22.5,
+          "rain_sum_mm": 79.6,
+          "rain_daily_p90_mm": 61.28
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 28.09,
+          "t2m_p10_c": 26.26,
+          "t2m_p50_c": 27.3,
+          "t2m_p90_c": 30.64,
+          "td2m_mean_c": 23.8,
+          "rain_sum_mm": 107.3,
+          "rain_daily_p90_mm": 42.42
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 28.11,
+          "t2m_p10_c": 24.73,
+          "t2m_p50_c": 27.0,
+          "t2m_p90_c": 31.91,
+          "td2m_mean_c": 22.79,
+          "rain_sum_mm": 137.9,
+          "rain_daily_p90_mm": 21.07
+        }
+      },
+      "aedes_risk": {
+        "phase": "lavado",
+        "phase_label": "Lavado por lluvia intensa (rebrote en +7–14d)",
+        "urban_weight": 0.95,
+        "priority_score": 0.714,
+        "rain_past_7d_mm": 112.3,
+        "rain_next_7d_mm": 107.3,
+        "score_7d": 0.933,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Asunción",
+      "lat": -25.3102,
+      "lon": -57.605,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 26.23,
+          "t2m_p10_c": 25.58,
+          "t2m_p50_c": 26.7,
+          "t2m_p90_c": 26.7,
+          "td2m_mean_c": 22.37,
+          "rain_sum_mm": 67.8,
+          "rain_daily_p90_mm": 50.82
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 27.79,
+          "t2m_p10_c": 25.72,
+          "t2m_p50_c": 26.7,
+          "t2m_p90_c": 30.64,
+          "td2m_mean_c": 23.5,
+          "rain_sum_mm": 83.5,
+          "rain_daily_p90_mm": 32.1
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 27.79,
+          "t2m_p10_c": 24.61,
+          "t2m_p50_c": 26.7,
+          "t2m_p90_c": 31.37,
+          "td2m_mean_c": 22.66,
+          "rain_sum_mm": 123.1,
+          "rain_daily_p90_mm": 22.46
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 1.0,
+        "priority_score": 1.0,
+        "rain_past_7d_mm": 147.9,
+        "rain_next_7d_mm": 83.5,
+        "score_7d": 0.966,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Alto Paraná",
+      "lat": -25.4011,
+      "lon": -55.0005,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 25.4,
+          "t2m_p10_c": 25.02,
+          "t2m_p50_c": 25.5,
+          "t2m_p90_c": 25.74,
+          "td2m_mean_c": 22.57,
+          "rain_sum_mm": 30.7,
+          "rain_daily_p90_mm": 21.62
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 26.66,
+          "t2m_p10_c": 24.96,
+          "t2m_p50_c": 25.8,
+          "t2m_p90_c": 29.04,
+          "td2m_mean_c": 23.8,
+          "rain_sum_mm": 52.2,
+          "rain_daily_p90_mm": 20.52
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 26.56,
+          "t2m_p10_c": 24.27,
+          "t2m_p50_c": 25.7,
+          "t2m_p90_c": 29.22,
+          "td2m_mean_c": 23.63,
+          "rain_sum_mm": 110.4,
+          "rain_daily_p90_mm": 19.5
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.85,
+        "priority_score": 0.949,
+        "rain_past_7d_mm": 89.6,
+        "rain_next_7d_mm": 52.2,
+        "score_7d": 0.971,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Itapúa",
+      "lat": -26.7338,
+      "lon": -55.5366,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 24.93,
+          "t2m_p10_c": 24.58,
+          "t2m_p50_c": 24.9,
+          "t2m_p90_c": 25.3,
+          "td2m_mean_c": 21.23,
+          "rain_sum_mm": 35.4,
+          "rain_daily_p90_mm": 25.62
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 26.21,
+          "t2m_p10_c": 24.68,
+          "t2m_p50_c": 25.4,
+          "t2m_p90_c": 28.34,
+          "td2m_mean_c": 22.91,
+          "rain_sum_mm": 59.3,
+          "rain_daily_p90_mm": 18.48
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 26.24,
+          "t2m_p10_c": 23.59,
+          "t2m_p50_c": 25.3,
+          "t2m_p90_c": 28.7,
+          "td2m_mean_c": 22.34,
+          "rain_sum_mm": 112.7,
+          "rain_daily_p90_mm": 24.69
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.75,
+        "priority_score": 0.855,
+        "rain_past_7d_mm": 69.4,
+        "rain_next_7d_mm": 59.3,
+        "score_7d": 0.991,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Ñeembucú",
+      "lat": -26.617,
+      "lon": -58.0394,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 26.07,
+          "t2m_p10_c": 25.72,
+          "t2m_p50_c": 26.2,
+          "t2m_p90_c": 26.36,
+          "td2m_mean_c": 22.03,
+          "rain_sum_mm": 71.0,
+          "rain_daily_p90_mm": 50.86
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 27.79,
+          "t2m_p10_c": 25.96,
+          "t2m_p50_c": 26.4,
+          "t2m_p90_c": 30.44,
+          "td2m_mean_c": 23.76,
+          "rain_sum_mm": 105.2,
+          "rain_daily_p90_mm": 32.72
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 27.59,
+          "t2m_p10_c": 24.16,
+          "t2m_p50_c": 26.3,
+          "t2m_p90_c": 31.27,
+          "td2m_mean_c": 22.31,
+          "rain_sum_mm": 110.6,
+          "rain_daily_p90_mm": 13.08
+        }
+      },
+      "aedes_risk": {
+        "phase": "lavado",
+        "phase_label": "Lavado por lluvia intensa (rebrote en +7–14d)",
+        "urban_weight": 0.35,
+        "priority_score": 0.265,
+        "rain_past_7d_mm": 58.7,
+        "rain_next_7d_mm": 105.2,
+        "score_7d": 0.942,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Misiones",
+      "lat": -26.8752,
+      "lon": -57.0382,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 25.2,
+          "t2m_p10_c": 24.66,
+          "t2m_p50_c": 25.3,
+          "t2m_p90_c": 25.7,
+          "td2m_mean_c": 20.9,
+          "rain_sum_mm": 56.8,
+          "rain_daily_p90_mm": 42.2
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 26.89,
+          "t2m_p10_c": 24.98,
+          "t2m_p50_c": 25.8,
+          "t2m_p90_c": 29.38,
+          "td2m_mean_c": 23.1,
+          "rain_sum_mm": 69.4,
+          "rain_daily_p90_mm": 24.88
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 26.61,
+          "t2m_p10_c": 23.36,
+          "t2m_p50_c": 25.7,
+          "t2m_p90_c": 29.78,
+          "td2m_mean_c": 22.1,
+          "rain_sum_mm": 80.2,
+          "rain_daily_p90_mm": 8.32
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.4,
+        "priority_score": 0.455,
+        "rain_past_7d_mm": 66.9,
+        "rain_next_7d_mm": 69.4,
+        "score_7d": 0.989,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Alto Paraguay",
+      "lat": -20.9219,
+      "lon": -58.696,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 28.77,
+          "t2m_p10_c": 27.94,
+          "t2m_p50_c": 28.1,
+          "t2m_p90_c": 29.86,
+          "td2m_mean_c": 23.63,
+          "rain_sum_mm": 17.4,
+          "rain_daily_p90_mm": 11.8
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 30.09,
+          "t2m_p10_c": 28.02,
+          "t2m_p50_c": 30.3,
+          "t2m_p90_c": 32.42,
+          "td2m_mean_c": 23.74,
+          "rain_sum_mm": 34.7,
+          "rain_daily_p90_mm": 15.38
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 29.98,
+          "t2m_p10_c": 27.19,
+          "t2m_p50_c": 29.35,
+          "t2m_p90_c": 34.03,
+          "td2m_mean_c": 23.36,
+          "rain_sum_mm": 100.1,
+          "rain_daily_p90_mm": 24.07
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.15,
+        "priority_score": 0.141,
+        "rain_past_7d_mm": 53.5,
+        "rain_next_7d_mm": 34.7,
+        "score_7d": 0.816,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Concepción",
+      "lat": -22.7994,
+      "lon": -57.0415,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 27.3,
+          "t2m_p10_c": 27.0,
+          "t2m_p50_c": 27.0,
+          "t2m_p90_c": 27.72,
+          "td2m_mean_c": 23.37,
+          "rain_sum_mm": 14.1,
+          "rain_daily_p90_mm": 9.0
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 28.7,
+          "t2m_p10_c": 27.0,
+          "t2m_p50_c": 27.9,
+          "t2m_p90_c": 30.6,
+          "td2m_mean_c": 24.01,
+          "rain_sum_mm": 31.4,
+          "rain_daily_p90_mm": 13.1
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 28.19,
+          "t2m_p10_c": 25.08,
+          "t2m_p50_c": 27.9,
+          "t2m_p90_c": 30.98,
+          "td2m_mean_c": 23.88,
+          "rain_sum_mm": 102.5,
+          "rain_daily_p90_mm": 18.45
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.45,
+        "priority_score": 0.449,
+        "rain_past_7d_mm": 104.1,
+        "rain_next_7d_mm": 31.4,
+        "score_7d": 0.868,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Amambay",
+      "lat": -22.9946,
+      "lon": -56.215,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 25.87,
+          "t2m_p10_c": 25.54,
+          "t2m_p50_c": 25.7,
+          "t2m_p90_c": 26.26,
+          "td2m_mean_c": 22.63,
+          "rain_sum_mm": 16.1,
+          "rain_daily_p90_mm": 8.68
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 27.4,
+          "t2m_p10_c": 25.62,
+          "t2m_p50_c": 26.4,
+          "t2m_p90_c": 29.74,
+          "td2m_mean_c": 23.17,
+          "rain_sum_mm": 31.6,
+          "rain_daily_p90_mm": 11.6
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 27.03,
+          "t2m_p10_c": 23.94,
+          "t2m_p50_c": 26.35,
+          "t2m_p90_c": 30.04,
+          "td2m_mean_c": 23.13,
+          "rain_sum_mm": 108.8,
+          "rain_daily_p90_mm": 25.48
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.45,
+        "priority_score": 0.465,
+        "rain_past_7d_mm": 155.9,
+        "rain_next_7d_mm": 31.6,
+        "score_7d": 0.898,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Canindeyú",
+      "lat": -24.2586,
+      "lon": -55.2704,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 25.47,
+          "t2m_p10_c": 25.14,
+          "t2m_p50_c": 25.3,
+          "t2m_p90_c": 25.86,
+          "td2m_mean_c": 21.87,
+          "rain_sum_mm": 20.6,
+          "rain_daily_p90_mm": 12.96
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 27.03,
+          "t2m_p10_c": 25.22,
+          "t2m_p50_c": 26.0,
+          "t2m_p90_c": 29.6,
+          "td2m_mean_c": 22.99,
+          "rain_sum_mm": 36.3,
+          "rain_daily_p90_mm": 13.7
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 26.77,
+          "t2m_p10_c": 23.75,
+          "t2m_p50_c": 25.7,
+          "t2m_p90_c": 30.11,
+          "td2m_mean_c": 23.06,
+          "rain_sum_mm": 110.6,
+          "rain_daily_p90_mm": 19.33
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.4,
+        "priority_score": 0.421,
+        "rain_past_7d_mm": 237.6,
+        "rain_next_7d_mm": 36.3,
+        "score_7d": 0.916,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "San Pedro",
+      "lat": -24.0707,
+      "lon": -56.6045,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 26.67,
+          "t2m_p10_c": 26.52,
+          "t2m_p50_c": 26.6,
+          "t2m_p90_c": 26.84,
+          "td2m_mean_c": 23.63,
+          "rain_sum_mm": 30.2,
+          "rain_daily_p90_mm": 17.74
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 28.24,
+          "t2m_p10_c": 26.56,
+          "t2m_p50_c": 26.9,
+          "t2m_p90_c": 30.9,
+          "td2m_mean_c": 24.36,
+          "rain_sum_mm": 55.8,
+          "rain_daily_p90_mm": 21.62
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 28.04,
+          "t2m_p10_c": 24.88,
+          "t2m_p50_c": 26.9,
+          "t2m_p90_c": 31.27,
+          "td2m_mean_c": 24.12,
+          "rain_sum_mm": 143.9,
+          "rain_daily_p90_mm": 25.63
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.55,
+        "priority_score": 0.612,
+        "rain_past_7d_mm": 173.2,
+        "rain_next_7d_mm": 55.8,
+        "score_7d": 0.968,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Caaguazú",
+      "lat": -25.1549,
+      "lon": -55.6375,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 25.0,
+          "t2m_p10_c": 24.58,
+          "t2m_p50_c": 24.9,
+          "t2m_p90_c": 25.46,
+          "td2m_mean_c": 21.83,
+          "rain_sum_mm": 33.5,
+          "rain_daily_p90_mm": 23.5
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 26.44,
+          "t2m_p10_c": 24.74,
+          "t2m_p50_c": 25.6,
+          "t2m_p90_c": 28.8,
+          "td2m_mean_c": 23.31,
+          "rain_sum_mm": 63.3,
+          "rain_daily_p90_mm": 27.4
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 26.46,
+          "t2m_p10_c": 23.94,
+          "t2m_p50_c": 25.45,
+          "t2m_p90_c": 29.47,
+          "td2m_mean_c": 23.21,
+          "rain_sum_mm": 120.3,
+          "rain_daily_p90_mm": 25.26
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.65,
+        "priority_score": 0.742,
+        "rain_past_7d_mm": 129.7,
+        "rain_next_7d_mm": 63.3,
+        "score_7d": 0.993,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Cordillera",
+      "lat": -25.3045,
+      "lon": -57.0176,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 25.97,
+          "t2m_p10_c": 25.34,
+          "t2m_p50_c": 25.9,
+          "t2m_p90_c": 26.62,
+          "td2m_mean_c": 22.53,
+          "rain_sum_mm": 66.9,
+          "rain_daily_p90_mm": 51.06
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 27.4,
+          "t2m_p10_c": 25.44,
+          "t2m_p50_c": 26.8,
+          "t2m_p90_c": 30.08,
+          "td2m_mean_c": 23.86,
+          "rain_sum_mm": 89.4,
+          "rain_daily_p90_mm": 33.82
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 27.58,
+          "t2m_p10_c": 24.99,
+          "t2m_p50_c": 26.6,
+          "t2m_p90_c": 30.94,
+          "td2m_mean_c": 23.2,
+          "rain_sum_mm": 132.6,
+          "rain_daily_p90_mm": 25.42
+        }
+      },
+      "aedes_risk": {
+        "phase": "lavado",
+        "phase_label": "Lavado por lluvia intensa (rebrote en +7–14d)",
+        "urban_weight": 0.55,
+        "priority_score": 0.427,
+        "rain_past_7d_mm": 118.9,
+        "rain_next_7d_mm": 89.4,
+        "score_7d": 0.965,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Caazapá",
+      "lat": -26.1116,
+      "lon": -55.9184,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 25.5,
+          "t2m_p10_c": 25.0,
+          "t2m_p50_c": 25.8,
+          "t2m_p90_c": 25.88,
+          "td2m_mean_c": 21.63,
+          "rain_sum_mm": 43.0,
+          "rain_daily_p90_mm": 26.96
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 27.0,
+          "t2m_p10_c": 25.4,
+          "t2m_p50_c": 25.9,
+          "t2m_p90_c": 29.1,
+          "td2m_mean_c": 23.21,
+          "rain_sum_mm": 69.1,
+          "rain_daily_p90_mm": 19.68
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 27.23,
+          "t2m_p10_c": 24.8,
+          "t2m_p50_c": 26.1,
+          "t2m_p90_c": 30.16,
+          "td2m_mean_c": 22.59,
+          "rain_sum_mm": 120.7,
+          "rain_daily_p90_mm": 27.0
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.4,
+        "priority_score": 0.455,
+        "rain_past_7d_mm": 66.5,
+        "rain_next_7d_mm": 69.1,
+        "score_7d": 0.99,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Paraguarí",
+      "lat": -26.1048,
+      "lon": -57.0253,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 25.8,
+          "t2m_p10_c": 24.98,
+          "t2m_p50_c": 26.1,
+          "t2m_p90_c": 26.5,
+          "td2m_mean_c": 21.77,
+          "rain_sum_mm": 75.7,
+          "rain_daily_p90_mm": 57.56
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 27.34,
+          "t2m_p10_c": 25.48,
+          "t2m_p50_c": 26.6,
+          "t2m_p90_c": 29.74,
+          "td2m_mean_c": 23.34,
+          "rain_sum_mm": 92.3,
+          "rain_daily_p90_mm": 32.78
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 27.31,
+          "t2m_p10_c": 23.83,
+          "t2m_p50_c": 26.35,
+          "t2m_p90_c": 31.05,
+          "td2m_mean_c": 22.49,
+          "rain_sum_mm": 131.9,
+          "rain_daily_p90_mm": 23.81
+        }
+      },
+      "aedes_risk": {
+        "phase": "lavado",
+        "phase_label": "Lavado por lluvia intensa (rebrote en +7–14d)",
+        "urban_weight": 0.5,
+        "priority_score": 0.387,
+        "rain_past_7d_mm": 76.1,
+        "rain_next_7d_mm": 92.3,
+        "score_7d": 0.962,
+        "band_7d": "muy_alto"
+      }
+    },
+    {
+      "department": "Guairá",
+      "lat": -25.8363,
+      "lon": -56.2105,
+      "horizons": {
+        "3d": {
+          "days": 3,
+          "t2m_mean_c": 24.8,
+          "t2m_p10_c": 24.16,
+          "t2m_p50_c": 25.2,
+          "t2m_p90_c": 25.28,
+          "td2m_mean_c": 21.1,
+          "rain_sum_mm": 41.7,
+          "rain_daily_p90_mm": 30.24
+        },
+        "7d": {
+          "days": 7,
+          "t2m_mean_c": 26.2,
+          "t2m_p10_c": 24.44,
+          "t2m_p50_c": 25.3,
+          "t2m_p90_c": 28.26,
+          "td2m_mean_c": 22.71,
+          "rain_sum_mm": 66.7,
+          "rain_daily_p90_mm": 20.18
+        },
+        "14d": {
+          "days": 14,
+          "t2m_mean_c": 26.39,
+          "t2m_p10_c": 23.76,
+          "t2m_p50_c": 25.25,
+          "t2m_p90_c": 29.75,
+          "td2m_mean_c": 22.19,
+          "rain_sum_mm": 123.6,
+          "rain_daily_p90_mm": 29.96
+        }
+      },
+      "aedes_risk": {
+        "phase": "eclosion",
+        "phase_label": "Ventana de eclosión post-lluvia",
+        "urban_weight": 0.5,
+        "priority_score": 0.566,
+        "rain_past_7d_mm": 87.4,
+        "rain_next_7d_mm": 66.7,
+        "score_7d": 0.985,
+        "band_7d": "muy_alto"
+      }
+    }
+  ]
+}
