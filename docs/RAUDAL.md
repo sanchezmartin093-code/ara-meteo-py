@@ -158,6 +158,13 @@ calibrated probabilities.
   local cell is null/outside. The street kernel applies a bounded
   `0.70 + 0.30 × susceptibility` factor and exposes `susceptibility` in the
   popup; this is a transparent screening weight, not a hydraulic model.
+- **Local hydrology for Gran Asunción corridors.** `scripts/build_raudal_hydro_local.R`
+  derives HAND (height above extracted streams), TWI and D8 upstream area from
+  a breached 30 m SRTM DEM (WhiteboxTools BreachDepressions/D8/HAND/TWI;
+  100-cell stream threshold) into `datos/static/raudal_hydro_gran_asuncion.json`
+  (180×152 at ~250 m). Corridor segments sample `hand_m`, `twi`, `upstream_area_ha`
+  and a bounded `hydro_factor` area adjustment (cap 10 ha) used by the 1D street
+  kernel. This is a terrain diagnostic, not LiDAR or a 2D hydraulic model.
 - **Raudal mini panel and quick access.** Selecting Raudal shows the last update
   time, observed/forecast source, 90-min trail signals, latest raudal reports and
   nearest SEN critical points, plus one-tap chips for Asunción, Luque, San Lorenzo,
@@ -180,6 +187,8 @@ make raudal-static-test     # 8 offline checks (national)
 make raudal-static          # SRTM + WorldCover -> datos/static/raudal_susceptibility.json
 make raudal-local-test      # 9 offline checks (250 m local)
 make raudal-local           # rebuild 250 m Asunción/Gran Asunción grid
+make raudal-hydro-test      # offline selftest for local HAND/TWI grid
+make raudal-hydro           # rebuild local HAND/TWI/D8 grid (SRTM + WhiteboxTools)
 make raudal-calibrate-model # gated logistic/isotonic calibration report
 ```
 

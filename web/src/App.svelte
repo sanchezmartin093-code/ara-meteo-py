@@ -1456,7 +1456,8 @@
       const yQnh = s.qnh != null
         ? padY + usableH * (1 - Math.max(0, Math.min(1, (s.qnh - 996) / 18)))
         : null;
-      return { x, y, yQnh, val, displayLabel, qnh: s.qnh, h: s.h, barH: Math.max(2, padY + usableH - y) };
+      const barW = Math.max(4, Math.min(14, stepX * 0.62));
+      return { x, y, yQnh, val, displayLabel, qnh: s.qnh, h: s.h, barW, barH: Math.max(2, padY + usableH - y) };
     });
   });
 
@@ -2939,11 +2940,23 @@
     </div>
 
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px;">
-      <button class="bm-tab" type="button" onclick={savePickedPlace}>⭐ Guardar lugar</button>
-      <button class="bm-tab" type="button" onclick={() => openReportHere(layer === "flash_flood" ? "raudal" : null)}>{layer === "flash_flood" ? "🌊 Reportar raudal aquí" : "📸 Reportar aquí"}</button>
-      {#if layer === "flash_flood"}<button class="bm-tab" type="button" onclick={() => openReportHere("sin_raudal")}>✅ Sin raudal / transitable</button>{/if}
-      <button class="bm-tab" type="button" onclick={() => { alertsOpen = true; void ensureFullData(); }}>🔔 Alertas</button>
-      <button class="bm-tab" type="button" onclick={copyWhatsApp}>📋 WhatsApp</button>
+      <button class="bm-tab" type="button" style="display:inline-flex;align-items:center;gap:5px;" onclick={savePickedPlace}>
+        <Icon name="star" size={13} /> Guardar lugar
+      </button>
+      <button class="bm-tab" type="button" style="display:inline-flex;align-items:center;gap:5px;" onclick={() => openReportHere(layer === "flash_flood" ? "raudal" : null)}>
+        {#if layer === "flash_flood"}<Icon name="flood" size={13} /> Reportar raudal aquí{:else}<Icon name="camera" size={13} /> Reportar aquí{/if}
+      </button>
+      {#if layer === "flash_flood"}
+        <button class="bm-tab" type="button" style="display:inline-flex;align-items:center;gap:5px;" onclick={() => openReportHere("sin_raudal")}>
+          <Icon name="check" size={13} /> Sin raudal / transitable
+        </button>
+      {/if}
+      <button class="bm-tab" type="button" style="display:inline-flex;align-items:center;gap:5px;" onclick={() => { alertsOpen = true; void ensureFullData(); }}>
+        <Icon name="bell" size={13} /> Alertas
+      </button>
+      <button class="bm-tab" type="button" style="display:inline-flex;align-items:center;gap:5px;" onclick={copyWhatsApp}>
+        <Icon name="whatsapp" size={13} /> WhatsApp
+      </button>
     </div>
     {#if saveStatus}
       <small class="sheet-note" style="display:block;color:#86efac;margin-bottom:8px;">{saveStatus}</small>
@@ -3058,12 +3071,6 @@
         </div>
       {/if}
 
-      <div class="sheet-note">
-        <strong>Por qué:</strong> Lluvia = P(≥15 mm/h) GEFS; Viento = P(ráfaga ≥70 km/h) GEFS;
-        Convección y Raudal son índices de screening no calibrados (no probabilidades ni profundidad de inundación).
-        Raudal combina lluvia intensa, humedad antecedente y susceptibilidad estática del terreno.
-      </div>
-
       {#if nearbyStationHit}
         {@const st = nearbyStationHit.station}
         <div class="sheet-note">
@@ -3144,11 +3151,11 @@
         <svg viewBox="0 0 320 72" width="100%" height="72">
           {#each svgPoints as p, idx}
             <rect
-              x={(p.x - 8).toFixed(1)}
+              x={(p.x - p.barW / 2).toFixed(1)}
               y={p.y.toFixed(1)}
-              width="16"
+              width={p.barW.toFixed(1)}
               height={p.barH.toFixed(1)}
-              rx="3"
+              rx="2.5"
               fill={severityColor(p.val)}
               opacity={idx === hourIdx ? 0.95 : 0.45}
               role="button"
@@ -3166,7 +3173,16 @@
             >
               <title>+{p.h}h · {p.displayLabel}</title>
             </rect>
-            <text x={p.x.toFixed(1)} y="70" text-anchor="middle" fill="#94a3b8" font-size="8">+{p.h}h</text>
+            {#if idx === 0 || idx === svgPoints.length - 1 || idx % 4 === 0}
+              <text
+                x={p.x.toFixed(1)}
+                y="70"
+                text-anchor={idx === 0 ? "start" : idx === svgPoints.length - 1 ? "end" : "middle"}
+                fill={idx === hourIdx ? "#f8fafc" : "#94a3b8"}
+                font-size="8"
+                font-weight={idx === hourIdx ? 700 : 400}
+              >{idx === 0 ? "Ahora" : `+${p.h}h`}</text>
+            {/if}
           {/each}
           {#if svgPoints.length}
             {#if svgPoints.every((p) => p.yQnh != null)}
@@ -3205,8 +3221,8 @@
       </div>
     {/if}
 
-    <div class="sheet-note">
-      {#if pickedPoint.station?.source === "DMH_EMA" || pickedPoint.station?.source === "METAR"}
+    {#if pickedPoint.station?.source === "DMH_EMA" || pickedPoint.station?.source === "METAR"}
+      <div class="sheet-note">
         En vivo ({pickedPoint.station.source} · {pickedPoint.station.obs_local}):
         {pickedPoint.station.temp_c != null ? ` ${pickedPoint.station.temp_c}°C` : ""}
         {pickedPoint.station.qnh_hpa != null ? ` · QNH ${pickedPoint.station.qnh_hpa} hPa` : ""}
@@ -3214,12 +3230,12 @@
         {pickedPoint.station.precip_mm != null ? ` · Lluvia ${pickedPoint.station.precip_mm} mm` : ""}
         {pickedPoint.station.wx ? ` · Fenómeno: ${pickedPoint.station.wx}` : ""}
         . NO OFICIAL DMH-DINAC.
-      {:else if pickedPoint.station?.peak_gust_kmh}
+      </div>
+    {:else if pickedPoint.station?.peak_gust_kmh}
+      <div class="sheet-note">
         Caso 2026-12-08 ({pickedPoint.station.id}): ráfaga pico {pickedPoint.station.peak_gust_kmh} km/h{pickedPoint.station.min_qnh_hpa ? `, QNH mín ${pickedPoint.station.min_qnh_hpa} hPa (${pickedPoint.station.delta_p_hpa_h} hPa/h)` : ""}. Experimental · No oficial DMH-DINAC.
-      {:else}
-        Radar DMH fuera de servicio desde mayo 2026: granizo es proxy sin radar. No reemplaza avisos oficiales de DMH-DINAC.
-      {/if}
-    </div>
+      </div>
+    {/if}
   {/if}
 </section>
 

@@ -88,8 +88,13 @@ an alert in this layer.
   SRTM + WorldCover + OSM waterways, same weights as the national grid) is
   sampled at each street midpoint by the client kernel. It multiplies the
   diagnostic `h×v` risk by `0.70 + 0.30 × susceptibility` (bounded, not
-  calibrated); null cells fall back to the unweighted risk. It is not a HAND/TWI
-  or drainage-capacity map.
+  calibrated); null cells fall back to the unweighted risk.
+- Local hydrology (`raudal_hydro_gran_asuncion.json`) comes from a breached
+  30 m SRTM DEM with WhiteboxTools (D8 flow accumulation, extracted streams at
+  100 cells, HAND and TWI), sampled at ~250 m. Gran Asunción corridor
+  properties carry `hand_m`, `twi`, `upstream_area_ha` and a bounded
+  `hydro_factor` applied to the class-proxy corridor area (capped at 10 ha).
+  This is a terrain diagnostic, not LiDAR bathymetry or a 2D hydraulic model.
 - The dynamic colour comes from a 1D street kernel forced by DMH rain and the
   nowcast probability. It is not a 2D hydraulic simulation and it does not
   calibrate depth/velocity against observations.
@@ -118,6 +123,7 @@ an alert in this layer.
 make raudal-pilot           # re-import Mburicaó/SEN from Raudales_AMA_PY
 make raudal-gran-asuncion   # rebuild Gran Asunción corridors from local OSM PBF
 make raudal-local           # rebuild 250 m local susceptibility grid
+make raudal-hydro           # rebuild local HAND/TWI/D8 flow-accumulation grid
 make raudal-pilot-test      # validate the tracked GeoJSON and manifests
 ```
 

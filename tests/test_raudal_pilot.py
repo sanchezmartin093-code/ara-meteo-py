@@ -77,6 +77,31 @@ class RaudalPilotTest(unittest.TestCase):
             (ROOT / "datos" / "static" / "raudal_susceptibility_gran_asuncion.json").read_text(encoding="utf-8"),
         )
 
+    def test_local_hydro_and_corridor_attributes(self) -> None:
+        hydro = load(ROOT / "datos" / "static" / "raudal_hydro_gran_asuncion.json")
+        self.assertEqual(hydro["product"], "raudal_hydro_local")
+        nx, ny = hydro["nx"], hydro["ny"]
+        self.assertEqual((nx, ny), (180, 152))
+        for field in ("flow_accum_ha", "hand_m", "twi"):
+            self.assertEqual(len(hydro[field]), nx * ny)
+            values = [float(v) for v in hydro[field] if v is not None]
+            self.assertGreater(len(values), nx * ny * 0.95)
+            self.assertTrue(all(v >= 0 for v in values))
+        hand = [float(v) for v in hydro["hand_m"] if v is not None]
+        self.assertLess(max(hand), 60.0)
+        self.assertGreater(max(float(v) for v in hydro["flow_accum_ha"] if v is not None), 1000.0)
+        corridors = load(DATA / "gran_asuncion_segments.geojson")
+        manifest = load(DATA / "gran_asuncion_manifest.json")
+        self.assertGreater(manifest["counts"]["with_hydro"], 4000)
+        sample = [f["properties"] for f in corridors["features"] if f["properties"].get("hand_m") is not None]
+        self.assertGreater(len(sample), 4000)
+        for props in sample[:50]:
+            self.assertGreaterEqual(props["hand_m"], 0)
+            self.assertGreaterEqual(props["twi"], 0)
+            self.assertGreaterEqual(props["upstream_area_ha"], 0)
+            self.assertLessEqual(props["area_aportante_ha"], 10.0)
+            self.assertEqual(props["hydro_source"], "whitebox_srtm30_d8_100cell")
+
     def test_gran_asuncion_corridors(self) -> None:
         payload = load(DATA / "gran_asuncion_segments.geojson")
         manifest = load(DATA / "gran_asuncion_manifest.json")

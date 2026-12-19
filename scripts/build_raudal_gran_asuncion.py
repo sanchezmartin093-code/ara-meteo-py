@@ -42,6 +42,7 @@ DEFAULT_PBF = (
     / "osm"
     / "paraguay-261212.osm.pbf"
 )
+DEFAULT_HYDRO = ROOT / "datos" / "static" / "raudal_hydro_gran_asuncion.json"
 
 # Bounding box covers Asunción and the contiguous Gran Asunción municipalities.
 BBOX = (-57.72, -25.47, -57.31, -25.15)
@@ -157,7 +158,33 @@ def extract_roads(pbf: Path, tmp: Path) -> dict:
     return json.loads(out.read_text(encoding="utf-8"))
 
 
-def build_features(roads: dict) -> list[dict]:
+def sample_flat_grid(grid: dict | None, field: str, lon: float, lat: float) -> float | None:
+    if not grid or field not in grid:
+        return None
+    try:
+        nx = int(grid["nx"])
+        ny = int(grid["ny"])
+        w, s, e, n = [float(v) for v in grid["bbox"]]
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (nx > 0 and ny > 0 and w <= lon <= e and s <= lat <= n):
+        return None
+    ix = min(nx - 1, max(0, int((lon - w) / ((e - w) / nx))))
+    iy = min(ny - 1, max(0, int((n - lat) / ((n - s) / ny))))
+    values = grid[field]
+    if not isinstance(values, list) or iy * nx + ix >= len(values):
+        return None
+    raw = values[iy * nx + ix]
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def build_features(roads: dict, hydro: dict | None = None) -> list[dict]:
     features = []
     seen_ids: dict[str, int] = {}
     for feature in roads.get("features", []):
@@ -190,7 +217,20 @@ def build_features(roads: dict) -> list[dict]:
                 municipality = nearest_municipality(mid_lon, mid_lat)
                 # Capture corridor ~6x road width; 1 ha = 10,000 m2.
                 width_m = spec["width_m"]
-                area_ha = round(max(0.05, length_m * width_m * 6.0 / 10000.0), 3)
+                base_area_ha = max(0.05, length_m * width_m * 6.0 / 10000.0)
+                upstream_ha = sample_flat_grid(hydro, "flow_accum_ha", mid_lon, mid_lat)
+                hand_m = sample_flat_grid(hydro, "hand_m", mid_lon, mid_lat)
+                twi = sample_flat_grid(hydro, "twi", mid_lon, mid_lat)
+                if upstream_ha is not None:
+                    # Bounded D8 drainage-area factor (0.5..1.0 log scaling)
+                    # relative to the road-class corridor proxy area.
+                    hydro_factor = 0.5 + 0.5 * min(
+                        1.0, max(0.0, math.log1p(max(0.0, upstream_ha)) / math.log1p(100.0))
+                    )
+                    area_ha = round(min(10.0, max(0.05, base_area_ha * hydro_factor)), 3)
+                else:
+                    hydro_factor = None
+                    area_ha = round(base_area_ha, 3)
                 base_id = f"osm_ga_{osm_id}"
                 if base_id in seen_ids:
                     seen_ids[base_id] += 1
@@ -216,6 +256,20 @@ def build_features(roads: dict) -> list[dict]:
                             "pendiente_pct": spec["slope_pct"],
                             "cn": spec["cn"],
                             "area_aportante_ha": area_ha,
+                            "area_class_proxy_ha": round(base_area_ha, 3),
+                            "upstream_area_ha": (
+                                round(upstream_ha, 2) if upstream_ha is not None else None
+                            ),
+                            "hand_m": round(hand_m, 2) if hand_m is not None else None,
+                            "twi": round(twi, 2) if twi is not None else None,
+                            "hydro_factor": (
+                                round(hydro_factor, 3) if hydro_factor is not None else None
+                            ),
+                            "hydro_source": (
+                                "whitebox_srtm30_d8_100cell"
+                                if hydro is not None
+                                else None
+                            ),
                             "population": 0,
                             "blocks": 0,
                             "schools": 0,
@@ -235,11 +289,18 @@ def build_features(roads: dict) -> list[dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build Gran Asunción raudal corridors")
     parser.add_argument("--pbf", type=Path, default=DEFAULT_PBF)
+    parser.add_argument("--hydro", type=Path, default=DEFAULT_HYDRO)
     args = parser.parse_args()
     pbf = args.pbf.resolve()
+    hydro = None
+    if args.hydro.exists():
+        try:
+            hydro = json.loads(args.hydro.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            hydro = None
     with tempfile.TemporaryDirectory() as tmp:
         roads = extract_roads(pbf, Path(tmp))
-    features = build_features(roads)
+    features = build_features(roads, hydro)
     if not features:
         raise SystemExit("No Gran Asunción corridor segments were built")
     payload = {
@@ -267,14 +328,22 @@ def main() -> int:
         "counts": {
             "segments": len(features),
             "municipalities": municipalities,
+            "with_hydro": sum(
+                1 for f in features if f["properties"].get("hand_m") is not None
+            ),
         },
+        "hydro_source": (
+            "WhiteboxTools SRTM 30 m BreachDepressions/D8/HAND/TWI via raudal_hydro_gran_asuncion.json"
+            if hydro is not None
+            else None
+        ),
         "crs": "EPSG:4326",
-        "license": "ODbL-1.0 (OSM)",
+        "license": "ODbL-1.0 (OSM); SRTM public domain",
         "caveat": (
             "Priority-road corridor proxy for the 1D raudal diagnostic. Width, "
-            "slope and curve number are road-class defaults, not field or "
-            "drainage surveys. Not used by the national flash_flood grid and "
-            "not a flood warning."
+            "slope and curve number are road-class defaults; the contributing "
+            "area uses a bounded D8 terrain factor, not a drainage cadastre. "
+            "Not used by the national flash_flood grid and not a flood warning."
         ),
     }
     (OUT_DATA / "gran_asuncion_manifest.json").write_text(

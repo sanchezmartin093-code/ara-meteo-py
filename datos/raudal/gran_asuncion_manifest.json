@@ -1,7 +1,7 @@
 {
   "product": "raudal_gran_asuncion_corridors",
   "schema_version": "1.0.0",
-  "generated_utc": "2026-12-19T16:06:59Z",
+  "generated_utc": "2026-12-19T16:56:28Z",
   "source": "OpenStreetMap Paraguay extract (Raudales_AMA_PY data)",
   "source_sha256": "bdec64a87a5e53a8c8068e472732f55a5250d997b10c3039a6c7134834c86c03",
   "bbox": [
@@ -33,9 +33,11 @@
       "San Antonio": 158,
       "J. Augusto Saldívar": 144,
       "Ñemby": 192
-    }
+    },
+    "with_hydro": 4340
   },
+  "hydro_source": "WhiteboxTools SRTM 30 m BreachDepressions/D8/HAND/TWI via raudal_hydro_gran_asuncion.json",
   "crs": "EPSG:4326",
-  "license": "ODbL-1.0 (OSM)",
-  "caveat": "Priority-road corridor proxy for the 1D raudal diagnostic. Width, slope and curve number are road-class defaults, not field or drainage surveys. Not used by the national flash_flood grid and not a flood warning."
+  "license": "ODbL-1.0 (OSM); SRTM public domain",
+  "caveat": "Priority-road corridor proxy for the 1D raudal diagnostic. Width, slope and curve number are road-class defaults; the contributing area uses a bounded D8 terrain factor, not a drainage cadastre. Not used by the national flash_flood grid and not a flood warning."
 }

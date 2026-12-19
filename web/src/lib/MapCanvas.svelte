@@ -1602,7 +1602,10 @@ map.addLayer(
           html: (p) =>
             `<strong>🌊 Calle piloto</strong><br>` +
             `${escapeHtml(p.name ? `${p.name} · ${p.basin || "Gran Asunción"}` : (p.basin || "Mburicaó"))} · CN ${escapeHtml(p.cn_ajustado ?? p.cn ?? "—")}<br>` +
-            `<span>riesgo ${escapeHtml(p.dynamic_risk ?? 0)}/100 · prof. ${escapeHtml(p.depth_m ?? 0)} m` +
+            `<span>${p.hand_m != null ? `HAND ${Number(p.hand_m).toFixed(1)} m · ` : ""}` +
+            `${p.twi != null ? `TWI ${Number(p.twi).toFixed(1)} · ` : ""}` +
+            `${p.upstream_area_ha != null ? `cuenca ${Math.round(Number(p.upstream_area_ha))} ha · ` : ""}` +
+            `riesgo ${escapeHtml(p.dynamic_risk ?? 0)}/100 · prof. ${escapeHtml(p.depth_m ?? 0)} m` +
             `${p.susceptibility != null ? ` · susc. local ${Math.round(Number(p.susceptibility) * 100)}%` : ""}` +
             ` · ${escapeHtml(p.dynamic_source || "sin fuente")} · diagnóstico 1D, no calibrado</span>`,
         },
