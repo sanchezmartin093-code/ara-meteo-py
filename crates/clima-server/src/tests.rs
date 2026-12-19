@@ -560,6 +560,22 @@ fn test_shadow_snapshot_is_compact_and_gzipped() {
     assert!(json.get("py_frames").is_some());
     assert!(json.get("frames").is_some());
     assert!(json.get("stations").is_none());
+    assert_eq!(
+        json["meta"]["hazard_model_version"],
+        serde_json::json!("qpf-v3-ecmwf-blend")
+    );
+    let first_frame = json["py_frames"]
+        .as_object()
+        .and_then(|frames| frames.values().next())
+        .expect("at least one frame");
+    assert!(
+        first_frame.get("rain_mmh").is_some(),
+        "verification snapshot carries deterministic QPF rate"
+    );
+    assert!(
+        first_frame.get("rain_torrential").is_some(),
+        "verification snapshot carries raw GEFS P30"
+    );
     assert!(bytes.len() < 2_000_000, "compact snapshot too large");
 }
 

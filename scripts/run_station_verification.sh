@@ -12,6 +12,7 @@
 #   ARA_OUTPUTS_DIR              default $REPO/datos/outputs
 #   ARA_VERIFY_LOOKBACK_HOURS    default 48
 #   ARA_VERIFY_TOLERANCE_MIN     default 15
+#   ARA_VERIFY_INCLUDE_LEGACY    default 0 (score only versioned model snapshots)
 #   ARA_PYTHON_BIN               default python3
 #   ARA_R_IMAGE                  Docker fallback when Rscript is not installed
 #
@@ -24,7 +25,12 @@ ARCHIVE="${ARA_ARCHIVE_DIR:-$REPO/datos/archive}"
 OUT="${ARA_OUTPUTS_DIR:-$REPO/datos/outputs}"
 LOOKBACK="${ARA_VERIFY_LOOKBACK_HOURS:-48}"
 TOLERANCE="${ARA_VERIFY_TOLERANCE_MIN:-15}"
+INCLUDE_LEGACY="${ARA_VERIFY_INCLUDE_LEGACY:-0}"
 PY="${ARA_PYTHON_BIN:-python3}"
+LEGACY_FLAG=""
+if [ "$INCLUDE_LEGACY" = "1" ]; then
+  LEGACY_FLAG="--include-legacy"
+fi
 
 mkdir -p "$OUT"
 STAGE_NAME=".station_verify_$$"
@@ -45,7 +51,7 @@ if command -v Rscript >/dev/null 2>&1; then
     --input "$STAGE/station_verification_pairs.csv" \
     --out-json "$STAGE/station_verification.json" \
     --out-csv "$STAGE/station_verification_summary.csv" \
-    --tolerance-min "$TOLERANCE"
+    --tolerance-min "$TOLERANCE" ${LEGACY_FLAG}
 elif command -v docker >/dev/null 2>&1; then
   IMAGE="${ARA_R_IMAGE:-ara-r-geo:4.6.2}"
   docker run --rm --user root \
@@ -57,7 +63,7 @@ elif command -v docker >/dev/null 2>&1; then
       --input "/outputs/$STAGE_NAME/station_verification_pairs.csv" \
       --out-json "/outputs/$STAGE_NAME/station_verification.json" \
       --out-csv "/outputs/$STAGE_NAME/station_verification_summary.csv" \
-      --tolerance-min "$TOLERANCE"
+      --tolerance-min "$TOLERANCE" ${LEGACY_FLAG}
 else
   echo "station verification: Rscript not found and docker unavailable" >&2
   exit 1

@@ -22,6 +22,15 @@ time to the closest observation within ±15 min, and excludes `demo_fallback`
 snapshots. Repeated 10-minute snapshots of the same NWP cycle are deduplicated
 using the earliest snapshot per cycle so rows are not pseudo-replicated.
 
+Shadow snapshots include `hazard_model_version` plus the hazard indices and two
+additional fields sampled at each station: `rain_mmh` (deterministic
+multi-model QPF rate, GFS/ECMWF blend) and `rain_torrential` (raw GEFS P30
+index). `hazard_model_version` identifies the model era (`qpf-v3-ecmwf-blend`
+for the ECMWF blend and deterministic support). Legacy snapshots without it
+are kept in `pairs.csv` for audit but **excluded from scoring by default**,
+because pre-fix cycles had a broken GEFS APCP ingestion. Pass
+`ARA_VERIFY_INCLUDE_LEGACY=1` (or `--include-legacy`) to score them anyway.
+
 ## Outputs
 
 ```text
@@ -44,12 +53,32 @@ Default forecast index cut is 50/100 (`--index-threshold`). Observed events:
 - storm: any observed heavy rain, gust `>= 70 km/h`, or TS present weather;
 - gust: `>= 70` and `>= 90 km/h`.
 
+Forecast fields per metric:
+
+- `rain_heavy_ge15mmh` / `rain_torrential_ge30mmh`: P15 index `forecast_rain`
+  cut at 50/100;
+- `rain_heavy_ge15mmh_rate` / `rain_torrential_ge30mmh_rate`: deterministic
+  QPF `forecast_rain_mmh` cut at 15 and 30 mm/h;
+- `rain_torrential_ge30mmh_p30`: raw GEFS P30 index `forecast_rain_torrential`
+  cut at 50/100;
+- `storm_observed`: `forecast_storm` index cut at 50/100;
+- `raudal_proxy_torrential`: `forecast_flash_flood` index cut at 50/100
+  (heavy-rain proxy, not an observed raudal);
+- `gust_ge70kmh` / `gust_ge90kmh`: `forecast_wind_gust` cut at 50/100.
+
 Rows include lead windows `0-3h`, `3-6h`, `6-12h`, `12-24h`, `>24h`. Each
 stratum reports PI (hits/misses/false alarms/correct negatives), POD, FAR, CSI,
-frequency bias, accuracy, Wilson 95% CIs and `brier_index_descriptive`.
+frequency bias, accuracy, Wilson 95% CIs and `brier_index_descriptive`, plus
+`threshold` and `threshold_kind` (`index_0_100` or `mm_per_h`).
 `sample_sufficient` is true only with `n >= 30`, `>= 30` positives and `>= 30`
 negatives; otherwise the row is marked `insufficient_sample`. These are
-descriptive scores on uncalibrated 0-100 hazard indices.
+descriptive scores on uncalibrated hazard indices.
+
+`rain_rate_skill` in the JSON artifact reports continuous QPF diagnostics per
+lead window: `forecast_mean_mmh`, `observed_mean_mmh`, `bias_mmh` (forecast
+minus observed), `mae_mmh`, `rmse_mmh` and `correlation` for finite paired
+`forecast_rain_mmh` / `obs_rain_mmh` rows. It is descriptive, not a calibrated
+skill claim.
 
 ## Commands
 
@@ -59,7 +88,8 @@ make station-verify        # build pairs and score from the local archive
 ```
 
 Environment: `ARA_ARCHIVE_DIR`, `ARA_OUTPUTS_DIR`,
-`ARA_VERIFY_LOOKBACK_HOURS` (default 48), `ARA_VERIFY_TOLERANCE_MIN` (15).
+`ARA_VERIFY_LOOKBACK_HOURS` (default 48), `ARA_VERIFY_TOLERANCE_MIN` (15),
+`ARA_VERIFY_INCLUDE_LEGACY` (default 0).
 The wrapper stages outputs and moves them atomically; failure keeps the
 previous valid artifact.
 

@@ -86,6 +86,7 @@ STATION_CSV_FIELDS = [
     "cycle_utc",
     "snapshot",
     "data_mode",
+    "hazard_model_version",
     "valid_utc",
     "lead_hours",
     "station_id",
@@ -97,6 +98,8 @@ STATION_CSV_FIELDS = [
     "grid_cell_lon",
     "grid_distance_km",
     "forecast_rain",
+    "forecast_rain_mmh",
+    "forecast_rain_torrential",
     "forecast_storm",
     "forecast_wind_gust",
     "forecast_hail_proxy",
@@ -647,6 +650,7 @@ def build_pairs(
         "observation_files_loaded": counts,
         "stations_with_observations": len(stations),
         "stations_by_source": {},
+        "hazard_model_versions": {},
         "n_pairs": 0,
         "n_cycles": 0,
         "first_valid_utc": "",
@@ -692,6 +696,9 @@ def build_pairs(
             continue
         seen_cycles.add(cycle_key)
         audit["snapshots_used"] += 1
+        model_version = str(meta.get("hazard_model_version") or "").strip()
+        versions = audit["hazard_model_versions"]
+        versions[model_version or "legacy"] = versions.get(model_version or "legacy", 0) + 1
         cycle = parsed["cycle"]
         grid = parsed["grid"]
         frames = parsed["frames"]
@@ -724,7 +731,15 @@ def build_pairs(
             if valid > now + timedelta(minutes=10):
                 continue
             fields = {}
-            for field in ("rain", "storm", "wind_gust", "hail_proxy", "flash_flood"):
+            for field in (
+                "rain",
+                "rain_mmh",
+                "rain_torrential",
+                "storm",
+                "wind_gust",
+                "hail_proxy",
+                "flash_flood",
+            ):
                 arr = frame.get(field)
                 fields[field] = arr if isinstance(arr, list) else None
             for st in stations:
@@ -766,6 +781,7 @@ def build_pairs(
                     "cycle_utc": iso_utc(cycle),
                     "snapshot": path.name,
                     "data_mode": meta.get("data_mode", ""),
+                    "hazard_model_version": model_version,
                     "valid_utc": iso_utc(valid),
                     "lead_hours": h,
                     "station_id": st["id"],
@@ -777,6 +793,10 @@ def build_pairs(
                     "grid_cell_lon": round(cell_lon, 4),
                     "grid_distance_km": round(cell_dist, 2),
                     "forecast_rain": forecast["rain"] if forecast["rain"] is not None else "",
+                    "forecast_rain_mmh": round_or_blank(forecast["rain_mmh"], 2),
+                    "forecast_rain_torrential": forecast["rain_torrential"]
+                    if forecast["rain_torrential"] is not None
+                    else "",
                     "forecast_storm": forecast["storm"] if forecast["storm"] is not None else "",
                     "forecast_wind_gust": forecast["wind_gust"]
                     if forecast["wind_gust"] is not None
@@ -842,6 +862,8 @@ def make_fixture(root: Path) -> tuple[Path, Path]:
     grid = {"bbox": [-60.0, -30.0, -50.0, -20.0], "nx": 5, "ny": 5}
     arrays = {
         "rain": [0] * 25,
+        "rain_mmh": [0.0] * 25,
+        "rain_torrential": [0] * 25,
         "storm": [0] * 25,
         "wind_gust": [0] * 25,
         "hail_proxy": [0] * 25,
@@ -850,9 +872,12 @@ def make_fixture(root: Path) -> tuple[Path, Path]:
     # Grid index for lon=-55, lat=-25 on the 5x5 grid is row 2 col 2 -> 12.
     for key in ("rain", "storm", "flash_flood"):
         arrays[key][12] = 80
+    arrays["rain_mmh"][12] = 22.5
+    arrays["rain_torrential"][12] = 70
     payload = {
         "meta": {
             "data_mode": "live_gfs_gefs",
+            "hazard_model_version": "qpf-v3-ecmwf-blend",
             "generated_utc": "2026-12-19T00:00:00Z",
             "forecast_hours": [1],
             "py_grid": grid,
@@ -958,6 +983,9 @@ def run_selftest() -> int:
         row = test_rows[0]
         assert row["grid_cell_lat"] == -25.0 and row["grid_cell_lon"] == -55.0
         assert row["forecast_rain"] == 80 and row["forecast_storm"] == 80
+        assert row["forecast_rain_mmh"] == 22.5
+        assert row["forecast_rain_torrential"] == 70
+        assert row["hazard_model_version"] == "qpf-v3-ecmwf-blend"
         assert row["obs_rain_mmh"] == 18.0 and row["obs_rain_heavy"] == 1
         assert row["obs_rain_torrential"] == 0 and row["obs_storm"] == 1
         assert row["obs_delta_min"] == 5.0

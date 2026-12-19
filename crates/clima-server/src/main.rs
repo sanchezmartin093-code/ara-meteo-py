@@ -101,10 +101,20 @@ struct HealthStatus {
     archive_last_utc: Option<String>,
 }
 
+/// HAZARD_MODEL_VERSION: identifies the hazard/pipeline configuration that
+/// produced a snapshot. Continuous station verification scores only snapshots
+/// carrying a version (legacy snapshots archived before the GEFS APCP and
+/// multi-model QPF fixes are kept in the archive but excluded by default), so
+/// a model change can be compared against the previous era instead of being
+/// silently mixed into one aggregate.
+const HAZARD_MODEL_VERSION: &str = "qpf-v3-ecmwf-blend";
+
 #[derive(Serialize, Clone)]
 struct MvpMeta {
     product: &'static str,
     engine: &'static str,
+    /// Version of the hazard/QPF pipeline; absent in legacy snapshots.
+    hazard_model_version: &'static str,
     data_mode: String, // "live_gfs_0p25" | "demo_fallback"
     nwp_source: String,
     generated_utc: String,
@@ -315,6 +325,7 @@ fn build_mvp_payload() -> MvpPayload {
         meta: MvpMeta {
             product: "Ára Alert (Rust + Svelte 5)",
             engine: "clima-server (Rust + Rayon + Archive)",
+            hazard_model_version: HAZARD_MODEL_VERSION,
             data_mode: "demo_fallback".into(),
             nwp_source: "Escenario de demostración (sin GFS cargado)".into(),
             generated_utc: format_epoch_utc(now_sec),
@@ -2345,9 +2356,25 @@ fn should_archive_shadow_snapshot(data_mode: &str, allow_demo: bool) -> bool {
     data_mode != "demo_fallback" || allow_demo
 }
 
+fn rounded_option_f32(values: &Option<Vec<f32>>, scale: f64) -> Option<Vec<Option<f64>>> {
+    values.as_ref().map(|items| {
+        items
+            .iter()
+            .map(|value| {
+                value
+                    .is_finite()
+                    .then(|| ((*value as f64) * scale).round() / scale)
+            })
+            .collect()
+    })
+}
+
 /// Compact, gzipped shadow-season snapshot. Only the national hazard fields
-/// needed by `build_verification_dataset.R` are kept; the full payload (stations,
-/// ETA vectors, macro grid) stays out of the 10-min archive.
+/// needed by the station verification and verification-dataset builders are
+/// kept; the full payload (stations, ETA vectors, macro grid) stays out of the
+/// 10-min archive. `rain_mmh` is the deterministic multi-model hourly rate and
+/// `rain_torrential` is the raw GEFS P30 index, both sampled at station cells
+/// by `scripts/build_station_verification.py`.
 fn shadow_snapshot_bytes(payload: &MvpPayload) -> Option<Vec<u8>> {
     let mut frames = BTreeMap::new();
     for (hour, frame) in &payload.py_frames {
@@ -2359,6 +2386,8 @@ fn shadow_snapshot_bytes(payload: &MvpPayload) -> Option<Vec<u8>> {
                 "wind_gust": frame.wind_gust,
                 "hail_proxy": frame.hail_proxy,
                 "flash_flood": frame.flash_flood,
+                "rain_mmh": rounded_option_f32(&frame.rain_mmh, 100.0),
+                "rain_torrential": frame.rain_torrential,
             }),
         );
     }
