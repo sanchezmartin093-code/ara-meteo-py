@@ -1051,8 +1051,17 @@ struct EcmwfField {
     /// accepted here.
     #[serde(default, deserialize_with = "opt_u32_from_any")]
     step: Option<u32>,
-    #[serde(default)]
+    /// The R producer writes `values: null` for a failed field; that must not
+    /// invalidate the whole artifact and discard the other usable fields.
+    #[serde(default, deserialize_with = "ecmwf_values_or_empty")]
     values: Vec<Option<f64>>,
+}
+
+fn ecmwf_values_or_empty<'de, D>(deserializer: D) -> Result<Vec<Option<f64>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<Vec<Option<f64>>>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 /// Tolerate `6`, `"6"` and `null` for a lead/step number.
@@ -2543,6 +2552,8 @@ mod tests {
             "fields": {
                 "10fg": {"status": "ok", "unit": "m/s", "step": "3",
                          "values": [10, 10, 10, 10, 10, 10, 10, 10, null]},
+                "2t": {"status": "download_failed", "unit": null, "step": "3",
+                       "values": null},
                 "msl": null
             }
         }"#;
