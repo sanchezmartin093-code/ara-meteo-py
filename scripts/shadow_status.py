@@ -81,12 +81,36 @@ def issue_time_from_name(path: Path) -> datetime | None:
         return None
 
 
-def read_snapshot(path: Path) -> dict | None:
+def read_snapshot_header(path: Path) -> dict | None:
+    """Read only the first bytes needed for shadow-status metadata.
+
+    Snapshots contain 27k-cell grids per forecast hour; decompressing every
+    full file every 10 minutes was taking minutes on the production VPS. The
+    summary only needs `meta.data_mode`, `meta.nwp_source`, `generated_utc`
+    and whether `py_frames` is present, all serialized near the start.
+    """
     try:
-        raw = gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
-        return json.loads(raw.decode("utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        if path.suffix == ".gz" or path.name.endswith(".json.gz"):
+            with gzip.open(path, "rt", encoding="utf-8", errors="ignore") as handle:
+                head = handle.read(16384)
+        else:
+            with path.open("r", encoding="utf-8", errors="ignore") as handle:
+                head = handle.read(16384)
+    except (OSError, EOFError):
         return None
+    mode_m = re.search(r'"data_mode"\s*:\s*"([^"]*)"', head)
+    gen_m = re.search(r'"generated_utc"\s*:\s*"([^"]*)"', head)
+    if not mode_m or not gen_m:
+        return None
+    src_m = re.search(r'"nwp_source"\s*:\s*"((?:[^"\\]|\\.)*)"', head)
+    return {
+        "meta": {
+            "data_mode": mode_m.group(1),
+            "generated_utc": gen_m.group(1),
+            "nwp_source": src_m.group(1) if src_m else "",
+        },
+        "has_py_frames": bool(re.search(r'"py_frames"\s*:\s*\{', head)),
+    }
 
 
 def summarize(files: list[Path], now: datetime | None = None) -> dict:
@@ -94,7 +118,7 @@ def summarize(files: list[Path], now: datetime | None = None) -> dict:
     rows = []
     unreadable = 0
     for path in files:
-        data = read_snapshot(path)
+        data = read_snapshot_header(path)
         if not data or not isinstance(data.get("meta"), dict):
             unreadable += 1
             continue
@@ -109,7 +133,7 @@ def summarize(files: list[Path], now: datetime | None = None) -> dict:
                 "generated_utc": ts,
                 "data_mode": str(meta.get("data_mode", "unknown")),
                 "nwp_source": str(meta.get("nwp_source", "")),
-                "has_py_frames": bool(data.get("py_frames")),
+                "has_py_frames": bool(data.get("has_py_frames")),
             }
         )
     rows.sort(key=lambda r: r["generated_utc"])
