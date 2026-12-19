@@ -2082,7 +2082,7 @@
   view={mapView}
   onPick={handleMapPick}
   onHover={(p) => (hoverProbe = p)}
-  {onMapInteract}
+  onMapInteract={handleMapInteract}
 />
 
 {#if satVisible}
