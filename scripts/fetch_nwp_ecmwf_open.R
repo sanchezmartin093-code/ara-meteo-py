@@ -546,9 +546,10 @@ JKG_UNITS <- c("jkg**-1", "jkg-1", "jkg^-1", "j/kg", "m**2s**-2", "m2s-2")
 # reported unit and the assumed unit. When the reported unit is missing or
 # unrecognised the magnitude heuristic is documented in `conversion`; the
 # request is never satisfied by silently labelling an unknown number.
-convert_units <- function(param, values, unit_reported) {
+convert_units <- function(param, values, unit_reported, model = NULL) {
   u <- norm_unit(unit_reported)
-  known <- !is.na(u)
+  known <- !is.na(u) && !(u %in% c("-", "?", "unknown", "n/a", "none"))
+  model_id <- if (is.null(model) || !length(model)) NA_character_ else as.character(model)[1]
   med <- suppressWarnings(stats::median(values, na.rm = TRUE))
   out <- list(
     values = as.numeric(values),
@@ -597,6 +598,20 @@ convert_units <- function(param, values, unit_reported) {
       out$unit <- "mm"
       out$unit_assumed <- "mm"
       out$conversion <- "none_kg_m2_equivalent_to_mm"
+    } else if (!known && identical(model_id, "ifs")) {
+      # ECMWF Open Data IFS encodes tp with paramId 228 (metres of water
+      # equivalent; the WMO 228228 kg m-2 encoding is the later MTG2 form).
+      # The GRIB message does not carry a unit string, so record an explicit
+      # documented assumption/conversion instead of guessing.
+      out$values <- out$values * 1000
+      out$unit <- "mm"
+      out$unit_assumed <- "mm (ECMWF IFS Open Data tp param 228 documented metres)"
+      out$conversion <- "ecmwf_ifs_tp_m_to_mm_documented"
+    } else if (!known && identical(model_id, "aifs")) {
+      # AIFS uses paramId 228228 in kg m-2, numerically identical to mm.
+      out$unit <- "mm"
+      out$unit_assumed <- "mm (AIFS tp param 228228 documented kg m-2)"
+      out$conversion <- "ecmwf_aifs_tp_kg_m2_to_mm_documented"
     } else {
       out$unit <- NA_character_
       out$unit_assumed <- NA_character_
@@ -623,6 +638,8 @@ convert_units <- function(param, values, unit_reported) {
     }
   }
 
+  # Resampling can overshoot slightly negative; precipitation is non-negative.
+  if (param == "tp") out$values <- pmax(0, out$values)
   # Keep missing cells missing (never fill with zero).
   out$values[!is.finite(out$values)] <- NA_real_
   out
@@ -1175,6 +1192,7 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
     },
     "each field is one GRIB message fetched with an HTTP byte-range request; full step files are never downloaded",
     "tp and 10fg can be zero at step 0 (zero-length accumulation window / no gust signal) and only become meaningful at later leads",
+    "tp is accumulated from forecast start; the GRIB message carries no unit string, so IFS param 228 metres -> mm and AIFS param 228228 kg m-2 -> mm are explicit documented unit_assumed conversions",
     "no station or observational validation was performed; values are not approved for alerts",
     "the artifact is internal and is not connected to clima-server or the alert engine",
     "ECMWF Open Data is a rolling archive (~4 days); the local snapshots are immutable per model/resolution/cycle/lead but are not a long-term archive",
@@ -1445,7 +1463,7 @@ run_fetch <- function(root, out, bbox = DEFAULT_FETCH_BBOX,
         next
       }
 
-      conv <- convert_units(p, decoded$values, decoded$unit_reported)
+      conv <- convert_units(p, decoded$values, decoded$unit_reported, model = model)
       vals <- round(conv$values, digits_by_field[[p]])
       finite <- vals[is.finite(vals)]
       run$fields[[p]] <- list(
@@ -2294,10 +2312,19 @@ selftest <- function() {
   tp_kg <- convert_units("tp", c(0.5, 12), "kg m**-2")
   stopifnot(identical(tp_kg$conversion, "none_kg_m2_equivalent_to_mm"),
             identical(tp_kg$values, c(0.5, 12)))
-  # Unknown tp unit is not multiplied by 1000 behind the user's back.
+  # Unknown tp unit with no model context is not multiplied by 1000.
   tp_na <- convert_units("tp", c(0.5, 12), NA_character_)
   stopifnot(identical(tp_na$conversion, "none_unit_unverified"),
             identical(tp_na$values, c(0.5, 12)), is.na(tp_na$unit))
+  # Open Data GRIB lacks unit strings; documented parameter encoding applies.
+  tp_ifs <- convert_units("tp", c(0.01, 0.05), "-", model = "ifs")
+  stopifnot(identical(tp_ifs$unit, "mm"),
+            identical(tp_ifs$conversion, "ecmwf_ifs_tp_m_to_mm_documented"),
+            all(abs(tp_ifs$values - c(10, 50)) < 1e-9))
+  tp_aifs <- convert_units("tp", c(0.5, 12), "-", model = "aifs")
+  stopifnot(identical(tp_aifs$unit, "mm"),
+            identical(tp_aifs$conversion, "ecmwf_aifs_tp_kg_m2_to_mm_documented"),
+            identical(tp_aifs$values, c(0.5, 12)))
 
   # Wind stays in m/s unless the reported unit is km/h.
   w <- convert_units("10u", c(5, 10), "m s**-1")

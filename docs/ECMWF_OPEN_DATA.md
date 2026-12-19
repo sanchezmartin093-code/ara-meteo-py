@@ -333,7 +333,7 @@ Field set and units:
 | `10fg` | 10 m wind gust | yes | **no** | m/s | same rule as wind |
 | `msl` | mean sea level pressure | yes | yes | hPa | Pa → hPa when reported in Pa |
 | `mucape` | most-unstable CAPE | yes | **no** | J/kg | as reported |
-| `tp` | total precipitation | yes | yes | mm | m → mm when reported in m; kg m⁻² is numerically mm |
+| `tp` | total precipitation | yes | yes | mm | Explicit conversion: ECMWF IFS Open Data `tp` param 228 is documented in metres of water equivalent (×1000 → mm); AIFS param 228228 is kg m⁻² (numerically mm). The GRIB message carries no unit string, so `unit_assumed` records the documented source. The server only consumes `tp` after this conversion, de-accumulates it to a 3-hour interval mean (or lead mean when the previous same-cycle lead is absent), and blends it 50/50 with GFS hourly `rain_mmh`. Negative resampling overshoot is clipped to 0 mm. |
 
 For AIFS the `10fg` and `mucape` rows are always written as `missing_in_index` with
 `values: null`; `tprate` is likewise absent but is not part of the fetched set. No value

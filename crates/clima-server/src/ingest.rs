@@ -1016,17 +1016,21 @@ pub async fn refresh_nwp_gefs(store: &ArchiveStore, sources: &SharedSources, nwp
 //   * `10fg`  (m/s)  -> `gust_kmh`  (x 3.6)
 //   * `msl`   (hPa)  -> `qnh_hpa`
 //   * `mucape`(J/kg) -> `cape_jkg`
+//   * `tp`    (mm accumulated from start) -> de-accumulated mm/h interval rate,
+//     blended 50/50 with the GFS hourly `rain_mmh` when the previous 3-hour
+//     lead of the same cycle is available (otherwise its lead mean).
 //
 // It is **not** an ECMWF product, not a forecast replacement and not a
 // substitute for the GEFS ensemble: GEFS probabilities always win when they
-// exist, `ens_gust_70kmh` only receives a normalized single-model gust proxy
-// when GEFS has not filled it, and `tp` (an accumulation over the lead window)
-// is never converted into an hourly rain rate (docs/ECMWF_OPEN_DATA.md §6.3).
+// exist, and `ens_gust_70kmh` only receives a normalized single-model gust
+// proxy when GEFS has not filled it. Open Data `tp` has no GRIB unit string;
+// the R producer records the documented IFS m -> mm conversion before this
+// consumer accepts it (docs/ECMWF_OPEN_DATA.md).
 // The source is also not an alert authority: DMH-DINAC remains the official
 // authority and the product stays in shadow mode.
 
 /// Leads the blend is allowed to touch (the artifact's requested leads).
-const ECMWF_BLEND_LEADS: [u32; 3] = [0, 3, 6];
+const ECMWF_BLEND_LEADS: [u32; 7] = [0, 3, 6, 9, 12, 15, 18];
 /// Two 6 h cycles. Older artifacts are still blended (a stale deterministic
 /// field is better than none) but the source is reported as `degraded`.
 const ECMWF_MAX_AGE_SEC: u64 = 12 * 3_600;
@@ -1206,7 +1210,12 @@ fn ecmwf_gust_proxy(gust_kmh: &[f32], frame: &HourlyFrame) -> Vec<f32> {
 
 /// Blend one lead of one artifact into a frame. Returns the number of fields
 /// written (0 means the frame was untouched).
-fn merge_ecmwf_frame(frame: &mut HourlyFrame, artifact: &EcmwfArtifact, n_cells: usize) -> usize {
+fn merge_ecmwf_frame(
+    frame: &mut HourlyFrame,
+    artifact: &EcmwfArtifact,
+    n_cells: usize,
+    rain_rate: Option<&[f32]>,
+) -> usize {
     let mut applied = 0usize;
 
     if let Some(field) = ecmwf_field(artifact, "10fg", n_cells, ECMWF_GUST_UNITS) {
@@ -1232,9 +1241,41 @@ fn merge_ecmwf_frame(frame: &mut HourlyFrame, artifact: &EcmwfArtifact, n_cells:
         applied += 1;
     }
 
-    // `tp` is deliberately ignored: it is accumulated total precipitation over
-    // the lead window (`mm`), not an hourly rain rate, and mapping it into
-    // `rain_mmh` would overstate rainfall by the length of the window.
+    // De-accumulated `tp` interval rate (mm/h), computed by the caller from
+    // this lead and the previous 3-hour lead of the same cycle. Blend it with
+    // the existing GFS hourly rate as a 50/50 multi-model deterministic QPF.
+    if let Some(rate) = rain_rate {
+        if rate.len() == n_cells {
+            let mut blended = Vec::with_capacity(n_cells);
+            let mut any = false;
+            for i in 0..n_cells {
+                let r = rate[i];
+                let g = frame
+                    .rain_mmh
+                    .as_ref()
+                    .and_then(|v| v.get(i))
+                    .copied()
+                    .unwrap_or(f32::NAN);
+                let value = match (g.is_finite(), r.is_finite()) {
+                    (true, true) => {
+                        any = true;
+                        0.5 * (g + r)
+                    }
+                    (true, false) => g,
+                    (false, true) => {
+                        any = true;
+                        r
+                    }
+                    (false, false) => f32::NAN,
+                };
+                blended.push(value);
+            }
+            if any {
+                frame.rain_mmh = Some(blended);
+                applied += 1;
+            }
+        }
+    }
 
     applied
 }
@@ -1246,6 +1287,7 @@ fn apply_ecmwf_artifact(
     base: &mut LiveNwpDataset,
     artifact: &EcmwfArtifact,
     summary: &mut EcmwfBlendSummary,
+    rain_rate: Option<&[f32]>,
 ) -> usize {
     let Some(lead) = artifact.lead_hours() else {
         summary.skipped.push("artifact without step".into());
@@ -1254,7 +1296,7 @@ fn apply_ecmwf_artifact(
     if !ECMWF_BLEND_LEADS.contains(&lead) {
         summary
             .skipped
-            .push(format!("{lead}h outside the 0/3/6 h blend"));
+            .push(format!("{lead}h outside the 3-hourly 0..18 h blend"));
         return 0;
     }
     // Leads are relative to their own cycle, so align by valid time:
@@ -1331,12 +1373,12 @@ fn apply_ecmwf_artifact(
     let mut fields = 0usize;
     if ecmwf_grid_matches(&py_grid, bbox, nx, ny) {
         if let Some(frame) = base.py_frames.get_mut(&key) {
-            fields += merge_ecmwf_frame(frame, artifact, n_cells);
+            fields += merge_ecmwf_frame(frame, artifact, n_cells, rain_rate);
         }
     }
     if ecmwf_grid_matches(&macro_grid, bbox, nx, ny) {
         if let Some(frame) = base.frames.get_mut(&key) {
-            fields += merge_ecmwf_frame(frame, artifact, n_cells);
+            fields += merge_ecmwf_frame(frame, artifact, n_cells, rain_rate);
         }
     }
 
@@ -1384,15 +1426,81 @@ fn merge_ecmwf_provenance(source: &str, label: &str) -> String {
 /// GFS/GEFS cycle that defines the valid time of every frame. Artifacts are
 /// aligned by valid time (see `apply_ecmwf_artifact`), so the label names the
 /// run that actually contributed fields.
+fn ecmwf_tp_values(artifact: &EcmwfArtifact) -> Option<Vec<Option<f64>>> {
+    let nx = artifact.nx?;
+    let ny = artifact.ny?;
+    let n_cells = nx.checked_mul(ny)?;
+    let field = ecmwf_field(artifact, "tp", n_cells, &["mm"])?;
+    Some(field.values.clone())
+}
+
+/// Convert accumulated `tp` (mm, from forecast start) into a 3-hour interval
+/// mean rate when the previous 3-hour lead of the same cycle is available;
+/// otherwise use the accumulated mean over the lead window. Never divides a
+/// 6h total by 3.
+fn ecmwf_tp_interval_rate(
+    values: &[Option<f64>],
+    lead: u32,
+    prev_same_cycle: Option<&[Option<f64>]>,
+) -> Option<Vec<f32>> {
+    if lead == 0 {
+        return None;
+    }
+    let interval_h = if prev_same_cycle.is_some() { 3.0 } else { lead as f32 };
+    let mut any = false;
+    let rate = values
+        .iter()
+        .enumerate()
+        .map(|(i, cur)| match cur.filter(|v| v.is_finite()) {
+            Some(cur_mm) => {
+                let base = prev_same_cycle
+                    .and_then(|pv| pv.get(i).copied().flatten())
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(0.0);
+                let delta = if prev_same_cycle.is_some() {
+                    (cur_mm - base).max(0.0)
+                } else {
+                    cur_mm.max(0.0)
+                };
+                let r = (delta as f32) / interval_h;
+                if r.is_finite() {
+                    any = true;
+                }
+                r
+            }
+            None => f32::NAN,
+        })
+        .collect::<Vec<f32>>();
+    if any {
+        Some(rate)
+    } else {
+        None
+    }
+}
+
 fn blend_ecmwf_artifacts(
     base: &mut LiveNwpDataset,
     artifacts: &BTreeMap<u32, EcmwfArtifact>,
 ) -> EcmwfBlendSummary {
     let mut summary = EcmwfBlendSummary::default();
     let mut best: Option<&EcmwfArtifact> = None;
+    let mut prev_tp: Option<(String, u32, Vec<Option<f64>>)> = None;
 
-    for artifact in artifacts.values() {
-        let applied = apply_ecmwf_artifact(base, artifact, &mut summary);
+    for (map_lead, artifact) in artifacts {
+        let lead = artifact.lead_hours().unwrap_or(*map_lead);
+        let cycle = artifact.cycle_utc.clone().unwrap_or_default();
+        let tp_vals = ecmwf_tp_values(artifact);
+        let rain_rate = tp_vals.as_ref().and_then(|vals| {
+            let prev = prev_tp
+                .as_ref()
+                .filter(|(pc, pl, _)| !cycle.is_empty() && *pc == cycle && pl.saturating_add(3) == lead)
+                .map(|(_, _, pv)| pv.as_slice());
+            ecmwf_tp_interval_rate(vals, lead, prev)
+        });
+        let applied = apply_ecmwf_artifact(base, artifact, &mut summary, rain_rate.as_deref());
+        // A missing/unusable tp field breaks the accumulation chain; never
+        // difference across a gap or across cycles.
+        prev_tp = tp_vals.map(|vals| (cycle, lead, vals));
         if applied == 0 {
             continue;
         }
@@ -2270,9 +2378,11 @@ mod tests {
     }
 
     #[test]
-    fn test_ecmwf_blend_ignores_accumulation_only_and_unblended_leads() {
+    fn test_ecmwf_blend_deaccumulates_tp_and_drops_unblended_leads() {
         let mut nwp = synthetic_nwp(6, 9);
 
+        // A single tp lead has no previous 3-hour lead, so use the accumulated
+        // mean over the lead window: 12 mm / 3 h = 4 mm/h.
         let mut only_tp = synthetic_artifact("2026-12-11T18:00:00Z");
         only_tp.fields.clear();
         only_tp
@@ -2280,21 +2390,51 @@ mod tests {
             .insert("tp".to_string(), ok_field("mm", nine(12.0)));
         let summary = blend_one(&mut nwp, only_tp);
 
-        assert_eq!(summary.fields_applied, 0);
-        assert!(nwp.py_frames["3"].rain_mmh.is_none());
+        assert_eq!(summary.fields_applied, 1);
+        assert_eq!(nwp.py_frames["3"].rain_mmh.as_ref().unwrap()[0], 4.0);
         assert!(nwp.py_frames["3"].ens_gust_70kmh.is_none());
-        assert!(
-            nwp.source.starts_with("NOAA GFS"),
-            "no fields applied -> no ECMWF provenance"
-        );
+        assert!(nwp.source.contains("+ ECMWF"));
 
-        // Lead 12 h is outside the 0/3/6 h blend even if the artifact is valid.
-        let mut lead12 = synthetic_artifact("2026-12-11T18:00:00Z");
-        lead12.step_hours = Some(12);
-        let summary = blend_one(&mut nwp, lead12);
+        // Lead 24 h is outside the 3-hourly 0..18 h blend even if valid.
+        let mut lead24 = synthetic_artifact("2026-12-11T18:00:00Z");
+        lead24.step_hours = Some(24);
+        let summary = blend_one(&mut nwp, lead24);
 
         assert_eq!(summary.fields_applied, 0);
         assert!(summary.skipped.iter().any(|s| s.contains("outside")));
+    }
+
+    #[test]
+    fn test_ecmwf_tp_interval_uses_previous_same_cycle_lead() {
+        let mut nwp = synthetic_nwp(6, 9);
+        for lead in ["6", "9"] {
+            let mut frame = seeded_frame(9);
+            frame.rain_mmh = Some(vec![0.0; 9]);
+            nwp.py_frames.insert(lead.to_string(), frame);
+        }
+        let mut artifacts = BTreeMap::new();
+        let mut lead6 = synthetic_artifact("2026-12-11T18:00:00Z");
+        lead6.step_hours = Some(6);
+        lead6.fields.clear();
+        lead6
+            .fields
+            .insert("tp".to_string(), ok_field("mm", nine(6.0)));
+        let mut lead9 = synthetic_artifact("2026-12-11T18:00:00Z");
+        lead9.step_hours = Some(9);
+        lead9.fields.clear();
+        lead9
+            .fields
+            .insert("tp".to_string(), ok_field("mm", nine(12.0)));
+        artifacts.insert(6, lead6);
+        artifacts.insert(9, lead9);
+
+        let summary = blend_ecmwf_artifacts(&mut nwp, &artifacts);
+        assert_eq!(summary.fields_applied, 2);
+        // Lead 6 has no previous tp on this cycle -> 6 mm / 6 h = 1 mm/h,
+        // averaged with the 0 mm/h GFS frame -> 0.5 mm/h.
+        assert_eq!(nwp.py_frames["6"].rain_mmh.as_ref().unwrap()[0], 0.5);
+        // Lead 9 differences against lead 6: (12 - 6) / 3 = 2 mm/h -> mean 1.
+        assert_eq!(nwp.py_frames["9"].rain_mmh.as_ref().unwrap()[0], 1.0);
     }
 
     #[test]

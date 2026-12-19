@@ -116,6 +116,12 @@ calibrated probabilities.
   short-burst miss in the 3-hourly GEFS mean; `shadow_mode` stays true and the
   morphology is not an alert trigger. `rain_torrential` remains raw GEFS P30.
   The weight is mirrored in `config.yml` (`thresholds_draft.raudal`).
+- Multi-model deterministic QPF: the live ECMWF IFS blend maps lead 0..18 h
+  every 3 h (aligned by valid time to the GFS cycle), de-accumulates `tp` by
+  differencing the previous same-cycle 3 h lead (or lead mean as fallback), and
+  blends the resulting mm/h 50/50 with GFS `rain_mmh` before heavy-rain support
+  and raudal are computed. IFS `tp` param 228 documented as metres -> mm is an
+  explicit `unit_assumed` conversion (the Open Data GRIB lacks a unit string).
 
 Static grid commands:
 
