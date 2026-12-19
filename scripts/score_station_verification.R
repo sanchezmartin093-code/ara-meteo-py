@@ -210,6 +210,40 @@ build_artifact <- function(df_raw, input_path, threshold = 50, tolerance_min = 1
       )
     }
   }
+  station_rain_rate <- list()
+  if (n_pairs > 0 && "station_id" %in% names(df)) {
+    ok <- is.finite(df$forecast_rain_mmh) & is.finite(df$obs_rain_mmh)
+    d <- df[ok, , drop = FALSE]
+    if (nrow(d) > 0) {
+      groups <- split(d, d$station_id)
+      for (sid in names(groups)) {
+        g <- groups[[sid]]
+        nn <- nrow(g)
+        if (nn == 0) next
+        name_val <- if ("station_name" %in% names(g)) {
+          vals <- g$station_name[!is.na(g$station_name) & nzchar(as.character(g$station_name))]
+          if (length(vals)) as.character(vals[[1]]) else as.character(sid)
+        } else as.character(sid)
+        src_val <- if ("source" %in% names(g)) {
+          vals <- g$source[!is.na(g$source) & nzchar(as.character(g$source))]
+          if (length(vals)) as.character(vals[[1]]) else "unknown"
+        } else "unknown"
+        f <- g$forecast_rain_mmh
+        o <- g$obs_rain_mmh
+        station_rain_rate[[length(station_rain_rate) + 1]] <- list(
+          station_id = as.character(sid),
+          station_name = name_val,
+          source = src_val,
+          n = as.integer(nn),
+          forecast_mean_mmh = round(mean(f), 3),
+          observed_mean_mmh = round(mean(o), 3),
+          bias_mmh = round(mean(f) - mean(o), 3),
+          mae_mmh = round(mean(abs(f - o)), 3),
+          rmse_mmh = round(sqrt(mean((f - o)^2)), 3)
+        )
+      }
+    }
+  }
   sources <- if (n_pairs > 0) as.list(table(df$source)) else list()
   lead_counts <- if (n_pairs > 0) as.list(table(df$lead_window, useNA = "no")) else list()
   version_counts <- if (n_pairs > 0) as.list(table(df$hazard_model_version)) else list()
@@ -250,6 +284,7 @@ build_artifact <- function(df_raw, input_path, threshold = 50, tolerance_min = 1
     sample = sample_info,
     strata = if (length(strata)) strata else list(),
     rain_rate_skill = rain_rate_skill,
+    rain_rate_by_station = station_rain_rate,
     limitations = c(
       "Los campos 0-100 son índices de peligro, no probabilidades calibradas.",
       "La verdad proviene de una red escasa (DMH EMAs, OMBG y METAR); no hay radar operativo.",
@@ -258,6 +293,7 @@ build_artifact <- function(df_raw, input_path, threshold = 50, tolerance_min = 1
       "Los umbrales de evento observado son >=15 y >=30 mm/h (lluvia) y >=70/>=90 km/h (ráfaga).",
       "Por defecto se excluyen filas sin hazard_model_version (snapshots legacy previos al fix de QPF); usar --include-legacy para incluirlas.",
       "La tasa pronosticada rain_mmh es un QPF determinista multi-modelo (GFS/ECMWF); no es una probabilidad.",
+      "rain_rate_by_station es diagnóstico descriptivo de sesgo por estación; no aplica corrección MOS hasta que la muestra por estación sea suficiente.",
       "Un estrato con <30 positivos o <30 negativos se marca insufficient_sample."
     )
   )
@@ -345,6 +381,10 @@ run_selftest <- function() {
   stopifnot(length(art$rain_rate_skill) >= 1L)
   rr_all <- Filter(function(x) x$lead_window == "all", art$rain_rate_skill)[[1]]
   stopifnot(rr_all$n == 4L && abs(rr_all$mae_mmh - 2.75) < 1e-9)
+  stopifnot(length(art$rain_rate_by_station) == 2L)
+  st_a <- Filter(function(x) x$station_id == "A", art$rain_rate_by_station)[[1]]
+  stopifnot(st_a$n == 2L && abs(st_a$bias_mmh - 3.5) < 1e-9 &&
+              abs(st_a$mae_mmh - 3.5) < 1e-9)
   # Legacy rows without hazard_model_version are excluded by default.
   legacy <- df
   legacy$hazard_model_version[1] <- ""

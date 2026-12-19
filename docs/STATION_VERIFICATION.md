@@ -77,8 +77,11 @@ descriptive scores on uncalibrated hazard indices.
 `rain_rate_skill` in the JSON artifact reports continuous QPF diagnostics per
 lead window: `forecast_mean_mmh`, `observed_mean_mmh`, `bias_mmh` (forecast
 minus observed), `mae_mmh`, `rmse_mmh` and `correlation` for finite paired
-`forecast_rain_mmh` / `obs_rain_mmh` rows. It is descriptive, not a calibrated
-skill claim.
+`forecast_rain_mmh` / `obs_rain_mmh` rows. `rain_rate_by_station` reports the
+same continuous diagnostics grouped by station (`n`, means, bias, MAE, RMSE) as
+a descriptive precursor to per-station MOS bias correction; no correction is
+applied unless a station reaches a sufficient sample. Both are descriptive, not
+a calibrated skill claim.
 
 ## Commands
 
