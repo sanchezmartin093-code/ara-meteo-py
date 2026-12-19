@@ -2179,6 +2179,19 @@
       </svg>
     </button>
   </div>
+  <div class="topbar-actions">
+    <button
+      type="button"
+      class="circle-icon-btn top-refresh-btn"
+      class:spinning={refreshing}
+      onclick={() => void refreshMapData(true)}
+      disabled={refreshing}
+      aria-label={refreshing ? "Actualizando datos del mapa…" : "Actualizar datos del mapa"}
+      title="Actualizar datos del mapa"
+    >
+      <Icon name="refresh" size={17} />
+    </button>
+  </div>
 </header>
 
   <div class="sr-only" aria-live="polite">

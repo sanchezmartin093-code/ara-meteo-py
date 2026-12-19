@@ -2392,10 +2392,6 @@ input[type="range"] {
     transition: opacity 0.18s ease, transform 0.18s ease;
   }
 
-  .top-refresh-btn {
-    display: none !important;
-  }
-
   .sheet .bm-tab,
   .bulletin-modal .bm-tab {
     min-height: 36px;
@@ -2929,5 +2925,11 @@ body.citizen-mode .left-layers-wrap {
     opacity: 0;
     pointer-events: none;
     visibility: hidden;
+  }
+}
+
+@media (max-width: 700px), (hover: none) {
+  .hover-readout {
+    display: none !important;
   }
 }

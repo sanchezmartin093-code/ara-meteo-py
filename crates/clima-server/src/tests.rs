@@ -286,6 +286,92 @@ fn test_assimilate_grid_forces_observed_rain_rate_and_raudal() {
 }
 
 #[test]
+fn test_raudal_gran_asuncion_static_grid_and_event_assimilation() {
+    // Regression for the 2026-12-18/19 night raudal event: NWP missed the
+    // convective burst, but live EMA stations recorded 22.8 mm/10 min at Luque
+    // and 16 mm/10 min at San Lorenzo. Observed assimilation must propagate the
+    // urban raudal risk across Asunción and Gran Asunción using the static grid.
+    let susceptibility_path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../datos/static/raudal_susceptibility.json");
+    let sus = RaudalSusceptibility::load(&susceptibility_path)
+        .expect("tracked raudal susceptibility grid");
+    let gran_asuncion = [
+        ("Asunción centro", -57.635, -25.282),
+        ("Mburicaó", -57.602, -25.286),
+        ("Av. Eusebio Ayala", -57.575, -25.308),
+        ("Lambaré", -57.624, -25.344),
+        ("San Lorenzo", -57.509, -25.340),
+        ("Luque", -57.487, -25.266),
+        ("Fernando de la Mora", -57.551, -25.318),
+        ("Mariano Roque Alonso", -57.532, -25.209),
+        ("Ñemby", -57.535, -25.394),
+        ("Villa Elisa", -57.593, -25.367),
+        ("Capiatá", -57.445, -25.355),
+        ("Itauguá", -57.354, -25.388),
+        ("Villeta", -57.565, -25.508),
+        ("Areguá", -57.384, -25.312),
+    ];
+    for (name, lon, lat) in gran_asuncion {
+        assert!(
+            sus.at(lon, lat).is_some(),
+            "static grid must cover Gran Asunción point: {name}"
+        );
+    }
+
+    let grid = GridSpec {
+        bbox: [-63.5, -28.5, -53.5, -19.0],
+        nx: 165,
+        ny: 165,
+    };
+    let n = grid.nx * grid.ny;
+    let mut frames = BTreeMap::new();
+    let mut frame = compute_hourly_frame(&grid, 0);
+    frame.storm = vec![0; n];
+    frame.rain = vec![0; n];
+    frame.flash_flood = vec![0; n];
+    frame.rain_mmh = Some(vec![0.0; n]);
+    frames.insert("7".to_string(), frame);
+
+    let mut luque = live_station("storm", -57.514725, -25.235822);
+    luque.precip_mm = Some(22.8);
+    luque.rain_24h_mm = Some(30.8);
+    let mut san_lorenzo = live_station("storm", -57.517605, -25.336185);
+    san_lorenzo.precip_mm = Some(16.0);
+    san_lorenzo.rain_24h_mm = Some(16.0);
+    let mut centro = live_station("rain", -57.655317, -25.286336);
+    centro.precip_mm = Some(0.9);
+    centro.rain_24h_mm = Some(2.8);
+    assimilate_grid_with_susceptibility(
+        &mut frames,
+        &grid,
+        &[&luque, &san_lorenzo, &centro],
+        35.0,
+        100.0,
+        None,
+        Some(&sus),
+    );
+    let f = &frames["7"];
+    for (name, lon, lat) in gran_asuncion {
+        let ff = (sample_u8_at(&f.flash_flood, &grid, lon, lat) * 100.0).round() as u16;
+        assert!(
+            ff >= 30,
+            "{name} must reach at least precaución (30%) after the observed burst; got {ff}%"
+        );
+    }
+    let luque_ff = sample_u8_at(&f.flash_flood, &grid, -57.514725, -25.235822) * 100.0;
+    let sl_ff = sample_u8_at(&f.flash_flood, &grid, -57.517605, -25.336185) * 100.0;
+    assert!(
+        luque_ff >= 55.0,
+        "Luque (22.8 mm/10 min) must reach the high raudal band; got {luque_ff:.1}%"
+    );
+    assert!(
+        sl_ff >= 55.0,
+        "San Lorenzo (16 mm/10 min) must reach the high raudal band; got {sl_ff:.1}%"
+    );
+}
+
+#[test]
 fn test_assimilation_motion_blends_optical_at_plus_one_hour() {
     // w_obs must be the same 0.5 used by the +60 min ETA curve.
     assert!((ASSIM_OBS_WEIGHT - obs_weight(ETA_LEAD_MIN)).abs() < 1e-9);

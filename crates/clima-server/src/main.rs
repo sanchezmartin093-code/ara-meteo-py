@@ -877,22 +877,24 @@ async fn build_live_mvp(state: &AppState) -> MvpPayload {
             // Assimilate into macro SA grid (~120 km Gaussian, 300 km cutoff).
             // The optical-flow vector (if fresh) is blended 50/50 with the
             // Corfidi/station steering at +1 h only; +0 h is never displaced.
-            assimilate_grid(
+            assimilate_grid_with_susceptibility(
                 &mut out.frames,
                 &out.meta.grid,
                 &active_obs,
                 120.0,
                 300.0,
                 obs_motion,
+                state.raudal_susceptibility.as_ref(),
             );
             // Finer ~35 km local radius into the high-res Paraguay grid
-            assimilate_grid(
+            assimilate_grid_with_susceptibility(
                 &mut out.py_frames,
                 &out.meta.py_grid,
                 &active_obs,
                 35.0,
                 100.0,
                 obs_motion,
+                state.raudal_susceptibility.as_ref(),
             );
         }
     }
@@ -1883,6 +1885,7 @@ fn assimilation_motion(
     }
 }
 
+#[cfg(test)]
 fn assimilate_grid(
     frames_map: &mut BTreeMap<String, HourlyFrame>,
     grid: &GridSpec,
@@ -1890,6 +1893,26 @@ fn assimilate_grid(
     sigma_km: f64,
     cutoff_km: f64,
     obs_motion: Option<(f64, f64)>,
+) {
+    assimilate_grid_with_susceptibility(
+        frames_map,
+        grid,
+        active_obs,
+        sigma_km,
+        cutoff_km,
+        obs_motion,
+        None,
+    );
+}
+
+fn assimilate_grid_with_susceptibility(
+    frames_map: &mut BTreeMap<String, HourlyFrame>,
+    grid: &GridSpec,
+    active_obs: &[&surface::LiveStation],
+    sigma_km: f64,
+    cutoff_km: f64,
+    obs_motion: Option<(f64, f64)>,
+    susceptibility: Option<&RaudalSusceptibility>,
 ) {
     let [w, s, e, n] = grid.bbox;
     let nx = grid.nx;
@@ -2001,6 +2024,17 @@ fn assimilate_grid(
                             if frame.flash_flood.len() == nx * ny {
                                 let p15 = (obs_rate / 15.0).clamp(0.0, 1.0);
                                 let p30 = (obs_rate / 30.0).clamp(0.0, 1.0);
+                                // Use the same static Asunción / Gran Asunción
+                                // (and CDE) DEM/WorldCover susceptibility grid
+                                // as the NWP pass; these pixels are observed
+                                // impacts, so they must not fall back to the
+                                // coarse legacy Gaussian when static data exist.
+                                let urban_w = susceptibility
+                                    .and_then(|s| s.at(lon, lat))
+                                    .map(|static_w| {
+                                        static_w.max(raudal_hotspot_weight(lon, lat) as f32)
+                                    })
+                                    .unwrap_or_else(|| urban_basin_weight(lon, lat) as f32);
                                 let risk = compute_raudal_risk(RaudalInputs {
                                     ens_rain_15mm: p15,
                                     ens_rain_30mm: p30,
@@ -2008,7 +2042,7 @@ fn assimilate_grid(
                                         .rain_24h_mm
                                         .unwrap_or(0.0)
                                         .clamp(0.0, 500.0) as f32,
-                                    urban_basin_weight: urban_basin_weight(lon, lat) as f32,
+                                    urban_basin_weight: urban_w,
                                     wrf_rain_mmh: 0.0,
                                 });
                                 let target = (risk * 100.0).clamp(0.0, 100.0) as f64;

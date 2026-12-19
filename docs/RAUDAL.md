@@ -26,7 +26,7 @@ GFS 0.25° SOILW (0–10 cm, f000)
   → model antecedent wetness
 DMH EMA rolling 24 h rain (nearest station within 60 km)
   → observed antecedent (takes the larger of the two)
-static SRTM/WorldCover/OSM susceptibility (Asunción + CDE) + six hotspot floor
+static SRTM/WorldCover/OSM susceptibility (Asunción + Gran Asunción, Central; and Ciudad del Este) + six hotspot floor
   = 0.45 built-up + 0.20 flatness + 0.15 low-lying + 0.20 water proximity
   → susceptibility (legacy Gaussian outside these windows)
 WRF-SMN 4 km PP (one lead, optional artifact)
@@ -50,10 +50,13 @@ Constants and their meaning:
 | Dry-soil floor | 0.60 | Impervious urban basins can flood after an intense burst even when soils are dry; without this floor the live index was structurally capped at 0.35 |
 | Urban weight | 0.30 + 0.70 × static weight | SRTM/WorldCover/OSM grid (built-up, slope, low-lying, water proximity) for Asunción and Ciudad del Este, with a 1.0 floor at the six hotspots; legacy Gaussian outside the static windows |
 
-The static grid currently has 70 built-up cells across the Asunción and Ciudad
-del Este windows (max susceptibility 0.712); the six known hotspots keep a 1.0
-floor so the coarser built-up fraction cannot lower a documented crossing.
-Outside those windows the legacy Gaussian is used.
+The static grid currently has 70 built-up cells across the Asunción/Gran Asunción
+(Central) and Ciudad del Este windows (max susceptibility 0.712); the six known
+hotspots keep a 1.0 floor so the coarser built-up fraction cannot lower a
+documented crossing. Outside those windows the legacy Gaussian is used. Both
+the Nix container and the observed-station assimilation use this tracked grid
+(`ARA_RAUDAL_SUSCEPTIBILITY`), so a gauge-confirmed burst on a Gran Asunción
+street crossing does not fall back to the coarse national Gaussian.
 
 The output is a 0–100 index, not a calibrated probability of a raudal. The public
 legend uses 30/55/75 as precaution/high/critical display cuts. The constants are mirrored
