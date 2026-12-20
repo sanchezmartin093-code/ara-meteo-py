@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import struct
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -164,6 +165,9 @@ def audit_favicon_files() -> None:
         fail(f"favicon.ico: no icon of at least {FAVICON_ICO_MIN_SIDE}px (found {sizes})")
     elif ico_has_png_entries(PUBLIC / "favicon.ico"):
         fail("favicon.ico: PNG-compressed entries found; use classic BMP/DIB entries")
+    else:
+        for problem in ico_dib_problems(PUBLIC / "favicon.ico"):
+            fail(f"favicon.ico: {problem}")
 
 
 def ico_has_png_entries(path: Path) -> bool:
@@ -176,6 +180,47 @@ def ico_has_png_entries(path: Path) -> bool:
         if data[offset : offset + 8] == b"\x89PNG\r\n\x1a\n":
             return True
     return False
+
+
+def ico_dib_problems(path: Path) -> list[str]:
+    """Validate BMP/DIB entry sizes and 4-byte-aligned XOR/AND masks."""
+    problems: list[str] = []
+    data = path.read_bytes()
+    count = int.from_bytes(data[4:6], "little")
+    for index in range(count):
+        entry = 6 + index * 16
+        w_byte, h_byte, _colors, _res, _planes, _bpp, size, offset = struct.unpack_from(
+            "<BBBBHHII", data, entry
+        )
+        width = w_byte or 256
+        height = h_byte or 256
+        if offset + size > len(data) or size < 40:
+            problems.append(f"entry {index} ({width}x{height}) out of bounds")
+            continue
+        bi_size, bi_w, bi_h, bi_planes, bi_bpp, bi_comp = struct.unpack_from(
+            "<IiiHHI", data, offset
+        )
+        if bi_size != 40 or bi_comp != 0 or bi_planes != 1:
+            problems.append(
+                f"entry {index} ({width}x{height}) unexpected DIB header "
+                f"(biSize={bi_size}, planes={bi_planes}, comp={bi_comp})"
+            )
+            continue
+        if bi_w != width or bi_h != height * 2:
+            problems.append(
+                f"entry {index} ({width}x{height}) DIB dimensions {bi_w}x{bi_h} "
+                f"(expected {width}x{height * 2})"
+            )
+            continue
+        xor_row = ((bi_w * bi_bpp + 31) // 32) * 4
+        and_row = ((bi_w + 31) // 32) * 4
+        expected = 40 + xor_row * height + and_row * height
+        if size != expected:
+            problems.append(
+                f"entry {index} ({width}x{height}@{bi_bpp}bpp) size {size}B != expected {expected}B "
+                "(malformed XOR/AND mask)"
+            )
+    return problems
 
 
 def audit_page_icons(path: Path, html: str) -> None:

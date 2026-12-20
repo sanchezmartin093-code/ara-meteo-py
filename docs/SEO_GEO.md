@@ -64,7 +64,7 @@ source of truth (`web/public/logo.jpg`) rendered into:
 
 | File | Size | Used by |
 |---|---|---|
-| `favicon.ico` | 16/32/48 | First declared icon at stable `/favicon.ico`, legacy browsers; classic BMP/DIB entries |
+| `favicon.ico` | 16/32/48 | First declared icon at stable `/favicon.ico`, legacy browsers; 32-bit BGRA BMP/DIB entries (written directly, avoiding Pillow 13's AND-mask bug) |
 | `favicon-48.png` | 48×48 | Legacy 48px file kept alive at its stable URL |
 | `favicon-96.png` | 96×96 | Declared favicon, HiDPI tabs |
 | `icon-144.png` | 144×144 | Declared favicon, third 48px multiple |
@@ -78,7 +78,7 @@ Rules enforced by `scripts/verify_seo.py` (`make seo`):
 1. No `rel="icon"` link with `type="image/svg+xml"`.
 2. No query strings (`?v=…`) on icon URLs: Google requires stable URLs.
 3. `/favicon.ico` is declared first on every page, plus at least one PNG of 96px or more.
-4. The 16/32/48 ICO uses BMP/DIB entries and the square PNG set matches its declared sizes.
+4. The 16/32/48 ICO uses spec-compliant uncompressed 32-bit BGRA BMP/DIB entries with exact 4-byte-aligned XOR/AND masks (no Pillow `bitmap_format="bmp"` bug, no PNG entries), and the square PNG set matches its declared sizes.
 5. `robots.txt` explicitly allows `/favicon.ico` for `Googlebot-Image`.
 
 After a deploy, the update reaches search results only when Googlebot recrawls the
@@ -173,7 +173,7 @@ Aggregators that only accept pull requests (for example
 | PulseMCP | Pending | Submissions and listing changes are paused by the operator |
 | mcp.so | Not submitted | Automated submission is paid; free path requires an account |
 | directory.llmstxt.cloud | Not submitted | CAPTCHA and paid fast track |
-| Google Search Console | Pending | Requires the owner to sign in and submit `sitemap.xml` |
+| Google Search Console | **Verified** | Domain property `sc-domain:ara-alert.com` verified via Cloudflare DNS TXT on 2026-12-20; `sitemap.xml` submitted; indexing requested for `https://www.ara-alert.com/` |
 | Bing / Yandex | **Notified** | IndexNow returned HTTP 200 for all 11 sitemap URLs |
 
 ### Cross-origin access
