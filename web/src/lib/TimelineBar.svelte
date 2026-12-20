@@ -259,7 +259,18 @@
     if (!showTickLabel(idx)) return "·";
     if (idx === 0 && nowPos != null && nowPos < 10) return "Ahora";
     const hh = formatAsuncionTime(baseUtc, h).slice(0, 2);
-    return idx === dayChangeIdx ? `Mañ·${hh}h` : `${hh}h`;
+    if (idx === dayChangeIdx) {
+      const dayLabel = formatAsuncionCalendarDay(baseUtc, h, nowTick || Date.now());
+      const shortDay = dayLabel.startsWith("Hoy")
+        ? "Hoy"
+        : dayLabel.startsWith("Mañana")
+          ? "Mañ"
+          : dayLabel.startsWith("Ayer")
+            ? "Ayer"
+            : dayLabel.split(" ")[0];
+      return `${shortDay}·${hh}h`;
+    }
+    return `${hh}h`;
   };
   // Tick labels/tooltips only change with the NWP cycle, not with the slider
   // hour. Compute them once instead of re-formatting 20+ Intl dates per input.
@@ -310,7 +321,7 @@
             style="background:transparent;border:0;padding:0;color:#f8fafc;font-size:13.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;"
           >
             <span>{selectedHourCore}</span>
-            <span style="font-weight:500;color:#94a3b8;font-size:12px;">· {friendlyLayerName}{!minuteMode ? " · próxima hora" : ""}</span>
+            <span style="font-weight:500;color:#94a3b8;font-size:12px;">· {friendlyLayerName}{!minuteMode && !selectedHourCore.startsWith("Ayer") ? " · próxima hora" : ""}</span>
           </button>
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
             {#if hasMinutes || nowcastStatus === "loading"}

@@ -1947,7 +1947,7 @@ fn build_system_prompt(
     let mode_line = if detail == "technical" {
         "MODO_DETALLE: technical. Podés usar términos técnicos, siglas y valores numéricos exactos del CONTEXTO_ACTUAL_JSON cuando ayuden; mantené una recomendación clara al final y la aclaración de no oficial."
     } else {
-        "MODO_DETALLE: simple. Evitá tecnicismos y números crudos; explicá con palabras cotidianas y usá LECTURA_FACIL_CALCULADA_JSON."
+        "MODO_DETALLE: simple. Hablá como a un vecino sin conocimientos técnicos: PROHIBIDO usar 'mm/h', '≥15 mm/h', '0/100', 'X/100', 'CAPE', 'J/kg', 'QNH', 'índice combinado' o 'probabilidad calibrada'. Traducí todo a ejemplos y analogías cotidianas: en vez de mm/h decí 'apenas llovizna', 'lluvia común como para salir con paraguas', 'chaparrón fuerte que junta agua en la calle' o 'aguacero que dificulta manejar'; en vez de viento en km/h decí 'brisa', 'viento que mueve ramas' o 'ráfagas capaces de volar chapas'. Frases muy cortas (máximo 2 párrafos breves). Usá LECTURA_FACIL_CALCULADA_JSON."
     };
     format!(
         "{SYSTEM_RULES}\n\n{lang_line}\n{mode_line}\n\nCONTEXTO_ACTUAL_JSON (datos calculados por Ára Alert para el punto/hora activo):\n{ctx_json}\n\nLECTURA_FACIL_CALCULADA_JSON (base obligatoria para tu explicación en lenguaje cotidiano; usá el tema que pregunta el usuario):\n{easy_json}"

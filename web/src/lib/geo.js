@@ -345,8 +345,12 @@ export function classifyWatchWarning(pick, activeHour) {
     action = "Asegurá chapas/objetos sueltos y evitá estacionar bajo árboles.";
   } else if (pick.flash_flood >= 0.55) {
     action = "Evitá cruces de arroyos y calles con historial de raudal.";
-  } else if (pick.storm >= 0.65 || pick.rain >= 0.70) {
+  } else if (pick.storm >= 0.65 && pick.rain >= 0.55) {
     action = "Buscá techo seguro ante descargas eléctricas y lluvia intensa.";
+  } else if (pick.storm >= 0.65) {
+    action = "Buscá techo seguro ante posibles tormentas eléctricas (la lluvia fuerte tiene baja probabilidad).";
+  } else if (pick.rain >= 0.70) {
+    action = "Buscá techo seguro ante lluvia intensa.";
   }
 
   if (maxVal >= 0.65 && activeHour <= 1) {

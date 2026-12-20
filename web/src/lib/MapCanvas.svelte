@@ -1249,6 +1249,7 @@ map.addLayer(
         map.getCanvas().style.cursor = "";
       });
       map.on("click", "stations-circle", (ev) => {
+        if (!stationsVisible) return;
         ev.originalEvent.stopPropagation();
         const p = ev.features[0].properties;
         emitPick(Number(p.lon), Number(p.lat), `${p.id} — ${p.name}`, p);
@@ -1740,7 +1741,12 @@ map.addLayer(
         const now = performance.now();
         if (now - lastHoverAt < 65) return;
         lastHoverAt = now;
-        onHover({ lon: ev.lngLat.lng, lat: ev.lngLat.lat });
+        onHover({
+          lon: ev.lngLat.lng,
+          lat: ev.lngLat.lat,
+          x: ev.originalEvent?.clientX ?? ev.point?.x ?? null,
+          y: ev.originalEvent?.clientY ?? ev.point?.y ?? null,
+        });
       });
       map.on("mouseleave", () => onHover(null));
       map.on("dragstart", () => onMapInteract());
@@ -2041,6 +2047,9 @@ map.addLayer(
     if (map?.getLayer("citizen-reports-circle")) {
       map.setLayoutProperty("citizen-reports-circle", "visibility", reportsVisible ? "visible" : "none");
     }
+    if (map?.getLayer("stations-circle")) {
+      map.setLayoutProperty("stations-circle", "visibility", stationsVisible ? "visible" : "none");
+    }
     const riskLineVisible = layer === "flash_flood" && raudalMode === "risk" ? "visible" : "none";
     if (map?.getLayer("raudal-pilot-line")) {
       map.setLayoutProperty("raudal-pilot-line", "visibility", riskLineVisible);
@@ -2185,6 +2194,8 @@ map.addLayer(
   }
 
   $effect(() => {
+    void stationsVisible;
+    void layersReady;
     if (!map || !layersReady) return;
     if (map.getLayer("stations-circle")) {
       map.setLayoutProperty("stations-circle", "visibility", stationsVisible ? "visible" : "none");

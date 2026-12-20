@@ -172,11 +172,68 @@
     const gustKmh = samplePhysicalValue(frame.gust_kmh, grid, lon, lat);
     const cape = samplePhysicalValue(frame.cape_jkg, grid, lon, lat);
     let summary = `Amenaza ${peak}%`;
-    if (layer === "rain") summary = rainMode === "rate" ? `Lluvia ${rainMmh.toFixed(1)} mm/h` : `Lluvia ≥15mm/h: ${rainPct}%`;
-    else if (layer === "wind_gust") summary = windMode === "speed" ? `Ráfaga ${Math.round(gustKmh)} km/h` : `Viento ≥70km/h: ${windPct}%`;
-    else if (layer === "storm") summary = stormMode === "cape" ? `CAPE ${Math.round(cape)} J/kg` : `Tormenta ${stormPct}%`;
-    else if (layer === "hail_proxy") summary = `Granizo* ${hailPct}%`;
-    else if (layer === "flash_flood") summary = `Raudal ${raudalPct}%`;
+    let levelLabel = peak >= 75 ? "Muy alto" : peak >= 55 ? "Alto" : peak >= 30 ? "Moderado" : "Bajo";
+    let driver = "";
+    let metaKey = layer;
+    let cutIdx = peak >= 75 ? 3 : peak >= 55 ? 2 : peak >= 30 ? 1 : 0;
+    if (layer === "threat") {
+      const candidates = [
+        ["Tormenta", stormPct],
+        ["Lluvia", rainPct],
+        ["Viento", windPct],
+        ["Granizo*", hailPct],
+        ["Raudal", raudalPct],
+      ].sort((a, b) => b[1] - a[1]);
+      if (candidates[0][1] >= 10) driver = `Causa principal: ${candidates[0][0]} ${candidates[0][1]}%`;
+    } else if (layer === "rain") {
+      if (rainMode === "rate") {
+        summary = `Lluvia ${rainMmh.toFixed(1)} mm/h`;
+        metaKey = "rain_rate";
+        cutIdx = rainMmh >= 50 ? 4 : rainMmh >= 25 ? 3 : rainMmh >= 10 ? 2 : rainMmh >= 2 ? 1 : 0;
+      } else {
+        summary = `Lluvia ≥15mm/h: ${rainPct}%`;
+        cutIdx = rainPct >= 75 ? 3 : rainPct >= 55 ? 2 : rainPct >= 30 ? 1 : 0;
+      }
+      levelLabel = LAYER_META[metaKey]?.cuts?.[cutIdx]?.label || levelLabel;
+    } else if (layer === "wind_gust") {
+      if (windMode === "speed") {
+        summary = `Ráfaga ${Math.round(gustKmh)} km/h`;
+        metaKey = "wind_speed";
+        cutIdx = gustKmh >= 80 ? 4 : gustKmh >= 60 ? 3 : gustKmh >= 40 ? 2 : gustKmh >= 20 ? 1 : 0;
+      } else {
+        summary = `Viento ≥70km/h: ${windPct}%`;
+        cutIdx = windPct >= 75 ? 3 : windPct >= 55 ? 2 : windPct >= 30 ? 1 : 0;
+      }
+      levelLabel = LAYER_META[metaKey]?.cuts?.[cutIdx]?.label || levelLabel;
+    } else if (layer === "storm") {
+      if (stormMode === "cape") {
+        summary = `CAPE ${Math.round(cape)} J/kg`;
+        metaKey = "storm_cape";
+        cutIdx = cape >= 4500 ? 4 : cape >= 3000 ? 3 : cape >= 1500 ? 2 : cape >= 500 ? 1 : 0;
+      } else {
+        summary = `Tormenta ${stormPct}%`;
+        cutIdx = stormPct >= 75 ? 3 : stormPct >= 55 ? 2 : stormPct >= 30 ? 1 : 0;
+      }
+      levelLabel = LAYER_META[metaKey]?.cuts?.[cutIdx]?.label || levelLabel;
+    } else if (layer === "hail_proxy") {
+      summary = `Granizo* ${hailPct}%`;
+      cutIdx = hailPct >= 75 ? 3 : hailPct >= 55 ? 2 : hailPct >= 30 ? 1 : 0;
+      levelLabel = LAYER_META[metaKey]?.cuts?.[cutIdx]?.label || levelLabel;
+    } else if (layer === "flash_flood") {
+      summary = `Raudal ${raudalPct}%`;
+      cutIdx = raudalPct >= 75 ? 3 : raudalPct >= 55 ? 2 : raudalPct >= 30 ? 1 : 0;
+      levelLabel = LAYER_META[metaKey]?.cuts?.[cutIdx]?.label || levelLabel;
+    }
+    const activeCut = LAYER_META[metaKey]?.cuts?.[cutIdx];
+    const meaning = activeCut?.meaning || "";
+    const cutColor = activeCut?.color || severityColor(peak / 100);
+    const activeArea =
+      (layer === "threat" && peak >= 30) ||
+      (layer === "rain" && (rainMode === "rate" ? rainMmh >= 2 : rainPct >= 30)) ||
+      (layer === "wind_gust" && (windMode === "speed" ? gustKmh >= 40 : windPct >= 30)) ||
+      (layer === "storm" && (stormMode === "cape" ? cape >= 500 : stormPct >= 30)) ||
+      (layer === "hail_proxy" && hailPct >= 30) ||
+      (layer === "flash_flood" && raudalPct >= 30);
     let sourceLabel = "";
     let validLabel = "";
     if (layer === "flash_flood") {
@@ -200,7 +257,13 @@
     return {
       coords: `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`,
       summary,
-      color: severityColor(peak / 100),
+      levelLabel,
+      meaning,
+      driver,
+      activeArea,
+      x: hoverProbe.x ?? null,
+      y: hoverProbe.y ?? null,
+      color: cutColor,
       sourceLabel,
       validLabel,
     };
@@ -2317,11 +2380,31 @@
   >
     <span style="width:7px;height:7px;border-radius:50%;background:{hoverReadout.color};"></span>
     <strong>{hoverReadout.summary}</strong>
+    <span style="color:{hoverReadout.color};font-weight:700;">{hoverReadout.levelLabel}</span>
     {#if hoverReadout.sourceLabel}
       <span class="hover-source">{hoverReadout.sourceLabel} · {hoverReadout.validLabel} PY</span>
     {/if}
     <span style="color:var(--muted);">{hoverReadout.coords}</span>
   </div>
+  {#if hoverReadout.activeArea && hoverReadout.x != null && hoverReadout.y != null && !pickedPoint}
+    <div
+      class="hover-area-tip"
+      role="tooltip"
+      style={`left:${Math.min(Math.max(12, hoverReadout.x + 16), (typeof window !== "undefined" ? window.innerWidth : 1200) - 260)}px;top:${Math.max(12, hoverReadout.y - 12)}px;`}
+    >
+      <div class="hover-area-head">
+        <span class="hover-area-dot" style={`background:${hoverReadout.color}`}></span>
+        <strong>{hoverReadout.summary}</strong>
+        <span class="hover-area-lvl" style={`color:${hoverReadout.color}`}>{hoverReadout.levelLabel}</span>
+      </div>
+      {#if hoverReadout.driver}
+        <p class="hover-area-driver">{hoverReadout.driver}</p>
+      {/if}
+      {#if hoverReadout.meaning}
+        <p class="hover-area-desc">{hoverReadout.meaning}</p>
+      {/if}
+    </div>
+  {/if}
 {/if}
 
 {#if !mvpData}
@@ -2975,10 +3058,18 @@
     {/if}
 
     {#if peakPick && !isDemoData}
+      {@const peakTime = formatAsuncionTime(effectiveForecastBaseUtc(mvpData?.meta, nowTick), peakPick.h)}
+      {@const peakCause = [
+        ["tormenta eléctrica", peakPick.storm || 0],
+        ["lluvia fuerte", peakPick.rain || 0],
+        ["viento fuerte", peakPick.wind_gust || 0],
+        ["granizo", peakPick.hail_proxy || 0],
+        ["raudal", peakPick.flash_flood || 0],
+      ].sort((a, b) => b[1] - a[1])[0][0]}
+      {@const peakLevel = peakPick.threat >= 0.75 ? "muy alto" : peakPick.threat >= 0.55 ? "alto" : peakPick.threat >= 0.30 ? "moderado" : "bajo"}
       <div class="sheet-note" style="border-left:3px solid {severityColor(peakPick.threat)};">
-        <strong>Pico previsto:</strong>
-        +{peakPick.h}h · {Math.round(peakPick.threat * 100)}% de amenaza
-        {#if peakPick.threat >= 0.5}· priorizá las acciones para esa ventana{/if}.
+        <strong>Momento más complicado:</strong>
+        cerca de las <strong>{peakTime} PY</strong> (en {peakPick.h} h) · riesgo <strong>{peakLevel}</strong> por {peakCause}.
       </div>
     {/if}
 

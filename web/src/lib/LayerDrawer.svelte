@@ -70,7 +70,7 @@
     },
     stations: {
       title: "Estaciones meteorológicas",
-      desc: "Muestra u oculta los pines de estaciones DMH, METAR/ASOS y OMG Bajo. Apagalas si tapan el mapa.",
+      desc: "Muestra u oculta los pines de estaciones DMH, METAR/ASOS y estaciones regionales. Apagalas si tapan el mapa.",
     },
     sat: {
       title: "Satélite GOES-19 + GLM",
