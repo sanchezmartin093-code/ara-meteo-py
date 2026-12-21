@@ -27,10 +27,10 @@ physical features the next nowcast step needs.
 | `goes_c13` | `goes19_products_latest.json` `frame_utc` | 30 min (ABI scan-start timestamp is ~10 min older than S3 availability) |
 | `goes_glm` | `goes19_products_latest.json` `glm.window_utc.end` | 10 min |
 | `surface_dmh` | two newest `dmh_emas_*.json` snapshots | 30 min per station |
-| `surface_ombg` | newest `ombg_*.json` (if present) | 90 min |
+| `surface_ombg` | newest row of the latest `ombg_*.json` list (`dateutc`/`date`) | 90 min |
 | `nwp_gfs` | `gfs_live_latest.json` `cycle_utc` | 12 h |
 | `nwp_gefs` | `gefs_live_latest.json` `cycle_utc` | 12 h |
-| `nwp_wrf` | `wrf_smn_latest.json` `cycle_utc`/`valid_utc` | 6 h |
+| `nwp_wrf` | `wrf_smn_latest.json` `valid_utc` (fallback `cycle_utc`) | 6 h |
 | `nwp_ecmwf` | `ecmwf_open_latest.json` `cycle_utc` | 18 h |
 | `optical_flow` | `goes19_motion_latest.json` `generated_utc` | 30 min |
 

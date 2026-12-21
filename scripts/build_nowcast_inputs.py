@@ -108,16 +108,56 @@ def age_minutes(now: datetime, then: datetime | None) -> float | None:
     return round((now - then).total_seconds() / 60.0, 2)
 
 
-def load_json(path: Path) -> tuple[dict | None, str | None]:
+def load_json_value(path: Path) -> tuple[object | None, str | None]:
     if not path.exists():
         return None, "missing"
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return None, f"invalid: {exc}"
+    return value, None
+
+
+def load_json(path: Path) -> tuple[dict | None, str | None]:
+    value, error = load_json_value(path)
+    if error:
+        return None, error
     if not isinstance(value, dict):
         return None, "invalid: top-level JSON is not an object"
     return value, None
+
+
+def latest_ombg_row(path: Path) -> tuple[dict | None, str | None, str | None]:
+    """Pick the newest Ambient Weather row from an OMBG archive file.
+
+    OMBG files are JSON lists of rows with `dateutc` (epoch ms) and `date`
+    (ISO-8601). Older fixtures used a single object with `timestamp_utc`.
+    """
+    raw, error = load_json_value(path)
+    if error:
+        return None, error, None
+    if isinstance(raw, list):
+        best = None
+        best_dt = None
+        for row in raw:
+            if not isinstance(row, dict):
+                continue
+            row_dt = parse_utc(row.get("date"))
+            dateutc = row.get("dateutc")
+            if row_dt is None and isinstance(dateutc, (int, float)) and dateutc > 0:
+                seconds = dateutc / 1000.0 if dateutc > 1e11 else float(dateutc)
+                row_dt = datetime.fromtimestamp(seconds, tz=timezone.utc)
+            if row_dt is not None and (best_dt is None or row_dt > best_dt):
+                best, best_dt = row, row_dt
+        if best is None:
+            return None, "invalid: OMBG list has no timestamped rows", None
+        return best, None, iso(best_dt)
+    if isinstance(raw, dict):
+        for key in ("timestamp_utc", "utc", "time", "fecha", "date"):
+            if raw.get(key):
+                return raw, None, str(raw.get(key))
+        return raw, None, None
+    return None, "invalid: OMBG top-level JSON must be an object or list", None
 
 
 def rel_path(path: Path | None) -> str | None:
@@ -490,7 +530,9 @@ def build(
     glm_utc = (glm.get("window_utc") or {}).get("end")
     gfs_utc = (gfs or {}).get("cycle_utc")
     gefs_utc = (gefs or {}).get("cycle_utc")
-    wrf_utc = (wrf or {}).get("cycle_utc") or (wrf or {}).get("valid_utc") or (wrf or {}).get("generated_utc")
+    # WRF f006 is fetched after its cycle and is compared by valid time; using
+    # cycle_utc marked the freshly fetched operational artifact stale on arrival.
+    wrf_utc = (wrf or {}).get("valid_utc") or (wrf or {}).get("cycle_utc") or (wrf or {}).get("generated_utc")
     ecmwf_utc = (ecmwf or {}).get("cycle_utc")
     motion_utc = (motion or {}).get("generated_utc")
 
@@ -577,13 +619,9 @@ def build(
             sensors[sensor_id]["fetched_age_min"] = age_minutes(now, fetched)
 
     ombg = latest_file(surface_dir, "ombg_*.json", now)
-    ombg_data, ombg_err = load_json(ombg) if ombg else (None, "missing")
-    ombg_utc = None
-    if ombg_data:
-        for key in ("timestamp_utc", "utc", "time", "fecha"):
-            ombg_utc = ombg_data.get(key)
-            if ombg_utc:
-                break
+    ombg_data, ombg_err, ombg_utc = (
+        latest_ombg_row(ombg) if ombg else (None, "missing", None)
+    )
     sensors["surface_ombg"] = sensor_from_time(
         "surface_ombg", "pressure_reference", ombg, ombg_utc, now,
         MAX_AGE_MIN["surface_ombg"],
@@ -817,7 +855,15 @@ def selftest() -> int:
         (surface_dir / "dmh_emas_20261213_101800Z.json").write_text(json.dumps(previous), encoding="utf-8")
         (surface_dir / "dmh_emas_20261213_102800Z.json").write_text(json.dumps(surface), encoding="utf-8")
         (surface_dir / "ombg_20261213_102000Z.json").write_text(
-            json.dumps({"timestamp_utc": "2026-12-13T10:20:00Z", "pressure_hpa": 1000.0}),
+            json.dumps(
+                [
+                    {
+                        "dateutc": 1797157200000,
+                        "date": "2026-12-13T10:20:00.000Z",
+                        "baromrelin": 29.53,
+                    }
+                ]
+            ),
             encoding="utf-8",
         )
 
@@ -847,6 +893,31 @@ def selftest() -> int:
         check(payload["derived"]["pressure_tendency"]["n_pairs"] == 2, "pressure pairs")
         check(payload["derived"]["cooling_rate"]["available"] is True, "cooling")
         check(payload["status"] == "ok", "fresh overall")
+
+        # WRF f006 arrives after its cycle; freshness must use valid_utc.
+        wrf_valid = {
+            "cycle_utc": "2026-12-13T03:00:00Z",
+            "valid_utc": "2026-12-13T10:00:00Z",
+            "generated_utc": "2026-12-13T10:10:00Z",
+        }
+        wrf_valid_path = _write_fixture(root, "wrf_valid.json", wrf_valid)
+        wrf_check = build(
+            now_utc=now,
+            goes_products=paths["products"],
+            goes_numeric=root / "missing_numeric.json",
+            goes_motion=paths["motion"],
+            gfs_path=paths["gfs"],
+            gefs_path=paths["gefs"],
+            wrf_path=wrf_valid_path,
+            ecmwf_path=paths["ecmwf"],
+            surface_dir=surface_dir,
+            out_path=root / "wrf_valid_inputs.json",
+        )
+        check(
+            wrf_check["sensors"]["nwp_wrf"]["status"] == "ok",
+            "wrf uses valid_utc",
+        )
+        check(wrf_check["sensor_mask"]["nwp_wrf"] is True, "wrf valid mask")
 
         # Missing GOES must make the state insufficient, never "calm".
         missing = build(
